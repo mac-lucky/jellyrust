@@ -1,0 +1,712 @@
+# Litefin settings against JellyRust
+
+Every user setting Litefin's Settings page renders, in Litefin's category order, with what
+JellyRust does with it today. It is the work list for making JellyRust's Settings cover what the
+household can change in Litefin.
+
+Source: `MoazSalem/litefin`, branch `development` at `b8532be8` (committed 2026-11-26), fetched
+2026-11-26. Files read in full: `src/pages/settings/SettingsPage.js` (category order),
+`src/pages/settings/tabs/*.js` (all sixteen tabs), `controllers/SettingsDropdownConfig.js`,
+`modals/ThemeColorModal.js`, `AudioFallbackModal.js`, `FavoriteLanguagesModal.js`,
+`LoaderStyleModal.js`, `CustomCollectionsModal.js`, `src/utils/PlayerSettings.js` (`DEFAULTS`),
+`src/ui/LayoutManager.js`, `src/utils/{HomeLayoutManager,SidebarLayoutManager,TasteRecommendations,
+HomeRowPrefetch,LanguageManager,ImageService,CardRenderer,WatchProviders}.js`, the five plugins
+under `src/plugins/installed/` and `src/plugins/PluginManager.js`. Labels a tab renders without an
+English fallback were resolved through `src/locales/en-us.json`. No file was unreachable. Litefin
+is MPL-2.0: this file copies setting names, values and defaults, not code.
+
+How to read the columns:
+
+- **Key** is the browser storage key. `player:*` keys are `PlayerSettings` fields (stored under
+  that prefix); `plugin:enabled:<id>` is a plugin toggle.
+- **Litefin default** is what Litefin does with the key unset: `PlayerSettings` `DEFAULTS` for
+  `player:*`, the `LayoutManager` getter for `litefin:*`, the card renderer for card badges. Where
+  the tab's own fallback disagrees, the effective value is given and the list at the end of the
+  intro names the disagreement.
+- **Household** is the value in the household's Litefin export (kept outside this repo), `-` when
+  the export does not set the key, so the Litefin default is in effect.
+- **JellyRust** is exactly one status. Paths are relative to `rust-modules/src` (or `rust-modules/`
+  for `gfx/`).
+  - `exists: <where>` a JellyRust setting already does this.
+  - `fixed: <value> (<file>)` JellyRust hard-codes the behaviour and the catalogue proposes to keep
+    it: the setting only restyles a variant JellyRust draws one way (colour, shape, size, motion),
+    the TV fixes it, or JellyRust lacks the thing and the household runs it off.
+  - `new: S1` time format. `new: S2` a Jellyfin server-side `UserConfiguration` field.
+    `new: S3` a Display, Layout, Home, Details or Sidebar choice over code JellyRust has (it
+    changes what is shown, how much, in which order, or how focus behaves). `new: S4` the same for
+    OSD, Player, Subtitles, Performance and Controls. `new: S5` Seerr, `new: S6` MDBList, `new: S7`
+    the admin Libraries tab, `new: S9` accent colour, signature accent and rounded corners,
+    `new: S10` theme modes. `(today: ...)` after an S tag says what JellyRust does now.
+  - `feature: <name>` the setting needs drawing or behaviour JellyRust does not have; settings of
+    one feature share the name (see Feature groups). A setting whose other values need new
+    drawing is a feature even when JellyRust already draws the household's value.
+  - `out: owner` excluded by the owner: Backup & restore, the Litefin server plugin's merged
+    rows, anime markers (filler/canon and subbed/dubbed badges), the Home Screen Sections plugin.
+    Litefin at this commit renders no Trakt setting.
+  - `none: <reason>` the setting has no meaning in JellyRust.
+
+Where Litefin's tab and its runtime disagree on a default (the table gives the runtime value):
+Skip forward length (tab 30 s, `DEFAULTS` 10 s); Hide Favorite / Info / Back Button (tab off,
+`DEFAULTS` on for a TV); Swap Episode Title & Subtitle (tab on, card renderer off); Loading
+Indicator Style (tab Pulsing Dots, `LayoutManager` Rotating Ring); Buffer Gate (tab 0.3 s,
+`DEFAULTS` 10, which is not one of the tab's choices); Shadow Opacity (slider 100, `DEFAULTS` 20);
+PGS HDR Opacity (slider 70, `DEFAULTS` 80); Outline and Shadow Thickness (sliders 0.4 and 0.3,
+`DEFAULTS` 1.0); Max Streaming Bitrate (tab Auto, `DEFAULTS` 120 Mbps).
+
+Keys in the household export that are not settings rows: `litefin:serverUrl`,
+`litefin:serverNames`, `jellyfin-player-volume`, `serverPlugin:available:intro-skipper` (a probe
+cache). JellyRust settings with no Litefin counterpart: Back on Home, Unencrypted connections,
+Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailers automatically.
+
+## 1. Display
+
+| Setting (Litefin label) | Key | Values | Litefin default | Household | JellyRust |
+|---|---|---|---|---|---|
+| App Language | `app_language` | Litefin's UI languages | `en-us` | `pl` | exists: Settings > System > Language (be, en, es, pl, ru) |
+| Favorite Languages (modal) | `pref:favoriteLanguages` | any set of languages | all languages | - | new: S3 (today the language pickers list every server culture, `jf/preferences.rs`) |
+| Display Scale | `pref:displayScale` | auto, 0.67, 0.75, 0.8, 0.85, 0.9, 0.95, 1, 1.05, 1.1, 1.15, 1.2 | auto (1.0 on a TV) | - | none: JellyRust draws a fixed 1920x1080 native surface |
+| Fullscreen Mode (Android only) | - | on, off | - | - | none: Android only |
+| Text scale | `litefin:textScale` | 0.8 to 1.4 in 0.05 steps | 1.0 | - | fixed: 1.0, the `theme::size` ladder (`ui/theme.rs`) |
+| Layout Direction | `layout_direction` | auto, ltr, rtl | auto | - | none: no right-to-left locale ships and the text stack has no RTL |
+| App Font | `litefin:uiFont` | poppins, system, fallback-font, noto-arabic, roboto, google, typewriter, print, console, cursive, casual, smallcaps, silkscreen, space-grotesk, retrotech, kitty, inter, proxima, baloo, poiret-one, zen-kaku-gothic-new, opendyslexic, atkinson, manrope | default (Poppins) | - | fixed: Poppins (`pkg/appfont.ttf`, `gfx/src/text.rs`) |
+| Jellyfin Fallback Font File | `pref:jellyfinFallbackFont` | the server's fallback font files | none | - | fixed: bundled chain Poppins, Inter, Noto Sans CJK (`gfx/src/text.rs`) |
+| Icon Style | `pref:iconStyle` | default, material3 | default | - | fixed: JellyRust's own icon set (`ui/icons.rs`) |
+| Icon Variant Preference | `pref:iconVariant` | dynamic, outlined, filled | dynamic | - | fixed: dynamic, outline idle and filled when current or focused (`app/chrome.rs`) |
+| Image Quality | `pref:imageQuality` | low, medium-low, medium, medium-high, high, very-high, ultra, original | medium | - | fixed: every image is sized to the box it fills, quality 90 (`jf/images.rs`) |
+| Details Image Quality | `pref:detailsImageQuality` | default, then the eight presets | very-high | - | fixed: same rule as every image (`jf/images.rs`) |
+| Theme Mode | `litefin:themeMode` | black, ambient, ember, sunset, nocturne, abyss, cyberpunk, tinted, tinted-light, classic-dark, frost, paper, classic-light | black | - | new: S10 (today black, `gfx/src/gfx/tokens.rs` `NEUTRAL_500`) |
+| Theme Color (modal) | `litefin:themeColor` | the 50 swatches listed below | `#6b6ede` | - | new: S9 (today `#6b6ede`, `ui/theme.rs` `BRAND_FILL`) |
+| Lighter Background (tinted, tinted-light, classic-dark, classic-light only) | `litefin:lighterBackground` | on, off | off | - | new: S10 |
+| Override Theme Color (ember, sunset, frost, paper, nocturne, abyss, cyberpunk only) | `litefin:signatureAccent` | on, off | off | - | new: S9 |
+| Loading Indicator Style (modal) | `litefin:loaderStyle` | dots, ring, dual-ring, orbit, satellite, triple-ring, dotted-ring, eclipse-sweep, sonar-ring, push-pulse, horizontal-dots, pulsing-grid | ring | - | fixed: a ring of fading dots (`ui/widgets.rs` `Spinner`) |
+| Button Style | `litefin:buttonStyle` | theme-default, theme-inverted, monochrome-bw, monochrome-wb, white-accent, black-accent, accent-white, accent-black | theme-default | - | fixed: theme-default, accent fill (`ui/theme.rs` `BRAND_FILL`) |
+| Hide Unfocused Borders | `litefin:hideUnfocusedBorders` | on, off | off | - | fixed: idle controls are a `#222222` fill (`ui/theme.rs` `CONTROL_IDLE_FILL`) |
+| Focus Border Style | `litefin:focusBorderStyle` | hidden, follow-theme, inverted, white, black | hidden | - | fixed: hidden on primary buttons, lavender border on buttons, inputs and episode cards (`ui/theme.rs` `FOCUS_BORDER`) |
+| Hover Border Style | `litefin:hoverBorderStyle` | white, follow-theme, inverted, black, hidden | white | - | none: a pointer hover is focus in JellyRust's one focus engine |
+| Rounded Corners | `litefin:roundedCorners` | on, off | on | - | new: S9 (today on, `ui/theme.rs` `radius::BASE` 12, `radius::LG` 16) |
+| Time Format | `player:timeFormat` | 12h, 24h, none | 12h | `24h` | new: S1 (today 24h, `ui/widgets.rs` `clock_text`, `appkit/player_hud.rs` `clock_24h`) |
+| Time Source | `player:timeSource` | browser, os, server | browser | - | fixed: the TV's local time (`app/chrome.rs` `local_minute`) |
+| Timezone Offset (server time only) | `player:timeZoneOffset` | auto, UTC-12:00 to UTC+14:00 (38 offsets) | auto | - | none: only applies to the server time source |
+| Display time (screensaver delay) | `pref:screensaverDelay` | never, 1, 5, 10, 30 minutes | never | - | fixed: never, JellyRust has no screensaver (`app/boot.rs`) |
+| Screensaver style | `pref:screensaverType` | backdrop, logo, black | backdrop | - | feature: screensaver |
+| Backdrop dim level | `pref:backdropDimmer` | off, 10% to 90% | 30% | - | feature: screensaver |
+| Hide title and catchphrase | `pref:backdropHideText` | on, off | off | - | feature: screensaver |
+| Use Logo for Title | `pref:backdropUseLogo` | on, off | on | - | feature: screensaver |
+| Include music library | `pref:backdropIncludeMusic` | on, off | off | - | none: JellyRust does not browse music libraries (`jf/convert.rs` `section`) |
+| Prevent screensaver during playback (webOS) | `pref:suppressScreensaverOnPlayback` | on, off | off | - | fixed: webOS never blanks a foreground native app, playback included (`app/boot.rs`) |
+| Play Theme Songs | `pref:playThemeSongs` | on, off | off | - | feature: theme-songs |
+| Play Theme Songs Once | `pref:playThemeSongsOnce` | on, off | on | - | feature: theme-songs |
+| Theme Song Volume | `pref:themeSongVolume` | 10% to 100% | 30% | - | feature: theme-songs |
+| Wake-on-LAN on Startup | `pref:enableWolOnStartup` | on, off | off | - | feature: wake-on-lan |
+| Wake-on-LAN on Request Timeout | `pref:enableWolOnTimeout` | on, off | off | - | feature: wake-on-lan |
+| Wake-on-LAN on Server Discovery | `pref:enableWolOnServerScan` | on, off | off | - | feature: wake-on-lan |
+| Extended Wake-on-LAN Wait Time | `pref:enableWolExtendedWait` | on, off | off | - | feature: wake-on-lan |
+| Server MAC Address (any Wake-on-LAN on) | `pref:wolMacAddress` | text | empty | - | feature: wake-on-lan |
+
+## 2. Layout
+
+| Setting (Litefin label) | Key | Values | Litefin default | Household | JellyRust |
+|---|---|---|---|---|---|
+| Media Rows Layout | `pref:mediaRowsLayout` | classic, modern, expanded (Modern Cards), modern-posters, expanding | modern | `classic` | feature: rows-modern |
+| Use Backdrops Instead of Thumbs (expanding, expanded) | `pref:preferBackdropsOverThumbs` | on, off | off | - | feature: rows-modern |
+| Force Expandable Posters (expanding) | `pref:homeForceExpandablePosters` | on, off | off | - | feature: rows-modern |
+| Login Page Layout | `pref:loginPageLayout` | classic, modern | modern | `modern` | fixed: modern (`screens/jf_login.rs`) |
+| Default Library View Mode | `pref:defaultLibraryViewMode` | poster, small-poster, thumb, banner, list | poster | - | feature: library-view-modes |
+| Default Items Per Row | `pref:defaultLibraryGridColumns` (and `:<mode>`) | poster 4-7, small 8/9/10/12, thumb 3-6, banner 2-3, list 1 | poster 7, small 9, thumb 4, banner 3 | - | new: S3 (today 7 posters, `ui/poster_grid.rs` `COLS`) |
+| Alphabet Selector Position | `pref:alphaPickerPosition` | top, right | top | - | fixed: top, one centred A-Z pill (`screens/library/rail.rs`) |
+| Card Size Scale | `pref:classicCardSizeScale` (also `expanded`, `modernPosters`, `modern`, `expanding` variants) | 100% to 150% | 100% classic, 120% others | - | fixed: 100% (`ui/card_row.rs` `RowStyle`) |
+| Card Label Scale | `pref:cardLabelScale` | 80% to 150% | 100% | - | fixed: 100% (`ui/card_row.rs` `TileLabel`) |
+| Swap Episode Title & Subtitle | `pref:swapEpisodeTitles` | on, off | off | - | new: S3 (today off, show name over episode name, `ui/card_row.rs`) |
+| Card Labels | `pref:cardLabelStyle` | default (title and subtitle), titleOnly, titleOnly2Lines, hidden | default | - | new: S3 (today title and subtitle, `ui/card_row.rs` `TileLabel`) |
+| Card Label Alignment | `pref:cardLabelAlign` | center, start, end | start | - | fixed: start (`ui/card_row.rs`) |
+| Loop Overflowing Text | `pref:loopOverflowingText` | on, off | on | - | new: S3 (today a focused title that overflows marquees once, `ui/marquee.rs`) |
+| Badge Style | `litefin:badgeStyle` | auto, tinted, dark | auto (tinted in classic) | - | fixed: tinted, the accent (`ui/theme.rs` `cards_lf::BADGE_FILL`) |
+| Show Rating Badges on Cards | `pref:cardRatingsEnabled` | on, off | off | - | fixed: off (`ui/widgets.rs` `card_badges`) |
+| Card Rating Source (ratings on) | `pref:cardRatingSource` | community, critic | community | - | fixed: off, no card ratings (`ui/widgets.rs` `card_badges`) |
+| Card Rating Icon (ratings on) | `pref:cardRatingIcon` | star, source, none | star | - | fixed: off, no card ratings (`ui/widgets.rs` `card_badges`) |
+| Hide Episode Counts | `pref:hideEpisodeCounts` | on, off | off | - | new: S3 (today the unplayed count shows, `ui/widgets.rs` `card_badges`) |
+| Hide Progress Bar | `pref:hideProgressBar` | on, off | off | - | new: S3 (today shown, `ui/widgets.rs` `progress_bar`) |
+| Show Version Counts | `pref:showMediaSourceCounts` | on, off | on | - | feature: card-badges |
+| Show Quality Badges | `pref:showQualityBadges` | on, off | off | `false` | fixed: off (`ui/widgets.rs` `card_badges`) |
+| Show Episode Badges | `pref:useEpisodeBadges` | on, off | on | - | new: S3 (today on, `ui/widgets.rs` `episode_code`) |
+| Show Filler & Canon Badges | `pref:showAnimeContentBadges` | on, off | off | - | out: owner |
+| Show Subbed & Dubbed Badges | `pref:showAudioBadges` | on, off | off | - | out: owner |
+| Show Season Badges | `pref:useSeasonBadges` | on, off | off | - | fixed: off (`ui/widgets.rs` `card_badges`) |
+| Show Favorite Badges | `pref:showFavoriteBadges` | on, off | off | - | fixed: off (`ui/widgets.rs` `card_badges`) |
+
+## 3. Home
+
+| Setting (Litefin label) | Key | Values | Litefin default | Household | JellyRust |
+|---|---|---|---|---|---|
+| Initial Focus (hero on) | `pref:homeInitialFocus` | first-row, carousel | first-row | - | new: S3 (today the hero, `screens/home/mod.rs`) |
+| Home Rows Limit | `pref:homeRowsLimit` | 8, 10, 12, 15, 20, 25, 30, 50, 100, 200 | 12 | - | new: S3 (today 12, `catalog_fetch.rs` `HUB_FETCH_COUNT`) |
+| Merge Continue Watching & Next Up | `pref:mergeResumeNextUp` | on, off | on when the Litefin server plugin is present, else off | - | out: owner |
+| Enable Recommendation Rows | `pref:enableRecommendationRows` | on, off | off | - | feature: reco-rows |
+| Because You Watched Rows | `pref:becauseYouWatched` | on, off | off | - | feature: reco-rows |
+| Actor Recommendation Row | `pref:recoActors` | on, off | off | - | feature: reco-rows |
+| Director Recommendation Row | `pref:recoDirectors` | on, off | off | - | feature: reco-rows |
+| Studio Recommendation Row | `pref:recoStudios` | on, off | off | - | feature: reco-rows |
+| Genre Recommendation Row | `pref:recoGenres` | on, off | off | - | feature: reco-rows |
+| Recommendation Rows Per Type | `pref:recommendationRowCount` | 1, 2, 3 | 1 | - | feature: reco-rows |
+| Enable Collection Rows in Home Screen | `pref:enableCollectionRows` | on, off | off | - | feature: collection-rows |
+| Trending Movies Collection | `pref:trendingMoviesCollection` | none, auto, top-rated, a collection | none | - | feature: collection-rows |
+| Trending Series Collection | `pref:trendingSeriesCollection` | none, auto, top-rated, a collection | none | - | feature: collection-rows |
+| Use Collection Name as Header | `pref:useTrendingCollectionName` | on, off | off | - | feature: collection-rows |
+| Additional Collections on Home Screen (modal) | `pref:customCollectionRows` | collections and playlists | none | - | feature: collection-rows |
+| Prefer Episode Images | `pref:preferEpisodeImagesLocal` | on, off | off | - | new: S3 |
+| Max days in Next Up | `pref:nextUpMaxDays` | unlimited, 1-7, 14, 21, 28, 30, 60, 90, 180, 365 days | 365 | - | new: S3 (today 365, `jf/api.rs` `NEXT_UP_DAYS`) |
+| Hide played from Recently Added | `pref:hidePlayedInLatest` (writes the server's `HidePlayedInLatest`) | on, off | the server value | - | new: S2 |
+| Library Thumbnails | `pref:libraryThumbMode` | off (from Jellyfin), static, dynamic (random backdrop) | off | - | feature: library-tiles |
+| Regenerate Thumbnails (static only) | - (action) | - | - | - | feature: library-tiles |
+| Hide Library Labels | `pref:hideLibraryLabels` | on, off | off | - | new: S3 |
+| Hide Live TV from My Media | `pref:hideLiveTvInMyMedia` | on, off | off | `true` | fixed: hidden, My Media lists only libraries JellyRust opens (`jf/api.rs` `home_shelves`) |
+| Default Live TV Tab | `pref:defaultLiveTvTab` | suggestions, guide, channels | suggestions | - | none: JellyRust has no Live TV |
+| Hero Carousel | `pref:heroCarousel` | on, off | on | - | new: S3 (today always on) |
+| Hero Style | `pref:heroCarouselStyle` | banner, semi-immersive, immersive, immersive-performance | immersive-performance | - | feature: hero-variants |
+| Compact Mode | `pref:heroCarouselCompact` | on, off | on | `false` | feature: hero-variants |
+| Hero Background Quality | `pref:heroImageQuality` | default, then the eight image presets | default | - | fixed: sized to the box it fills (`jf/images.rs`) |
+| Carousel Switch Timer | `pref:heroCarouselInterval` | 2, 4, 5, 8, 10, 15, 20, 25, 30, 40, 60 s | 8 s | - | new: S3 (today 8 s, `screens/home/mod.rs` `HERO_AUTO_S`) |
+| Carousel Item Count | `pref:heroCarouselCount` | 1-10, 12, 15, 20, 25, 30 | 5 | - | new: S3 (today 5, `catalog_fetch.rs` `JF_HERO_COUNT`) |
+| Show MDB Ratings & Awards (MDBList plugin on) | `pref:heroCarouselMdbList` | on, off | on | - | new: S6 |
+| Ignore Watched Content | `pref:heroCarouselIgnoreWatched` | on, off | off | - | new: S3 (today watched titles included, `jf/api.rs` `hero_query`) |
+| Use Text Titles | `pref:heroCarouselTextTitle` | on, off | off | - | new: S3 (today the logo, `screens/home/mod.rs` `HERO_LOGO`) |
+| Text Vignette Contrast | `pref:heroCarouselVignette` | transparent, 10% to 90% | 70% | - | fixed: one backdrop mask (`ui/landing_hero.rs` `MASK_X`, `MASK_Y`) |
+| Enable Zoom Effect | `pref:heroCarouselZoom` | on, off | off | `true` | fixed: on, 1.08 over 12 s (`ui/landing_hero.rs` `ZOOM_MAX`, `ZOOM_S`) |
+| BlurHash Color Fill | `pref:heroCarouselBlurhashFill` | on, off | off | - | fixed: on, the ambient corners come from the BlurHash (`jf/blurhash.rs`) |
+| Indicator Style | `pref:heroCarouselIndicatorStyle` | dots, lines, progress | dots | - | fixed: dots (`ui/widgets.rs` `PageDots`) |
+| Indicator Animation | `pref:heroCarouselIndicatorAnimation` | on, off | on | - | fixed: off, static dots (`ui/widgets.rs` `PageDots`) |
+| Home Screen Layout (order and visibility of every row) | `pref:homeLayout` | per row: up, down, hide | the server's view order | - | feature: home-layout-editor |
+| Home Screen Sections rows in the layout editor | `pref:homeLayout` | per row: up, down, hide | - | - | out: owner |
+
+## 4. Details Page
+
+| Setting (Litefin label) | Key | Values | Litefin default | Household | JellyRust |
+|---|---|---|---|---|---|
+| Movies & Series Details Layout | `pref:detailsLayout` | posterLeft, posterRight, backdropMinimal, backdropLeft | posterLeft | - | feature: details-layouts |
+| Seasons & Episodes Details Layout | `pref:seasonEpisodeDetailsLayout` | same four | the movies layout | - | feature: details-layouts |
+| Episode Layout | `pref:episodeLayout` | grid, list | list | - | feature: details-layouts |
+| Score Visibility | `pref:scoreVisibility` | all, mystery (hide all), watched | all | - | new: S3 (today all, `screens/detail/hero.rs` `meta_runs`) |
+| Title and Icon Style (poster layouts) | `pref:detailsTitleStyle` | both, logo-only, text-only | both | - | new: S3 |
+| Overview Max Lines | `pref:detailsOverviewMaxLines` | 2-8, 10, 12, unlimited | 6 | - | new: S3 (today 6, `ui/detail_layout.rs` `OVERVIEW_LINES`) |
+| Always Show Detailed View Button | `pref:detailsAlwaysShowSeeMore` | on, off | off | - | new: S3 (today the Show more pill, `screens/detail/about.rs`) |
+| Hide Ghost Mode Button | `pref:hideGhostMode` | on, off | off | - | feature: ghost-mode |
+| Show Button Names Tooltip | `pref:showActionTooltips` | hidden, floating, cards | floating | - | new: S3 |
+| Hide Original Language Title | `pref:hideOriginalTitle` | on, off | off | - | new: S3 (today shown when it differs, `screens/detail/hero.rs` `original_title`) |
+| Use Secondary Color for Episode Info | `pref:secondaryTitleSecondaryColor` | on, off | on | - | new: S3 |
+| Show Awards Badges (MDBList plugin on) | `pref:showMdbAwards` | on, off | on | - | new: S6 |
+| Show Dates | `pref:showDates` (older `pref:showAddedDate`, `pref:showDateAired`) | none, both, added, aired | none | both (`pref:showAddedDate=true`, `pref:showDateAired=true`) | new: S3 (today both, `screens/detail/hero.rs` `meta_runs`) |
+| Include Year in Dates | `pref:showDatesIncludeYear` | on, off | off | - | new: S3 (today the locale's date, `ui/fmt.rs` `pretty_date`) |
+| Show Technical Details | `pref:showTechnicalDetails` | on, off | on | - | new: S3 (today on, the hero's tech pills, `screens/detail/hero.rs`) |
+| Show Filler & Canon Badges | `pref:detailsShowAnimeContentBadges` | on, off | off | - | out: owner |
+| Show Subbed & Dubbed Badges | `pref:detailsShowAudioBadges` | on, off | off | - | out: owner |
+| Rich Metadata Display | `pref:richMetadataStyle` | all, genres-studios-writers, genres-writers, genres-only, none | genres-studios-writers | - | new: S3 (today genres, directors and writers, `screens/detail/about.rs`) |
+| Include Current Episode in More From Season | `pref:includeCurrentEpisodeInMoreFromSeason` | on, off | off | - | feature: details-sections |
+| Hide Next Up | `pref:hideNextUpSection` | on, off | off | - | feature: details-sections |
+| Hide Cast & Guest Stars | `pref:hideCastSection` | on, off | off | - | new: S3 (today shown, `screens/detail/cast.rs`) |
+| Hide More Like This | `pref:hideSimilarSection` | on, off | off | - | new: S3 (today shown, `screens/detail/related.rs`) |
+| Show streaming services | `pref:showWatchProviders` | on, off | off | - | new: S5 |
+| Seerr Recommendations | `pref:SeerrRecommendations` | on, off | on | - | new: S5 |
+| Streaming availability country | `pref:watchProviderRegion` | two-letter country codes | `IT` | - | new: S5 |
+
+## 5. Sidebar
+
+| Setting (Litefin label) | Key | Values | Litefin default | Household | JellyRust |
+|---|---|---|---|---|---|
+| Sidebar Layout | `pref:sidebarLayoutMode` | classic, modern, modern-collapsed, floating-buttons, floating-island | modern-collapsed | - | feature: sidebar-layouts |
+| Sidebar Mode | `pref:sidebarMode` | shown, collapsed, hidden, mixed (hidden in details) | shown | - | new: S3 (today shown on every rail page) |
+| Sidebar Items Alignment | `pref:sidebarItemsAlign` | top, center, bottom | center | - | fixed: center (`ui/theme.rs` `sidebar`) |
+| Initial Sidebar Focus | `pref:sidebarLayout` (`defaultFocus`) | any visible item | home | - | new: S3 |
+| Sidebar Selected Color | `litefin:sidebarSelectedColor` | white, accent, grey, black | white | - | fixed: white (`ui/theme.rs` `sidebar::ICON_ACTIVE`) |
+| Sidebar Unselected Color | `litefin:sidebarUnselectedColor` | grey, white, black, accent | grey | - | fixed: grey `#bcbebf` (`ui/theme.rs` `sidebar::ICON_IDLE`) |
+| Collapsed Sidebar Color | `pref:collapsedSidebarColor` | theme, black, semi, tinted-semi, transparent | transparent | - | fixed: transparent, the rail has no plate (`ui/theme.rs` `sidebar`) |
+| Expanded Sidebar Color | `pref:expandedSidebarColor` | theme, black, semi, tinted-semi, transparent | theme | - | fixed: the rail never expands, focus shows a label pill (`ui/theme.rs` `sidebar::LABEL_FILL`) |
+| Bottom Nav Bar Color (mobile) | `pref:bottomNavBarColor` | same five | theme | - | none: the mobile bottom bar only |
+| Litefin Logo | `pref:logoSettings` | visible, settings, home, hidden | visible | - | new: S3 |
+| Keep Dedicated Sidebar Button (logo mapped) | `pref:keepSidebarNavButton` | on, off | off | - | new: S3 |
+| Sidebar Back Button | `pref:sidebarBackButton` | auto (desktop and web only), all, disabled | auto | - | fixed: none on a TV, BACK is the remote key (`app/chrome.rs`) |
+| Sidebar Icon Shadows | `pref:sidebarIconShadows` | none, shadow | none | - | fixed: none (`ui/widgets.rs` `draw_rail_item`) |
+| Sidebar Logo Color | `litefin:sidebarLogoColor` | icon-colors, follow-theme, white, black | icon-colors | - | fixed: the JellyRust mark as drawn (`ui/widgets.rs`) |
+| Disable Sidebar Animation | `pref:disableSidebarAnimation` | on, off | off | - | fixed: the focused icon pops 1.08 (`ui/theme.rs` `sidebar::FOCUS_SCALE`) |
+| Show Collapsed Library Icons | `pref:showCollapsedLibraryIcons` | on, off | off | - | fixed: off, one Libraries item opens a popover (`app/chrome.rs`) |
+| Hide Sidebar Library Header | `pref:hideSidebarLibraryHeader` | on, off | off | - | fixed: libraries live in the Libraries popover (`app/chrome.rs`) |
+| Sidebar Order | `pref:sidebarLayout` (`items`) | per item: up, down, hide | user, home, discover, favorites, search, random, syncplay, livetv (hidden), settings, libraries | - | new: S3 (today Home, Favorites, Search, Random, Libraries, Settings, `app/chrome.rs`) |
+| My Media Order | `pref:sidebarLayout` (`libraryItems`) | per library: up, down, hide | the server's view order | - | new: S3 (today the server's order) |
+
+## 6. Player OSD
+
+| Setting (Litefin label) | Key | Values | Litefin default | Household | JellyRust |
+|---|---|---|---|---|---|
+| OSD Layout | `player:osdLayout` | left, centered, hidden (stealth, hold Down) | left | - | fixed: left (`appkit/player_hud.rs` `LEFT_GROUP`, `RIGHT_GROUP`) |
+| OSD Buttons Location | `player:osdButtonsLocation` | above, below | above | - | fixed: above the seek bar (`appkit/player_hud.rs` `ROW_Y`) |
+| OSD Background Gradient Opacity | `player:osdGradientOpacity` | 0 to 100, step 5 | 75 | - | fixed: 75% (`ui/theme.rs` `osd::GRADIENT_FROM`) |
+| Hide Favorite Button | `player:osdHideFavorite` | on, off | on | - | fixed: no favourite button (`appkit/player_hud.rs`) |
+| Hide Info Button | `player:osdHideInfo` | on, off | on | - | fixed: no info button in the row (`appkit/player_hud.rs` `RIGHT_GROUP`) |
+| Hide Back Button | `player:osdHideBackButton` | on, off | on (TV) | - | fixed: no back arrow, BACK is the remote key (`appkit/player_hud.rs`) |
+| Combine Navigation Buttons | `player:osdCombineSkipButtons` | on, off | off | - | fixed: separate buttons (`appkit/player_hud.rs` `LEFT_GROUP`) |
+| OSD Focus Restore | `player:osdFocusRestoreMode` | always, timeout, remember, seekbar | always | - | new: S4 |
+| OK Shows OSD Only | `player:okShowOsdOnly` | on, off | off | - | new: S4 (today OK on a hidden transport toggles play and pause, `screens/player/mod.rs`) |
+| Colored Buttons Reveal OSD | `player:osdColorButtonsReveal` | on, off | on | - | feature: remote-colour-buttons |
+| Hide Progress and Time on Seekbar | `player:osdHideUnfocusedProgress` | on, off | off | - | new: S4 |
+| Hide Ends At | `player:osdHideEndsAt` | on, off | off | - | new: S4 (today shown, `appkit/player_hud.rs` `ends_at_minutes`) |
+| Enable Player Cursor | `player:enableMagicCursor` | on, off | on | - | new: S4 |
+| Playback Screen Lock | `player:enableScreenLock` | on, off | off | - | fixed: off, no lock control (`appkit/player_hud.rs`) |
+| Hover Trickplay | `player:enableHoverTrickplay` | on, off | off | - | fixed: off (`appkit/scrub_preview.rs`) |
+| OSD HDR Darker White | `player:osdHdrDarkerWhite` | on, off | on | - | feature: hdr-dimming |
+| Show Logo in OSD | `player:osdShowLogo` | on, off | off | - | new: S4 (today the text title, `appkit/player_hud.rs` `draw_header`) |
+| OSD Logo Size (logo on) | `player:osdLogoSize` | small, medium, large, extralarge, xxl | medium | - | new: S4 |
+| Hide Year in OSD | `player:osdHideYear` | on, off | off | - | new: S4 |
+| Hide Show Name | `player:osdHideShowName` | on, off | off | - | new: S4 |
+| Time Display Mode | `player:osdTimeDisplayMode` | total, remaining, both | total | - | new: S4 (today total, `appkit/player_hud.rs`) |
+| OSD Track Menu Opacity | `player:osdTrackMenuBgOpacity` | 0 to 100, step 5 | 85 | - | fixed: 85% (`ui/theme.rs` `osd::TRACK_MENU_DIM`) |
+| OSD Button Style | `litefin:osdButtonStyle` | follow-global, then the eight button styles | follow-global | - | fixed: accent fill (`ui/theme.rs` `osd::BUTTON_FOCUS_FILL`) |
+| OSD Focus Border Style | `litefin:osdFocusBorderStyle` | follow-global, hidden, follow-theme, inverted, white, black | follow-global | - | fixed: no border (`ui/theme.rs` `osd`) |
+| OSD Button Shape | `litefin:osdButtonShape` | circle, rounded-square, squircle, organic-leaf, hexagon, outline, icon-only | circle | - | fixed: circle (`ui/theme.rs` `osd::BUTTON_D`) |
+| OSD Unfocused Button Style | `litefin:osdUnfocusedButtonStyle` | icon-only, outline, semi-transparent | icon-only | - | fixed: icon-only (`ui/theme.rs` `osd::BUTTON_IDLE_INK`) |
+| OSD Seek Bar Thumb Color | `litefin:osdSeekBarThumbColor` | white, black, theme-accent, theme-inverted | white | - | fixed: white (`ui/theme.rs` `osd::THUMB_INK`) |
+| OSD Seek Bar Progress Color | `litefin:osdSeekBarProgressColor` | theme-accent, white, black, theme-inverted | theme-accent | - | fixed: the accent (`ui/theme.rs` `osd::SEEK_FILL`) |
+| Up Next Style | `player:nextUpDialogStyle` | normal, no_image, compact, button | normal | - | fixed: normal, still plus countdown (`appkit/up_next.rs`) |
+| Up Next Scale | `player:nextUpDialogScale` | 0.5, 0.75, 1.0, 1.25, 1.5 | 1.0 | - | fixed: 1.0 (`appkit/up_next.rs`) |
+
+## 7. Playback
+
+| Setting (Litefin label) | Key | Values | Litefin default | Household | JellyRust |
+|---|---|---|---|---|---|
+| Player Backend | `player:playerBackend` | auto, webos (LG Native), html5 on webOS | auto (webos) | - | fixed: the native Starfish/ACB video plane (`player/`, the repository's `src/starfish.c`) |
+| Instant Playback (Prewarm) | `player:enablePrewarm` | on, off | on | - | new: S4 |
+| Await Tracks Before Playback | `player:awaitTracksBeforePlayback` | on, off | off (on for Tizen) | - | new: S4 |
+| Prefer Direct Play Audio | `player:preferDirectPlayAudio` | on, off | on | - | new: S4 |
+| Tunneled Video Playback (Android) | `player:enableTunneling` | on, off | off | - | none: Android only |
+| Audio Offload (Android) | `player:enableAudioOffload` | on, off | on | - | none: Android only |
+| Match Display Refresh Rate (Android) | `player:autoRefreshRate` | on, off | off | - | none: Android only |
+| Auto-Switch for Interlaced Content (Tizen) | `player:interlacedBackendFallback` | on, off | on | - | none: Tizen only |
+| Confirm before exiting player | `player:confirmExitPlayer` | on, off | off | - | fixed: off, BACK closes the player (`screens/player/mod.rs`) |
+| Confirm seeking with OK | `player:confirmSeekWithOK` | on, off | off | - | new: S4 |
+| Pause playback while scrubbing | `player:pausePlaybackOnScrub` | on, off | on | - | new: S4 |
+| Accelerate seek speed | `player:enableSeekAcceleration` | on, off | on | - | new: S4 (today on, `appkit/player_hud.rs` `SCRUB_ACCEL`) |
+| Reset seek speed on direction change | `player:resetSeekSpeedOnDirectionChange` | on, off | off | - | new: S4 |
+| Preferred audio language (modal) | `pref:audioLang` | none, the server's languages | none | `pol` | exists: Audio & subtitles > Preferred audio language (server `AudioLanguagePreference`, `jf/preferences.rs`) |
+| Audio fallback languages 1 to 3 (same modal) | `pref:audioLangFallback1`, `2`, `3` | none, the server's languages | none | - | feature: audio-fallbacks |
+| Skip forward length | `player:skipForwardLength` | 5, 10, 15, 20, 30, 60 s | 10 s | - | exists: Video & playback > Skip interval (one value for both directions, `catalog/session.rs` `SkipInterval`) |
+| Skip back length | `player:skipBackLength` | 5, 10, 15, 20, 30, 60 s | 10 s | - | exists: Video & playback > Skip interval (shared with forward) |
+| Resume rewind | `player:resumeRewindLength` | none, 5, 10, 15, 20, 30 s | none | - | new: S4 (today none, 5 s only after an OS suspend, `player/lifecycle.rs` `RESUME_REWIND_NS`) |
+| Play next episode automatically | `player:enableNextEpisodeAutoPlay` | on, off | on | - | exists: Video & playback > Next episode (Up Next countdown, After credits, Off) |
+| Mark as Watched Threshold | `player:watchedThreshold` | server (MaxResumePct), 80, 85, 90, 95, 100 | 80 | - | new: S4 (today the server's MaxResumePct, `app/playback.rs`) |
+| Show Up Next dialog | `player:enableNextUpDialog` | on, off | on | - | exists: Video & playback > Next episode (Up Next countdown or After credits) |
+| Up Next Trigger Point | `player:nextUpTriggerMode` | default (chapters, else time), time_fallback, seconds_20, seconds_30 | default | - | new: S4 (today the final credits segment, `appkit/up_next.rs`) |
+| Thumbnail Preview | `player:enableTrickplay` | on, off | on | - | new: S4 (today on, `appkit/scrub_preview.rs`, `jf/trickplay.rs`) |
+| Seek with Arrows | `player:seekWithArrows` | on, off | on | - | exists: Video & playback > Instant D-pad seeking |
+| Pin Subtitle Offset | `player:keepFocusOnSubtitleOffset` | on, off | on | - | new: S4 (today the Timing capsule, `appkit/timing_capsule.rs`) |
+| Maximum Allowed Video Transcoding Resolution | `player:maxResolution` | auto, 8K, 4K, 1080p, 720p | auto | - | exists: Video & playback > Default quality (`catalog/session.rs` `PlaybackQuality`) |
+| Max Streaming Bitrate | `player:maxBitrateInternet` | auto, 120, 80, 60, 40, 30, 20, 15, 10, 8, 6, 4, 3, 2, 1.5, 1 Mbps, 750, 500 kbps | 120 Mbps | - | exists: Video & playback > Default quality (one ladder of resolution and bitrate) |
+| Maximum Audio Channels | `player:allowedAudioChannels` | auto, 7.1, 5.1, 2.0, 1.0 | auto | - | new: S4 (today the TV's probed count, `catalog/capabilities.rs` `max_audio_channels`) |
+| Transcoding Max Audio Channels | `player:transcodeMaxAudioChannels` | auto, 7.1, 5.1, 2.0, 1.0 | auto | - | new: S4 |
+| Disable VBR audio encoding (not on the Tizen backend) | `player:disableVbrAudio` | on, off | off | - | new: S4 |
+| Audio Normalization (not on the Tizen backend) | `player:audioNormalization` | Off, TrackGain, AlbumGain | TrackGain | - | exists: player Audio menu > Normalize loudness (`catalog/params.rs` `AudioEnhancements`) |
+| Segment Data Source | `player:skipSegmentSource` | both (server plugin and chapters), server, chapters | both | - | new: S4 (today the server's MediaSegments only, `jf/convert.rs` `markers`) |
+| Intro Segment | `player:skipActionIntro` | None, AskToSkip, Skip | AskToSkip | - | new: S4 (today AskToSkip, `appkit/skip_pill.rs`) |
+| Credits Segment | `player:skipActionOutro` | None, AskToSkip, Skip | AskToSkip | - | new: S4 (today AskToSkip plus Up Next, `appkit/skip_pill.rs`) |
+| Recap Segment | `player:skipActionRecap` | None, AskToSkip, Skip | None | - | new: S4 (today dropped, `jf/convert.rs` `markers`) |
+| Preview Segment | `player:skipActionPreview` | None, AskToSkip, Skip | None | - | new: S4 (today dropped, `jf/convert.rs` `markers`) |
+| HEVC (H.265) Force State | `player:enableHEVC` | auto, enable, disable | auto | - | fixed: auto, the firmware probe (`catalog/capabilities.rs`) |
+| HDR Force State | `player:enableHDR` | auto, enable, disable | auto | - | fixed: auto, the panel's `supportHDR` (`catalog/capabilities.rs`) |
+| Dolby Vision Force State | `player:enableDolbyVision` | auto, enable, disable | auto | - | fixed: auto, the webOS probe (`catalog/capabilities.rs`) |
+| AV1 Decode Force State | `player:enableAV1` | auto, enable, disable | auto | - | fixed: auto (`catalog/capabilities.rs`) |
+| VP9 Decode Force State | `player:enableVP9` | auto, enable, disable | auto | - | fixed: auto (`catalog/capabilities.rs`) |
+| DTS Passthrough Force State | `player:enableDts` | auto, enable, disable | auto | - | fixed: auto (`catalog/capabilities.rs`) |
+| TrueHD Passthrough Force State | `player:enableTrueHd` | auto, enable, disable | auto | - | fixed: auto (`catalog/capabilities.rs`) |
+| Transcode Audio Codec | `player:transcodeAudioCodec` | auto (prefer E-AC3), prefer_ac3, prefer_aac, force_eac3, force_ac3, force_aac, force_mp3 | auto | - | new: S4 (today AC3, E-AC3, AAC, DTS as the TV takes them, `catalog/capabilities.rs` `transcode_audio_codecs`) |
+| EAC3 (Dolby Digital Plus) Force State | `player:enableEac3` | auto, enable, disable | auto | - | fixed: auto (`catalog/capabilities.rs`) |
+| MP2 Audio Force State | `player:enableMp2` | auto, enable, disable | auto | - | fixed: auto (`catalog/capabilities.rs`) |
+| FLAC in Video Passthrough (Tizen) | `player:enableFlacInVideo` | on, off | off | - | none: Tizen only |
+| PCM in Video Passthrough (Tizen) | `player:enablePcmInVideo` | on, off | off | - | none: Tizen only |
+| Prefer fMP4 HLS Container | `player:enableFmp4HlsContainer` | on, off | off | - | fixed: MPEG-TS segments (`jf/playback.rs` `profile`) |
+| Force fMP4 HLS Container | `player:forceFmp4HlsContainer` | on, off | off | - | fixed: MPEG-TS segments (`jf/playback.rs` `profile`) |
+| Force Transcode | `player:forceTranscode` | on, off | off | - | exists: Video & playback > Direct Play: Disabled |
+| Remux MKV to MP4 | `player:remuxMkvToMp4` | on, off | off | - | none: JellyRust demuxes MKV itself with its bundled FFmpeg |
+| Force Direct Play | `player:forceDirectPlay` | off, video, audio, all | off | - | exists: Video & playback > Direct Play: Force Direct Play (all only) |
+| Auto-Fallback to Transcode | `player:autoTranscodeOnError` | on, off | on | - | exists: Video & playback > Direct Play (Auto falls back, Force does not) |
+| Trailer Playback | `player:trailerPlaybackMode` | internal_proxy, internal_iframe, external | internal_proxy (webOS) | - | fixed: the server's local trailers on the native plane (`screens/detail/trailer.rs`, `jf/api.rs`) |
+| Auto-play local, then online | `player:trailerAutoChain` | on, off | off | - | none: online trailers would dial a peer other than the Jellyfin server |
+| Enable Background Service | `player:enableBackgroundService` | on, off | on | - | none: a webOS JS service for Litefin's proxy playback |
+| Buffer Gate (webOS backend) | `player:webosBufferGate` | 0.05, 0.1, 0.3, 0.5, 1, 2, 3, 5 s | 10 | - | none: tunes Litefin's web media element; JellyRust feeds its own buffer (`player/`) |
+| Stall Recovery Timeout (webOS backend) | `player:webosStallRecovery` | 250, 500, 1000, 2000, 3000, 5000, 8000, 10000 ms | 8000 ms | - | none: tunes Litefin's web media element |
+| Segment Length (webOS backend, transcodes only) | `player:webosSegmentLength` | 1-6, 8, 10, 12, 15 s | 6 s | - | fixed: set per playback plan, progressive MKV or fixed-length HLS (`jf/playback.rs` `TranscodeDelivery`) |
+| Initial Buffer, Resume Buffer, Segment Length (Tizen backend) | `player:tizenInitialBuffer`, `player:tizenResumeBuffer`, `player:tizenSegmentLength` | 1-15 s | 6, 4, 6 s | - | none: Tizen only |
+| Max Buffer Length, Max Max Buffer Length, Segment Length (HTML5 backend) | `player:html5MaxBufferLength`, `player:html5MaxMaxBufferLength`, `player:html5SegmentLength` | seconds | 60, 120, 2 s | - | none: the HTML5 backend only |
+
+## 8. Subtitles
+
+| Setting (Litefin label) | Key | Values | Litefin default | Household | JellyRust |
+|---|---|---|---|---|---|
+| Preferred Subtitle Language | `pref:subtitleLang` | none, the server's languages | none | `pol` | exists: Audio & subtitles > Subtitle language (server `SubtitleLanguagePreference`) |
+| Subtitle Playback Mode | `player:subtitleMode` | Default, Smart, OnlyForced, Always, None | Default | - | exists: Audio & subtitles > Subtitles (server `SubtitleMode`) |
+| Subtitle Delivery | `player:subtitleBurnIn` | client, allcomplex, all | client | - | fixed: client rendering, the server burns in only what the player cannot draw (`player/CLAUDE.md`, `jf/playback.rs`) |
+| Remember Tracks for Session | `player:rememberTracksForSession` | on, off | on | - | exists: Audio & subtitles > Remember audio choice, Remember subtitle choice (server, per item) |
+| Prefer External Subtitles | `player:preferExternalSubtitles` | on, off | off | - | new: S4 |
+| Disable ASS Styling | `player:disableAssStyling` | on, off | off | - | new: S4 (today authored ASS keeps its styling, `player/ass.rs`) |
+| ASS Subtitle Renderer | `player:assRenderer` | libass-wasm, libjass, assjs | libass-wasm | `libass-wasm` | none: JellyRust renders every text track with native libass (`player/ass.rs`) |
+| Drop ASS Animations | `player:subtitleAssDropAnimations` | on, off | off | - | none: a workaround for the WASM/JS engines |
+| Subtitle Canvas Scale (libass-wasm) | `player:subtitleAssPrescaleFactor` | 0.5 to 1.0 | 0.8 | - | none: the WASM engine's canvas buffer |
+| PGS Subtitle Engine | `player:pgsPlaybackMode` | client, burn, disable | client | - | fixed: client decode over the video (`player/CLAUDE.md`, `appkit/player_hud.rs` `sub_screen_rect`) |
+| Subtitle Font | `player:subtitleFont` | default, fallback-font, poppins, roboto, google, inter, proxima, noto-arabic, typewriter, print, console, cursive, casual, smallcaps, silkscreen, space-grotesk, retrotech, kitty, baloo, poiret-one, zen-kaku-gothic-new, opendyslexic, atkinson, manrope | default (system sans) | - | fixed: Inter with per-script Noto faces (`player/ass/fonts.rs`) |
+| Text Size | `player:subtitleSize` | small, medium, mediumlarge, large, larger, extralarge, custom | medium | - | exists: Video & playback > Subtitle size (Small, Medium, Large, Extra Large) |
+| Custom Size (custom only) | `player:subtitleSizeCustomValue` | 1 to 20 vh | 5 | - | new: S4 |
+| Vertical Position | `player:subtitleVerticalPosition` | bottom low, bottom standard, bottom high, top, top low, custom | bottom standard | - | exists: Video & playback > Subtitle position (Low, Middle, High) |
+| Absolute Position (custom only) | `player:subtitleVerticalPositionCustom` | 0 to 100 | 10 | - | new: S4 |
+| Subtitle OSD Dodging | `player:subtitleOsdDodging` | on, off | on | - | fixed: on, the HUD lifts bottom text (`appkit/player_hud.rs` `CAPSULE_BOTTOM_Y`) |
+| Overlapping Subtitles & Signs | `player:subtitleOverlappingCues` | on, off | on | - | fixed: on, libass draws concurrent events (`player/ass.rs`) |
+| Font Weight | `player:subtitleWeight` | normal, bold | normal | - | fixed: bold (`player/text_ass.rs` `header`) |
+| SDR Text Color | `player:subtitleTextColor` | white, light grey, dark grey, black, yellow, cyan, blue | white | - | exists: player Subtitles menu > Style > Color (white and five greys, `catalog/session.rs` `SubtitleTone`) |
+| HDR Text Color | `player:subtitleTextColorHdr` | same seven | white | - | feature: hdr-dimming |
+| Override Colors | `player:subtitleOverrideColors` | on, off | on | - | new: S4 |
+| SDR Text Opacity | `player:subtitleTextOpacity` | 0 to 100 | 100 | - | new: S4 (today opaque, `player/text_ass.rs` `header`) |
+| HDR Text Opacity | `player:subtitleTextOpacityHdr` | 0 to 100 | 100 | - | feature: hdr-dimming |
+| PGS SDR Opacity | `player:subtitlePgsOpacity` | 0 to 100 | 100 | - | new: S4 |
+| PGS HDR Opacity | `player:subtitlePgsOpacityHdr` | 0 to 100 | 80 | - | feature: hdr-dimming |
+| Background Color | `player:subtitleTextBackground` | none, then the seven colours | none | - | new: S4 (today none, `player/text_ass.rs` `header`) |
+| Background Opacity | `player:subtitleBackgroundOpacity` | 0 to 100 | 100 | - | new: S4 |
+| Shadow Style | `player:subtitleDropShadow` | none, uniform, border, uniform_border, dropshadow, raised, depressed | uniform | - | fixed: a 2 px black outline, no shadow (`player/text_ass.rs` `header`) |
+| Border Width (border styles) | `player:subtitleBorderWidth` | 1 to 20 | 3 | - | fixed: 2 (`player/text_ass.rs` `header`) |
+| Border Opacity | `player:subtitleBorderOpacity` | 0 to 100 | 100 | - | fixed: 85% (`player/text_ass.rs` `header`) |
+| Shadow Color | `player:subtitleDropShadowColor` | the seven colours, red, green, magenta, grey | black | - | fixed: black (`player/text_ass.rs` `header`) |
+| Shadow Opacity | `player:subtitleDropShadowOpacity` | 0 to 100 | 20 | - | fixed: no shadow (`player/text_ass.rs` `header`) |
+| Secondary Text Size | `player:secondarySubtitleSize` | smaller, small, medium, mediumlarge, large, larger, extralarge | medium | - | feature: secondary-subtitles |
+| Secondary Subtitle Position | `player:secondarySubtitleVerticalPositionCustom` | 0 to 100 | 80 | - | feature: secondary-subtitles |
+| Enable ASS Style Overrides | `player:enableAssStyleModifications` | on, off | off | - | new: S4 |
+| Override ASS Fonts (overrides on) | `player:subtitleOverrideAssFonts` | on, off | off | - | new: S4 |
+| ASS Font Family (font override on) | `player:subtitleFontAss` | default, the subtitle font list | default | - | fixed: Inter with per-script Noto faces (`player/ass/fonts.rs`) |
+| Font Scale (overrides on) | `player:subtitleFontScale` | 0.5 to 3.0 | 1.0 | - | new: S4 |
+| Vertical Offset (overrides on) | `player:subtitleBottomOffset` | -100 to 750 px | 0 | - | new: S4 |
+| Override Outline & Shadow (overrides on) | `player:subtitleOverrideAssOutlineShadow` | on, off | off | - | new: S4 |
+| Outline Thickness | `player:subtitleOutlineThickness` | 0 to 5 px | 1.0 | - | new: S4 |
+| Shadow Thickness | `player:subtitleShadowThickness` | 0 to 5 px | 1.0 | - | new: S4 |
+| Line Height (overrides on) | `player:subtitleLineHeight` | -50 to 50 px | 0 | - | new: S4 |
+| Letter Spacing (overrides on) | `player:subtitleLetterSpacing` | -20 to 40 px | 0 | - | new: S4 |
+
+## 9. Performance
+
+| Setting (Litefin label) | Key | Values | Litefin default | Household | JellyRust |
+|---|---|---|---|---|---|
+| AVPlay Boot Warmup (Tizen) | `pref:avplayBootWarmup` | on, off | off | - | none: Tizen only |
+| Reload Page on Resume | `pref:reloadOnResume` | on, off | on (TV) | - | none: a web-app recovery; JellyRust resumes in place (`player/lifecycle.rs`) |
+| Use Plugin for Home Libraries | `pref:useBatchLatestPlugin` | on, off | on | - | fixed: one `/Items/Latest` per library, asked together (`jf/api.rs` `home_shelves`) |
+| Use Items API for Search | `pref:useItemsForSearch` | on, off | off | - | fixed: on, one `/Items` read per type (`jf/api.rs` `search_results`) |
+| Vertical Scroll Animation | `pref:verticalScrollMode` | current, native, gpu, instant | native | `native` | fixed: a spring (`screens/home/mod.rs`, `ui/consts.rs` `K_SCROLL`) |
+| Horizontal Scroll Animation | `pref:horizontalScrollMode` | native, gpu, instant | native | - | fixed: a spring (`ui/card_row.rs`) |
+| Scroll Smoothing (Duration) | `pref:scrollSmoothingDuration` | instant, current, smooth, slower | smooth | - | fixed: one spring constant (`ui/consts.rs` `K_SCROLL`) |
+| Scroll Physics Engine | `pref:scrollPhysics` | easing, spring, chase, rail, fling | spring | - | fixed: spring (`ui/consts.rs` `K_SCROLL`) |
+| Scroll Focus Alignment | `pref:verticalScrollAlignment` | bottom, middle, top | bottom | - | fixed: the focused Home row rests 40 px below the top (`screens/home/mod.rs` `ROW_FOCUS_TOP`) |
+| Items per page (Library) | `pref:libraryPageSize` | 25, 50, 75, 100, 150, unlimited | 50 | - | fixed: 60 a page, loaded ahead (`browse/mod.rs` `PAGE`) |
+| Episode Queue Window Size | `player:playQueueEpisodeLimit` | 25, 50, 75, 100, 150 | 50 | - | new: S4 |
+| Alphabet Quick-Jump Action (unlimited pages only) | `pref:alphaPickerScrollMode` | on, off | on | - | fixed: OK on a letter jumps the grid to its first title (`screens/library/rail.rs`) |
+| Only Use BlurHash for Details Backdrop | `litefin:onlyBlurHashBackdrop` | on, off | off | - | fixed: off, the backdrop draws and the BlurHash only tints the ambient (`jf/blurhash.rs`) |
+| Light Music Player | `pref:lightMusicPlayer` | on, off | off | - | none: JellyRust plays no music |
+| Low VRAM Mode | `litefin:lowVramMode` | on, off | off | - | none: a CSS GPU-layer switch |
+| Disable Card Scaling | `litefin:disableCardScaling` | on, off | off | - | new: S4 (today focused cards pop 1.07 to 1.09, `ui/card_row.rs` `RowStyle`) |
+| Reduce Motion (Large Scrolls) | `pref:snapLargeScrolls` | on, off | off | - | new: S4 |
+| Disable BlurHash | `litefin:disableBlurhash` | on, off | off | - | fixed: BlurHash in use for the ambient colours (`jf/blurhash.rs`) |
+| Disable BlurHash in Library | `pref:disableLibraryBlurhash` | on, off | on | - | fixed: no BlurHash placeholders on cards (`jf/blurhash.rs`) |
+| Disable Focus Restoration | `pref:disableFocusRestore` | on, off | off | - | fixed: focus is restored (`ui/input.rs`, the input engine's remembered cursors) |
+| Disable Home Screen Caching | `pref:homeScreenCache` (`false` disables) | on, off | caching on | - | fixed: cached, the cold-open Home cache (`jf/images.rs`) |
+| Disable Library Cache | `pref:disableLibraryCache` | on, off | off | - | fixed: loaded pages are kept (`browse/mod.rs`) |
+
+## 10. Controls
+
+| Setting (Litefin label) | Key | Values | Litefin default | Household | JellyRust |
+|---|---|---|---|---|---|
+| Confirm on Exit | `pref:confirmExit` | on, off | off | - | new: S4 (today no prompt; Settings > System > Back on Home picks what BACK does, `screens/root_back.rs`) |
+| Show profiles when returning to the app | `pref:showProfilesOnResume` | on, off | off | - | fixed: off, the app resumes where it was (`player/lifecycle.rs`) |
+| Scroll Navigation (wheel) | `pref:hoverScrollNavigation` | on, off | off | `true` | new: S4 (today the wheel scrolls the page and focus stays, `ui/screen.rs` `Screen::glides`) |
+| Focus first item in Library | `pref:focusFirstItemLibrary` | on, off | on | - | new: S4 |
+| Red Button Action | `pref:remoteRedAction` | none, home, playPause, screensaver, sleepTimer, playerSubtitles, playerAudio, playerSettings, playerSubtitleOffset, playerQueue, playerChapters, playerPlaybackInfo, playerShowOsd, playerToggleOsdLayout, playerPreviousChapter, playerNextChapter, sendWol, randomItem | none | - | feature: remote-colour-buttons |
+| Green Button Action | `pref:remoteGreenAction` | same list | none | - | feature: remote-colour-buttons |
+| Yellow Button Action | `pref:remoteYellowAction` | same list | none | - | feature: remote-colour-buttons |
+| Blue Button Action | `pref:remoteBlueAction` | same list | none | - | feature: remote-colour-buttons |
+
+## 11. Plugins
+
+| Setting (Litefin label) | Key | Values | Litefin default | Household | JellyRust |
+|---|---|---|---|---|---|
+| Open Jellyfin Dashboard | - (action) | - | - | - | none: opens the server's web dashboard in a browser |
+| Litefin Plugin & Seerr State | - (status card) | - | - | - | new: S5 |
+| Home Screen Sections | `plugin:enabled:home-screen-sections` | on, off | off | - | out: owner |
+| Local Intros | `plugin:enabled:local-intros` | on, off | off | - | feature: local-intros |
+| MDBList Ratings | `plugin:enabled:mdblist-ratings` | on, off | off | - | new: S6 |
+| Skip Intro & Outro | `plugin:enabled:skip-intro` | on, off | on | - | fixed: on (`appkit/skip_pill.rs`) |
+| SyncPlay | `plugin:enabled:syncplay` | on, off | off | - | none: needs the server WebSocket; the TVs' libcurl 7.61 has none (`stores/library_poll.rs`) |
+
+## 12. Account
+
+| Setting (Litefin label) | Key | Values | Litefin default | Household | JellyRust |
+|---|---|---|---|---|---|
+| Require PIN for this profile | per-user PIN (`pinManager`) | on, off | off | - | feature: profile-pin |
+| Change PIN (PIN on) | - (action) | - | - | - | feature: profile-pin |
+| Remember Last Active User | `pref:rememberLastActiveUser` | on, off | off | - | exists: Settings > System > Automatically Sign In (`catalog/session.rs` `auto_sign_in`) |
+| Reverse Proxy Headers (Configure Headers) | per-server header list | name and value pairs | none | - | feature: proxy-headers |
+| Switch Users | - (action) | - | - | - | exists: rail avatar > Switch user (`screens/account_menu.rs`) |
+| Sign Out | - (action) | - | - | - | exists: rail avatar > Sign out (`screens/account_menu.rs`) |
+
+## 13. Libraries (administrators only, placed before Backup)
+
+| Setting (Litefin label) | Key | Values | Litefin default | Household | JellyRust |
+|---|---|---|---|---|---|
+| Scan All Libraries | - (action) | - | - | - | new: S7 |
+| Refresh a library | - (action) | scan for new and updated files, search for missing metadata, replace all metadata | scan for new and updated files | - | new: S7 |
+
+## 14. Backup & Restore
+
+| Setting (Litefin label) | Key | Values | Litefin default | Household | JellyRust |
+|---|---|---|---|---|---|
+| Settings Per User | `litefin:settings_per_user` | on, off | off | - | out: owner |
+| Selected Backup | - (picker) | server backups, Create New Backup | - | - | out: owner |
+| Backup Name (Optional) | - (text) | text | empty | - | out: owner |
+| Back Up App Settings | - (action) | - | - | - | out: owner |
+| Restore App Settings, Overwrite | - (action) | - | - | - | out: owner |
+| Delete Backup | - (action) | - | - | - | out: owner |
+| Reset Profile Settings to Global | - (action) | - | - | - | out: owner |
+| Reset All Settings | - (action) | - | - | - | out: owner |
+
+## 15. About
+
+| Setting (Litefin label) | Key | Values | Litefin default | Household | JellyRust |
+|---|---|---|---|---|---|
+| About Litefin (version) | - | - | - | - | exists: Settings > About |
+| Device Specifications | - (action) | - | - | - | feature: device-info |
+| GitHub Repository, Quick Issue Reporter, Companion Plugins, Discord Community, Support & Donations | - (links) | - | - | - | none: web links; JellyRust's Legal page carries its source |
+| Check for updates automatically | `pref:checkForUpdates` | on, off | on | - | none: updates come through the Homebrew Channel and the only network peer is the Jellyfin server |
+| Check for updates | - (action) | - | - | - | none: as above |
+
+## 16. Debug
+
+| Setting (Litefin label) | Key | Values | Litefin default | Household | JellyRust |
+|---|---|---|---|---|---|
+| Enable Debug Logs | `debug_logs_enabled` | on, off | off | - | fixed: always on, the local event log (`docs/litefin-fork.md`) |
+| Show Debug Overlay (logs on) | `debug_overlay_enabled` | on, off | off | - | feature: debug-overlay |
+| Upload Logs | - (action) | - | - | - | none: JellyRust uploads nothing (telemetry removed) |
+| Enable Movi Engine Logs | `debug_movi_logs` | on, off | off | - | none: the Movi player is desktop and web only |
+| Enable ExoPlayer Debug Logs | `debug_exoplayer_logs` | on, off | off | - | none: Android only |
+| Overlay Width | `debug_width` | small, medium, large, full | small | - | feature: debug-overlay |
+| Overlay Height | `debug_height` | small, medium, large, full | small | - | feature: debug-overlay |
+| Overlay Position | `debug_position` | top-left, top-right, bottom-left, bottom-right | bottom-right | - | feature: debug-overlay |
+| Performance Diagnostics HUD | (performance launcher) | on, off | off | - | exists: player More menu > Stats for nerds (`appkit/more_menu.rs`, `app/diagnostics.rs`), player only |
+| HUD Display Mode | `debug_perf_mode` | full, compact | full | - | fixed: one layout (`app/diagnostics.rs`) |
+| HUD Screen Position | `debug_perf_position` | top-right, top-left, bottom-right, bottom-left | top-right | - | fixed: one position (`app/diagnostics.rs`) |
+| Performance Profiling Collector | (performance launcher) | on, off | off | - | none: a developer profiler; JellyRust is profiled from the Mac |
+| Upload Performance Report | - (action) | - | - | - | none: JellyRust uploads nothing |
+| localStorage Usage | - (read-out) | - | - | - | exists: Settings > Privacy & data (what is stored on the TV) |
+| Clear Image Cache | - (action) | - | - | - | exists: Settings > Privacy & data > Delete all local data (all of it, not images alone) |
+| Clear Debug Filter History | - (action) | - | - | - | none: JellyRust has no log filters |
+| Clear All Caches | - (action) | - | - | - | exists: Settings > Privacy & data > Delete all local data |
+| Module Filters, Enable All Filters, Disable All Filters | `debug_filter_*` | per Litefin module | all on | - | none: filters for Litefin's JS modules |
+
+Server-side `UserConfiguration` fields with no Litefin row: `OrderedViews`, `MyMediaExcludes`,
+`DisplayMissingEpisodes`, `DisplayCollectionsView`, `GroupedFolders`, `EnableNextEpisodeAutoPlay`
+(Litefin keeps its own `player:enableNextEpisodeAutoPlay`) and `LatestItemsExcludes` (JellyRust
+already honours it read-only in `jf/api.rs` `home_shelves`).
+
+## Feature groups
+
+- `rows-modern`: Media Rows Layout (modern, Modern Cards, Modern Posters, Expanding Posters), Use
+  Backdrops Instead of Thumbs, Force Expandable Posters. Needs the other Home row card layouts and
+  their focus and expand motion; JellyRust draws classic only.
+- `library-view-modes`: Default Library View Mode. Needs small poster, thumb, banner and list
+  grids beside the poster grid; their per-mode column choices ride with it.
+- `hero-variants`: Hero Style (banner, semi-immersive, immersive), Compact Mode. Needs the other
+  hero layouts and a short hero; JellyRust draws immersive-performance at full height.
+- `reco-rows`: Enable Recommendation Rows, Because You Watched Rows, Actor, Director, Studio and
+  Genre Recommendation Rows, Recommendation Rows Per Type. Needs client-side recommendation
+  queries and new Home row identities.
+- `collection-rows`: Enable Collection Rows, Trending Movies Collection, Trending Series
+  Collection, Use Collection Name as Header, Additional Collections. Needs collection and playlist
+  rows on Home and a collection picker.
+- `home-layout-editor`: Home Screen Layout. Needs a per-profile row order and visibility store
+  and an editor page; Favorite libraries covers library rows only.
+- `library-tiles`: Library Thumbnails (random backdrop, static or dynamic), Regenerate
+  Thumbnails. Needs per-library random art for My Media tiles.
+- `details-layouts`: Movies & Series Details Layout, Seasons & Episodes Details Layout, Episode
+  Layout. Needs posterRight, the two cinematic backdrop layouts and an episode grid.
+- `details-sections`: Hide Next Up, Include Current Episode in More From Season. Needs a Next Up
+  row and a "more from this season" row on details pages.
+- `ghost-mode`: Hide Ghost Mode Button. Needs incognito playback (no progress reports) and its
+  button.
+- `card-badges`: Show Version Counts. Needs a media version count badge on cards.
+- `sidebar-layouts`: Sidebar Layout. Needs the classic, modern, floating-buttons and
+  floating-island rails.
+- `screensaver`: Screensaver style, Backdrop dim level, Hide title and catchphrase, Use Logo for
+  Title. Needs an idle screensaver page; webOS never blanks a foreground native app.
+- `theme-songs`: Play Theme Songs, Play Theme Songs Once, Theme Song Volume. Needs audio playback
+  of an item's theme song outside the video player.
+- `wake-on-lan`: the four Wake-on-LAN toggles and Server MAC Address. Needs a magic packet sender
+  and the retry logic around sign-in and timeouts.
+- `remote-colour-buttons`: Colored Buttons Reveal OSD and the four button actions. Needs the
+  colour keys classified (`ui/consts.rs` names none) and an action table; the C5's Magic Remote
+  has no physical colour buttons.
+- `hdr-dimming`: OSD HDR Darker White, HDR Text Color, HDR Text Opacity, PGS HDR Opacity. Needs
+  the player to know the picture is HDR and switch inks while it plays.
+- `secondary-subtitles`: Secondary Text Size, Secondary Subtitle Position. Needs a second
+  subtitle track rendered at once.
+- `audio-fallbacks`: audio fallback languages 1 to 3. Jellyfin stores one audio language, so the
+  fallbacks need local storage and a ranking step in track selection.
+- `profile-pin`: Require PIN for this profile, Change PIN. Needs a local PIN gate on Jellyfin
+  profiles.
+- `proxy-headers`: Reverse Proxy Headers. Needs per-server extra request headers in the HTTP
+  layer.
+- `local-intros`: Local Intros. Needs pre-roll intros before playback.
+- `debug-overlay`: Show Debug Overlay, Overlay Width, Overlay Height, Overlay Position. Needs an
+  on-screen log overlay.
+- `device-info`: Device Specifications. Needs a page with the TV model, platform and codec
+  support.
+
+## Accent swatches (ThemeColorModal)
+
+| Name | Hex |
+|---|---|
+| Litefin Purple Blue | `#6b6ede` |
+| Jellyfin Blue | `#00a4dc` |
+| Litefin Blue | `#007aff` |
+| Royal Blue | `#2962ff` |
+| Deep Purple | `#6200ea` |
+| Lavender | `#af52de` |
+| Purple Haze | `#9d50bb` |
+| Magenta | `#d500f9` |
+| Pink | `#ff2d55` |
+| Rose | `#ff007f` |
+| Red | `#f44336` |
+| Orange | `#ff9800` |
+| Amber | `#ffc107` |
+| Yellow | `#ffeb3b` |
+| Lime | `#c6ff00` |
+| Green | `#4caf50` |
+| Emerald | `#00c853` |
+| Mint | `#00c7be` |
+| Teal | `#009688` |
+| Cyan | `#00bcd4` |
+| Sky | `#03a9f4` |
+| Ocean | `#0077be` |
+| Slate | `#607d8b` |
+| Graphite | `#3a3a3c` |
+| Silver | `#9e9e9e` |
+| Coffee | `#795548` |
+| Brown | `#a2845e` |
+| Copper | `#b87333` |
+| Gold | `#d4af37` |
+| White | `#ffffff` |
+| Periwinkle | `#8F9FFF` |
+| Emerald Green | `#00A86B` |
+| Turquoise | `#40E0D0` |
+| Warm Amber | `#FFBF00` |
+| Rose Gold | `#B76E79` |
+| Midnight Indigo | `#4B0082` |
+| Coral | `#FF6F61` |
+| Aqua Marine | `#7FFFD4` |
+| Fresh Mint | `#3EB489` |
+| Electric Lime | `#7FFF00` |
+| Indigo | `#5856d6` |
+| Sea Green | `#2E8B57` |
+| Cadet Blue | `#5F9EA0` |
+| Burnt Orange | `#CC5500` |
+| Dark Turquoise | `#00CED1` |
+| Firebrick | `#B22222` |
+| Olive | `#708238` |
+| Plum | `#8E4585` |
+| Deep Sky | `#00BFFF` |
+| Royal Purple | `#7851A9` |
+
+The modal has no free-form colour entry. A colour not in the list shows as its hex.
+
+## Theme modes (LayoutManager)
+
+Background and background-alt, surface, card and primary text as `LayoutManager` sets them.
+"Signature" is the mode's own accent, applied when the mode is picked unless the user chose a
+colour, and the colour Override Theme Color switches to. Lighter Background swaps background and
+background-alt in the four modes that offer it.
+
+| Mode (label) | Background | Background-alt | Surface | Card | Text | Signature |
+|---|---|---|---|---|---|---|
+| `black` (Black (OLED)), the default | `#000000` | `#000000` | `#0a0a0a` | `#080808` | `#ffffff` | - |
+| `ambient` (Ambient Glow) | `#0a0b0c` | `#070809` | white .035 | white .045 | `#ffffff` | - |
+| `ember` (Ember) | `#0d0906` | `#150d07` | rgba(255,158,84,.05) | rgba(255,158,84,.08) | `#fff4ea` | `#e8853c` |
+| `sunset` (Sunset) | `#1c142e` | `#241938` | rgba(255,148,108,.06) | rgba(255,148,108,.09) | `#ffffff` | `#ff7a54` |
+| `nocturne` (Nocturne) | `#0c0e13` | `#12151d` | rgba(214,224,240,.045) | rgba(214,224,240,.07) | `#f6f2ea` | `#d8b25c` |
+| `abyss` (Abyss) | `#06111c` | `#03101a` | rgba(140,220,215,.04) | rgba(140,220,215,.07) | `#eff7f6` | `#35d0cc` |
+| `cyberpunk` (Cyberpunk) | `#0a0713` | `#100b1e` | rgba(150,120,255,.045) | rgba(150,120,255,.07) | `#f2f4ff` | `#ff2d78` |
+| `tinted` (Tinted) | derived from the accent | derived | derived | derived | derived | - |
+| `tinted-light` (Light Tinted) | derived from the accent | derived | derived | derived | derived | - |
+| `classic-dark` (Dark Classic) | `#101010` | `#151515` | `#1a1a1a` | `#151515` | `#ffffff` | - |
+| `frost` (Frost) | `#e8f1f6` | `#dde9f1` | white .72 | `#ffffff` | `#1b2c38` | `#3d9be9` |
+| `paper` (Paper) | `#f2ead9` | `#e9dfca` | `#faf5ea` | `#f9f3e6` | `#332a1f` | `#8a5a33` |
+| `classic-light` (Light Classic) | `#fdfdfd` | `#f5f5f5` | `#ffffff` | `#ffffff` | `#101010` | - |
+
+The tinted modes derive every surface from the accent (`themeUtils.getTintedColors`,
+`getTintedLightColors`), which this catalogue did not read.
+
+## Counts
+
+Rows per status, across all sixteen tables (361 rows):
+
+| Status | Rows |
+|---|---|
+| `exists` | 27 |
+| `fixed` | 109 |
+| `new: S1` | 1 |
+| `new: S2` | 1 |
+| `new: S3` | 37 |
+| `new: S4` | 55 |
+| `new: S5` | 4 |
+| `new: S6` | 3 |
+| `new: S7` | 2 |
+| `new: S9` | 3 |
+| `new: S10` | 2 |
+| `feature` | 62 |
+| `out` | 15 |
+| `none` | 40 |
+
+Per category:
+
+| Category | Rows | exists | fixed | new | feature | out | none |
+|---|---|---|---|---|---|---|---|
+| 1. Display | 40 | 1 | 14 | 7 | 12 | 0 | 6 |
+| 2. Layout | 26 | 0 | 12 | 7 | 5 | 2 | 0 |
+| 3. Home | 39 | 0 | 7 | 12 | 17 | 2 | 1 |
+| 4. Details Page | 25 | 0 | 0 | 17 | 6 | 2 | 0 |
+| 5. Sidebar | 19 | 0 | 11 | 6 | 1 | 0 | 1 |
+| 6. Player OSD | 30 | 0 | 18 | 10 | 2 | 0 | 0 |
+| 7. Playback | 62 | 12 | 15 | 21 | 1 | 0 | 13 |
+| 8. Subtitles | 44 | 6 | 12 | 18 | 5 | 0 | 3 |
+| 9. Performance | 22 | 0 | 15 | 3 | 0 | 0 | 4 |
+| 10. Controls | 8 | 0 | 1 | 3 | 4 | 0 | 0 |
+| 11. Plugins | 7 | 0 | 1 | 2 | 1 | 1 | 2 |
+| 12. Account | 6 | 3 | 0 | 0 | 3 | 0 | 0 |
+| 13. Libraries | 2 | 0 | 0 | 2 | 0 | 0 | 0 |
+| 14. Backup & Restore | 8 | 0 | 0 | 0 | 0 | 8 | 0 |
+| 15. About | 5 | 1 | 0 | 0 | 1 | 0 | 3 |
+| 16. Debug | 18 | 4 | 3 | 0 | 4 | 0 | 7 |
+
+Rows per feature group:
+
+| Feature | Rows |
+|---|---|
+| `audio-fallbacks` | 1 |
+| `card-badges` | 1 |
+| `collection-rows` | 5 |
+| `debug-overlay` | 4 |
+| `details-layouts` | 3 |
+| `details-sections` | 2 |
+| `device-info` | 1 |
+| `ghost-mode` | 1 |
+| `hdr-dimming` | 4 |
+| `hero-variants` | 2 |
+| `home-layout-editor` | 1 |
+| `library-tiles` | 2 |
+| `library-view-modes` | 1 |
+| `local-intros` | 1 |
+| `profile-pin` | 2 |
+| `proxy-headers` | 1 |
+| `reco-rows` | 7 |
+| `remote-colour-buttons` | 5 |
+| `rows-modern` | 3 |
+| `screensaver` | 4 |
+| `secondary-subtitles` | 2 |
+| `sidebar-layouts` | 1 |
+| `theme-songs` | 3 |
+| `wake-on-lan` | 5 |
