@@ -421,9 +421,13 @@ pub(crate) mod tests {
                 (r.set)(&mut p, v);
                 assert_eq!((r.get)(&p), v, "{} value {v}", r.key);
             }
-            let mut p = UiPrefs::default();
-            (r.set)(&mut p, (r.get)(&UiPrefs::default()));
-            assert_eq!(p, UiPrefs::default(), "{}: the default reads back as itself", r.key);
+            assert!(((r.get)(&UiPrefs::default()) as usize) < n, "{}: the default is one of the options", r.key);
+            // Skip back follows Skip forward until it is picked, so picking any length pins it
+            if r.key != "skip_back" {
+                let mut p = UiPrefs::default();
+                (r.set)(&mut p, (r.get)(&UiPrefs::default()));
+                assert_eq!(p, UiPrefs::default(), "{}: the default reads back as itself", r.key);
+            }
         }
     }
 
