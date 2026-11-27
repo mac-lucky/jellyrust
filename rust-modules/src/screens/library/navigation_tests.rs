@@ -471,6 +471,27 @@ fn a_shelf_landing_after_the_head_seat_moves_that_seat_onto_the_first_shelf() {
     }
 }
 
+/// **Focus first item in Library** (player-settings slice): off, a library opens on its tabs, and
+/// its shelves landing leave that seat where it is.
+#[test]
+fn focus_first_item_off_opens_a_library_on_its_tabs() {
+    let _guard = nj_base::testlock::serial();
+    let _session = crate::catalog::session::TempSession::new("library-focus-first-item");
+    assert!(crate::catalog::session::ui_prefs::save(|p| p.focus_first_item_off = true));
+    for kind in [SecKind::Movie, SecKind::Show] {
+        let (mut fixture, mut page, mut engine) = opened_before_its_shelves(kind, Opened::Unfocused);
+        let group = |fixture: &Fixture, page: &LibraryScreen, engine: &FocusEngine<u32>|
+            engine.current(OWNER).and_then(|key| page.group_of(&key.elem, &fixture.cx(engine)));
+        assert_eq!(group(&fixture, &page, &engine), Some(page.tabs), "{kind:?}: the tabs, not the first title");
+        land_shelves(&mut fixture, &mut page, &mut engine);
+        assert_eq!(group(&fixture, &page, &engine), Some(page.tabs), "{kind:?}: the shelves landing keep the seat");
+    }
+    assert!(crate::catalog::session::ui_prefs::save(|p| p.focus_first_item_off = false));
+    let (fixture, page, engine) = opened_before_its_shelves(SecKind::Movie, Opened::Unfocused);
+    assert_eq!(engine.current(OWNER).and_then(|key| page.group_of(&key.elem, &fixture.cx(&engine))),
+        Some(page.pair.groups_config().detail), "on: the first title, as every build before the setting");
+}
+
 /// …and only a seat nobody chose. Once the user has moved, a landing is not allowed to take
 /// focus away from where they put it.
 #[test]

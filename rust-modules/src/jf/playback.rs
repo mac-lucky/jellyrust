@@ -455,6 +455,39 @@ pub(crate) fn device_profile(caps: &crate::catalog::capabilities::Capabilities, 
     })
 }
 
+/// The Playback page's audio rows over a [`device_profile`] (player-settings slice): Transcode Audio
+/// Codec orders the re-encode targets, Transcoding Max Audio Channels bounds a re-encode (Auto
+/// follows Maximum Audio Channels) and Maximum Audio Channels bounds what may direct play, except
+/// under Strict Original, which plays the file as it is or not at all. Disable VBR Audio Encoding
+/// clears each re-encode's `EnableAudioVbrEncoding` (default true): the server copies it from the
+/// transcoding profile into the TranscodingUrl, and the PlaybackInfo body has no such member. Every
+/// row at its default leaves the profile as it was.
+pub(crate) fn apply_audio_prefs(profile: &mut Value, caps: &crate::catalog::capabilities::Capabilities<'_>,
+    prefs: &crate::catalog::session::UiPrefs, forced: bool) {
+    use crate::catalog::session::{AudioChannels, TranscodeAudioCodec};
+    let max = prefs.max_audio_channels.count();
+    let transcode_max = match prefs.transcode_audio_channels { AudioChannels::Auto => max, c => c.count() };
+    if let Some(rows) = profile["TranscodingProfiles"].as_array_mut() {
+        for row in rows {
+            if prefs.transcode_audio_codec != TranscodeAudioCodec::Auto {
+                let targets = prefs.transcode_audio_codec.targets(&caps.transcode_audio_codecs());
+                row["AudioCodec"] = json!(if targets.is_empty() { "aac".to_string() } else { targets.join(",") });
+            }
+            if let Some(n) = transcode_max {
+                row["MaxAudioChannels"] = json!(n.to_string());
+            }
+            if prefs.vbr_audio_off {
+                row["EnableAudioVbrEncoding"] = json!(false);
+            }
+        }
+    }
+    if let (Some(n), false) = (max, forced) {
+        if let Some(rows) = profile["CodecProfiles"].as_array_mut() {
+            rows.push(json!({ "Type": "VideoAudio", "Conditions": [cond("LessThanEqual", "AudioChannels", &n.to_string())] }));
+        }
+    }
+}
+
 fn cond(condition: &str, property: &str, value: &str) -> Value {
     json!({ "Condition": condition, "Property": property, "Value": value, "IsRequired": false })
 }
@@ -788,7 +821,7 @@ impl Jf<'_> {
         let caps = crate::catalog::capabilities::Capabilities::for_attempt(ask.caps);
         static LOGGED: std::sync::Once = std::sync::Once::new();
         LOGGED.call_once(|| nj_base::eventlog::log(&format!("jf: capabilities {}", caps.summary())));
-        let profile = device_profile(&caps, &ProfileAsk {
+        let mut profile = device_profile(&caps, &ProfileAsk {
             direct: ask.direct_play,
             forced: ask.forced,
             ceiling: ask.ceiling,
@@ -796,7 +829,11 @@ impl Jf<'_> {
             hls: ask.hls_segment_secs,
             embed_bitmap,
         });
-        let Some(r) = self.playback_info(&guid, profile, caps.max_audio_channels(), &InfoAsk {
+        // The Playback page's audio rows, read at negotiation: a pick applies from the next playback.
+        let prefs = crate::catalog::session::peek().ui_prefs.clone();
+        apply_audio_prefs(&mut profile, &caps, &prefs, ask.forced);
+        let max_channels = prefs.max_audio_channels.bound(caps.max_audio_channels());
+        let Some(r) = self.playback_info(&guid, profile, max_channels, &InfoAsk {
             direct_play: ask.direct_play,
             // Strict Original means the file as it is or nothing, so it never offers the copy.
             direct_stream: ask.video_copy && !ask.forced,
@@ -1671,3 +1708,79 @@ mod tests {
 
 #[cfg(test)]
 mod queue_tests;
+
+// player-settings slice: the Playback page's audio rows over the profile and the request.
+#[cfg(test)]
+mod audio_prefs_tests {
+    use super::*;
+    use crate::catalog::session::{AudioChannels, TranscodeAudioCodec, UiPrefs};
+
+    fn device() -> nj_platform::devcaps::Caps {
+        let mut d = nj_platform::devcaps::Caps::assumed();
+        d.audio = "aac,ac3,eac3,dts".into();
+        d.audio_channels.insert("ac3".into(), 6);
+        d
+    }
+    fn caps(d: &nj_platform::devcaps::Caps) -> crate::catalog::capabilities::Capabilities<'_> {
+        crate::catalog::capabilities::Capabilities::of(d, nj_platform::devcaps::dv::DvCapability::Unknown)
+    }
+    fn conversion(prefs: &UiPrefs, forced: bool) -> Value {
+        let d = device();
+        let caps = caps(&d);
+        let mut p = device_profile(&caps, &ProfileAsk { direct: true, forced, ceiling: None, burn: false, hls: None, embed_bitmap: true });
+        apply_audio_prefs(&mut p, &caps, prefs, forced);
+        p
+    }
+    fn channel_cap(p: &Value) -> Option<String> {
+        p["CodecProfiles"].as_array().unwrap().iter()
+            .find(|row| row["Type"] == "VideoAudio" && row.get("Codec").is_none())
+            .map(|row| row["Conditions"][0]["Value"].as_str().unwrap().to_string())
+    }
+
+    #[test]
+    fn the_defaults_leave_the_profile_as_it_was() {
+        let d = device();
+        let caps = caps(&d);
+        let plain = device_profile(&caps, &ProfileAsk { direct: true, forced: false, ceiling: None, burn: false, hls: None, embed_bitmap: true });
+        assert_eq!(conversion(&UiPrefs::default(), false), plain);
+    }
+
+    #[test]
+    fn transcode_audio_codec_orders_the_reencode_targets() {
+        let at = |codec| conversion(&UiPrefs { transcode_audio_codec: codec, ..Default::default() }, false)
+            ["TranscodingProfiles"][0]["AudioCodec"].as_str().unwrap().to_string();
+        assert_eq!(at(TranscodeAudioCodec::Auto), "ac3,eac3,aac,dts");
+        assert_eq!(at(TranscodeAudioCodec::PreferAc3), "ac3,aac");
+        assert_eq!(at(TranscodeAudioCodec::PreferAac), "aac,ac3,eac3,dts");
+        assert_eq!(at(TranscodeAudioCodec::ForceEac3), "eac3");
+    }
+
+    #[test]
+    fn the_channel_rows_bound_direct_play_and_the_reencode() {
+        let p = conversion(&UiPrefs { max_audio_channels: AudioChannels::C20, ..Default::default() }, false);
+        assert_eq!(channel_cap(&p).as_deref(), Some("2"), "every codec is bounded for direct play");
+        assert_eq!(p["TranscodingProfiles"][0]["MaxAudioChannels"], "2", "Auto re-encodes follow the maximum");
+        let p = conversion(&UiPrefs { max_audio_channels: AudioChannels::C51, transcode_audio_channels: AudioChannels::C20,
+            ..Default::default() }, false);
+        assert_eq!((channel_cap(&p).as_deref(), p["TranscodingProfiles"][0]["MaxAudioChannels"].as_str()), (Some("6"), Some("2")));
+        let p = conversion(&UiPrefs { transcode_audio_channels: AudioChannels::C10, ..Default::default() }, false);
+        assert_eq!((channel_cap(&p), p["TranscodingProfiles"][0]["MaxAudioChannels"].as_str()), (None, Some("1")));
+        assert_eq!(channel_cap(&conversion(&UiPrefs { max_audio_channels: AudioChannels::C20, ..Default::default() }, true)), None,
+            "Strict Original plays the file as it is");
+        // The request's own bound: the television's probe under the setting.
+        let d = device();
+        assert_eq!(caps(&d).max_audio_channels(), Some(6));
+        assert_eq!(AudioChannels::C20.bound(caps(&d).max_audio_channels()), Some(2));
+        assert_eq!(AudioChannels::Auto.bound(caps(&d).max_audio_channels()), Some(6));
+    }
+
+    #[test]
+    fn disable_vbr_audio_asks_every_reencode_for_constant_rate_audio() {
+        let rows = |vbr_audio_off| conversion(&UiPrefs { vbr_audio_off, ..Default::default() }, false)
+            ["TranscodingProfiles"].as_array().unwrap().iter()
+            .map(|row| row.get("EnableAudioVbrEncoding").cloned()).collect::<Vec<_>>();
+        assert!(rows(false).iter().all(Option::is_none), "off: the server keeps its own default");
+        let on = rows(true);
+        assert!(!on.is_empty() && on.iter().all(|v| v == &Some(json!(false))), "{on:?}");
+    }
+}

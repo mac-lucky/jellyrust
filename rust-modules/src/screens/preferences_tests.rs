@@ -246,7 +246,7 @@ fn signed_out_a_preference_page_never_loads_the_account() {
     }
 }
 
-/// A Toggle UI preference row listed on Playback (the shipped table has none there yet).
+/// A Toggle UI preference row listed on Playback, a test's own so the test owns its value.
 static PLAYER_TOGGLE: &[super::super::ui_pref_rows::UiPrefRow] = &[super::super::ui_pref_rows::UiPrefRow {
     key: "test_hide_clock",
     category: SettingsCategory::Player,

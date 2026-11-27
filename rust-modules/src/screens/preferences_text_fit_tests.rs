@@ -124,6 +124,27 @@ fn every_field_readout_and_detail_fits_its_column_in_every_language() {
     crate::ui::table::assert_no_fit_failures(&out);
 }
 
+/// player-settings slice: every value of every UI preference row the Playback page lists, through
+/// [`field_form`] (the sweep above shows each such row at its first option only).
+#[test]
+fn every_playback_ui_row_value_fits_its_column_in_every_language() {
+    let _serial = nj_base::testlock::serial();
+    let mut out = Vec::new();
+    for language in SHIPPED {
+        let _guard = language_on_this_thread_for_test(language);
+        let tag = language.tag();
+        for (i, row) in super::super::ui_pref_rows::rows_in(UI_PREF_ROWS, SettingsCategory::Player) {
+            for v in 0..row.choice().map_or(2, |o| o.len()) as u8 {
+                let mut values = vec![0u8; UI_PREF_ROWS.len()];
+                values[i] = v;
+                check_field_section(&format!("{tag} {}={v}", row.key),
+                    &FieldListInputs { ui_values: &values, ..playback(Quality::Original, DirectPlayMode::Auto) }, &mut out);
+            }
+        }
+    }
+    crate::ui::table::assert_no_fit_failures(&out);
+}
+
 /// Every picker level's rows, through `field_options`, including the full language
 /// catalog once per shipped language. A picker row has the whole panel to itself, so this is a
 /// separate check from the field row's trailing value.

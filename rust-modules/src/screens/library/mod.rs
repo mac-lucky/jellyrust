@@ -82,6 +82,12 @@ const TAB_BASE: u32 = 16;
 pub(crate) const TABS_GROUP: GroupId = GroupId(0x4c49_4214);
 const STRIP: GroupId = crate::ui::containers::tabs::STRIP;
 
+/// Focus first item in Library (Settings, Controls): on, a library opens on its first title; off,
+/// on its tabs. Read when the page seats itself, so a pick applies to the next library opened.
+fn focus_first_item() -> bool {
+    !crate::catalog::session::peek().ui_prefs.focus_first_item_off
+}
+
 /// Which of Litefin's library views is up: a listing type's grid, the Genres tab's rows, or one
 /// genre's grid (its interned Jellyfin genre id), entered from its row's heading. The page's
 /// memory keeps it, so a remount from memory reopens the view the reader left.
@@ -554,8 +560,11 @@ impl LibraryScreen {
     /// The document's top block's group: the strip's door into the page, BACK's seat.
     fn first_group(&self) -> GroupId { self.block_group(self.layout.first()) }
 
-    /// The group the page seats its own focus in, and that a provisional seat follows.
-    fn head_group(&self) -> GroupId { self.block_group(self.layout.seat()) }
+    /// The group the page seats its own focus in, and that a provisional seat follows: the first
+    /// item, or with Focus first item in Library off the document's top block (its tabs).
+    fn head_group(&self) -> GroupId {
+        if focus_first_item() { self.block_group(self.layout.seat()) } else { self.first_group() }
+    }
 
     fn block_group(&self, block: Option<Block>) -> GroupId {
         match block {
@@ -1061,6 +1070,8 @@ impl<H: LibraryLike> Machine<H> for LibraryScreen {
                     if self.initial && settled && self.layout.seat().is_some() && self.seed_cursor(cx, fx) {
                         self.initial = false;
                         let group = match self.layout.seat_for_scroll(self.scroll.pos, self.layout.visible_rows(self.scroll.pos).0) {
+                            // A library opened fresh, with Focus first item in Library off.
+                            _ if !focus_first_item() && self.restore_scroll.is_none() => self.head_group(),
                             Some(Block::Grid(_)) => self.pair.groups_config().detail,
                             Some(Block::Shelf(index)) => self.shelves[index].group,
                             _ => self.head_group(),

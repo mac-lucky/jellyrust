@@ -667,7 +667,7 @@ impl ControlSlot {
         matches!(self, ControlSlot::Discs(_))
     }
     /// Which SEGMENT this row is offering, if any — the row's identity for "have I already offered
-    /// this?". Deliberately not the `ControlSlot` itself: `active_marker` is gated on `is_playing`,
+    /// this?". Deliberately not the `ControlSlot` itself: `row_slot` is gated on `is_playing`,
     /// so a momentary drop out of Playing mid-segment reads as "no segment" and flips the slot to
     /// `Discs` and back. Keyed on the segment, that round trip is not a new offer; keyed on the
     /// slot, it was — and every flicker re-raised the HUD over an intro the user was just watching.
@@ -744,18 +744,68 @@ pub(crate) fn slot(ps: &crate::route::PlaybackSession, meta: crate::metadata::Me
         pos_ns: crate::player::playpos_ns(),
         dur_ns: crate::player::duration_ns(),
     };
-    // Server marker first; the synthesized tail only exists where credits DETECTION does not
-    // (a Plex Pass server feature) — see `metadata::synthesized_tail_marker` — and only to feed
-    // the Up Next countdown, so it is not even computed in the other modes.
-    let m = meta.active_marker(head).or_else(|| {
-        (mode == crate::route::NextEpisodeMode::Countdown)
-            .then(|| meta.synthesized_tail_marker(head, has_next))
-            .flatten()
-    });
-    match slot_for(m, has_next, mode) {
+    let prefs = crate::catalog::session::peek();
+    match row_slot(meta.playing_markers(), &|m| meta.is_skipped(m), head, has_next, mode, &prefs.ui_prefs) {
         ControlSlot::Discs(_) => ControlSlot::Discs(Controls::live(ps, crate::appkit::chapters_panel::has_chapters(meta))),
         slot => slot,
     }
+}
+
+/// PURE: what occupies the control row this frame ([`slot_for`] over the segment under the
+/// playhead), from the playing item's markers, the playhead and the Settings that shape it (the
+/// Intro, Credits, Recap and Preview Segment actions and the Up Next Trigger Point). `skipped` is the
+/// playback's retired segments.
+///
+/// The default trigger is the server's marker first; the synthesized tail only exists where
+/// credits DETECTION does not (a Plex Pass server feature, see `metadata::TAIL_WINDOW_MS`), and
+/// only to feed the Up Next countdown, so it is not even computed in the other modes. A time-based
+/// trigger puts Up Next up at the tail alone, so under the countdown a final credits segment before
+/// it is an ordinary Skip Credits, which still finishes the item (`skip_pill::prompt_for`); the
+/// other Next episode modes treat that segment as the default trigger does. A segment whose action
+/// is None is never offered, except a final credits segment that is the Up Next trigger.
+pub(crate) fn row_slot(
+    markers: &[crate::metadata::Marker],
+    skipped: &dyn Fn(&crate::metadata::Marker) -> bool,
+    head: crate::metadata::Playhead,
+    has_next: bool,
+    mode: crate::route::NextEpisodeMode,
+    prefs: &crate::catalog::session::UiPrefs,
+) -> ControlSlot {
+    use crate::catalog::session::{NextUpTrigger, SegmentAction};
+    use crate::metadata::{Marker, MarkerKind};
+    if !head.playing {
+        return ControlSlot::Discs(Controls::NONE);
+    }
+    let countdown = mode == crate::route::NextEpisodeMode::Countdown;
+    let (pos_ms, dur_ms) = (head.pos_ns / 1_000_000, head.dur_ns / 1_000_000);
+    let offered = |m: &Marker| crate::appkit::skip_pill::action(prefs, m.kind) != SegmentAction::None;
+    let live = |keep: &dyn Fn(&Marker) -> bool| {
+        let kept: Vec<Marker> = markers.iter().copied().filter(|m| keep(m)).collect();
+        crate::metadata::marker_at(&kept, pos_ms).filter(|m| !skipped(m))
+    };
+    let window = match prefs.next_up_trigger {
+        NextUpTrigger::Default => {
+            let up_next = |m: &Marker| countdown && has_next && m.kind == MarkerKind::Credits && m.final_seg;
+            let m = live(&|m| up_next(m) || offered(m)).or_else(|| {
+                let any_credits = markers.iter().any(|m| m.kind == MarkerKind::Credits);
+                (countdown && has_next && !any_credits).then(|| crate::metadata::tail_marker(pos_ms, dur_ms)).flatten()
+            });
+            return slot_for(m, has_next, mode);
+        }
+        NextUpTrigger::TimeOnly | NextUpTrigger::Last30 => crate::metadata::TAIL_WINDOW_MS,
+        NextUpTrigger::Last20 => 20_000,
+    };
+    if let Some(tail) = (countdown && has_next).then(|| crate::metadata::tail_marker_within(pos_ms, dur_ms, window)).flatten() {
+        return ControlSlot::UpNext(tail);
+    }
+    slot_for(live(&offered), has_next && !countdown, mode)
+}
+
+/// PURE: does this frame's row offer a segment Settings says to skip on its own (Auto-Skip)?
+/// Only a Skip button is skipped: an Up Next card is the Next episode setting's.
+pub(crate) fn auto_skips(slot: ControlSlot, prefs: &crate::catalog::session::UiPrefs) -> bool {
+    matches!(slot, ControlSlot::Skip(pr)
+        if crate::appkit::skip_pill::action(prefs, pr.kind) == crate::catalog::session::SegmentAction::Skip)
 }
 
 /// PURE edge: has a stand-in just vanished OUT FROM UNDER the focus ring, so the ring has to go
@@ -1294,14 +1344,21 @@ pub(crate) const LINGER_MS: u32 = 3500;
 // `LINGER_MS` above defined here rather than in `screens::player::input` for `trailer.rs` to
 // import from a sibling. `screens::player::input::Scrub::clamp_target` is a thin call-through to
 // [`scrub_clamp_target`] below so its own many call sites are untouched.
-/// What one fresh press hops: the Skip interval preference (10 s unless Settings changed it),
-/// read per press so a pick takes effect in a film already playing.
-pub(crate) fn scrub_step_ns() -> i64 {
-    crate::route::skip_interval().ns()
+/// What one fresh press hops: the Skip forward length (10 s unless Settings changed it) or the Skip
+/// back length (the forward one until either is moved), read per press so a pick takes effect in a film
+/// already playing.
+pub(crate) fn scrub_step_ns(forward: bool) -> i64 {
+    let fwd = crate::route::skip_interval();
+    if forward { fwd.ns() } else { crate::catalog::session::peek().ui_prefs.skip_back_or(fwd).ns() }
 }
 pub(crate) const SCRUB_BASE: f32 = 10.0;
 pub(crate) const SCRUB_ACCEL: f32 = 45.0; // added per second of hold
 pub(crate) const SCRUB_MAX: f32 = 140.0;
+/// The continuous scrub's rate after `held_s` seconds of hold, in playback-seconds per second: the
+/// ramp from `SCRUB_BASE` to `SCRUB_MAX`, or `SCRUB_BASE` throughout with Accelerate seek speed off.
+pub(crate) fn scrub_speed(held_s: f32, accelerate: bool) -> f32 {
+    if accelerate { (SCRUB_BASE + SCRUB_ACCEL * held_s).min(SCRUB_MAX) } else { SCRUB_BASE }
+}
 // tap released → commit after this (further taps accumulate); see `screens::player::input`'s own
 // doc for why this debounce exists (coalescing a rapid tap burst into one Load/reload).
 pub(crate) const TAP_COMMIT_MS: u32 = 450;
@@ -1664,11 +1721,25 @@ pub(crate) fn draw_hud(
     draw_seek_row(p, bar, &ticks);
     let scrub = crate::player::TX.scrub_ns.load(Relaxed);
     if scrub >= 0 {
-        let still = preview.still(ps, scrub, now);
+        let still = tooltip_still(&crate::catalog::session::peek().ui_prefs, preview, |p| p.still(ps, scrub, now));
         draw_seek_tooltip(p, bar, still, measure);
     } else {
         preview.release();
     }
+}
+
+/// Thumbnail Preview: the seek tooltip's trickplay still, which `fetch` asks `preview` for only
+/// while the setting is on. Off, the tooltip shows the time alone and the server is asked for no tile.
+pub(crate) fn tooltip_still<T>(
+    prefs: &crate::catalog::session::UiPrefs,
+    preview: &mut crate::appkit::scrub_preview::ScrubPreview,
+    fetch: impl FnOnce(&mut crate::appkit::scrub_preview::ScrubPreview) -> Option<T>,
+) -> Option<T> {
+    if prefs.trickplay_off {
+        preview.release();
+        return None;
+    }
+    fetch(preview)
 }
 
 /// **The transport's outermost drawn chrome, for the overscan audit**
@@ -2534,3 +2605,8 @@ mod tests {
 #[cfg(test)]
 #[path = "player_hud/title_tests.rs"]
 mod title_tests;
+
+// player-settings slice: the segment actions, the Up Next Trigger Point and Thumbnail Preview.
+#[cfg(test)]
+#[path = "player_hud/player_settings_tests.rs"]
+mod player_settings_tests;

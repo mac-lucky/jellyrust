@@ -994,7 +994,7 @@ impl PlayerScreen {
                 }
                 self.queued_jump = None;
                 if !self.scrub.hold {
-                    let step = if fwd { input::scrub_step_ns() } else { -input::scrub_step_ns() };
+                    let step = if fwd { input::scrub_step_ns(true) } else { -input::scrub_step_ns(false) };
                     self.scrub.ns = Scrub::clamp_target(self.scrub.ns.max(0) + step, dur);
                 }
                 self.scrub.dir = if fwd { 1 } else { -1 };
@@ -1112,7 +1112,8 @@ impl PlayerScreen {
             return;
         }
         let held = now.wrapping_sub(self.scrub.hold_since) as f32 / 1000.0;
-        let speed = (input::SCRUB_BASE + input::SCRUB_ACCEL * held).min(input::SCRUB_MAX);
+        let accelerate = !crate::catalog::session::peek().ui_prefs.seek_acceleration_off;
+        let speed = crate::appkit::player_hud::scrub_speed(held, accelerate);
         let mut sdt = now.wrapping_sub(self.scrub.t) as f32 / 1000.0;
         if sdt > 0.1 {
             sdt = 0.1;
@@ -2516,6 +2517,33 @@ mod scrub_ownership_tests {
         let (_, reqs) = tick(&mut page, 1_050 + input::SCRUB_LOST_MS + 1);
         assert_eq!(seeks(reqs).len(), 1, "the repeats stopped without a keyup: commit and let go");
         assert_eq!(page.scrub.dir, 0, "…and the gesture is over, not slewing forever");
+    }
+
+    /// **Accelerate seek speed** (player-settings slice): on, a hold ramps toward `SCRUB_MAX`; off,
+    /// the same hold travels at `SCRUB_BASE` throughout.
+    #[test]
+    fn a_hold_ramps_only_with_seek_acceleration_on() {
+        let _g = nj_base::testlock::serial();
+        let _f = Fixture::new(false);
+        let _session = crate::catalog::session::TempSession::new("seek-acceleration");
+        let travel = |accelerate: bool| {
+            assert!(crate::catalog::session::ui_prefs::save(|p| p.seek_acceleration_off = !accelerate));
+            let mut page = page_on_the_bar();
+            key(&mut page, SDLK_RIGHT, Edge::Down, 1_000);
+            key(&mut page, SDLK_RIGHT, Edge::Repeat, 1_050);
+            let start = page.scrub.ns;
+            for t in (1_100..=1_350).step_by(50) {
+                key(&mut page, SDLK_RIGHT, Edge::Repeat, t);
+                tick(&mut page, t);
+            }
+            page.scrub.ns - start
+        };
+        let (on, off) = (travel(true), travel(false));
+        assert!((off - 3_000_000_000).abs() < 1_000_000, "300 ms at the base rate of 10 s per second: {off}");
+        assert!(on > off + 1_000_000_000, "the ramp travels further: {on} vs {off}");
+        assert_eq!(player_hud::scrub_speed(2.0, false), player_hud::SCRUB_BASE);
+        assert_eq!(player_hud::scrub_speed(2.0, true), player_hud::SCRUB_BASE + player_hud::SCRUB_ACCEL * 2.0);
+        assert_eq!(player_hud::scrub_speed(60.0, true), player_hud::SCRUB_MAX);
     }
 
     /// A key gesture SUPERSEDES a pointer one and throws its preview away rather than hopping from

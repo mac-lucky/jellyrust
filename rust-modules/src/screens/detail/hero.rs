@@ -278,15 +278,16 @@ pub(crate) fn hero_episode(d: &Detail) -> Option<&Episode> {
     show_started(d).then_some(ep)
 }
 
-/// The resume position (ns) the hero's Play control would ACTUALLY apply. Ported verbatim from
+/// The resume point (ns) the hero's Play control would ACTUALLY resume from, before the Resume
+/// rewind, which moves only where that playback starts. Ported verbatim from
 /// `ui/detail.rs::hero_resume_ns`.
 pub(crate) fn hero_resume_ns(d: &Detail) -> i64 {
     if d.is_show {
         hero_episode(d)
-            .map(|e| crate::metadata::resume_ns(e.resume_ms, e.dur_ms))
+            .map(|e| crate::metadata::resume_point_ns(e.resume_ms, e.dur_ms))
             .unwrap_or(0)
     } else {
-        crate::metadata::resume_ns(d.resume_ms, d.dur_ms)
+        crate::metadata::resume_point_ns(d.resume_ms, d.dur_ms)
     }
 }
 
@@ -860,6 +861,20 @@ mod tests {
     /// vanishes from the set (a resume point was just consumed) is no longer found by
     /// `index_of`, which is exactly the signal `DetailScreen::reconcile` uses to know the focus
     /// must move off it.
+    /// The Resume rewind moves where the playback starts, never the item's watch state: a rewind
+    /// longer than the resume point still leaves the film in progress with its Restart disc.
+    #[test]
+    fn the_resume_rewind_leaves_the_mark_and_the_restart_disc() {
+        let _serial = nj_base::testlock::serial();
+        let _session = crate::catalog::session::TempSession::new("hero-rewind");
+        assert!(crate::catalog::session::ui_prefs::save(|p| p.resume_rewind = crate::catalog::session::ResumeRewind::S30));
+        let d = Detail { resume_ms: 25_000, dur_ms: 3_600_000, ..Default::default() };
+        assert_eq!(crate::metadata::resume_ns(d.resume_ms, d.dur_ms), 0, "the play itself starts from the beginning");
+        assert_eq!(hero_resume_ns(&d), 25_000_000_000);
+        assert!(has_restart(hero_resume_ns(&d)));
+        assert_eq!(hero_mark(&d), PosterMark::InProgress);
+    }
+
     #[test]
     fn restart_disc_tracks_the_resume_the_play_would_actually_apply() {
         assert!(!has_restart(0), "no resume point, no restart disc");

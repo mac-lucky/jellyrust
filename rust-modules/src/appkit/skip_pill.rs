@@ -46,6 +46,8 @@ impl Prompt {
         match self.kind {
             MarkerKind::Intro => nj_platform::i18n::msg::widgets_skip_intro(),
             MarkerKind::Credits => nj_platform::i18n::msg::widgets_skip_credits(),
+            MarkerKind::Recap => nj_platform::i18n::msg::widgets_skip_recap(),
+            MarkerKind::Preview => nj_platform::i18n::msg::widgets_skip_preview(),
         }
     }
 }
@@ -68,6 +70,16 @@ pub(crate) fn prompt_for(m: metadata::Marker) -> Prompt {
             MarkerKind::Credits if m.final_seg => SkipAction::Finish,
             _ => SkipAction::Seek(m.end_ms * 1_000_000),
         },
+    }
+}
+
+/// What Settings says to do with a segment of `kind` (Intro, Credits, Recap and Preview Segment).
+pub(crate) fn action(prefs: &crate::catalog::session::UiPrefs, kind: MarkerKind) -> crate::catalog::session::SegmentAction {
+    match kind {
+        MarkerKind::Intro => prefs.intro_segment,
+        MarkerKind::Credits => prefs.credits_segment,
+        MarkerKind::Recap => prefs.recap_segment.0,
+        MarkerKind::Preview => prefs.preview_segment.0,
     }
 }
 

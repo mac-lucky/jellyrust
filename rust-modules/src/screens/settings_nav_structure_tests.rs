@@ -146,7 +146,7 @@ fn every_moved_row_is_reachable_under_its_category() {
     assert_eq!(rows_of(C::Display), [RowId::Language, RowId::Ui("time_format")]);
     assert_eq!(rows_of(C::Home), [RowId::Favourites]);
     assert_eq!(rows_of(C::Details), [RowId::TrailerAutoplay]);
-    assert_eq!(rows_of(C::Controls), [RowId::RootBack]);
+    assert_eq!(rows_of(C::Controls), [RowId::RootBack, RowId::Ui("focus_first_item")]);
     assert_eq!(rows_of(C::Account), [RowId::AutoSignIn]);
     assert_eq!(rows_of(C::About), [RowId::Privacy, RowId::Legal, RowId::About]);
     for c in [C::Layout, C::Sidebar, C::Osd, C::Performance, C::Plugins, C::Libraries] {
@@ -157,12 +157,18 @@ fn every_moved_row_is_reachable_under_its_category() {
         .map(|(_, d)| d).collect::<Vec<_>>();
     use super::super::preferences::Kind;
     let p = SettingsPage::Picker;
-    assert_eq!(pickers(Kind::Player, Some(&prefs)), [p(K::Quality), p(K::DirectPlay), p(K::NextEpisode), p(K::SkipInterval),
-        p(K::InstantDpadSeeking), p(K::EpisodeNavigation), p(K::Voice), p(K::AudioLanguage), p(K::DefaultAudioTrack), p(K::RememberAudio)]);
+    // The Playback page's UI preference pickers, between its local rows and the account's, except
+    // Skip back length, which sits beside Skip forward length as in Litefin.
+    let ui: Vec<_> = super::super::ui_pref_rows::rows_in(super::super::ui_pref_rows::UI_PREF_ROWS, C::Player)
+        .filter(|(_, r)| r.choice().is_some() && r.key != "skip_back").map(|(_, r)| p(K::Ui(r.key))).collect();
+    let local = [p(K::Quality), p(K::DirectPlay), p(K::NextEpisode), p(K::SkipInterval), p(K::Ui("skip_back")),
+        p(K::InstantDpadSeeking), p(K::EpisodeNavigation), p(K::Voice)];
+    assert_eq!(pickers(Kind::Player, Some(&prefs)),
+        [&local[..], &ui, &[p(K::AudioLanguage), p(K::DefaultAudioTrack), p(K::RememberAudio)]].concat());
+    assert!(ui.contains(&p(K::Ui("resume_rewind"))) && ui.contains(&p(K::Ui("transcode_audio_codec"))), "{ui:?}");
     assert_eq!(pickers(Kind::Subtitles, Some(&prefs)), [p(K::SubtitleSize), p(K::SubtitlePosition), p(K::SubtitleMode),
         p(K::SubtitleLanguage), p(K::RememberSubtitles)]);
-    assert_eq!(pickers(Kind::Player, None), [p(K::Quality), p(K::DirectPlay), p(K::NextEpisode), p(K::SkipInterval),
-        p(K::InstantDpadSeeking), p(K::EpisodeNavigation), p(K::Voice)], "the account rows wait for the account");
+    assert_eq!(pickers(Kind::Player, None), [&local[..], &ui].concat(), "the account rows wait for the account");
     assert_eq!(pickers(Kind::Subtitles, None), [p(K::SubtitleSize), p(K::SubtitlePosition)]);
 }
 
@@ -185,7 +191,8 @@ fn every_pickers_parent_is_the_page_that_lists_it() {
         }
     }
     let inputs = super::root_navigation_tests::inputs_for(true);
-    for c in SettingsCategory::ALL {
+    // Playback and Subtitles mount their preference page (above), never a category page.
+    for c in SettingsCategory::ALL.into_iter().filter(|c| Kind::of(*c).is_none()) {
         let mut t = FormTable::<RowId, Action, SettingsPage>::new(registry::BAND);
         t.set(category_form(c, &inputs), None);
         for (_, dest) in nav_items(&t) {
@@ -197,7 +204,11 @@ fn every_pickers_parent_is_the_page_that_lists_it() {
     }
     let all = [K::Quality, K::DirectPlay, K::SubtitleSize, K::SubtitlePosition, K::NextEpisode, K::SkipInterval,
         K::AudioLanguage, K::SubtitleMode, K::SubtitleLanguage, K::DefaultAudioTrack, K::RememberAudio,
-        K::RememberSubtitles, K::InstantDpadSeeking, K::EpisodeNavigation, K::Voice, K::Ui("time_format")];
+        K::RememberSubtitles, K::InstantDpadSeeking, K::EpisodeNavigation, K::Voice, K::Ui("time_format"),
+        // player-settings slice
+        K::Ui("skip_back"), K::Ui("resume_rewind"), K::Ui("watched_threshold"), K::Ui("next_up_trigger"),
+        K::Ui("max_audio_channels"), K::Ui("transcode_audio_channels"), K::Ui("intro_segment"), K::Ui("credits_segment"),
+        K::Ui("recap_segment"), K::Ui("preview_segment"), K::Ui("transcode_audio_codec")];
     for field in all {
         assert_eq!(seen.iter().filter(|f| **f == field).count(), 1, "{field:?} is listed exactly once");
     }
@@ -241,7 +252,7 @@ fn every_playback_field_pushes_its_picker() {
     let _g = nj_base::testlock::serial();
     let _sess = scratch_session("nav-structure-playback");
     let items = super::super::preferences::nav_items_for_test(super::super::preferences::Kind::Player, None);
-    assert_eq!(items.len(), 7, "{items:?}");
+    assert_eq!(items.len(), 7 + 11, "the seven local rows and the player-settings slice's eleven pickers: {items:?}");
     assert_every_nav_item_pushes_exactly_its_dest("playback", &items, &|| surface_opened(SettingsPage::Category(SettingsCategory::Player)));
 }
 

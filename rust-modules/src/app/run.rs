@@ -1593,9 +1593,10 @@ pub(crate) unsafe fn playback_tick(app: &mut App, fr: &mut Frame) {
         // Focus follows the control row's OCCUPANT, on both edges. Driven by slot identity
         // rather than a "was something shown" bool, because the two edges have different jobs
         // and the previous bool implemented neither of the ones its comment promised.
+        let mut auto_skip = false;
         if let Some(player) = super::bridge::player_mut(&mut app.pages) {
             // Keyed on the SEGMENT, not the slot, and `last_offer` is only ever advanced to
-            // a real offer — never cleared back to None. `active_marker` is gated on `is_playing`,
+            // a real offer, never cleared back to None. `row_slot` is gated on `is_playing`,
             // so a momentary drop out of Playing mid-segment reads as "no segment" and flips the
             // row to the discs and back; keyed on the slot that round trip looked like a new
             // offer and re-raised the HUD over an intro the user was simply watching.
@@ -1616,6 +1617,9 @@ pub(crate) unsafe fn playback_tick(app: &mut App, fr: &mut Frame) {
                 // the tile behind a transport nobody drew. `HudState::raise_for_offer` is where
                 // that rule, its resting-position clause and the bug are written down.
                 player.hud.raise_for_offer(fr.now, fr.ctrl.primary_btn());
+                // A segment Settings says to Auto-Skip is skipped on its first offer, as its
+                // button would be; the skip retires it, so seeking back into it plays it through.
+                auto_skip = crate::appkit::player_hud::auto_skips(fr.ctrl, &crate::catalog::session::peek().ui_prefs);
             } else if crate::appkit::player_hud::standin_left_the_ring(
                 player.hud.was_standin,
                 fr.ctrl,
@@ -1631,6 +1635,11 @@ pub(crate) unsafe fn playback_tick(app: &mut App, fr: &mut Frame) {
             }
             player.hud.was_standin = !fr.ctrl.is_discs();
             player.publish();
+        }
+        if auto_skip {
+            log("marker offer: auto-skip");
+            crate::app::playback::activate_ctrl_row(&mut app.player.session, &mut app.adapters.player, fr.ctrl,
+                &mut app.refresh_hubs_at, 0, &mut app.pages, &mut app.bridge);
         }
         // While the countdown runs, hold the HUD up — a timer nobody can see is a cut to the
         // next episode out of nowhere. `hud.dismissed` has to clear with it, not just the

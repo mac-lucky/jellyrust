@@ -8,6 +8,9 @@
 use std::sync::mpsc::{self, Receiver};
 
 use crate::catalog::session::{TimeFormat, UiPrefs};
+// player-settings slice
+use crate::catalog::session::{AudioChannels, NextUpTrigger, ResumeRewind, SegmentAction, SkipInterval, TranscodeAudioCodec,
+    UnofferedSegment, WatchedThreshold};
 use crate::ui::form::RowKind;
 use crate::ui::table::Row;
 use nj_platform::i18n::msg;
@@ -18,8 +21,6 @@ use super::registry::PreferenceCmd;
 /// How a row edits its value. A value is a `u8`: the option's position for a Choice, `0`/`1` for a
 /// Toggle.
 pub(crate) enum UiPrefKind {
-    // no shipped row is a Toggle yet: the pages' Toggle path is exercised by a test table
-    #[cfg_attr(not(test), allow(dead_code))]
     Toggle,
     /// The option labels, in [`UiPrefRow::get`]'s order.
     Choice(&'static [fn() -> &'static str]),
@@ -48,7 +49,170 @@ pub(crate) static UI_PREF_ROWS: &[UiPrefRow] = &[UiPrefRow {
     detail: msg::settings_time_format_detail,
     get: |p| TimeFormat::LADDER.iter().position(|f| *f == p.time_format).unwrap_or(0) as u8,
     set: |p, v| p.time_format = TimeFormat::LADDER.get(v as usize).copied().unwrap_or_default(),
-}];
+},
+    // ---- player-settings slice: the Playback page in Litefin's tab order, then Controls ----
+    UiPrefRow {
+        key: "seek_acceleration",
+        category: SettingsCategory::Player,
+        kind: UiPrefKind::Toggle,
+        title: msg::settings_player_seek_acceleration,
+        detail: msg::settings_player_seek_acceleration_detail,
+        get: |p| u8::from(!p.seek_acceleration_off),
+        set: |p, v| p.seek_acceleration_off = v == 0,
+    },
+    UiPrefRow {
+        key: "skip_back",
+        category: SettingsCategory::Player,
+        kind: UiPrefKind::Choice(SECONDS),
+        title: msg::settings_player_skip_back,
+        detail: msg::settings_player_skip_back_detail,
+        get: |p| pick(&SkipInterval::LADDER, p.skip_back_or(crate::route::skip_interval())),
+        set: |p, v| p.skip_back = Some(at(&SkipInterval::LADDER, v)),
+    },
+    UiPrefRow {
+        key: "resume_rewind",
+        category: SettingsCategory::Player,
+        kind: UiPrefKind::Choice(&[msg::settings_player_none, msg::settings_player_seconds_5, msg::settings_player_seconds_10,
+            msg::settings_player_seconds_15, msg::settings_player_seconds_20, msg::settings_player_seconds_30]),
+        title: msg::settings_player_resume_rewind,
+        detail: msg::settings_player_resume_rewind_detail,
+        get: |p| pick(&ResumeRewind::LADDER, p.resume_rewind),
+        set: |p, v| p.resume_rewind = at(&ResumeRewind::LADDER, v),
+    },
+    UiPrefRow {
+        key: "watched_threshold",
+        category: SettingsCategory::Player,
+        kind: UiPrefKind::Choice(&[msg::settings_player_watched_threshold_server, msg::settings_player_watched_threshold_p80,
+            msg::settings_player_watched_threshold_p85, msg::settings_player_watched_threshold_p90,
+            msg::settings_player_watched_threshold_p95, msg::settings_player_watched_threshold_p100]),
+        title: msg::settings_player_watched_threshold,
+        detail: msg::settings_player_watched_threshold_detail,
+        get: |p| pick(&WatchedThreshold::LADDER, p.watched_threshold),
+        set: |p, v| p.watched_threshold = at(&WatchedThreshold::LADDER, v),
+    },
+    UiPrefRow {
+        key: "next_up_trigger",
+        category: SettingsCategory::Player,
+        kind: UiPrefKind::Choice(&[msg::settings_player_next_up_trigger_default, msg::settings_player_next_up_trigger_time,
+            msg::settings_player_next_up_trigger_last_20, msg::settings_player_next_up_trigger_last_30]),
+        title: msg::settings_player_next_up_trigger,
+        detail: msg::settings_player_next_up_trigger_detail,
+        get: |p| pick(&NextUpTrigger::LADDER, p.next_up_trigger),
+        set: |p, v| p.next_up_trigger = at(&NextUpTrigger::LADDER, v),
+    },
+    UiPrefRow {
+        key: "trickplay",
+        category: SettingsCategory::Player,
+        kind: UiPrefKind::Toggle,
+        title: msg::settings_player_trickplay,
+        detail: msg::settings_player_trickplay_detail,
+        get: |p| u8::from(!p.trickplay_off),
+        set: |p, v| p.trickplay_off = v == 0,
+    },
+    UiPrefRow {
+        key: "max_audio_channels",
+        category: SettingsCategory::Player,
+        kind: UiPrefKind::Choice(&[msg::settings_player_channels_auto, msg::settings_player_channels_c71,
+            msg::settings_player_channels_c51, msg::settings_player_channels_c20, msg::settings_player_channels_c10]),
+        title: msg::settings_player_max_audio_channels,
+        detail: msg::settings_player_max_audio_channels_detail,
+        get: |p| pick(&AudioChannels::LADDER, p.max_audio_channels),
+        set: |p, v| p.max_audio_channels = at(&AudioChannels::LADDER, v),
+    },
+    UiPrefRow {
+        key: "transcode_audio_channels",
+        category: SettingsCategory::Player,
+        kind: UiPrefKind::Choice(&[msg::settings_player_channels_auto_transcode, msg::settings_player_channels_c71,
+            msg::settings_player_channels_c51, msg::settings_player_channels_c20, msg::settings_player_channels_c10]),
+        title: msg::settings_player_transcode_audio_channels,
+        detail: msg::settings_player_transcode_audio_channels_detail,
+        get: |p| pick(&AudioChannels::LADDER, p.transcode_audio_channels),
+        set: |p, v| p.transcode_audio_channels = at(&AudioChannels::LADDER, v),
+    },
+    UiPrefRow {
+        key: "vbr_audio",
+        category: SettingsCategory::Player,
+        kind: UiPrefKind::Toggle,
+        title: msg::settings_player_vbr_audio,
+        detail: msg::settings_player_vbr_audio_detail,
+        get: |p| u8::from(p.vbr_audio_off),
+        set: |p, v| p.vbr_audio_off = v != 0,
+    },
+    UiPrefRow {
+        key: "intro_segment",
+        category: SettingsCategory::Player,
+        kind: UiPrefKind::Choice(SEGMENT),
+        title: msg::settings_player_intro_segment,
+        detail: msg::settings_player_segment_detail,
+        get: |p| pick(&SegmentAction::LADDER, p.intro_segment),
+        set: |p, v| p.intro_segment = at(&SegmentAction::LADDER, v),
+    },
+    UiPrefRow {
+        key: "credits_segment",
+        category: SettingsCategory::Player,
+        kind: UiPrefKind::Choice(SEGMENT),
+        title: msg::settings_player_credits_segment,
+        detail: msg::settings_player_segment_detail,
+        get: |p| pick(&SegmentAction::LADDER, p.credits_segment),
+        set: |p, v| p.credits_segment = at(&SegmentAction::LADDER, v),
+    },
+    UiPrefRow {
+        key: "recap_segment",
+        category: SettingsCategory::Player,
+        kind: UiPrefKind::Choice(SEGMENT),
+        title: msg::settings_player_recap_segment,
+        detail: msg::settings_player_segment_detail,
+        get: |p| pick(&SegmentAction::LADDER, p.recap_segment.0),
+        set: |p, v| p.recap_segment = UnofferedSegment(SegmentAction::LADDER.get(v as usize).copied().unwrap_or(SegmentAction::None)),
+    },
+    UiPrefRow {
+        key: "preview_segment",
+        category: SettingsCategory::Player,
+        kind: UiPrefKind::Choice(SEGMENT),
+        title: msg::settings_player_preview_segment,
+        detail: msg::settings_player_segment_detail,
+        get: |p| pick(&SegmentAction::LADDER, p.preview_segment.0),
+        set: |p, v| p.preview_segment = UnofferedSegment(SegmentAction::LADDER.get(v as usize).copied().unwrap_or(SegmentAction::None)),
+    },
+    UiPrefRow {
+        key: "transcode_audio_codec",
+        category: SettingsCategory::Player,
+        kind: UiPrefKind::Choice(&[msg::settings_player_codec_auto, msg::settings_player_codec_prefer_ac3,
+            msg::settings_player_codec_prefer_aac, msg::settings_player_codec_force_eac3, msg::settings_player_codec_force_ac3,
+            msg::settings_player_codec_force_aac]),
+        title: msg::settings_player_transcode_audio_codec,
+        detail: msg::settings_player_transcode_audio_codec_detail,
+        get: |p| pick(&TranscodeAudioCodec::LADDER, p.transcode_audio_codec),
+        set: |p, v| p.transcode_audio_codec = at(&TranscodeAudioCodec::LADDER, v),
+    },
+    UiPrefRow {
+        key: "focus_first_item",
+        category: SettingsCategory::Controls,
+        kind: UiPrefKind::Toggle,
+        title: msg::settings_player_focus_first_item,
+        detail: msg::settings_player_focus_first_item_detail,
+        get: |p| u8::from(!p.focus_first_item_off),
+        set: |p, v| p.focus_first_item_off = v == 0,
+    },
+    // ---- end of the player-settings slice ----
+];
+
+// ---- player-settings slice: the option lists and ladder helpers its rows share ----
+/// `SkipInterval::LADDER`'s labels.
+const SECONDS: &[fn() -> &'static str] = &[msg::settings_player_seconds_5, msg::settings_player_seconds_10,
+    msg::settings_player_seconds_15, msg::settings_player_seconds_20, msg::settings_player_seconds_30, msg::settings_player_seconds_60];
+/// `SegmentAction::LADDER`'s labels.
+const SEGMENT: &[fn() -> &'static str] = &[msg::settings_player_segment_none, msg::settings_player_segment_ask,
+    msg::settings_player_segment_skip];
+/// `v`'s position on `ladder` (its first option when absent, which no ladder here allows).
+fn pick<T: PartialEq>(ladder: &[T], v: T) -> u8 {
+    ladder.iter().position(|o| *o == v).unwrap_or(0) as u8
+}
+/// Option `i` of `ladder`, the type's default past its end.
+fn at<T: Copy + Default>(ladder: &[T], i: u8) -> T {
+    ladder.get(i as usize).copied().unwrap_or_default()
+}
+// ---- end of the player-settings slice ----
 
 /// The production row named `key`.
 pub(crate) fn row(key: &str) -> Option<&'static UiPrefRow> {
@@ -135,8 +299,8 @@ impl UiWrite {
 pub(crate) mod tests {
     use super::*;
 
-    /// A table with a Toggle beside a Choice, for the pages' Toggle path (the shipped table has
-    /// no Toggle yet). It edits the time format, so it needs no field of its own.
+    /// A table with a Toggle beside a Choice, for the pages' Toggle path on a page of its own (the
+    /// Details page lists no shipped row). It edits the time format, so it needs no field of its own.
     pub(crate) static TEST_ROWS: &[UiPrefRow] = &[
         UiPrefRow {
             key: "time_format",
@@ -169,7 +333,7 @@ pub(crate) mod tests {
                 (r.set)(&mut p, v);
                 assert_eq!((r.get)(&p), v, "{} value {v}", r.key);
             }
-            assert_eq!((r.get)(&UiPrefs::default()), 0, "{}: the default is the first option", r.key);
+            assert!(((r.get)(&UiPrefs::default()) as usize) < n, "{}: the default is one of the options", r.key);
         }
     }
 

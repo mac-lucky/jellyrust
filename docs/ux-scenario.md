@@ -602,17 +602,18 @@ Ordinary D-pad seeking uses a **preview-then-commit** gesture by default.
   viewer glancing at the clock loses their place. **A hold is not affected** — holding LEFT raises
   the HUD and then runs the ordinary continuous scrub as the auto-repeats arrive, by which point the
   band being dragged is on screen.
-- **With the HUD up and the scrubber focused, one press moves the preview by the Skip interval — 10 s unless Settings > Playback says otherwise.** The picture does
+- **With the HUD up and the scrubber focused, one press moves the preview by the Skip forward length (RIGHT) or the Skip back length (LEFT): 10 s unless Settings > Playback says otherwise, the back length being the forward one until either is moved.** The picture does
   not move yet; the scrubber shows the target, and the state mark shows the direction.
 - **Holding engages a continuous scrub that accelerates** — from 10× up to 140× playback speed — and
   the key release commits it. A lost key-up is caught by a 400 ms watchdog, so a dropped release
-  cannot leave the scrub running.
+  cannot leave the scrub running. With Settings > Playback > Accelerate seek speed off the scrub
+  stays at 10x.
 - **Quick repeated D-pad preview taps accumulate into one seek.** The commit waits ~450 ms after the last tap, so
   "back thirty seconds" is three presses at the default 10 s step and a single seek rather than three. That matters beyond
   feel: back-to-back in-flight seeks are what stress the demux pipeline.
 - The seek target is clamped to the item, stopping 3 s short of the end.
 
-Dedicated FF/REW taps commit the Skip interval on release and keep the HUD hidden. Holding either
+Dedicated FF/REW taps commit the Skip forward or back length on release and keep the HUD hidden. Holding either
 key uses the same continuous scrub above. Settings > Playback > Instant D-pad seeking (Off by
 default) also makes a hidden-HUD arrow press jump immediately; a visible HUD retains its preview.
 Immediate taps accumulate from the requested target for 1.5 s. While a seek is still landing,

@@ -272,41 +272,41 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 | Setting (Litefin label) | Key | Values | Litefin default | Household | JellyRust |
 |---|---|---|---|---|---|
 | Player Backend | `player:playerBackend` | auto, webos (LG Native), html5 on webOS | auto (webos) | - | fixed: the native Starfish/ACB video plane (`player/`, the repository's `src/starfish.c`) |
-| Instant Playback (Prewarm) | `player:enablePrewarm` | on, off | on | - | new: S4 |
-| Await Tracks Before Playback | `player:awaitTracksBeforePlayback` | on, off | off (on for Tizen) | - | new: S4 |
-| Prefer Direct Play Audio | `player:preferDirectPlayAudio` | on, off | on | - | new: S4 |
+| Instant Playback (Prewarm) | `player:enablePrewarm` | on, off | on | - | feature: playback-prewarm |
+| Await Tracks Before Playback | `player:awaitTracksBeforePlayback` | on, off | off (on for Tizen) | - | none: the demuxer opens every track before the first Feed (`ff.rs`) and the loading read-out holds until the first picture |
+| Prefer Direct Play Audio | `player:preferDirectPlayAudio` | on, off | on | - | feature: prefer-playable-audio |
 | Tunneled Video Playback (Android) | `player:enableTunneling` | on, off | off | - | none: Android only |
 | Audio Offload (Android) | `player:enableAudioOffload` | on, off | on | - | none: Android only |
 | Match Display Refresh Rate (Android) | `player:autoRefreshRate` | on, off | off | - | none: Android only |
 | Auto-Switch for Interlaced Content (Tizen) | `player:interlacedBackendFallback` | on, off | on | - | none: Tizen only |
 | Confirm before exiting player | `player:confirmExitPlayer` | on, off | off | - | fixed: off, BACK closes the player (`screens/player/mod.rs`) |
-| Confirm seeking with OK | `player:confirmSeekWithOK` | on, off | off | - | new: S4 |
-| Pause playback while scrubbing | `player:pausePlaybackOnScrub` | on, off | on | - | new: S4 |
-| Accelerate seek speed | `player:enableSeekAcceleration` | on, off | on | - | new: S4 (today on, `appkit/player_hud.rs` `SCRUB_ACCEL`) |
-| Reset seek speed on direction change | `player:resetSeekSpeedOnDirectionChange` | on, off | off | - | new: S4 |
+| Confirm seeking with OK | `player:confirmSeekWithOK` | on, off | off | - | feature: scrub-confirm |
+| Pause playback while scrubbing | `player:pausePlaybackOnScrub` | on, off | on | - | feature: scrub-pause |
+| Accelerate seek speed | `player:enableSeekAcceleration` | on, off | on | - | exists: Playback > Accelerate seek speed (`appkit/player_hud.rs` `scrub_speed`) |
+| Reset seek speed on direction change | `player:resetSeekSpeedOnDirectionChange` | on, off | off | - | fixed: on, the ramp lives within one held press and reversing is a new press (`screens/player/mod.rs` `step_scrub_hold`) |
 | Preferred audio language (modal) | `pref:audioLang` | none, the server's languages | none | `pol` | exists: Audio & subtitles > Preferred audio language (server `AudioLanguagePreference`, `jf/preferences.rs`) |
 | Audio fallback languages 1 to 3 (same modal) | `pref:audioLangFallback1`, `2`, `3` | none, the server's languages | none | - | feature: audio-fallbacks |
-| Skip forward length | `player:skipForwardLength` | 5, 10, 15, 20, 30, 60 s | 10 s | - | exists: Video & playback > Skip interval (one value for both directions, `catalog/session.rs` `SkipInterval`) |
-| Skip back length | `player:skipBackLength` | 5, 10, 15, 20, 30, 60 s | 10 s | - | exists: Video & playback > Skip interval (shared with forward) |
-| Resume rewind | `player:resumeRewindLength` | none, 5, 10, 15, 20, 30 s | none | - | new: S4 (today none, 5 s only after an OS suspend, `player/lifecycle.rs` `RESUME_REWIND_NS`) |
+| Skip forward length | `player:skipForwardLength` | 5, 10, 15, 20, 30, 60 s | 10 s | - | exists: Playback > Skip forward length (`catalog/session.rs` `SkipInterval`) |
+| Skip back length | `player:skipBackLength` | 5, 10, 15, 20, 30, 60 s | 10 s | - | exists: Playback > Skip back length (`UiPrefs::skip_back`, the forward length until either is moved) |
+| Resume rewind | `player:resumeRewindLength` | none, 5, 10, 15, 20, 30 s | none | - | exists: Playback > Resume rewind (`metadata.rs` `resume_ns`; the 5 s after an OS suspend stays, `player/lifecycle.rs` `RESUME_REWIND_NS`) |
 | Play next episode automatically | `player:enableNextEpisodeAutoPlay` | on, off | on | - | exists: Video & playback > Next episode (Up Next countdown, After credits, Off) |
-| Mark as Watched Threshold | `player:watchedThreshold` | server (MaxResumePct), 80, 85, 90, 95, 100 | 80 | - | new: S4 (today the server's MaxResumePct, `app/playback.rs`) |
+| Mark as Watched Threshold | `player:watchedThreshold` | server (MaxResumePct), 80, 85, 90, 95, 100 | 80 | - | exists: Playback > Mark as watched threshold (`route/decision.rs` `scrobble_stop`) |
 | Show Up Next dialog | `player:enableNextUpDialog` | on, off | on | - | exists: Video & playback > Next episode (Up Next countdown or After credits) |
-| Up Next Trigger Point | `player:nextUpTriggerMode` | default (chapters, else time), time_fallback, seconds_20, seconds_30 | default | - | new: S4 (today the final credits segment, `appkit/up_next.rs`) |
-| Thumbnail Preview | `player:enableTrickplay` | on, off | on | - | new: S4 (today on, `appkit/scrub_preview.rs`, `jf/trickplay.rs`) |
+| Up Next Trigger Point | `player:nextUpTriggerMode` | default (chapters, else time), time_fallback, seconds_20, seconds_30 | default | - | exists: Playback > Up Next trigger point (`appkit/player_hud.rs` `row_slot`) |
+| Thumbnail Preview | `player:enableTrickplay` | on, off | on | - | exists: Playback > Thumbnail preview (`appkit/player_hud.rs` `tooltip_still`) |
 | Seek with Arrows | `player:seekWithArrows` | on, off | on | - | exists: Video & playback > Instant D-pad seeking |
-| Pin Subtitle Offset | `player:keepFocusOnSubtitleOffset` | on, off | on | - | new: S4 (today the Timing capsule, `appkit/timing_capsule.rs`) |
+| Pin Subtitle Offset | `player:keepFocusOnSubtitleOffset` | on, off | on | - | fixed: on, the Timing capsule keeps focus until BACK and nothing auto-hides it (`appkit/timing_capsule.rs`, `screens/player/overlay.rs`) |
 | Maximum Allowed Video Transcoding Resolution | `player:maxResolution` | auto, 8K, 4K, 1080p, 720p | auto | - | exists: Video & playback > Default quality (`catalog/session.rs` `PlaybackQuality`) |
 | Max Streaming Bitrate | `player:maxBitrateInternet` | auto, 120, 80, 60, 40, 30, 20, 15, 10, 8, 6, 4, 3, 2, 1.5, 1 Mbps, 750, 500 kbps | 120 Mbps | - | exists: Video & playback > Default quality (one ladder of resolution and bitrate) |
-| Maximum Audio Channels | `player:allowedAudioChannels` | auto, 7.1, 5.1, 2.0, 1.0 | auto | - | new: S4 (today the TV's probed count, `catalog/capabilities.rs` `max_audio_channels`) |
-| Transcoding Max Audio Channels | `player:transcodeMaxAudioChannels` | auto, 7.1, 5.1, 2.0, 1.0 | auto | - | new: S4 |
-| Disable VBR audio encoding (not on the Tizen backend) | `player:disableVbrAudio` | on, off | off | - | new: S4 |
+| Maximum Audio Channels | `player:allowedAudioChannels` | auto, 7.1, 5.1, 2.0, 1.0 | auto | - | exists: Playback > Maximum audio channels (`jf/playback.rs` `apply_audio_prefs`, under the probed count) |
+| Transcoding Max Audio Channels | `player:transcodeMaxAudioChannels` | auto, 7.1, 5.1, 2.0, 1.0 | auto | - | exists: Playback > Transcoding max audio channels (`jf/playback.rs` `apply_audio_prefs`) |
+| Disable VBR audio encoding (not on the Tizen backend) | `player:disableVbrAudio` | on, off | off | - | exists: Playback > Disable VBR audio encoding (`jf/playback.rs` `apply_audio_prefs`, on every transcoding profile) |
 | Audio Normalization (not on the Tizen backend) | `player:audioNormalization` | Off, TrackGain, AlbumGain | TrackGain | - | exists: player Audio menu > Normalize loudness (`catalog/params.rs` `AudioEnhancements`) |
-| Segment Data Source | `player:skipSegmentSource` | both (server plugin and chapters), server, chapters | both | - | new: S4 (today the server's MediaSegments only, `jf/convert.rs` `markers`) |
-| Intro Segment | `player:skipActionIntro` | None, AskToSkip, Skip | AskToSkip | - | new: S4 (today AskToSkip, `appkit/skip_pill.rs`) |
-| Credits Segment | `player:skipActionOutro` | None, AskToSkip, Skip | AskToSkip | - | new: S4 (today AskToSkip plus Up Next, `appkit/skip_pill.rs`) |
-| Recap Segment | `player:skipActionRecap` | None, AskToSkip, Skip | None | - | new: S4 (today dropped, `jf/convert.rs` `markers`) |
-| Preview Segment | `player:skipActionPreview` | None, AskToSkip, Skip | None | - | new: S4 (today dropped, `jf/convert.rs` `markers`) |
+| Segment Data Source | `player:skipSegmentSource` | both (server plugin and chapters), server, chapters | both | - | feature: chapter-segments |
+| Intro Segment | `player:skipActionIntro` | None, AskToSkip, Skip | AskToSkip | - | exists: Playback > Intro segment (`appkit/player_hud.rs` `row_slot`, `auto_skips`) |
+| Credits Segment | `player:skipActionOutro` | None, AskToSkip, Skip | AskToSkip | - | exists: Playback > Credits segment (Disabled keeps the Up Next card; Auto-Skip skips only a Skip button) |
+| Recap Segment | `player:skipActionRecap` | None, AskToSkip, Skip | None | - | exists: Playback > Recap segment (`jf/convert.rs` `markers` now keeps recaps) |
+| Preview Segment | `player:skipActionPreview` | None, AskToSkip, Skip | None | - | exists: Playback > Preview segment (`jf/convert.rs` `markers` now keeps previews) |
 | HEVC (H.265) Force State | `player:enableHEVC` | auto, enable, disable | auto | - | fixed: auto, the firmware probe (`catalog/capabilities.rs`) |
 | HDR Force State | `player:enableHDR` | auto, enable, disable | auto | - | fixed: auto, the panel's `supportHDR` (`catalog/capabilities.rs`) |
 | Dolby Vision Force State | `player:enableDolbyVision` | auto, enable, disable | auto | - | fixed: auto, the webOS probe (`catalog/capabilities.rs`) |
@@ -314,7 +314,7 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 | VP9 Decode Force State | `player:enableVP9` | auto, enable, disable | auto | - | fixed: auto (`catalog/capabilities.rs`) |
 | DTS Passthrough Force State | `player:enableDts` | auto, enable, disable | auto | - | fixed: auto (`catalog/capabilities.rs`) |
 | TrueHD Passthrough Force State | `player:enableTrueHd` | auto, enable, disable | auto | - | fixed: auto (`catalog/capabilities.rs`) |
-| Transcode Audio Codec | `player:transcodeAudioCodec` | auto (prefer E-AC3), prefer_ac3, prefer_aac, force_eac3, force_ac3, force_aac, force_mp3 | auto | - | new: S4 (today AC3, E-AC3, AAC, DTS as the TV takes them, `catalog/capabilities.rs` `transcode_audio_codecs`) |
+| Transcode Audio Codec | `player:transcodeAudioCodec` | auto (prefer E-AC3), prefer_ac3, prefer_aac, force_eac3, force_ac3, force_aac, force_mp3 | auto | - | exists: Playback > Transcode audio codec, every option but Only MP3, which the Load cannot declare (`player/engine.rs` `audio_payload_codec`) |
 | EAC3 (Dolby Digital Plus) Force State | `player:enableEac3` | auto, enable, disable | auto | - | fixed: auto (`catalog/capabilities.rs`) |
 | MP2 Audio Force State | `player:enableMp2` | auto, enable, disable | auto | - | fixed: auto (`catalog/capabilities.rs`) |
 | FLAC in Video Passthrough (Tizen) | `player:enableFlacInVideo` | on, off | off | - | none: Tizen only |
@@ -397,13 +397,13 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 | Scroll Physics Engine | `pref:scrollPhysics` | easing, spring, chase, rail, fling | spring | - | fixed: spring (`ui/consts.rs` `K_SCROLL`) |
 | Scroll Focus Alignment | `pref:verticalScrollAlignment` | bottom, middle, top | bottom | - | fixed: the focused Home row rests 40 px below the top (`screens/home/mod.rs` `ROW_FOCUS_TOP`) |
 | Items per page (Library) | `pref:libraryPageSize` | 25, 50, 75, 100, 150, unlimited | 50 | - | fixed: 60 a page, loaded ahead (`browse/mod.rs` `PAGE`) |
-| Episode Queue Window Size | `player:playQueueEpisodeLimit` | 25, 50, 75, 100, 150 | 50 | - | new: S4 |
+| Episode Queue Window Size | `player:playQueueEpisodeLimit` | 25, 50, 75, 100, 150 | 50 | - | none: the player queue is the episodes before and after the playing one (`jf/playback.rs` `create_play_queue`) and nothing lists a longer window |
 | Alphabet Quick-Jump Action (unlimited pages only) | `pref:alphaPickerScrollMode` | on, off | on | - | fixed: OK on a letter jumps the grid to its first title (`screens/library/rail.rs`) |
 | Only Use BlurHash for Details Backdrop | `litefin:onlyBlurHashBackdrop` | on, off | off | - | fixed: off, the backdrop draws and the BlurHash only tints the ambient (`jf/blurhash.rs`) |
 | Light Music Player | `pref:lightMusicPlayer` | on, off | off | - | none: JellyRust plays no music |
 | Low VRAM Mode | `litefin:lowVramMode` | on, off | off | - | none: a CSS GPU-layer switch |
-| Disable Card Scaling | `litefin:disableCardScaling` | on, off | off | - | new: S4 (today focused cards pop 1.07 to 1.09, `ui/card_row.rs` `RowStyle`) |
-| Reduce Motion (Large Scrolls) | `pref:snapLargeScrolls` | on, off | off | - | new: S4 |
+| Disable Card Scaling | `litefin:disableCardScaling` | on, off | off | - | feature: card-scaling |
+| Reduce Motion (Large Scrolls) | `pref:snapLargeScrolls` | on, off | off | - | feature: scroll-snap |
 | Disable BlurHash | `litefin:disableBlurhash` | on, off | off | - | fixed: BlurHash in use for the ambient colours (`jf/blurhash.rs`) |
 | Disable BlurHash in Library | `pref:disableLibraryBlurhash` | on, off | on | - | fixed: no BlurHash placeholders on cards (`jf/blurhash.rs`) |
 | Disable Focus Restoration | `pref:disableFocusRestore` | on, off | off | - | fixed: focus is restored (`ui/input.rs`, the input engine's remembered cursors) |
@@ -414,10 +414,10 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 
 | Setting (Litefin label) | Key | Values | Litefin default | Household | JellyRust |
 |---|---|---|---|---|---|
-| Confirm on Exit | `pref:confirmExit` | on, off | off | - | new: S4 (today no prompt; Settings > System > Back on Home picks what BACK does, `screens/root_back.rs`) |
+| Confirm on Exit | `pref:confirmExit` | on, off | off | - | feature: exit-confirm |
 | Show profiles when returning to the app | `pref:showProfilesOnResume` | on, off | off | - | fixed: off, the app resumes where it was (`player/lifecycle.rs`) |
-| Scroll Navigation (wheel) | `pref:hoverScrollNavigation` | on, off | off | `true` | new: S4 (today the wheel scrolls the page and focus stays, `ui/screen.rs` `Screen::glides`) |
-| Focus first item in Library | `pref:focusFirstItemLibrary` | on, off | on | - | new: S4 |
+| Scroll Navigation (wheel) | `pref:hoverScrollNavigation` | on, off | off | `true` | feature: wheel-navigation |
+| Focus first item in Library | `pref:focusFirstItemLibrary` | on, off | on | - | exists: Controls > Focus first item in Library (`screens/library/mod.rs` `focus_first_item`) |
 | Red Button Action | `pref:remoteRedAction` | none, home, playPause, screensaver, sleepTimer, playerSubtitles, playerAudio, playerSettings, playerSubtitleOffset, playerQueue, playerChapters, playerPlaybackInfo, playerShowOsd, playerToggleOsdLayout, playerPreviousChapter, playerNextChapter, sendWol, randomItem | none | - | feature: remote-colour-buttons |
 | Green Button Action | `pref:remoteGreenAction` | same list | none | - | feature: remote-colour-buttons |
 | Yellow Button Action | `pref:remoteYellowAction` | same list | none | - | feature: remote-colour-buttons |
@@ -556,6 +556,25 @@ already honours it read-only in `jf/api.rs` `home_shelves`).
   on-screen log overlay.
 - `device-info`: Device Specifications. Needs a page with the TV model, platform and codec
   support.
+- `playback-prewarm`: Instant Playback (Prewarm). Needs PlaybackInfo negotiated on the details
+  page ahead of Play, and rules for when that answer goes stale.
+- `prefer-playable-audio`: Prefer Direct Play Audio. Needs a track choice over the source's audio
+  streams before negotiation; `route/` picks by language and the server's default only.
+- `scrub-confirm`: Confirm seeking with OK. Needs a scrub preview that outlives the gesture until
+  OK, with its own cancel rules (HUD auto-hide, BACK, focus leaving the bar).
+- `scrub-pause`: Pause playback while scrubbing. Needs the engine paused for the gesture and
+  resumed once the seek lands, beside the claim hold's own pause (`player/claim_hold.rs`).
+- `chapter-segments`: Segment Data Source. Needs intro and credits segments derived from chapter
+  names; JellyRust reads the server's MediaSegments only (`jf/convert.rs` `markers`).
+- `card-scaling`: Disable Card Scaling. Needs a focus-scale input through every card surface:
+  Home, Library, Details, Person and Collection read `RowStyle::focus_scale` for both the pop and
+  focus placement (`ui/card_row.rs`).
+- `scroll-snap`: Reduce Motion (Large Scrolls). Needs a distance rule on the page scroll springs,
+  which Home, Library and Details each step themselves (`ui/consts.rs` `K_SCROLL`).
+- `exit-confirm`: Confirm on Exit. Needs a decision alert before BACK leaves a root
+  (`screens/root_back.rs` picks what BACK does; nothing asks).
+- `wheel-navigation`: Scroll Navigation (wheel). Needs the wheel mapped to focus steps; every page
+  scrolls itself on `InputKind::Wheel` today (`ui/screen.rs` `Screen::glides`).
 
 ## Accent swatches (ThemeColorModal)
 
@@ -646,20 +665,20 @@ Rows per status, across all sixteen tables (361 rows):
 
 | Status | Rows |
 |---|---|
-| `exists` | 27 |
-| `fixed` | 109 |
+| `exists` | 41 |
+| `fixed` | 111 |
 | `new: S1` | 1 |
 | `new: S2` | 1 |
 | `new: S3` | 37 |
-| `new: S4` | 55 |
+| `new: S4` | 28 |
 | `new: S5` | 4 |
 | `new: S6` | 3 |
 | `new: S7` | 2 |
 | `new: S9` | 3 |
 | `new: S10` | 2 |
-| `feature` | 62 |
+| `feature` | 71 |
 | `out` | 15 |
-| `none` | 40 |
+| `none` | 42 |
 
 Per category:
 
@@ -671,10 +690,10 @@ Per category:
 | 4. Details Page | 25 | 0 | 0 | 17 | 6 | 2 | 0 |
 | 5. Sidebar | 19 | 0 | 11 | 6 | 1 | 0 | 1 |
 | 6. Player OSD | 30 | 0 | 18 | 10 | 2 | 0 | 0 |
-| 7. Playback | 62 | 12 | 15 | 21 | 1 | 0 | 13 |
+| 7. Playback | 62 | 25 | 17 | 0 | 6 | 0 | 14 |
 | 8. Subtitles | 44 | 6 | 12 | 18 | 5 | 0 | 3 |
-| 9. Performance | 22 | 0 | 15 | 3 | 0 | 0 | 4 |
-| 10. Controls | 8 | 0 | 1 | 3 | 4 | 0 | 0 |
+| 9. Performance | 22 | 0 | 15 | 0 | 2 | 0 | 5 |
+| 10. Controls | 8 | 1 | 1 | 0 | 6 | 0 | 0 |
 | 11. Plugins | 7 | 0 | 1 | 2 | 1 | 1 | 2 |
 | 12. Account | 6 | 3 | 0 | 0 | 3 | 0 | 0 |
 | 13. Libraries | 2 | 0 | 0 | 2 | 0 | 0 | 0 |
@@ -688,11 +707,14 @@ Rows per feature group:
 |---|---|
 | `audio-fallbacks` | 1 |
 | `card-badges` | 1 |
+| `card-scaling` | 1 |
+| `chapter-segments` | 1 |
 | `collection-rows` | 5 |
 | `debug-overlay` | 4 |
 | `details-layouts` | 3 |
 | `details-sections` | 2 |
 | `device-info` | 1 |
+| `exit-confirm` | 1 |
 | `ghost-mode` | 1 |
 | `hdr-dimming` | 4 |
 | `hero-variants` | 2 |
@@ -700,13 +722,19 @@ Rows per feature group:
 | `library-tiles` | 2 |
 | `library-view-modes` | 1 |
 | `local-intros` | 1 |
+| `playback-prewarm` | 1 |
+| `prefer-playable-audio` | 1 |
 | `profile-pin` | 2 |
 | `proxy-headers` | 1 |
 | `reco-rows` | 7 |
 | `remote-colour-buttons` | 5 |
 | `rows-modern` | 3 |
 | `screensaver` | 4 |
+| `scroll-snap` | 1 |
+| `scrub-confirm` | 1 |
+| `scrub-pause` | 1 |
 | `secondary-subtitles` | 2 |
 | `sidebar-layouts` | 1 |
 | `theme-songs` | 3 |
 | `wake-on-lan` | 5 |
+| `wheel-navigation` | 1 |

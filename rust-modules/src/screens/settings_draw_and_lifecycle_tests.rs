@@ -152,7 +152,8 @@ fn every_category_detail_line_fits_a_known_good_width() {
     let known_good = "Privacy, licences, source code, trademarks and contact.";
     let budget = MEASURE.width_str(known_good, sz, false);
     let mut checked = 0;
-    for c in SettingsCategory::ALL {
+    // Playback and Subtitles mount their preference page instead (its own fit sweep covers it).
+    for c in SettingsCategory::ALL.into_iter().filter(|c| super::super::preferences::Kind::of(*c).is_none()) {
         let page = CategoryPage::new(EntryId(0), c, crate::stores::browse::DirectoryView::empty_for_test());
         for row in page.form.table.sections.iter().flat_map(|s| &s.rows).filter(|r| !r.detail.is_empty()) {
             checked += 1;
@@ -161,9 +162,10 @@ fn every_category_detail_line_fits_a_known_good_width() {
                 row.label, row.detail);
         }
     }
-    assert_eq!(checked, 9,
+    assert_eq!(checked, 10,
         "expected a detail line on Language, Time format, Favorite libraries, Play trailers automatically, \
-         Back on Home, Automatically Sign In, Privacy & data, Legal notices and About JellyRust - got {checked}");
+         Back on Home, Focus first item in Library, Automatically Sign In, Privacy & data, Legal notices and \
+         About JellyRust - got {checked}");
 }
 
 /// **Popping back to the category list crossfades the content panel's header** (finding: the

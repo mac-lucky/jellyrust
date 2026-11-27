@@ -487,8 +487,8 @@
     "description": "Next episode picker option: nothing is shown during the credits and the next episode does not start by itself."
   },
   "settings.playback.skip_interval": {
-    "value": "Skip interval",
-    "description": "Settings, consent or sign-in UI: how far one Left or Right press jumps while watching."
+    "value": "Skip forward length",
+    "description": "Settings, consent or sign-in UI: how far one Right press jumps while watching (Left has the separate Skip back length)."
   },
   "settings.playback.skip_interval.seconds": {
     "value": {
@@ -577,8 +577,8 @@
     "description": "Explanation under the title of the Next episode picker. It names the three options by their picker labels (Up Next countdown, After credits, Off); keep those words identical to settings.playback.next_episode.countdown, .after_credits and .off. Only credits that run to the end of the item trigger the button."
   },
   "settings.playback.skip_interval.copy": {
-    "value": "How far one press of Left or Right jumps in the player.",
-    "description": "Explanation under the title of the Skip interval picker. One value for both directions; it also sets the hop in the trailer transport."
+    "value": "How far one press of Right jumps in the player. Left has its own Skip back length.",
+    "description": "Explanation under the title of the Skip forward length picker. It also sets the hop in the trailer transport."
   },
   "settings.playback.enable_force": {
     "value": "Enable Force",

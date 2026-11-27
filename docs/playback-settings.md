@@ -1,8 +1,10 @@
 # Playback settings
 
 Settings has **Playback** and **Subtitles** categories (`docs/settings-form.md`, "Categories").
-Playback lists Quality, Direct Play, Next episode, Skip interval, Instant D-pad seeking, Episode
-navigation and Dubbing and voice-over, then the account's audio rows; Subtitles lists Subtitle
+Playback lists Quality, Direct Play, Next episode, Skip forward length, Skip back length, Instant
+D-pad seeking, Episode navigation and Dubbing and voice-over, then Litefin's other player rows
+(below), then the
+account's audio rows; Subtitles lists Subtitle
 size and position, then the account's subtitle rows. The local rows are saved on this
 television; the account rows are saved to the signed-in Jellyfin user on the server and are
 shared with that user's other Jellyfin clients. The account rows appear once the account loads;
@@ -28,6 +30,30 @@ the quality controls explain that the saved quality is overridden. Returning to 
 Disabled needs no confirmation.
 
 Audio passthrough remains the television's Digital Sound Output setting.
+
+## Litefin's player rows
+
+Litefin's Playback tab, in its order, as `UiPrefs` fields on this television
+(`catalog/session/ui_prefs.rs`, rows in `screens/ui_pref_rows.rs`; status per Litefin row in
+`docs/litefin-settings.md`). A row read at play start says "From the next playback" in its detail.
+
+| Row | Options (default first unless marked) | What it changes |
+|---|---|---|
+| Accelerate seek speed | On, Off | a held Left/Right ramps 10x to 140x, or stays at 10x (`appkit/player_hud.rs` `scrub_speed`) |
+| Skip back length | 5, 10, 15, 20, 30, 60 s; the Skip forward length until either is moved | one Left press (`scrub_step_ns`); moving the forward length first pins the old value as the back one, so an install with one saved Skip interval reads it for both |
+| Resume rewind | None, 5, 10, 15, 20, 30 s | a resume starts that much earlier, never before 0 (`metadata::resume_ns`); the resume point the details page reads (`resume_point_ns`) and the 5 s after an OS suspend stay |
+| Mark as watched threshold | Server setting, 80% (default), 85, 90, 95, 100% | a stop at or past the share also marks the item played, once the playback showed a picture (`route::scrobble_stop`), so a resume that never started keeps its point; Server setting leaves it to `MaxResumePct` as every build before did |
+| Up Next trigger point | Credits else time, Time-based only, Last 20 s, Last 30 s | what puts the Up Next card up (`appkit/player_hud.rs` `row_slot`); the time-based tail is the last 30 s, and before it final credits are an ordinary Skip Credits, which still finishes the item; under After credits or Off, and with no next episode, it changes nothing |
+| Thumbnail preview | On, Off | the seek tooltip's trickplay still, and its tile requests |
+| Maximum audio channels | Auto, 7.1, 5.1, 2.0, 1.0 | the request's `MaxAudioChannels` under the probed count, and a channel bound on every direct-play codec except under Force Direct Play (`jf/playback.rs` `apply_audio_prefs`) |
+| Transcoding max audio channels | Match maximum, 7.1, 5.1, 2.0, 1.0 | the transcoding profiles' `MaxAudioChannels` |
+| Disable VBR audio encoding | Off, On | `EnableAudioVbrEncoding: false` on every transcoding profile, which the server copies into the TranscodingUrl (`apply_audio_prefs`) |
+| Intro, Credits segment | Show skip button (default), Disabled, Auto-skip | whether the segment offers its Skip button, or skips itself on its first offer; Credits disabled keeps the Up Next card |
+| Recap, Preview segment | Disabled (default), Show skip button, Auto-skip | the same for Jellyfin's Recap and Preview MediaSegments, which no build before offered |
+| Transcode audio codec | Auto, Prefer AC3, Prefer AAC, Only E-AC3, Only AC3, Only AAC | the transcoding profiles' `AudioCodec`; a codec the TV cannot take falls back to Auto. Litefin's Only MP3 is absent: the Load cannot declare MP3 |
+
+Controls lists Focus first item in Library (On, Off): off, a library opened fresh seats on its
+tabs instead of its first title (`screens/library/mod.rs` `focus_first_item`).
 
 ## Jellyfin user preferences
 

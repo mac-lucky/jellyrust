@@ -1029,6 +1029,9 @@ fn hero_focus_survives_a_control_appearing_in_the_middle_of_the_row() {
 
 #[test]
 fn restart_drops_the_resume_both_play_paths_bake_in() {
+    // Ordinary Play reads the Resume rewind preference: a session of the test's own, at its default.
+    let _serial = nj_base::testlock::serial();
+    let _session = crate::catalog::session::TempSession::new("detail-play-resume");
     for (resume_ms, duration_ms, expected) in [
         (1_800_000, 7_200_000, 1_800_000_000_000),
         (600_000, 2_700_000, 600_000_000_000),

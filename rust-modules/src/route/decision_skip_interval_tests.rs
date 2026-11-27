@@ -48,3 +48,4 @@ fn a_failed_write_changes_nothing() {
     assert!(!saved);
     assert_eq!(skip_interval(), SkipInterval::Seconds10);
 }
+

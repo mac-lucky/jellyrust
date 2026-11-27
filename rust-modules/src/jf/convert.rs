@@ -539,8 +539,9 @@ pub fn item(it: &BaseItemDto, section_id: i64) -> Metadata {
     }
 }
 
-/// `MediaSegmentDto[]` → `Marker[]`. Intro → `intro`, Outro → `credits`; Recap/Preview/Commercial/
-/// Unknown have no Plex marker and are dropped. Credits are final when they reach the last 2 % of
+/// `MediaSegmentDto[]` to `Marker[]`. Intro is `intro`, Outro `credits`, Recap `recap`, Preview
+/// `preview` (the player offers those two only where Settings asks it to); Commercial/Unknown are
+/// dropped. Credits are final when they reach the last 2 % of
 /// the item, carried on through any Preview segments that follow them: a next-episode preview after
 /// the credits (intro-skipper's anime shape) is still the end, so Up Next shows and Skip finishes.
 pub fn markers(segs: &[MediaSegmentDto], duration_ms: i64) -> Vec<Marker> {
@@ -554,6 +555,8 @@ pub fn markers(segs: &[MediaSegmentDto], duration_ms: i64) -> Vec<Marker> {
             let kind = match s.kind.as_str() {
                 "Intro" => "intro",
                 "Outro" => "credits",
+                "Recap" => "recap",
+                "Preview" => "preview",
                 _ => return None,
             };
             let (start, end) = span(s);
@@ -783,11 +786,13 @@ mod tests {
         let segs: Vec<MediaSegmentDto> = serde_json::from_str(r#"[
             {"Type":"Intro","StartTicks":10000000,"EndTicks":900000000},
             {"Type":"Recap","StartTicks":0,"EndTicks":10000000},
+            {"Type":"Commercial","StartTicks":1000000000,"EndTicks":2000000000},
             {"Type":"Outro","StartTicks":30000000000,"EndTicks":31000000000}]"#).unwrap();
         let m = markers(&segs, 3_100_000);
-        assert_eq!(m.len(), 2);
+        assert_eq!(m.len(), 3);
         assert_eq!((m[0].kind.as_str(), m[0].start_time_offset, m[0].end_time_offset), ("intro", 1000, 90_000));
-        assert_eq!((m[1].kind.as_str(), m[1].is_final), ("credits", 1));
+        assert_eq!((m[1].kind.as_str(), m[1].end_time_offset), ("recap", 1000));
+        assert_eq!((m[2].kind.as_str(), m[2].is_final), ("credits", 1));
     }
 
     /// intro-skipper's anime shape: the credits, then a next-episode Preview to the end. The
@@ -801,7 +806,7 @@ mod tests {
             ))
             .unwrap()
         };
-        let finality = |rest: &str| markers(&segs(rest), DUR_MS).iter().map(|m| m.is_final).collect::<Vec<_>>();
+        let finality = |rest: &str| markers(&segs(rest), DUR_MS).iter().filter(|m| m.kind == "credits").map(|m| m.is_final).collect::<Vec<_>>();
         assert_eq!(finality(r#",{"Type":"Preview","StartTicks":13500000000,"EndTicks":14400000000}"#), [1]);
         assert_eq!(finality(r#",{"Type":"Preview","StartTicks":13510000000,"EndTicks":14400000000}"#), [1],
             "a second's gap between the credits and the preview");

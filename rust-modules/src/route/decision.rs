@@ -4818,7 +4818,8 @@ struct ScrobbleWork {
     presented: bool,
     transcode_session: String,
     timeline_stop: Option<TimelineStopCompletion>,
-    /// Mark the item played once the `stopped` report is in (`PlaybackSession::finished`).
+    /// Mark the item played once the `stopped` report is in (`PlaybackSession::finished`, or the
+    /// Mark as Watched Threshold: [`scrobble_stop`]).
     mark_played: bool,
     /// `Stopped` for a stop; `Paused` for a parked playback's report ([`report_parked`]).
     state: crate::catalog::TimelineState,
@@ -4858,12 +4859,11 @@ impl ScrobbleWork {
                 d_ms / 1000,
                 ok as i32,
             ));
-            // Always, rather than below a client copy of the server's threshold: `MaxResumePct` is
-            // the server's setting, and a bare mark on an item the stop already counted counts no
-            // second play (`BaseItem.MarkPlayed` increments only with a `datePlayed`).
+            // Even where the stop alone may already count: a bare mark on an item the stop counted
+            // counts no second play (`BaseItem.MarkPlayed` increments only with a `datePlayed`).
             if self.mark_played {
                 let marked = self.client.is_some_and(|c| c.scrobble(&rk));
-                nj_base::eventlog::log(&format!("marked played at the credits ok={}", marked as i32));
+                nj_base::eventlog::log(&format!("marked played t={}s/{}s ok={}", t_ms / 1000, d_ms / 1000, marked as i32));
             }
         }
         // This is the semantic publication boundary: old reporter joined, then old stopped was
@@ -4905,7 +4905,15 @@ pub(crate) fn scrobble_stop(
     }
     let (logical_session, pq, pqi) = (sess(ps), pq_id(ps), pq_item_id(ps));
     let (aud, sub) = (cur_audio_sid(ps), reported_sub_sid(ps)); // the selection this playback reported under
-    let mark_played = std::mem::take(&mut ps.finished);
+    // Leaving from the credits, or a stop past the Mark as Watched Threshold (`Server` leaves the
+    // stop to the server's own `MaxResumePct`). The threshold reads only a position a picture
+    // proved: before the first frame the report carries the seek target, and a failed start's its
+    // resume target (`unpresented_resume_ns`), and marking either played wipes a resume point
+    // nobody watched past.
+    let threshold = crate::catalog::session::peek().ui_prefs.watched_threshold;
+    let watched = presented && unpresented_resume_ns(ps) == 0;
+    let mark_played = std::mem::take(&mut ps.finished)
+        || (watched && final_report.as_ref().is_some_and(|(_, t_ms, d_ms)| threshold.reached(*t_ms, *d_ms)));
     let tsession = take_active_encoder();
     let session = if tsession.is_empty() {
         logical_session
@@ -5511,8 +5519,9 @@ pub(crate) fn set_next_episode_mode(mode: NextEpisodeMode) -> bool {
     saved
 }
 
-/// How far one Left/Right press jumps in the player and the trailer transport — install-wide,
-/// like [`NEXT_EPISODE_MODE`]. Read per press by `appkit::player_hud::scrub_step_ns`.
+/// How far one Right press (and one Left press, until either length is moved) jumps in the
+/// player and the trailer transport, install-wide like [`NEXT_EPISODE_MODE`]. Read per press by
+/// `appkit::player_hud::scrub_step_ns`.
 static SKIP_INTERVAL: AtomicU8 = AtomicU8::new(1); // SkipInterval::Seconds10's index
 
 pub(crate) fn skip_interval() -> SkipInterval {
@@ -5526,9 +5535,15 @@ pub(crate) fn restore_skip_interval(interval: SkipInterval) {
 }
 
 /// Blocking persistence seam; Settings dispatches it on the storage worker. The live value changes
-/// only once the write is durable, so a failed save claims nothing.
+/// only once the write is durable, so a failed save claims nothing. This is the Skip forward
+/// length: while no Skip back length was picked the old value is pinned as the back one in the same
+/// write, so moving forward never moves back.
 pub(crate) fn set_skip_interval(interval: SkipInterval) -> bool {
-    let saved = crate::catalog::session::update_with_outcome(|s| Some(s.with_skip_interval(interval)))
+    let saved = crate::catalog::session::update_with_outcome(|s| {
+        let mut next = s.with_skip_interval(interval);
+        next.ui_prefs.skip_back.get_or_insert(s.skip_interval());
+        Some(next)
+    })
         .is_some_and(|write| matches!(write.classify(),
             crate::catalog::session::async_persistence::CompletionOutcome::Durable(_)));
     if saved {

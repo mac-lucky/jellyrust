@@ -172,7 +172,7 @@ pub(super) struct Transport {
     // ---- LEFT/RIGHT's hold-to-scrub gesture ----------------------------------------------------
     //
     // The same idiom `screens::player::input::Scrub` drives the real HUD's scrubber with — a
-    // fresh press hops `scrub_step_ns()`, a HELD key (auto-repeat) engages a continuous ramp
+    // fresh press hops `scrub_step_ns(forward)`, a HELD key (auto-repeat) engages a continuous ramp
     // (`SCRUB_BASE`→`SCRUB_MAX`), and the release commits at once for a hold or arms a short
     // debounce for a tap — but not the same STATE TYPE: `ci/check-deps.sh`'s `sibling` gate
     // forbids this module from naming `crate::screens::player` at all. The tuning constants and
@@ -254,9 +254,9 @@ impl Transport {
         self.scrub_alive = now;
         if !self.scrub_hold {
             let step = if fwd {
-                crate::appkit::player_hud::scrub_step_ns()
+                crate::appkit::player_hud::scrub_step_ns(true)
             } else {
-                -crate::appkit::player_hud::scrub_step_ns()
+                -crate::appkit::player_hud::scrub_step_ns(false)
             };
             self.scrub_ns =
                 crate::appkit::player_hud::scrub_clamp_target(self.scrub_ns.max(0) + step, dur_ns);
@@ -287,8 +287,8 @@ impl Transport {
             return None;
         }
         let held = now.wrapping_sub(self.scrub_hold_since) as f32 / 1000.0;
-        let speed = (crate::appkit::player_hud::SCRUB_BASE + crate::appkit::player_hud::SCRUB_ACCEL * held)
-            .min(crate::appkit::player_hud::SCRUB_MAX);
+        let accelerate = !crate::catalog::session::peek().ui_prefs.seek_acceleration_off;
+        let speed = crate::appkit::player_hud::scrub_speed(held, accelerate);
         let mut sdt = now.wrapping_sub(self.scrub_t) as f32 / 1000.0;
         if sdt > 0.1 {
             sdt = 0.1;
@@ -639,6 +639,33 @@ mod tests {
             "a held direction commits at once on key-up"
         );
         assert!(!t.scrubbing(), "committing ends the gesture");
+    }
+
+    /// Accelerate seek speed off holds the trailer's ramp at its base rate, as the player's.
+    #[test]
+    fn accelerate_seek_speed_off_holds_the_ramp_at_its_base_rate() {
+        let _serial = nj_base::testlock::serial();
+        let _session = crate::catalog::session::TempSession::new("trailer-seek-accel");
+        let dur = 6_000_000_000_000i64;
+        // The preview's advance over one 100 ms step, three seconds into a hold.
+        let step_at_3s = || {
+            let mut t = Transport::IDLE;
+            t.scrub_fresh(true, 0, dur, 0);
+            let mut now = 0u32;
+            while now <= 3_000 {
+                t.scrub_repeat(now);
+                assert_eq!(t.step_scrub_hold(now, dur), None);
+                now += 100;
+            }
+            let was = t.scrub_ns;
+            t.scrub_repeat(now);
+            t.step_scrub_hold(now, dur);
+            t.scrub_ns - was
+        };
+        let base = 1_000_000_000i64; // SCRUB_BASE (10x) over 0.1 s
+        assert!(step_at_3s() > 10 * base, "on by default: the ramp has sped up");
+        assert!(crate::catalog::session::ui_prefs::save(|p| p.seek_acceleration_off = true));
+        assert!((step_at_3s() - base).abs() < 1_000_000, "off: {}", step_at_3s());
     }
 
     /// The lost-keyup safety net: if the hardware auto-repeat stream silently stops (a dropped

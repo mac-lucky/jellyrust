@@ -124,7 +124,7 @@
   "settings.playback.next_episode.countdown": "Z odliczaniem",
   "settings.playback.next_episode.after_credits": "Po napisach końcowych",
   "settings.playback.next_episode.off": "Wyłączone",
-  "settings.playback.skip_interval": "Skok przewijania",
+  "settings.playback.skip_interval": "Długość skoku w przód",
   "settings.playback.skip_interval.seconds": {
     "one": "{count} sekunda",
     "few": "{count} sekundy",
@@ -150,7 +150,7 @@
   "settings.playback.subtitle_size.copy": "Jak duży jest tekst napisów. Napisy obrazkowe i ze stylem mają własny rozmiar. Także w Styl w menu Napisy odtwarzacza.",
   "settings.playback.subtitle_position.copy": "Jak wysoko na obrazie są napisy. Napisy obrazkowe i ze stylem mają własne położenie. Także w Styl w menu Napisy odtwarzacza.",
   "settings.playback.next_episode.copy": "Z odliczaniem pokazuje przycisk Następny odcinek, gdy zaczynają się napisy końcowe. Po napisach końcowych pozwala im się skończyć, a potem włącza następny odcinek. Wyłączone zamyka wtedy odtwarzacz.",
-  "settings.playback.skip_interval.copy": "O ile przeskakuje jedno naciśnięcie Lewo lub Prawo w odtwarzaczu.",
+  "settings.playback.skip_interval.copy": "O ile przeskakuje jedno naciśnięcie Prawo w odtwarzaczu. Lewo ma własną długość skoku wstecz.",
   "settings.playback.enable_force": "Włącz wymuszanie",
   "settings.playback.force_question": "Wymusić odtwarzanie bezpośrednie?",
   "settings.audio.saving": "Zapisywanie na koncie…",

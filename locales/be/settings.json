@@ -124,7 +124,7 @@
   "settings.playback.next_episode.countdown": "Адлік «Далей»",
   "settings.playback.next_episode.after_credits": "Пасля цітраў",
   "settings.playback.next_episode.off": "Адключана",
-  "settings.playback.skip_interval": "Крок перамоткі",
+  "settings.playback.skip_interval": "Skip forward length",
   "settings.playback.skip_interval.seconds": {
     "one": "{count} секунда",
     "few": "{count} секунды",
@@ -150,7 +150,7 @@
   "settings.playback.subtitle_size.copy": "Памер тэксту субцітраў. Субцітры-відарысы і са стылем маюць свой памер. Таксама ў раздзеле «Стыль» меню «Субцітры» прайгравальніка.",
   "settings.playback.subtitle_position.copy": "Як высока на экране стаяць субцітры. Субцітры-відарысы і са стылем маюць сваю пазіцыю. Таксама ў раздзеле «Стыль» меню «Субцітры» прайгравальніка.",
   "settings.playback.next_episode.copy": "Адлік «Далей» паказвае кнопку «Наступная серыя», калі пачынаюцца цітры. Пасля цітраў — дае ім скончыцца і запускае наступную серыю. Адключана — закрывае прайгравальнік.",
-  "settings.playback.skip_interval.copy": "На колькі секунд перамотваецца відэа пры адным націсканні стрэлкі ўлева або ўправа.",
+  "settings.playback.skip_interval.copy": "How far one press of Right jumps in the player. Left has its own Skip back length.",
   "settings.playback.enable_force": "Уключыць",
   "settings.playback.force_question": "Уключыць прымусовае прамое прайграванне?",
   "settings.audio.saving": "Захаванне ва ўліковым запісе…",

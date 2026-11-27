@@ -57,7 +57,7 @@ impl PlayerScreen {
     pub(crate) fn jump(&mut self, ps: &crate::route::PlaybackSession, forward: bool, now: u32, hide: bool) -> Option<i64> {
         let duration = crate::player::duration_ns();
         if duration <= 0 { return None; }
-        let step = input::scrub_step_ns() * if forward { 1 } else { -1 };
+        let step = input::scrub_step_ns(forward) * if forward { 1 } else { -1 };
         let position = self.jump_position(ps);
         let target = self.seek_burst.jump(now, position, step, duration);
         self.scrub.ns = -1;

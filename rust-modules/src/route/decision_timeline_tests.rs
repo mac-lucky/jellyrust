@@ -377,14 +377,18 @@ fn a_finished_stop_marks_the_item_played() {
     reset_player_control_for_test(&ps);
     let server = jf_loopback();
     let rk = jf_rk();
-    let stop = |ps: &mut crate::route::PlaybackSession, finished: bool, t_ms: i64| {
+    // `presented`: the playback showed a picture; `unproven`: the report carries a resume target no
+    // frame proved, as a failed start's does (`engine::teardown`).
+    let stop_as = |ps: &mut crate::route::PlaybackSession, finished: bool, t_ms: i64, presented: bool, unproven: bool| {
         apply_plan(ps, Plan { sid: server.sid, sess: "logical".into(), ..Default::default() }, &rk);
         install_active_encoder("");
         ps.finished = finished;
-        scrobble_stop(ps, Some((rk.clone(), t_ms, 60_000)), None, true);
+        ps.requested_resume_ns = if unproven { t_ms * 1_000_000 } else { 0 };
+        scrobble_stop(ps, Some((rk.clone(), t_ms, 60_000)), None, presented);
         drain_scrobble();
         assert!(!ps.finished, "the stop took the flag, so it cannot mark the next item");
     };
+    let stop = |ps: &mut crate::route::PlaybackSession, finished: bool, t_ms: i64| stop_as(ps, finished, t_ms, true, false);
     let marks = |lines: Vec<String>| lines.iter().filter(|l| l.starts_with("POST /UserPlayedItems/")).count();
     let lines = || server.seen().into_iter().map(|r| r.line).collect::<Vec<_>>();
 
@@ -397,9 +401,21 @@ fn a_finished_stop_marks_the_item_played() {
     // At exactly 90 %, which a default server (`MaxResumePct` 90, strict) does not count.
     stop(&mut ps, true, 54_000);
     assert_eq!(marks(lines()), 2, "no mark at the server's threshold: {:?}", lines());
-    // An ordinary stop at the same place as the first: not finished, so no mark.
+    // An ordinary stop short of the Mark as Watched Threshold (80 % by default): no mark.
+    stop(&mut ps, false, 42_000);
+    assert_eq!(marks(lines()), 2, "a stop short of the threshold was marked: {:?}", lines());
+    // An ordinary stop past it, at the same place as the first: marked by the threshold alone.
     stop(&mut ps, false, 51_000);
-    assert_eq!(marks(lines()), 2, "a stop the viewer did not finish was marked: {:?}", lines());
+    assert_eq!(marks(lines()), 3, "a stop past the threshold was not marked: {:?}", lines());
+    // The same place reached by a resume no picture proved: BACK before the first frame, and a
+    // failed start reporting its resume target. Neither watched anything, so the resume point stays.
+    stop_as(&mut ps, false, 51_000, false, false);
+    assert_eq!(marks(lines()), 3, "a stop before the first picture was marked: {:?}", lines());
+    stop_as(&mut ps, false, 51_000, true, true);
+    assert_eq!(marks(lines()), 3, "a failed start's resume target was marked: {:?}", lines());
+    // Leaving from the credits still marks, picture or not, as every build before the threshold.
+    stop_as(&mut ps, true, 51_000, true, true);
+    assert_eq!(marks(lines()), 4, "{:?}", lines());
 
     let _ = server.finish();
     reset_session(&mut ps);

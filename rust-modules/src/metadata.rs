@@ -60,23 +60,10 @@ impl<'a> MetadataView<'a> {
     pub(crate) fn cached_playing(&self, sid: crate::catalog::ServerId, rk: &str, part: &str) -> Option<PlayingItem> {
         cached_playing(self.state, sid, rk, part)
     }
-    pub(crate) fn active_marker(&self, head: Playhead) -> Option<Marker> {
-        if !head.playing {
-            return None;
-        }
-        let m = marker_at(self.playing_markers(), head.pos_ns / 1_000_000)?;
-        (!self.state.skipped.contains(&(m.kind, m.start_ms))).then_some(m)
-    }
-    pub(crate) fn synthesized_tail_marker(&self, head: Playhead, has_next: bool) -> Option<Marker> {
-        if !has_next || !head.playing {
-            return None;
-        }
-        if self.playing_markers().iter().any(|m| m.kind == MarkerKind::Credits) {
-            return None;
-        }
-        let dur_ms = head.dur_ns / 1_000_000;
-        let pos_ms = head.pos_ns / 1_000_000;
-        tail_marker(pos_ms, dur_ms)
+    /// Has this playback already skipped `m` (`mark_skipped`)? `appkit::player_hud::row_slot`
+    /// never offers it again.
+    pub(crate) fn is_skipped(&self, m: &Marker) -> bool {
+        self.state.skipped.contains(&(m.kind, m.start_ms))
     }
     pub(crate) fn alt_copies(&self, sid: crate::catalog::ServerId, rk: &str) -> &'a [AltCopy] {
         alt_copies(self.state, sid, rk)
@@ -86,8 +73,8 @@ impl<'a> MetadataView<'a> {
     }
 }
 
-/// The playhead facts [`MetadataView::active_marker`] and [`MetadataView::synthesized_tail_marker`]
-/// window the skip-segment and Up Next offers against. The data layer does not read the player: the
+/// The playhead facts `appkit::player_hud::row_slot` windows the skip-segment and Up Next offers
+/// against. The data layer does not read the player: the
 /// caller samples `player::is_playing(ps)`, `player::playpos_ns()` and `player::duration_ns()` once
 /// per frame (the HUD's `slot`) and passes them in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -253,13 +240,54 @@ pub(crate) struct Spot {
 
 /// Plex's resume rule, in ONE place (home Continue-Watching, the detail Play button, and the
 /// nativejelly-play harness all apply it): resume only past 10s and before 95% watched, else start
-/// from the beginning. Both args are MILLISECONDS; the returned position is NANOSECONDS
-/// (what `player::resume_at` takes).
-pub(crate) fn resume_ns(resume_ms: i64, dur_ms: i64) -> i64 {
+/// from the beginning. Both args are MILLISECONDS; the returned position is NANOSECONDS. This is
+/// the item's resume POINT, which the detail hero's in-progress mark and Restart disc read; where a
+/// play starts is [`resume_ns`].
+pub(crate) fn resume_point_ns(resume_ms: i64, dur_ms: i64) -> i64 {
     if resume_ms > 10_000 && (dur_ms <= 0 || (resume_ms as f64) < 0.95 * dur_ms as f64) {
         resume_ms * 1_000_000
     } else {
         0
+    }
+}
+
+/// Where a play of the item starts (what `player::resume_at` takes): its [`resume_point_ns`] less
+/// the Resume rewind preference, never before the beginning. Read at play start, so a pick applies
+/// from the next playback.
+pub(crate) fn resume_ns(resume_ms: i64, dur_ms: i64) -> i64 {
+    rewound(resume_point_ns(resume_ms, dur_ms), crate::catalog::session::peek().ui_prefs.resume_rewind)
+}
+
+fn rewound(point_ns: i64, rewind: crate::catalog::session::ResumeRewind) -> i64 {
+    (point_ns - rewind.ns()).max(0)
+}
+
+/// Resume rewind (player-settings slice): a resume starts the chosen length earlier, never before
+/// the beginning, and the default is the saved position itself. The resume point does not move.
+#[cfg(test)]
+mod resume_rewind_tests {
+    use crate::catalog::session::ResumeRewind;
+    const S: i64 = 1_000_000_000;
+
+    #[test]
+    fn a_resume_starts_the_rewind_earlier() {
+        let at = |resume_ms, rewind| super::rewound(super::resume_point_ns(resume_ms, 3_600_000), rewind);
+        assert_eq!(at(60_000, ResumeRewind::None), 60 * S);
+        assert_eq!(at(60_000, ResumeRewind::S10), 50 * S);
+        assert_eq!(at(60_000, ResumeRewind::S30), 30 * S);
+        assert_eq!(at(12_000, ResumeRewind::S20), 0, "never before the beginning");
+        assert_eq!(at(5_000, ResumeRewind::S5), 0, "no resume point, no rewind");
+        assert_eq!(at(3_500_000, ResumeRewind::S5), 0, "past 95 % starts over");
+    }
+
+    #[test]
+    fn the_play_paths_read_the_saved_rewind() {
+        let _g = nj_base::testlock::serial();
+        let _session = crate::catalog::session::TempSession::new("resume-rewind");
+        assert_eq!(super::resume_ns(60_000, 3_600_000), 60 * S, "the default rewinds nothing");
+        assert!(crate::catalog::session::ui_prefs::save(|p| p.resume_rewind = ResumeRewind::S15));
+        assert_eq!(super::resume_ns(60_000, 3_600_000), 45 * S);
+        assert_eq!(super::resume_point_ns(60_000, 3_600_000), 60 * S, "the resume point stays where it is");
     }
 }
 
@@ -1176,14 +1204,17 @@ fn convert_chapters(chapters: &[crate::catalog::Chapter]) -> Vec<Chapter> {
         .collect()
 }
 
-/// Which timeline segment a [`Marker`] describes. Only the two the player acts on are modelled —
+/// Which timeline segment a [`Marker`] describes. Only the kinds the player acts on are modelled:
 /// PMS also emits `commercial` on recorded content, which [`convert_markers`] drops, so an
-/// unhandled kind can never be mistaken for one of these.
+/// unhandled kind can never be mistaken for one of these. Recaps and previews (Jellyfin's
+/// MediaSegments) are offered only where their Settings action asks for them.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[derive(serde::Serialize, serde::Deserialize)]
 pub(crate) enum MarkerKind {
     Intro,
     Credits,
+    Recap,
+    Preview,
 }
 
 /// A server-detected intro / credits segment of the playing item (`?includeMarkers=1`). Drives
@@ -1216,6 +1247,8 @@ fn convert_markers(markers: &[crate::catalog::Marker], duration_ms: i64) -> Vec<
             let kind = match m.kind.as_str() {
                 "intro" => MarkerKind::Intro,
                 "credits" => MarkerKind::Credits,
+                "recap" => MarkerKind::Recap,
+                "preview" => MarkerKind::Preview,
                 _ => return None,
             };
             (m.end_time_offset > m.start_time_offset && m.start_time_offset >= 0).then_some(
@@ -1255,8 +1288,8 @@ fn mark_skipped(state: &mut MetadataState, m: Marker) {
 /// never appear, and binge-watching ended every episode by dropping the user back to the detail
 /// page (found by the Plex Pass dependency audit after issue #22). Synthesizing the segment
 /// reuses the entire existing chain — tile, countdown, cancel latch, HUD hold — instead of
-/// growing a parallel EOS path. It exists only to feed that tile, so `player_hud::slot` asks for
-/// it only under the Up Next countdown preference; the segment counts as `final`.
+/// growing a parallel EOS path. It exists only to feed that tile, so `player_hud::row_slot` asks
+/// for it only under the Up Next countdown preference; the segment counts as `final`.
 ///
 /// Deliberately narrow: only when a successor EXISTS (a movie's tail must not grow a Skip
 /// Credits pill pointing nowhere), only when the item carries no credits marker AT ALL (a server
@@ -1265,12 +1298,18 @@ fn mark_skipped(state: &mut MetadataState, m: Marker) {
 /// clip does not spend a third of its runtime offering the next one).
 pub(crate) const TAIL_WINDOW_MS: i64 = 30_000;
 
-/// The pure half of [`MetadataView::synthesized_tail_marker`] — the window geometry alone, host-testable.
+/// The synthesized tail's window geometry alone, host-testable (`appkit::player_hud::row_slot`
+/// asks for it only where the item has no credits marker at all).
 pub(crate) fn tail_marker(pos_ms: i64, dur_ms: i64) -> Option<Marker> {
-    if dur_ms < TAIL_WINDOW_MS * 3 {
+    tail_marker_within(pos_ms, dur_ms, TAIL_WINDOW_MS)
+}
+
+/// [`tail_marker`] over the last `window_ms` (the Up Next Trigger Point's "Last 20 seconds").
+pub(crate) fn tail_marker_within(pos_ms: i64, dur_ms: i64, window_ms: i64) -> Option<Marker> {
+    if dur_ms < window_ms * 3 {
         return None;
     }
-    let start_ms = dur_ms - TAIL_WINDOW_MS;
+    let start_ms = dur_ms - window_ms;
     (pos_ms >= start_ms).then_some(Marker {
         kind: MarkerKind::Credits,
         start_ms,

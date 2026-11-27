@@ -622,7 +622,8 @@ pub struct Session {
     #[serde(default, deserialize_with = "de_soft_next_episode_mode", skip_serializing_if = "is_default_next_episode_mode")]
     pub(crate) next_episode_mode: NextEpisodeMode,
     /// **How far one Left/Right press jumps in the player** — see [`SkipInterval`]. Install-wide
-    /// like [`Session::playback_quality`], one value for both directions. Absence is 10 s, the
+    /// like [`Session::playback_quality`]; the Skip forward length, and the Skip back length too
+    /// until either is moved (`UiPrefs::skip_back`). Absence is 10 s, the
     /// hop every build before the field made. Skipped at the default so a session predating this
     /// field — committed replay fixtures included — serializes exactly as it did before.
     #[serde(default, deserialize_with = "de_soft_skip_interval", skip_serializing_if = "is_default_skip_interval")]
@@ -1387,7 +1388,8 @@ impl NextEpisodeMode {
 }
 
 /// How far one Left/Right press jumps in the player (and the trailer transport) — install-wide
-/// like [`SubtitleTone`], the same for both directions. Absence is `Seconds10`, the fixed hop
+/// like [`SubtitleTone`]. `Session::skip_interval` is the forward length and `UiPrefs::skip_back`
+/// the back one, which reads the forward one until either is moved. Absence is `Seconds10`, the fixed hop
 /// every build before this preference made. A closed set rather than a free number so the
 /// telemetry code for a pick is a fixed string and a hand-edited file cannot ask for a
 /// zero-length or hour-long hop. Holding a key still ramps by its own curve; this is only the tap.
@@ -1400,6 +1402,8 @@ pub(crate) enum SkipInterval {
     Seconds10,
     #[serde(rename = "15s")]
     Seconds15,
+    #[serde(rename = "20s")]
+    Seconds20,
     #[serde(rename = "30s")]
     Seconds30,
     #[serde(rename = "60s")]
@@ -1423,10 +1427,11 @@ pub(crate) enum RootBack {
 
 impl SkipInterval {
     /// Every option, shortest first — the order the picker lists them in.
-    pub(crate) const LADDER: [SkipInterval; 5] = [
+    pub(crate) const LADDER: [SkipInterval; 6] = [
         SkipInterval::Seconds5,
         SkipInterval::Seconds10,
         SkipInterval::Seconds15,
+        SkipInterval::Seconds20,
         SkipInterval::Seconds30,
         SkipInterval::Seconds60,
     ];
@@ -1446,6 +1451,7 @@ impl SkipInterval {
             SkipInterval::Seconds5 => 5,
             SkipInterval::Seconds10 => 10,
             SkipInterval::Seconds15 => 15,
+            SkipInterval::Seconds20 => 20,
             SkipInterval::Seconds30 => 30,
             SkipInterval::Seconds60 => 60,
         }
@@ -5810,6 +5816,8 @@ pub(crate) mod async_persistence;
 mod install_preferences;
 pub(crate) mod ui_prefs;
 pub(crate) use ui_prefs::{TimeFormat, UiPrefs};
+// player-settings slice
+pub(crate) use ui_prefs::{AudioChannels, NextUpTrigger, ResumeRewind, SegmentAction, TranscodeAudioCodec, UnofferedSegment, WatchedThreshold};
 
 #[cfg(test)]
 mod direct_play_mode_tests {
@@ -5961,7 +5969,7 @@ mod skip_interval_tests {
     #[test]
     fn the_ladder_is_ascending_and_indexes_back_to_itself() {
         let seconds: Vec<i64> = SkipInterval::LADDER.iter().map(|i| i.seconds()).collect();
-        assert_eq!(seconds, [5, 10, 15, 30, 60]);
+        assert_eq!(seconds, [5, 10, 15, 20, 30, 60], "Litefin's skip lengths");
         for interval in SkipInterval::LADDER {
             assert_eq!(SkipInterval::from_index(interval.index()), interval);
         }

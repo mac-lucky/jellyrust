@@ -585,28 +585,44 @@ struct FieldListInputs<'a> {
     ui_values: &'a [u8],
 }
 /// The page's field list as a [`Form`]: each field a `Nav` item onto its picker page, the
-/// category's UI preference rows after the local fields, then the account fields and the Retry
+/// category's UI preference rows after the local fields (or beside one, [`listed_after`]), then the
+/// account fields and the Retry
 /// button, built from [`FieldListInputs`] alone.
 fn field_form(inputs: &FieldListInputs<'_>) -> Form<RowId, Action, SettingsPage> {
     let mut section = FormSection::new("");
     let fields = fields_of(inputs);
     let (local, account) = fields.split_at(local_fields(inputs.kind).len());
-    section = field_rows(section, inputs, local);
-    for (i, row) in super::ui_pref_rows::rows_in(inputs.ui_rows, inputs.kind.category()) {
-        let mut prefs = crate::catalog::session::UiPrefs::default();
-        (row.set)(&mut prefs, inputs.ui_values.get(i).copied().unwrap_or(0));
-        let (id, action) = match row.choice() {
-            Some(_) => (RowId::Field(PickerKind::Ui(row.key)), Action::Open),
-            None => (RowId::UiToggle(row.key), Action::UiToggle(row.key)),
-        };
-        section = section.item_keyed(id, RowKey(UI_KEY_BASE + i as u32), row.activation(), action,
-            row.table_row(&prefs));
+    let beside = |row: &UiPrefRow| listed_after(row.key).filter(|f| local.contains(f));
+    for &field in local {
+        section = field_rows(section, inputs, &[field]);
+        for (i, row) in super::ui_pref_rows::rows_in(inputs.ui_rows, inputs.kind.category()).filter(|(_, r)| beside(r) == Some(field)) {
+            section = ui_pref_item(section, inputs, i, row);
+        }
+    }
+    for (i, row) in super::ui_pref_rows::rows_in(inputs.ui_rows, inputs.kind.category()).filter(|(_, r)| beside(r).is_none()) {
+        section = ui_pref_item(section, inputs, i, row);
     }
     section = field_rows(section, inputs, account);
     section = section.item_if(!inputs.busy && inputs.show_retry,
         RowId::Retry, RowKind::Button, Action::Retry,
         Row::new(nj_platform::i18n::msg::settings_audio_retry()).detail(nj_platform::i18n::msg::settings_audio_retry_detail()));
     Form::new().section(section)
+}
+/// The local field a UI preference row is listed right after, rather than after the whole local
+/// block: Litefin lists Skip back length beside Skip forward length.
+fn listed_after(key: &str) -> Option<PickerKind> {
+    (key == "skip_back").then_some(PickerKind::SkipInterval)
+}
+/// The UI preference row at `i` in [`FieldListInputs::ui_rows`].
+fn ui_pref_item(section: FormSection<RowId, Action, SettingsPage>, inputs: &FieldListInputs<'_>, i: usize, row: &UiPrefRow)
+    -> FormSection<RowId, Action, SettingsPage> {
+    let mut prefs = crate::catalog::session::UiPrefs::default();
+    (row.set)(&mut prefs, inputs.ui_values.get(i).copied().unwrap_or(0));
+    let (id, action) = match row.choice() {
+        Some(_) => (RowId::Field(PickerKind::Ui(row.key)), Action::Open),
+        None => (RowId::UiToggle(row.key), Action::UiToggle(row.key)),
+    };
+    section.item_keyed(id, RowKey(UI_KEY_BASE + i as u32), row.activation(), action, row.table_row(&prefs))
 }
 fn field_rows(mut section: FormSection<RowId, Action, SettingsPage>, inputs: &FieldListInputs<'_>, fields: &[PickerKind])
     -> FormSection<RowId, Action, SettingsPage> {
