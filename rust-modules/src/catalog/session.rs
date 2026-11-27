@@ -639,6 +639,10 @@ pub struct Session {
     /// [`Session::skip_interval`]: Jellyfin has no field for it, so it lives on this television.
     #[serde(default, deserialize_with = "de_soft_voice_preference", skip_serializing_if = "is_default_voice_preference")]
     pub(crate) voice_preference: VoicePreference,
+    /// The local look-and-feel preferences, one object (`ui_prefs`); its module doc says how a
+    /// setting joins it. Omitted while every field is at its default.
+    #[serde(default, deserialize_with = "ui_prefs::soft", skip_serializing_if = "UiPrefs::is_default")]
+    pub(crate) ui_prefs: UiPrefs,
     /// **Device-wide ambient memory**: the last hero `UltraBlurColors` envelope Home actually
     /// rendered on this television, so a route in the Settings/first-run family that opens
     /// BEFORE Home has fetched anything this boot — first-run consent moved ahead of the
@@ -765,6 +769,8 @@ struct CanonicalSessionPreferences {
     episode_navigation: EpisodeNavigation,
     #[serde(default, deserialize_with = "de_soft_voice_preference", skip_serializing_if = "is_default_voice_preference")]
     voice_preference: VoicePreference,
+    #[serde(default, deserialize_with = "ui_prefs::soft", skip_serializing_if = "UiPrefs::is_default")]
+    ui_prefs: UiPrefs,
     #[serde(default, deserialize_with = "de_soft_vec", skip_serializing_if = "Vec::is_empty")]
     plaintext_consent: Vec<PlaintextConsent>,
     #[serde(default, deserialize_with = "de_soft_vec", skip_serializing_if = "Vec::is_empty")]
@@ -808,6 +814,7 @@ impl Default for CanonicalSessionPreferences {
             instant_dpad_seeking: InstantDpadSeeking::Off,
             episode_navigation: EpisodeNavigation::On,
             voice_preference: VoicePreference::Any,
+            ui_prefs: UiPrefs::default(),
             plaintext_consent: Vec::new(),
             server_key_pins: Vec::new(),
             audio_enhancements: crate::catalog::AudioEnhancements::NONE,
@@ -874,6 +881,7 @@ fn split_public(session: &Session) -> Result<nj_platform::storage::state::Public
         instant_dpad_seeking: session.instant_dpad_seeking,
         episode_navigation: session.episode_navigation,
         voice_preference: session.voice_preference,
+        ui_prefs: session.ui_prefs.clone(),
         plaintext_consent: session.plaintext_consent.clone(),
         server_key_pins: session.server_key_pins.clone(),
         audio_enhancements: session.audio_enhancements,
@@ -952,6 +960,7 @@ pub(crate) fn join_canonical(
         instant_dpad_seeking: preferences.instant_dpad_seeking,
         episode_navigation: preferences.episode_navigation,
         voice_preference: preferences.voice_preference,
+        ui_prefs: preferences.ui_prefs,
         plaintext_consent: preferences.plaintext_consent,
         server_key_pins: preferences.server_key_pins,
         audio_enhancements: preferences.audio_enhancements,
@@ -989,6 +998,7 @@ fn public_session(public: &nj_platform::storage::state::PublicPayload) -> Sessio
         instant_dpad_seeking: preferences.instant_dpad_seeking,
         episode_navigation: preferences.episode_navigation,
         voice_preference: preferences.voice_preference,
+        ui_prefs: preferences.ui_prefs,
         plaintext_consent: preferences.plaintext_consent,
         server_key_pins: preferences.server_key_pins,
         audio_enhancements: preferences.audio_enhancements,
@@ -5798,6 +5808,8 @@ mod migration_tests;
 #[allow(dead_code)] // Stage B connects typed owner admission/completions.
 pub(crate) mod async_persistence;
 mod install_preferences;
+pub(crate) mod ui_prefs;
+pub(crate) use ui_prefs::{TimeFormat, UiPrefs};
 
 #[cfg(test)]
 mod direct_play_mode_tests {

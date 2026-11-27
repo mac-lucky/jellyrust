@@ -80,6 +80,34 @@ fn settings_initial_is_typed_hashed_and_bound_to_its_trigger() {
     let plain = Initial::synthetic_home(17, 32517, None).unwrap();
     assert_ne!(plain.hash(), initial.hash());
 }
+/// Every `nativejelly-settings=` value a release accepted still opens the page that now holds its
+/// rows, every category has its `cat-<word>` value, and the time format's picker its own.
+#[test]
+fn every_settings_boot_value_resolves_to_its_page() {
+    use crate::screens::family::{PickerKind, SettingsCategory as C, SettingsPage as P};
+    for (value, page) in [
+        ("", P::Root), ("root", P::Root), ("home", P::Favourites), ("privacy", P::Privacy), ("legal", P::Legal),
+        ("language", P::Language), ("root-back", P::RootBack), ("contribute", P::Contribute),
+        ("playback", P::Category(C::Player)), ("audio", P::Category(C::Player)),
+        ("picker-quality", P::Picker(PickerKind::Quality)), ("picker-next-episode", P::Picker(PickerKind::NextEpisode)),
+        ("picker-skip-interval", P::Picker(PickerKind::SkipInterval)),
+        ("picker-instant-dpad-seeking", P::Picker(PickerKind::InstantDpadSeeking)),
+        ("picker-episode-navigation", P::Picker(PickerKind::EpisodeNavigation)),
+        ("picker-time-format", P::Picker(PickerKind::Ui("time_format"))),
+    ] {
+        assert_eq!(P::boot_target(value), Some(page), "{value:?}");
+    }
+    for category in C::ALL {
+        assert_eq!(P::boot_target(&format!("cat-{}", category.word())), Some(P::Category(category)));
+    }
+    assert_eq!(P::boot_target("cat-nowhere"), None);
+    assert_eq!(P::boot_target("picker-no-such-row"), None);
+    // the controlled-boot values are among them
+    for value in ["root", "privacy", "legal", "playback", "picker-quality"] {
+        assert!(P::boot_target(value).is_some(), "{value}");
+    }
+}
+
 use nj_machine::machine::{InputEvent, InputKind, Key, Edge, Source, Tick};
 use serde_json::json;
 

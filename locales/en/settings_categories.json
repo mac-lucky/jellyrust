@@ -1,0 +1,142 @@
+{
+  "settings.category.display": {
+    "value": "Display",
+    "description": "Settings category name in the left category list and the title of its page."
+  },
+  "settings.category.display.detail": {
+    "value": "Language and how the clock shows the time.",
+    "description": "Settings category description, shown under the category's title; at most two lines."
+  },
+  "settings.category.layout": {
+    "value": "Layout",
+    "description": "Settings category name in the left category list and the title of its page."
+  },
+  "settings.category.layout.detail": {
+    "value": "Display density, cards and posters.",
+    "description": "Settings category description, shown under the category's title; at most two lines."
+  },
+  "settings.category.home": {
+    "value": "Home",
+    "description": "Settings category name in the left category list and the title of its page."
+  },
+  "settings.category.home.detail": {
+    "value": "The libraries Home and the sidebar show.",
+    "description": "Settings category description, shown under the category's title; at most two lines."
+  },
+  "settings.category.details": {
+    "value": "Details page",
+    "description": "Settings category name in the left category list and the title of its page."
+  },
+  "settings.category.details.detail": {
+    "value": "What a title's page does when it opens.",
+    "description": "Settings category description, shown under the category's title; at most two lines."
+  },
+  "settings.category.sidebar": {
+    "value": "Sidebar",
+    "description": "Settings category name in the left category list and the title of its page."
+  },
+  "settings.category.sidebar.detail": {
+    "value": "The sidebar's items and how it opens.",
+    "description": "Settings category description, shown under the category's title; at most two lines."
+  },
+  "settings.category.osd": {
+    "value": "Player OSD",
+    "description": "Settings category name in the left category list and the title of its page."
+  },
+  "settings.category.osd.detail": {
+    "value": "The player's overlay, buttons and clock.",
+    "description": "Settings category description, shown under the category's title; at most two lines."
+  },
+  "settings.category.player": {
+    "value": "Playback",
+    "description": "Settings category name in the left category list and the title of its page."
+  },
+  "settings.category.player.detail": {
+    "value": "Quality, Direct Play, audio and what plays next.",
+    "description": "Settings category description, shown under the category's title; at most two lines."
+  },
+  "settings.category.subtitles": {
+    "value": "Subtitles",
+    "description": "Settings category name in the left category list and the title of its page."
+  },
+  "settings.category.subtitles.detail": {
+    "value": "Subtitle size, position and language.",
+    "description": "Settings category description, shown under the category's title; at most two lines."
+  },
+  "settings.category.performance": {
+    "value": "Performance",
+    "description": "Settings category name in the left category list and the title of its page."
+  },
+  "settings.category.performance.detail": {
+    "value": "Animations, rendering and the image cache.",
+    "description": "Settings category description, shown under the category's title; at most two lines."
+  },
+  "settings.category.controls": {
+    "value": "Controls",
+    "description": "Settings category name in the left category list and the title of its page."
+  },
+  "settings.category.controls.detail": {
+    "value": "What the remote's buttons do.",
+    "description": "Settings category description, shown under the category's title; at most two lines."
+  },
+  "settings.category.plugins": {
+    "value": "Plugins",
+    "description": "Settings category name in the left category list and the title of its page."
+  },
+  "settings.category.plugins.detail": {
+    "value": "Seerr, MDBList and other add-ons.",
+    "description": "Settings category description, shown under the category's title; at most two lines."
+  },
+  "settings.category.account": {
+    "value": "Account",
+    "description": "Settings category name in the left category list and the title of its page."
+  },
+  "settings.category.account.detail": {
+    "value": "Signing in and connections to your server.",
+    "description": "Settings category description, shown under the category's title; at most two lines."
+  },
+  "settings.category.libraries": {
+    "value": "Libraries",
+    "description": "Settings category name in the left category list and the title of its page."
+  },
+  "settings.category.libraries.detail": {
+    "value": "Scan libraries and refresh metadata on the server.",
+    "description": "Settings category description, shown under the category's title; at most two lines."
+  },
+  "settings.category.about": {
+    "value": "About",
+    "description": "Settings category name in the left category list and the title of its page."
+  },
+  "settings.category.about.detail": {
+    "value": "Privacy, licences and this app.",
+    "description": "Settings category description, shown under the category's title; at most two lines."
+  },
+  "settings.time_format": {
+    "value": "Time format",
+    "description": "Display setting: how the clock on every page and in the player shows the time."
+  },
+  "settings.time_format.detail": {
+    "value": "How every clock in the app shows the time.",
+    "description": "Time format setting description and picker explanation."
+  },
+  "settings.time_format.h24": {
+    "value": "24-hour",
+    "description": "Time format choice: 13:06."
+  },
+  "settings.time_format.h12": {
+    "value": "12-hour",
+    "description": "Time format choice: 1:06 PM."
+  },
+  "settings.time_format.none": {
+    "value": "Hide",
+    "description": "Time format choice: no clock and no Ends at time."
+  },
+  "settings.time_format.am": {
+    "value": "AM",
+    "description": "Suffix of a 12-hour time before noon, as in 9:05 AM."
+  },
+  "settings.time_format.pm": {
+    "value": "PM",
+    "description": "Suffix of a 12-hour time from noon on, as in 1:06 PM."
+  }
+}

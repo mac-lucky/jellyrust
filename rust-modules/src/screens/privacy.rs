@@ -102,7 +102,7 @@ impl PrivacyPage {
         nj_platform::i18n::msg::settings_consent_settings_copy()
     }
     fn crumb(&self) -> Option<&'static str> {
-        Some(nj_platform::i18n::msg::settings_title())
+        Some(super::family::SettingsCategory::About.title())
     }
 
     fn list_frame(&self) -> Rect {

@@ -36,16 +36,17 @@ struct PickerState {
 }
 impl LogicalState for PickerState {
     fn write(&self, c: &mut Canon) {
-        c.u8(self.field as u8).u32(self.selected).bool(self.io.busy).str(&self.io.status)
+        c.u8(self.field.code()).u32(self.selected).bool(self.io.busy).str(&self.io.status)
             .u8(self.quality as u8).u8(self.direct_play as u8).u32(self.checked)
             .bool(self.confirming).bool(self.affirmative).u32(self.alert_scroll);
+        if let PickerKind::Ui(key) = self.field { c.str(key); }
     }
     fn probe(&self, out: &mut String) {
         out.push_str(&format!("picker {:?} sel={} busy={} confirm={}", self.field, self.selected, self.io.busy, self.confirming));
     }
 }
 
-pub(crate) const SHAPE: &str = "PickerV1{field:u8,selection:u32,busy:bool,status:str,quality:u8,direct_play:u8,checked:u32,confirm:bool,affirm:bool,alert_scroll:u32}";
+pub(crate) const SHAPE: &str = "PickerV2{field:u8,selection:u32,busy:bool,status:str,quality:u8,direct_play:u8,checked:u32,confirm:bool,affirm:bool,alert_scroll:u32,ui_key:str?}";
 
 pub(crate) struct PickerPage {
     entry: EntryId,
@@ -103,7 +104,7 @@ impl PickerPage {
             .iter().position(|(_, v)| *v == current).map_or(u32::MAX, |i| i as u32)
     }
     fn view(&self) -> TableScreen<'_> {
-        TableScreen::new(Header::new(RouteLayout::panel(), Some(self.state.field.kind().title()),
+        TableScreen::new(Header::new(RouteLayout::panel(), Some(self.state.field.category().title()),
             self.state.field.title(), &self.copy), &self.form.table, GroupId(0), self.entry).keyed(&self.form)
     }
     fn focus(&self, fx: &mut Effects<'_, InnerHost>, group: GroupId) {
@@ -171,7 +172,7 @@ impl PickerPage {
     }
     fn commit(&mut self, value: Value, fx: &mut Effects<'_, InnerHost>) {
         match value {
-            Value::Quality(_) | Value::DirectPlay(_) | Value::NextEpisode(_) | Value::SkipInterval(_) | Value::InstantDpadSeeking(_) | Value::EpisodeNavigation(_) | Value::SubtitleSize(_) | Value::SubtitlePosition(_) | Value::Voice(_) => self.txn.save_local(&mut self.state.io, value, fx),
+            Value::Quality(_) | Value::DirectPlay(_) | Value::NextEpisode(_) | Value::SkipInterval(_) | Value::InstantDpadSeeking(_) | Value::EpisodeNavigation(_) | Value::SubtitleSize(_) | Value::SubtitlePosition(_) | Value::Voice(_) | Value::Ui(..) => self.txn.save_local(&mut self.state.io, value, fx),
             value => {
                 let mut update = PreferenceUpdate::default();
                 match (self.state.field, value) {
@@ -316,7 +317,7 @@ impl Screen<InnerHost> for PickerPage {
     fn name(&self) -> &'static str { word::PICKER }
     fn state(&self) -> &dyn LogicalState { &self.state }
     fn crumb(&self, _cx: &Cx<'_, InnerHost>) -> Option<Cow<'_, str>> {
-        Some(Cow::Borrowed(nj_platform::i18n::msg::settings_title()))
+        Some(Cow::Borrowed(self.state.field.category().title()))
     }
     fn prepare(&mut self, _b: &mut Budget, _cx: &Cx<'_, InnerHost>) {}
     fn draw(&mut self, f: &mut DrawFrame<'_, '_, InnerHost>) {

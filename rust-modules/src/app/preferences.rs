@@ -90,5 +90,41 @@ pub(super) fn execute(command: PreferenceCmd) {
         PreferenceCmd::SubtitlePosition { position, reply } => {
             crate::route::select_subtitle_position(position, Some(reply))
         }
+        PreferenceCmd::Ui { key, value, reply } => {
+            // An unknown key (a row a newer table had) writes nothing and reports a failure.
+            let Some(row) = crate::screens::ui_pref_rows::row(key) else {
+                let _ = reply.send(false);
+                return;
+            };
+            let set = row.set;
+            let _ = nj_base::storage_worker::submit_retained(move || {
+                let _ = reply.send(crate::catalog::session::ui_prefs::save(|prefs| set(prefs, value)));
+                nj_machine::idle::invalidate();
+            });
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// The Ui command reaches the durable session write through the storage worker, and the
+    /// receipt says so; an unknown key writes nothing.
+    #[test]
+    fn a_ui_preference_command_writes_the_session_durably() {
+        use crate::catalog::session::TimeFormat;
+        let _g = nj_base::testlock::serial();
+        let _session = crate::catalog::session::TempSession::new("ui-pref-command");
+        let (reply, receipt) = std::sync::mpsc::channel();
+        super::execute(super::PreferenceCmd::Ui { key: "time_format", value: 1, reply });
+        nj_base::storage_worker::drain_for_test();
+        assert_eq!(receipt.recv(), Ok(true), "the write is durable");
+        assert_eq!(crate::catalog::session::peek().ui_prefs.time_format, TimeFormat::H12);
+        assert_eq!(crate::catalog::session::load().ui_prefs.time_format, TimeFormat::H12, "it survives a restart");
+
+        let (reply, receipt) = std::sync::mpsc::channel();
+        super::execute(super::PreferenceCmd::Ui { key: "no_such_row", value: 1, reply });
+        nj_base::storage_worker::drain_for_test();
+        assert_eq!(receipt.recv(), Ok(false));
+        assert_eq!(crate::catalog::session::load().ui_prefs.time_format, TimeFormat::H12, "nothing else moved");
     }
 }

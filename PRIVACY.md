@@ -30,7 +30,7 @@ asks once, naming the server and saying whether its address is on your home netw
 internet. The answer covers that server at that address only. Each time JellyRust connects, it
 first checks, without sending anything that signs you in, that the same server answers there. The
 answers are stored on this television without any user name or token. They are kept when you sign
-out; Settings > Unencrypted connections lists them and turns each one off, and Delete all local
+out; Settings > Account lists them under Unencrypted connections and turns each one off, and Delete all local
 data removes them.
 
 ## On this television

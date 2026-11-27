@@ -16,7 +16,8 @@ fn key_of(page: &PickerPage, value: &Value) -> u32 {
     page.form.key_at(i).unwrap().0
 }
 fn audio_picker(account: &Account, field: PickerKind) -> PickerPage {
-    let _parent = super::super::tests::loaded_audio_page(account);
+    let kind = if field.category() == SettingsCategory::Subtitles { Kind::Subtitles } else { Kind::Player };
+    let _parent = super::super::tests::loaded_page(account, kind);
     PickerPage::new(EntryId(0), field)
 }
 
@@ -163,7 +164,7 @@ fn a_stale_request_leaves_the_picker_without_a_write_and_the_list_reloads() {
     let _serial = nj_base::testlock::serial();
     let _session = crate::catalog::session::TempSession::new("picker-stale");
     let account = Account::new("picker-stale", 23, AudioPreferences::default());
-    let mut parent = super::super::tests::loaded_audio_page(&account);
+    let mut parent = super::super::tests::loaded_page(&account, Kind::Player);
     let mut page = PickerPage::new(EntryId(0), PickerKind::DefaultAudioTrack);
     assert!(page.txn.snapshot.is_some(), "the picker starts from its parent's confirmed snapshot");
     account.go_stale();
@@ -269,8 +270,8 @@ fn ok_on_the_checked_size_after_a_failed_write_retries_the_write() {
 }
 
 /// Subtitle size and position are LOCAL per-television settings. Opening their picker must not
-/// start the Jellyfin preferences load (whose failure puts the Audio page's Retry row under the cursor),
-/// must not read as the Audio & Subtitles page, and must not carry the account note.
+/// start the Jellyfin preferences load (whose failure puts a Retry row under the cursor), must not
+/// read as an account field, and must not carry the account note.
 #[test]
 fn the_local_subtitle_pickers_never_touch_the_jellyfin_preferences() {
     let _serial = nj_base::testlock::serial();
@@ -285,8 +286,9 @@ fn the_local_subtitle_pickers_never_touch_the_jellyfin_preferences() {
         assert!(page.state.io.status.is_empty(), "{field:?}: no loading status");
         assert!(page.form.index_of_key(RowKey(RETRY_KEY)).is_none(), "{field:?}: no Retry row");
         assert!(!page.copy.contains(nj_platform::i18n::msg::settings_audio_account_note()), "{field:?}: no account note");
-        assert_eq!(field.kind(), Kind::Playback, "{field:?} belongs to the Video & playback page");
-        assert_eq!(field.kind().title(), nj_platform::i18n::msg::settings_playback_title(), "{field:?}: the crumb names the page it opened from");
+        assert_eq!(field.category(), SettingsCategory::Subtitles, "{field:?} belongs to the Subtitles page");
+        assert_eq!(page.view().header.crumb, Some(nj_platform::i18n::msg::settings_category_subtitles()),
+            "{field:?}: the crumb names the page it opened from");
     }
 }
 
@@ -312,8 +314,9 @@ fn each_remember_picker_writes_its_own_field() {
     }
 }
 
-/// The dubbing/lektor picker opens from Audio & Subtitles but is saved on this TV: it loads
-/// nothing from the account, shows the server's note nowhere, and a pick is a local write.
+/// The dubbing/lektor picker opens from Playback, beside the account audio rows, but is saved on
+/// this TV: it loads nothing from the account, shows the server's note nowhere, and a pick is a
+/// local write.
 #[test]
 fn the_voice_picker_is_local_on_the_audio_page() {
     let _serial = nj_base::testlock::serial();
@@ -326,7 +329,7 @@ fn the_voice_picker_is_local_on_the_audio_page() {
     assert_eq!(preference_commands(&emitted), 0, "no account load");
     assert!(page.form.index_of_key(RowKey(RETRY_KEY)).is_none(), "no Retry row");
     assert!(!page.copy.contains(nj_platform::i18n::msg::settings_audio_account_note()), "no account note");
-    assert_eq!(PickerKind::Voice.kind().title(), nj_platform::i18n::msg::settings_audio_title(), "the crumb names Audio & Subtitles");
+    assert_eq!(PickerKind::Voice.category().title(), nj_platform::i18n::msg::settings_category_player(), "the crumb names Playback");
     assert_eq!(page.state.checked, key_of(&page, &Value::Voice(VoicePreference::Any)));
     let never = key_of(&page, &Value::Voice(VoicePreference::DubbingNoLektor));
     let emitted = drive(&mut page, ScreenEvent::Activate(never), never);
@@ -336,4 +339,35 @@ fn the_voice_picker_is_local_on_the_audio_page() {
     });
     assert_eq!(saved, Some(VoicePreference::DubbingNoLektor));
     crate::route::restore_voice_preference(previous);
+}
+
+/// **A UI preference's picker**: it lists the row's options, opens on the stored one, names its
+/// category in the crumb, loads nothing from the account, and a pick is the one Ui write, popping
+/// on its durable receipt.
+#[test]
+fn the_time_format_picker_writes_its_ui_preference() {
+    use crate::catalog::session::TimeFormat;
+    let _serial = nj_base::testlock::serial();
+    let _session = crate::catalog::session::TempSession::new("picker-time-format");
+    let _language = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
+    let field = PickerKind::Ui("time_format");
+    let mut page = PickerPage::new(EntryId(0), field);
+    let labels: Vec<&str> = page.form.table.sections[0].rows.iter().map(|r| r.label.as_str()).collect();
+    assert_eq!(labels, ["24-hour", "12-hour", "Hide"]);
+    assert_eq!(page.state.checked, 0, "the stored 24-hour clock is checked");
+    assert_eq!(field.category(), SettingsCategory::Display);
+    assert_eq!(page.view().header.crumb, Some(nj_platform::i18n::msg::settings_category_display()));
+    let mut emitted = drive(&mut page, ScreenEvent::Enter(Enter::Fresh { focus: FocusTarget::ContainerGroup(GroupId(0)) }), 0);
+    emitted.extend(drive(&mut page, tick(), 0));
+    assert_eq!(preference_commands(&emitted), 0, "no account load");
+    let emitted = drive(&mut page, ScreenEvent::Activate(1), 1);
+    let reply = emitted.into_iter().find_map(|e| match e.fx {
+        Fx::App(AppFx::Preferences(PreferenceCmd::Ui { key: "time_format", value: 1, reply })) => Some(reply),
+        _ => None,
+    }).expect("12-hour is the one Ui write");
+    assert!(crate::catalog::session::ui_prefs::save(|p| p.time_format = TimeFormat::H12));
+    reply.send(true).unwrap();
+    assert!(popped(&drive(&mut page, tick(), 1)), "the durable receipt pops the picker");
+    let page = PickerPage::new(EntryId(0), field);
+    assert_eq!(page.state.checked, 1, "it reopens on the stored 12-hour clock");
 }

@@ -288,6 +288,35 @@ pub enum Icon {
     FavoritesFill,
     Random,
     RandomFill,
+    /// The Settings categories' marks (`screens::family::SettingsCategory::icon`), outline and
+    /// filled, as Litefin's settings list draws them (`docs/litefin-look.md` 9). Libraries reuses
+    /// the rail's [`Icon::Libraries`] pair, the same glyph.
+    Display,
+    DisplayFill,
+    Layout,
+    LayoutFill,
+    Home2,
+    Home2Fill,
+    Details,
+    DetailsFill,
+    Sidebar,
+    SidebarFill,
+    Osd,
+    OsdFill,
+    PlayCircle,
+    PlayCircleFill,
+    Subtitles,
+    SubtitlesFill,
+    Performance,
+    PerformanceFill,
+    Controls,
+    ControlsFill,
+    Plugins,
+    PluginsFill,
+    AccountCircle,
+    AccountCircleFill,
+    About,
+    AboutFill,
 }
 
 /// **Where a mark's INK sits inside its 24-unit viewBox**, as `(left, right)` fractions.
@@ -402,6 +431,32 @@ fn src(id: Icon) -> &'static str {
         Icon::FavoritesFill => include_str!("../../../assets/icons/favorites-fill.svg"),
         Icon::Random => include_str!("../../../assets/icons/random-line.svg"),
         Icon::RandomFill => include_str!("../../../assets/icons/random-fill.svg"),
+        Icon::Display => include_str!("../../../assets/icons/display-line.svg"),
+        Icon::DisplayFill => include_str!("../../../assets/icons/display-fill.svg"),
+        Icon::Layout => include_str!("../../../assets/icons/layout-line.svg"),
+        Icon::LayoutFill => include_str!("../../../assets/icons/layout-fill.svg"),
+        Icon::Home2 => include_str!("../../../assets/icons/home-2-line.svg"),
+        Icon::Home2Fill => include_str!("../../../assets/icons/home-2-fill.svg"),
+        Icon::Details => include_str!("../../../assets/icons/details-line.svg"),
+        Icon::DetailsFill => include_str!("../../../assets/icons/details-fill.svg"),
+        Icon::Sidebar => include_str!("../../../assets/icons/sidebar-line.svg"),
+        Icon::SidebarFill => include_str!("../../../assets/icons/sidebar-fill.svg"),
+        Icon::Osd => include_str!("../../../assets/icons/osd-line.svg"),
+        Icon::OsdFill => include_str!("../../../assets/icons/osd-fill.svg"),
+        Icon::PlayCircle => include_str!("../../../assets/icons/play-circle-line.svg"),
+        Icon::PlayCircleFill => include_str!("../../../assets/icons/play-circle-fill.svg"),
+        Icon::Subtitles => include_str!("../../../assets/icons/subtitles-line.svg"),
+        Icon::SubtitlesFill => include_str!("../../../assets/icons/subtitles-fill.svg"),
+        Icon::Performance => include_str!("../../../assets/icons/performance-line.svg"),
+        Icon::PerformanceFill => include_str!("../../../assets/icons/performance-fill.svg"),
+        Icon::Controls => include_str!("../../../assets/icons/controls-line.svg"),
+        Icon::ControlsFill => include_str!("../../../assets/icons/controls-fill.svg"),
+        Icon::Plugins => include_str!("../../../assets/icons/plugins-line.svg"),
+        Icon::PluginsFill => include_str!("../../../assets/icons/plugins-fill.svg"),
+        Icon::AccountCircle => include_str!("../../../assets/icons/account-circle-line.svg"),
+        Icon::AccountCircleFill => include_str!("../../../assets/icons/account-circle-fill.svg"),
+        Icon::About => include_str!("../../../assets/icons/about-line.svg"),
+        Icon::AboutFill => include_str!("../../../assets/icons/about-fill.svg"),
     }
 }
 
@@ -645,6 +700,25 @@ mod ink_tests {
             let alpha = |x: i32, y: i32| rgba[((y * size + x) * 4 + 3) as usize];
             let max_alpha = (0..size).flat_map(|y| (0..size).map(move |x| alpha(x, y))).max().unwrap();
             assert_eq!(max_alpha, 255, "WifiSlash never reaches full opacity at {size}px");
+        }
+    }
+
+    /// Every Settings category mark rasterizes at the list's 26px (Litefin's paths unchanged, so
+    /// some reach the viewBox edge): each draws solid ink somewhere.
+    #[test]
+    fn the_settings_category_marks_rasterize_at_their_list_size() {
+        let px = 26;
+        for id in [
+            Icon::Display, Icon::DisplayFill, Icon::Layout, Icon::LayoutFill, Icon::Home2, Icon::Home2Fill,
+            Icon::Details, Icon::DetailsFill, Icon::Sidebar, Icon::SidebarFill, Icon::Osd, Icon::OsdFill,
+            Icon::PlayCircle, Icon::PlayCircleFill, Icon::Subtitles, Icon::SubtitlesFill,
+            Icon::Performance, Icon::PerformanceFill, Icon::Controls, Icon::ControlsFill,
+            Icon::Plugins, Icon::PluginsFill, Icon::AccountCircle, Icon::AccountCircleFill,
+            Icon::About, Icon::AboutFill, Icon::Libraries, Icon::LibrariesFill,
+        ] {
+            let rgba = nj_gfx::svg::rasterize(src(id), px, px).unwrap_or_else(|| panic!("{id:?} failed at {px}px"));
+            let max = (0..px * px).map(|i| rgba[(i * 4 + 3) as usize]).max();
+            assert!(max >= Some(192), "{id:?} draws solid ink at {px}px: {max:?}");
         }
     }
 

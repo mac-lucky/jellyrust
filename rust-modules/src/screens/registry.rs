@@ -145,6 +145,8 @@ pub(crate) enum PreferenceCmd {
     SubtitleSize { size: crate::catalog::session::SubtitleSize, reply: std::sync::mpsc::Sender<bool> },
     SubtitlePosition { position: crate::catalog::session::SubtitlePosition, reply: std::sync::mpsc::Sender<bool> },
     Language { language: nj_platform::i18n::Preference, reply: std::sync::mpsc::Sender<bool> },
+    /// A local UI preference (`screens::ui_pref_rows`): the row named `key` set to `value`.
+    Ui { key: &'static str, value: u8, reply: std::sync::mpsc::Sender<bool> },
 }
 
 /// **What the item context menu asks of the loop**, once its own `step` has resolved the pressed
@@ -1249,12 +1251,14 @@ pub(crate) mod word {
     pub(crate) const SETTINGS: &str = "settings";
     pub(crate) const PRIVACY: &str = "privacy";
     pub(crate) const LEGAL: &str = "legal";
-    /// The Playback page, the Audio & Subtitles page and a preference's choice list
-    /// (`screens::preferences`): pages of the Settings family's inner stack, each its own
-    /// `overlay=` word so a scene can tell them from the root.
+    /// The Playback and Subtitles category pages and a preference's choice list
+    /// (`screens::preferences`), and every other category's page (`screens::settings`): pages of
+    /// the Settings family's inner stack, each its own `overlay=` word so a scene can tell them
+    /// from the root.
     pub(crate) const PLAYBACK: &str = "playback";
-    pub(crate) const AUDIO: &str = "audio";
+    pub(crate) const SUBTITLES: &str = "subtitles";
     pub(crate) const PICKER: &str = "picker";
+    pub(crate) const CATEGORY: &str = "category";
     pub(crate) const ONBOARD: &str = "onboard";
     /// The QR sign-in (`screens::login::LoginScreen`). Same spelling as `app::words::route_word`'s
     /// `AppArg::Login` arm — see this module's doc for why that equality is load-bearing.
@@ -1593,7 +1597,7 @@ pub(crate) enum AppArg {
     Settings(SettingsPage),
 }
 
-pub(crate) const ARG_SHAPE: &str = "AppArg{Login,Profiles,Onboard,Home,Library,Search,Favorites,Player,Content:{Detail{sid:u32,rk:str},Person{sid:u32,key:str,guid:str,name:str,thumb:str},Filmography{sid:u32,key:str},Collection{sid:u32,rk:str,sec:i64,tag:i64,name:str}},Settings:SettingsPage{Root,Playback,AudioSubtitles,Favourites,Privacy,Legal,About,Document(u8),Language,Contribute},LibraryMenu{host:u32,target:{epoch:u32,sid:u32,section:u64},kind:u32,anchor:[u32;4]},\
+pub(crate) const ARG_SHAPE: &str = "AppArg{Login,Profiles,Onboard,Home,Library,Search,Favorites,Player,Content:{Detail{sid:u32,rk:str},Person{sid:u32,key:str,guid:str,name:str,thumb:str},Filmography{sid:u32,key:str},Collection{sid:u32,rk:str,sec:i64,tag:i64,name:str}},Settings:SettingsPage{Root,Favourites,Privacy,Legal,About,Document(u8),Language,Contribute,Picker(u8,Ui:str),RootBack,Category(u8)},LibraryMenu{host:u32,target:{epoch:u32,sid:u32,section:u64},kind:u32,anchor:[u32;4]},\
      PlayerOverlay{Tracks(tab:i32),Info,Chapters,More(quality:bool)},\
      AltSources{host:u32,sid:u32,rk:str,anchor:[u32;4]},\
      TracksPanel{page:i32},AboutPanel,PersonBio,CollectionAbout,AccountMenu,\
@@ -2230,7 +2234,10 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
 // Previous pin: 0xb720f5575b1a29a8. The library's pending edit gains the Genres tab's drill-in.
 // Previous pin: 0x07de630ea639f9d6. The consent screens leave: `AppArg` loses `FirstRunConsent`
 // and `SettingsPage` its `Preview`/`ConsentStage` pages.
-const SCREEN_SHAPES_PIN: u64 = 0x115b_7bf2_27a6_b368;
+// Previous pin: 0x115b_7bf2_27a6_b368. Settings categories: `SettingsPage` loses Playback and
+// AudioSubtitles and gains `Category`, the preference pages' shape (`PreferencesV4`) and the
+// picker's (`PickerV2`, a UI preference's key) move.
+const SCREEN_SHAPES_PIN: u64 = 0xa956_b59b_d7b5_6789;
 
 #[cfg(test)]
 mod arg_tests {

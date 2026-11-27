@@ -418,8 +418,8 @@ fn the_back_on_home_page_owns_committed_text_and_the_rest_of_settings_does_not()
 }
 
 /// Phase 5b: the Settings surface is PRESENTED on the tree, owns input from its first frame,
-/// names the heartbeat word of its top page, walks its own stack on BACK (root → Legal →
-/// back → root) and only then lets the container dismiss it — with the app's page untouched.
+/// names the heartbeat word of its top page, walks its own stack on BACK (root, About, Legal,
+/// back to About, back to the root) and only then lets the container dismiss it - with the app's page untouched.
 #[test]
 fn the_settings_surface_owns_input_and_walks_its_own_stack() {
     let _g = nj_base::testlock::serial();
@@ -434,7 +434,8 @@ fn the_settings_surface_owns_input_and_walks_its_own_stack() {
     assert_eq!(overlay_word(&d), Some("settings"));
     assert_ne!(d.nav.input_owner(), home_owner, "Settings takes input from its Home host");
     assert!(host_frozen(&d));
-    // DOWN x4 to Legal notices (signed out: Playback, Language, Back on Home, Privacy, Legal, About)
+    // DOWN x4 to About (signed out: Display, Playback, Subtitles, Controls, About), then OK and
+    // DOWN to its Legal notices
     let mut t = 2;
     let mut press = |d: &mut Dispatcher<AppHost>, rig: &mut Bridge, key: Key| {
         let ev = script_key(key, tick(t));
@@ -447,9 +448,14 @@ fn the_settings_surface_owns_input_and_walks_its_own_stack() {
         press(&mut d, &mut rig, Key::Down);
     }
     press(&mut d, &mut rig, Key::Ok);
+    assert_eq!(overlay_word(&d), Some("category"), "OK on About pushed its page");
+    press(&mut d, &mut rig, Key::Down);
+    press(&mut d, &mut rig, Key::Ok);
     assert_eq!(overlay_word(&d), Some("legal"), "OK on Legal notices pushed the index");
     press(&mut d, &mut rig, Key::Back);
-    assert_eq!(overlay_word(&d), Some("settings"), "BACK popped the inner stack");
+    assert_eq!(overlay_word(&d), Some("category"), "BACK popped the inner stack");
+    press(&mut d, &mut rig, Key::Back);
+    assert_eq!(overlay_word(&d), Some("settings"), "BACK popped it again, to the category list");
     assert!(settings_up(&d));
     press(&mut d, &mut rig, Key::Back);
     assert_eq!(

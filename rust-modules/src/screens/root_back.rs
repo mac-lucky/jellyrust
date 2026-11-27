@@ -122,7 +122,7 @@ impl RootBackPage {
             Notice::SaveFailed => msg::settings_root_back_save_failed(),
             Notice::None => msg::settings_root_back_copy(),
         };
-        TableScreen::new(Header::new(RouteLayout::panel(), Some(msg::settings_title()),
+        TableScreen::new(Header::new(RouteLayout::panel(), Some(super::family::SettingsCategory::Controls.title()),
             msg::settings_root_back_title(), copy), &self.form.table, GroupId(0), self.entry).keyed(&self.form)
     }
 
@@ -308,7 +308,7 @@ crate::focusable_via_view!(RootBackPage, InnerHost, view);
 impl Screen<InnerHost> for RootBackPage {
     fn name(&self) -> &'static str { NAME }
     fn state(&self) -> &dyn LogicalState { &self.state }
-    fn crumb(&self, _cx: &Cx<'_, InnerHost>) -> Option<Cow<'_, str>> { Some(Cow::Borrowed(msg::settings_title())) }
+    fn crumb(&self, _cx: &Cx<'_, InnerHost>) -> Option<Cow<'_, str>> { Some(Cow::Borrowed(super::family::SettingsCategory::Controls.title())) }
     fn prepare(&mut self, _b: &mut Budget, _cx: &Cx<'_, InnerHost>) {}
     fn draw(&mut self, f: &mut DrawFrame<'_, '_, InnerHost>) {
         crate::ui::screen::Part::<InnerHost>::draw(&mut self.view(), f, Rect::FULL);

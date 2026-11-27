@@ -75,7 +75,7 @@ fn nested_draw_preserves_navigation_at_rest_and_through_push_and_pop() {
         let mut inner = NavStack::new(Box::new(Immediate));
         for id in [1, 2] {
             inner.entries.push(Entry {
-                id: EntryId(id), arg: if id == 1 { root } else { SettingsPage::Playback }, ret: ReturnState::default(),
+                id: EntryId(id), arg: if id == 1 { root } else { SettingsPage::Category(SettingsCategory::Player) }, ret: ReturnState::default(),
                 inst: Some(instance(id)), evicted: false,
             });
         }
@@ -140,57 +140,30 @@ fn opening_settings_never_writes_the_session_file() {
     assert_eq!(before.len(), after.len(), "and nothing about its contents moved either");
 }
 
-/// **Every detail sub-line the root Settings page draws must fit the width its own row gives
-/// it.** `ui/table.rs`'s row draw elides `row.detail` against `text_w = text_right - label_x -
-/// trailing`, and `trailing` is NOT one number: a `.toggle` row spends it on the "On"/"Off" word
-/// plus a gap, a `.chevron` row spends it on the chevron glyph alone, so a toggle row's budget is
-/// tighter than a chevron row's. `CHECK_W`, `GAP` and `CONTENT_PAD`, the constants that would let
-/// this test replay `text_w` exactly, are private to `ui::table` (by design — see that module's
-/// doc on why the geometry is not a public surface), so plumbing the true per-row budget from
-/// here is impractical; this is the documented fallback the task asked for instead.
-///
-/// So: this measures every detail line the root page draws (`MEASURE`, the same `Measure`
-/// capability the real draw uses, at `theme::size::CAPTION`, the same rung `ui/table.rs` elides
-/// the sub-line at) and asserts none of them is wider than "Privacy, licences, source code,
-/// trademarks and contact." — the Legal notices row's detail, which is already on screen today
-/// and known to fit. It is a DIRECTIONAL check, not a simulation of the table's own arithmetic:
-/// the Legal notices row is a `.chevron` row, so its budget is the more GENEROUS of the two kinds
-/// this table draws, and a `.toggle` row (Automatically Sign In, Play trailers automatically)
-/// passing this bound is evidence its line got shorter, not proof it clears the tighter toggle
-/// budget specifically. The device capture is still what finally settles a real elide.
+/// **Every detail sub-line a category page draws must fit a known-good width.** A directional
+/// check beside the `fit_report` sweep (`settings_text_fit_tests.rs`): each detail line, at the
+/// CAPTION rung, is no wider than "Privacy, licences, source code, trademarks and contact." - the
+/// Legal notices row's detail, already on screen and known to fit.
 #[test]
-fn every_root_detail_line_fits_a_known_good_width() {
+fn every_category_detail_line_fits_a_known_good_width() {
     let _g = nj_base::testlock::serial();
-    let _sess = multi_user_session("root-detail-widths");
-    let page = RootPage::new(EntryId(0), crate::stores::browse::DirectoryView::empty_for_test());
+    let _sess = multi_user_session("category-detail-widths");
     let sz = theme::size::CAPTION;
     let known_good = "Privacy, licences, source code, trademarks and contact.";
     let budget = MEASURE.width_str(known_good, sz, false);
-
     let mut checked = 0;
-    for sec in &page.form.table.sections {
-        for row in &sec.rows {
-            if row.detail.is_empty() {
-                continue;
-            }
+    for c in SettingsCategory::ALL {
+        let page = CategoryPage::new(EntryId(0), c, crate::stores::browse::DirectoryView::empty_for_test());
+        for row in page.form.table.sections.iter().flat_map(|s| &s.rows).filter(|r| !r.detail.is_empty()) {
             checked += 1;
             let w = MEASURE.width_str(&row.detail, sz, false);
-            assert!(
-                w <= budget,
-                "{:?}'s detail {:?} measures {w} — wider than {known_good:?} at {budget}, the \
-                 known-fitting line it is being held to",
-                row.label,
-                row.detail,
-            );
+            assert!(w <= budget, "{c:?} {:?}'s detail {:?} measures {w}, wider than {known_good:?} at {budget}",
+                row.label, row.detail);
         }
     }
-    assert_eq!(
-        checked, 10,
-        "expected a detail line on exactly Back on Home, Favorite libraries, Video & playback, Audio & \
-         subtitles, Language, Automatically Sign In, Play trailers automatically, Privacy & \
-         data, Legal notices, and About JellyRust — got {checked}; \
-         did the signed-in multi-user fixture stop building one of these rows?"
-    );
+    assert_eq!(checked, 9,
+        "expected a detail line on Language, Time format, Favorite libraries, Play trailers automatically, \
+         Back on Home, Automatically Sign In, Privacy & data, Legal notices and About JellyRust - got {checked}");
 }
 
 /// **Popping back to the category list crossfades the content panel's header** (finding: the
@@ -204,7 +177,7 @@ fn a_pop_to_the_list_crossfades_the_panel_header() {
     let mut s = RouteSurface::new(EntryId(0), InstanceId(0), Family::Settings, SettingsPage::Root,
         crate::catalog_fetch::HubsSnapshot::empty_for_test().view());
     step(&mut s, ScreenEvent::Mount, None);
-    forwarded(&mut s, Fx::Nav(NavOp::Push(SettingsPage::Playback)));
+    forwarded(&mut s, Fx::Nav(NavOp::Push(SettingsPage::Category(SettingsCategory::Player))));
     settle(&mut s);
     forwarded(&mut s, Fx::Nav(NavOp::Pop));
     assert!(s.push.leaving.is_some() && s.inner.depth() == 1, "popping back to the list");
@@ -224,4 +197,19 @@ fn a_pop_to_the_list_crossfades_the_panel_header() {
     assert!(mid > 0.0 && mid <= 0.51, "a header run mid-pop at alpha {mid}");
     settle(&mut s);
     assert!((strongest(&mut s) - 1.0).abs() < 1e-3, "at rest the root's header is whole");
+}
+
+/// A category page whose rows all left (signed out under the Account page) draws its header and
+/// nothing else: never the table's empty-list line.
+#[test]
+fn an_empty_category_page_draws_its_header_and_no_empty_list_line() {
+    let _g = nj_base::testlock::serial();
+    let _sess = scratch_session("category-empty-draw");
+    let mut page = CategoryPage::new(EntryId(0), SettingsCategory::Account, crate::stores::browse::DirectoryView::empty_for_test());
+    assert_eq!(page.form.table.n_rows(), 0, "signed out, Account has no row");
+    let c = cx(None);
+    let mut f = DrawFrame::new(&c, Painter::recording());
+    let runs = crate::ui::draw_census::capture_runs(|| <CategoryPage as Screen<InnerHost>>::draw(&mut page, &mut f));
+    assert!(runs.iter().any(|r| r.text == SettingsCategory::Account.title()), "the header is drawn");
+    assert!(!runs.iter().any(|r| r.text == nj_platform::i18n::msg::widgets_tracks_empty()), "no empty-list line");
 }

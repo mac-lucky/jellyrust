@@ -16,9 +16,9 @@ use crate::ui::route_screen::RouteLayout;
 use crate::ui::table::{TableStyle, TableView};
 
 /// The app-owned findings for `table` at the width it is drawn at: the category list's for the
-/// root, the content panel's for a page. The root's descriptions are not in its rows: they are the
-/// content panel's subtitle while their category is focused, which wraps to two lines and must
-/// not be cut there.
+/// root (each label beside its icon), the content panel's for a page. The root's descriptions are
+/// not in its rows: they are the content panel's subtitle while their category is focused, which
+/// wraps to two lines and must not be cut there.
 fn overflowing(page: &str, table: &TableView, out: &mut Vec<String>) {
     let layout = RouteLayout::panel();
     let frame_w = match table.style() {
@@ -35,26 +35,35 @@ fn overflowing(page: &str, table: &TableView, out: &mut Vec<String>) {
     }
 }
 
-/// The baseline `RootInputs` each variant below changes one field of (a sum over fields, not a
-/// product).
-fn base_root_inputs() -> RootInputs {
-    RootInputs {
-        signed_in: true, multi_user: false, library_count: 0,
+/// The baseline `CategoryInputs` each variant below changes one field of (a sum over fields, not
+/// a product).
+fn base_inputs() -> CategoryInputs {
+    CategoryInputs {
+        signed_in: true, multi_user: true, library_count: 0,
         auto_sign_in: false, trailer_autoplay: true,
         language: nj_platform::i18n::Preference::System, plaintext: Vec::new(),
+        ui_rows: UI_PREF_ROWS, ui: vec![Default::default(); UI_PREF_ROWS.len()],
     }
 }
 
-/// Build `inputs` through the real [`root_form`] and collect the app-owned findings.
-fn overflowing_root(tag: &str, inputs: &RootInputs, out: &mut Vec<String>) {
-    let mut form = FormTable::<RootId, Action, SettingsPage>::new(super::super::registry::BAND);
-    form.table.compact = false;
-    form.table.set_style(ROOT_STYLE);
-    form.set(root_form(inputs), None);
-    overflowing(tag, &form.table, out);
+/// Every category page `inputs` builds, through the real [`category_form`] in the page's own
+/// style, and the root's list of them (icons and all) through [`root_form`].
+fn overflowing_pages(tag: &str, inputs: &CategoryInputs, out: &mut Vec<String>) {
+    for c in SettingsCategory::ALL {
+        let mut form = FormTable::<RowId, Action, SettingsPage>::new(super::super::registry::BAND);
+        super::super::family::style_page_table(&mut form.table);
+        form.set(category_form(c, inputs), None);
+        overflowing(&format!("{tag} {c:?}"), &form.table, out);
+    }
+    let mut root = FormTable::<SettingsCategory, (), SettingsPage>::new(super::super::registry::BAND);
+    root.table.compact = false;
+    root.table.set_style(ROOT_STYLE);
+    root.set(root_form(&listed_categories(inputs)), None);
+    overflowing(&format!("{tag} root"), &root.table, out);
 }
 
-/// The Settings root in every `RootInputs` shape, and the Language page, through the real builders.
+/// The Settings root, with its icons, every category page in every `CategoryInputs` shape, and the
+/// Language page, through the real builders.
 #[test]
 fn every_settings_row_fits_its_column_in_every_language() {
     let mut out = Vec::new();
@@ -63,44 +72,52 @@ fn every_settings_row_fits_its_column_in_every_language() {
         let tag = language.tag();
         overflowing(&format!("{tag} root (signed out)"), &RootPage::new(EntryId(0), test_support::cx(None).views).form.table, &mut out);
         overflowing(&format!("{tag} language"), &LanguagePage::new(EntryId(0)).form.table, &mut out);
+        // every category listed, so every one of their descriptions is checked as a subtitle
+        let mut all = FormTable::<SettingsCategory, (), SettingsPage>::new(super::super::registry::BAND);
+        all.table.compact = false;
+        all.table.set_style(ROOT_STYLE);
+        all.set(root_form(&SettingsCategory::ALL), None);
+        overflowing(&format!("{tag} every category"), &all.table, &mut out);
 
-        overflowing_root(&format!("{tag} root (signed in)"), &base_root_inputs(), &mut out);
-        for signed_in in [true, false] {
-            overflowing_root(&format!("{tag} signed_in={signed_in}"),
-                &RootInputs { signed_in, ..base_root_inputs() }, &mut out);
-        }
-        for multi_user in [true, false] {
-            overflowing_root(&format!("{tag} multi_user={multi_user}"),
-                &RootInputs { multi_user, ..base_root_inputs() }, &mut out);
-        }
+        overflowing_pages(&format!("{tag} signed in"), &base_inputs(), &mut out);
+        overflowing_pages(&format!("{tag} signed out"), &CategoryInputs { signed_in: false, ..base_inputs() }, &mut out);
+        overflowing_pages(&format!("{tag} one user"), &CategoryInputs { multi_user: false, ..base_inputs() }, &mut out);
         for auto_sign_in in [true, false] {
-            overflowing_root(&format!("{tag} auto_sign_in={auto_sign_in}"),
-                &RootInputs { auto_sign_in, ..base_root_inputs() }, &mut out);
+            overflowing_pages(&format!("{tag} auto_sign_in={auto_sign_in}"),
+                &CategoryInputs { auto_sign_in, ..base_inputs() }, &mut out);
         }
         for trailer_autoplay in [true, false] {
-            overflowing_root(&format!("{tag} trailer_autoplay={trailer_autoplay}"),
-                &RootInputs { trailer_autoplay, ..base_root_inputs() }, &mut out);
+            overflowing_pages(&format!("{tag} trailer_autoplay={trailer_autoplay}"),
+                &CategoryInputs { trailer_autoplay, ..base_inputs() }, &mut out);
         }
         for &library_count in &[0i64, 1, 88] {
-            overflowing_root(&format!("{tag} library_count={library_count}"),
-                &RootInputs { library_count, ..base_root_inputs() }, &mut out);
+            overflowing_pages(&format!("{tag} library_count={library_count}"),
+                &CategoryInputs { library_count, ..base_inputs() }, &mut out);
         }
         for language_pref in LANGUAGES {
-            overflowing_root(&format!("{tag} language={language_pref:?}"),
-                &RootInputs { language: language_pref, ..base_root_inputs() }, &mut out);
+            overflowing_pages(&format!("{tag} language={language_pref:?}"),
+                &CategoryInputs { language: language_pref, ..base_inputs() }, &mut out);
+        }
+        // each UI preference's every value
+        for (i, row) in UI_PREF_ROWS.iter().enumerate() {
+            for v in 0..row.choice().map_or(2, |o| o.len()) as u8 {
+                let mut ui = vec![crate::catalog::session::UiPrefs::default(); UI_PREF_ROWS.len()];
+                (row.set)(&mut ui[i], v);
+                overflowing_pages(&format!("{tag} {}={v}", row.key), &CategoryInputs { ui, ..base_inputs() }, &mut out);
+            }
         }
         // A machine name is server text (exempt); the fallback "Server" and the detail and
         // toggle word beside either are app text.
         for named in [true, false] {
             for on in [true, false] {
                 for connected in [true, false] {
-                    overflowing_root(&format!("{tag} plaintext named={named} on={on} connected={connected}"),
-                        &RootInputs { plaintext: vec![PlaintextRowInput {
+                    overflowing_pages(&format!("{tag} plaintext named={named} on={on} connected={connected}"),
+                        &CategoryInputs { plaintext: vec![PlaintextRowInput {
                             machine: ServerMachineId("machine".into()),
                             name: if named { "some-server-machine-name-that-is-very-long".into() }
                                   else { nj_platform::i18n::msg::settings_plaintext_server().into() },
                             named, on, connected,
-                        }], ..base_root_inputs() }, &mut out);
+                        }], ..base_inputs() }, &mut out);
                 }
             }
         }

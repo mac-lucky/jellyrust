@@ -3,10 +3,6 @@
     "value": "Settings",
     "description": "Settings, account, onboarding or privacy UI: settings.title"
   },
-  "settings.libraries.section": {
-    "value": "Libraries",
-    "description": "Settings, account, onboarding or privacy UI: settings.libraries.section"
-  },
   "settings.libraries.title": {
     "value": "Favorite libraries",
     "description": "Settings, account, onboarding or privacy UI: settings.libraries.title"
@@ -14,10 +10,6 @@
   "settings.libraries.detail": {
     "value": "Which libraries this television shows.",
     "description": "Settings, account, onboarding or privacy UI: settings.libraries.detail"
-  },
-  "settings.privacy.section": {
-    "value": "Privacy",
-    "description": "Settings, account, onboarding or privacy UI: settings.privacy.section"
   },
   "settings.privacy.title": {
     "value": "Privacy & data",
@@ -34,10 +26,6 @@
   "settings.legal.detail": {
     "value": "Privacy, licences, source code, trademarks and contact.",
     "description": "Settings, account, onboarding or privacy UI: settings.legal.detail"
-  },
-  "settings.system.section": {
-    "value": "System",
-    "description": "Settings, account, onboarding or privacy UI: settings.system.section"
   },
   "settings.auto_sign_in.title": {
     "value": "Automatically Sign In",
@@ -58,10 +46,6 @@
   "settings.about.title": {
     "value": "About JellyRust",
     "description": "Settings, account, onboarding or privacy UI: settings.about.title"
-  },
-  "settings.about.section": {
-    "value": "About",
-    "description": "Settings, account, onboarding or privacy UI: settings.about.section"
   },
   "settings.about.detail": {
     "value": "Version, copyright and project information.",
@@ -442,26 +426,6 @@
     "value": "Can’t change profile",
     "description": "Settings, consent or sign-in UI: settings.profiles.failed"
   },
-  "settings.playback.section": {
-    "value": "Playback",
-    "description": "Settings, consent or sign-in UI: settings.playback.section"
-  },
-  "settings.playback.title": {
-    "value": "Video & playback",
-    "description": "Settings, consent or sign-in UI: settings.playback.title"
-  },
-  "settings.playback.detail": {
-    "value": "Default quality and Direct Play.",
-    "description": "Settings, consent or sign-in UI: settings.playback.detail"
-  },
-  "settings.audio.title": {
-    "value": "Audio & subtitles",
-    "description": "Settings, consent or sign-in UI: settings.audio.title"
-  },
-  "settings.audio.detail": {
-    "value": "Language preferences for your account.",
-    "description": "Settings, consent or sign-in UI: settings.audio.detail"
-  },
   "settings.playback.quality": {
     "value": "Default quality",
     "description": "Settings, consent or sign-in UI: settings.playback.quality"
@@ -564,10 +528,6 @@
     "value": "Dubbing and voice-over",
     "description": "Settings, Audio & subtitles: row and picker title for the TV-local preference between dubbing and voice-over tracks (a voice-over is a single narrator read over the original, the Polish 'lektor'; an AI voice-over is a synthetic one)"
   },
-  "settings.audio.voice.detail": {
-    "value": "Saved on this TV.",
-    "description": "Settings, Audio & subtitles: detail line under the Dubbing and voice-over row. Unlike every other row on this page (saved on the Jellyfin server), this one is stored on the television"
-  },
   "settings.audio.voice.copy": {
     "value": "Which voice track plays automatically. \"Dubbing, never voice-over\" skips every voice-over, so a film with no dub plays in its original language. A track picked in the player counts for that playback only. Saved on this TV.",
     "description": "Settings, Audio & subtitles, Dubbing and voice-over picker: the explanation under its title"
@@ -595,10 +555,6 @@
   "settings.audio.account_note": {
     "value": "Saved to your Jellyfin user on the server, so your other Jellyfin apps use them too. Changes apply from the next playback.",
     "description": "Settings, consent or sign-in UI: settings.audio.account_note"
-  },
-  "settings.playback.copy": {
-    "value": "Playback defaults for this television. Changes here apply to the next playback.",
-    "description": "Explanation under the title of the Video & playback page itself. Each picker opened from it has its own explanation (settings.playback.<field>.copy), so this one is about the page as a whole, not about any single setting."
   },
   "settings.playback.quality.copy": {
     "value": "The highest quality a video plays at. Larger files are converted by your Jellyfin server to fit. Also available in the player's More menu.",

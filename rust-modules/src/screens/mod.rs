@@ -41,3 +41,5 @@ pub(crate) mod registry;
 pub(crate) mod settings;
 pub(crate) mod preferences;
 pub(crate) mod root_back;
+/// The local UI preferences as Settings rows (`catalog::session::ui_prefs` has the recipe).
+pub(crate) mod ui_pref_rows;

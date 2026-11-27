@@ -95,7 +95,7 @@ fn a_pop_with_a_page_under_it_pops_the_inner_stack_and_stays_up() {
     step(&mut s, ScreenEvent::Mount, None);
     let legal_row = FocusKey {
         entry: EntryId(7),
-        elem: root_key(RootId::Legal),
+        elem: cat_key(SettingsCategory::About),
     };
     step(
         &mut s,
@@ -111,7 +111,7 @@ fn a_pop_with_a_page_under_it_pops_the_inner_stack_and_stays_up() {
         ScreenEvent::Activate(legal_row.elem),
         Some(legal_row),
     );
-    assert_eq!(s.inner.depth(), 2, "Legal is up");
+    assert_eq!(s.inner.depth(), 2, "the About category is up");
 
     let out = forwarded(&mut s, Fx::Nav(NavOp::Pop));
     assert!(
@@ -142,7 +142,7 @@ fn the_remembered_seats_are_part_of_the_hash() {
     let _sess = scratch_session("surface-seat-hash");
     let legal_row = FocusKey {
         entry: EntryId(0),
-        elem: root_key(RootId::Legal),
+        elem: cat_key(SettingsCategory::About),
     };
 
     let mut seated = RouteSurface::new(
@@ -231,4 +231,30 @@ fn the_remembered_seats_are_part_of_the_hash() {
         seat_of(&b),
         Some(FocusTarget::FirstInGroup(GroupId(0)))
     ));
+}
+
+/// **BACK from a picker returns to its category page with the row that opened it focused** - the
+/// picker is a page of the category's own stack, booted the way a visit reaches it.
+#[test]
+fn back_from_a_picker_returns_to_its_category_with_the_row_focused() {
+    let _g = nj_base::testlock::serial();
+    let _sess = scratch_session("surface-picker-back");
+    for (kind, category, row) in [
+        (super::super::family::PickerKind::Quality, SettingsCategory::Player, super::super::preferences::field_key(super::super::family::PickerKind::Quality)),
+        (super::super::family::PickerKind::SubtitleSize, SettingsCategory::Subtitles, super::super::preferences::field_key(super::super::family::PickerKind::SubtitleSize)),
+        (super::super::family::PickerKind::Ui("time_format"), SettingsCategory::Display, UI_KEY_BASE),
+    ] {
+        let mut s = surface_at(SettingsPage::Picker(kind));
+        assert_eq!(s.inner.depth(), 3, "{kind:?}: root, its category, the picker");
+        assert_eq!(name(&s), word::PICKER);
+        settle(&mut s);
+        let out = step(&mut s, back_key(), None);
+        assert_eq!(s.inner.top().unwrap().arg, SettingsPage::Category(category), "{kind:?}");
+        assert_eq!(reseat_elem(&out), Some(FocusKey { entry: EntryId(0), elem: row }),
+            "{kind:?}: BACK seats the row that opens the picker");
+        let out = step(&mut s, back_key(), None);
+        assert_eq!(s.inner.top().unwrap().arg, SettingsPage::Root);
+        assert_eq!(reseat_elem(&out), Some(FocusKey { entry: EntryId(0), elem: cat_key(category) }),
+            "{kind:?}: and the root its category");
+    }
 }

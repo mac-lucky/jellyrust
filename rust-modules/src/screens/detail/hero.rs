@@ -468,10 +468,11 @@ fn remaining_ms(d: &Detail) -> Option<i64> {
     (dur > 0).then(|| (dur - at.clamp(0, dur)).max(0))
 }
 
-/// `HH:MM` on the 24-hour clock, `ahead_ms` from now in the TV's local time zone — the wall clock
-/// the viewer reads, the one presentation read of it on this page. `None` under a replay or a
-/// controlled boot, which must render the same frame on every run.
-fn clock_after(ahead_ms: i64) -> Option<String> {
+/// The time `ahead_ms` from now in the TV's local time zone, in the viewer's time format
+/// (`ui_prefs`): the wall clock the viewer reads, the one presentation read of it on this page.
+/// `None` while the format hides the clock, and under a replay or a controlled boot, which must
+/// render the same frame on every run.
+fn clock_after(format: crate::catalog::session::TimeFormat, ahead_ms: i64) -> Option<String> {
     if crate::stores::tape::active() {
         return None;
     }
@@ -485,7 +486,7 @@ fn clock_after(ahead_ms: i64) -> Option<String> {
     if unsafe { libc::localtime_r(&at, &mut tm) }.is_null() {
         return None;
     }
-    Some(format!("{:02}:{:02}", tm.tm_hour, tm.tm_min))
+    format.clock((tm.tm_hour * 60 + tm.tm_min) as u32)
 }
 
 /// One run of the meta row, in its drawn order.
@@ -575,7 +576,8 @@ pub(crate) fn meta_runs(d: &Detail, ends_at: Option<&str>, art: &ScoreArt) -> Ve
 
 /// The `Ends at` clock text for `d` right now, or `None` when the item has no end to reach.
 pub(crate) fn ends_at(d: &Detail) -> Option<String> {
-    remaining_ms(d).and_then(clock_after)
+    let format = crate::catalog::session::peek().ui_prefs.time_format;
+    remaining_ms(d).and_then(|ms| clock_after(format, ms))
 }
 
 fn meta_run_w(run: &MetaRun, measure: &dyn Measure) -> f32 {
@@ -1158,6 +1160,18 @@ mod tests {
         assert_eq!(runtime(157 * 60_000).as_deref(), Some("2h 37m"));
         assert_eq!(runtime(52 * 60_000 + 20_000).as_deref(), Some("52m"));
         assert_eq!(runtime(0), None);
+    }
+
+    /// "Ends at" follows the viewer's time format like the rail and player clocks: Hide drops it.
+    #[test]
+    fn ends_at_follows_the_time_format() {
+        use crate::catalog::session::TimeFormat;
+        let _locale = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
+        assert_eq!(clock_after(TimeFormat::None, 60_000), None, "hidden with the clock");
+        let h24 = clock_after(TimeFormat::H24, 60_000).expect("a 24-hour time");
+        assert!(h24.len() == 5 && h24.as_bytes()[2] == b':', "{h24}");
+        let h12 = clock_after(TimeFormat::H12, 60_000).expect("a 12-hour time");
+        assert!(h12.ends_with(" AM") || h12.ends_with(" PM"), "{h12}");
     }
 
     /// The meta row reads Litefin's order: year, runtime, rating, star, critic, Ends at, aired.

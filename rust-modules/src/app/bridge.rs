@@ -765,7 +765,8 @@ impl Bridge {
         use crate::ui::containers::tabs::POPOVER;
         // The clock runs on the sign-in pages too, which wear no rail (`draw_page_clock`).
         let (now, local) = RAIL_CLOCK;
-        if self.chrome.tick_clock(now(), local) {
+        let format = crate::catalog::session::peek().ui_prefs.time_format;
+        if self.chrome.tick_clock(now(), format, local) {
             nj_machine::idle::invalidate();
         }
         let rail = crate::ui::dispatch::rail_entry(&d.nav).and_then(|id| d.nav.entry(id)).map(|e| e.arg.clone());

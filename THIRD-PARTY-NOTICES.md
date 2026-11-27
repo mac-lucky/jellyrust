@@ -176,12 +176,37 @@ stroke colour set to white.
 `search`, `random` (dice), `libraries`, `settings`, `library-movies`, `library-tv` and `account`,
 and the detail page's `heart` (Remix `heart-3`), each as `-line.svg` (outline) and `-fill.svg`
 (filled) in `assets/icons/`; and the Library's controls row, `shuffle.svg` (`shuffle-line`),
-`sort.svg` (`filter-3-line`), `filter.svg` (`filter-line`) and `view-mode.svg` (`layout-grid-line`)
+`sort.svg` (`filter-3-line`), `filter.svg` (`filter-line`) and `view-mode.svg` (`layout-grid-line`);
+and the Settings category list's marks, each as `-line.svg` and `-fill.svg`: `display` (Remix
+`tv-2`), `layout` (`layout-3`), `home-2`, `sidebar`, `play-circle`, `controls`
+(`remote-control-2`), `plugins` (`quill-pen`), `account-circle` and `about` (`information`)
 Copyright (c) Remix Design (https://github.com/Remix-Design/RemixIcon). Licence: **Apache License
-2.0** (`licenses/Apache-2.0.txt`). The path data is the one Litefin's sidebar draws
-(`src/utils/Icons.js`, which carries the Remix glyphs unchanged).
+2.0** (`licenses/Apache-2.0.txt`). The path data is the one Litefin's sidebar and settings list
+draw (`src/utils/Icons.js`, which carries the Remix glyphs unchanged).
 *Modified*: each path wrapped in its own SVG with an explicit white fill.
 The upstream repository contains no `NOTICE` file, so no NOTICE content is propagated.
+
+**Material Symbols** - the Settings Subtitles category's mark, `subtitles-line.svg` and
+`subtitles-fill.svg`. Copyright Google LLC (https://github.com/google/material-design-icons).
+Licence: **Apache License 2.0** (`licenses/Apache-2.0.txt`). The path data is the one Litefin's
+settings list draws. *Modified*: each path wrapped in its own SVG with an explicit white fill.
+
+**Material Design Icons** - the Settings Performance category's mark, `performance-line.svg` and
+`performance-fill.svg`. Copyright Pictogrammers (https://pictogrammers.com). Licence: **Apache
+License 2.0** (`licenses/Apache-2.0.txt`). The path data is the one Litefin's settings list draws.
+*Modified*: each path wrapped in its own SVG with an explicit white fill.
+
+**Siemens Industrial Experience (iX) icons** - the Settings Details category's mark,
+`details-line.svg` and `details-fill.svg`. Copyright (c) 2022 Siemens AG
+(https://github.com/siemens/ix-icons). Licence: **MIT** (`licenses/MIT.txt`). The path data is the
+one Litefin's settings list draws. *Modified*: each path wrapped in its own SVG with an explicit
+white fill.
+
+**Streamline Ultimate free icons** - the Settings Player OSD category's mark, `osd-line.svg` and
+`osd-fill.svg`, by Streamline (https://streamlinehq.com). Licence: **Creative Commons Attribution
+4.0 International** (https://creativecommons.org/licenses/by/4.0/). The path data is the one
+Litefin's settings list draws. *Modified*: the outline's stroke and the filled cut's fill set to
+white, each wrapped in its own SVG.
 
 The remaining icons in the application are original work by the PlxNative author. See section 4
 for a trademark note that applies to some of them.

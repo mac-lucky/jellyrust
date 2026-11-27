@@ -419,7 +419,8 @@ pub(crate) fn libswitch_armed() -> bool {
 pub(crate) fn searchosc_armed() -> bool {
     nj_base::devtrig::flag("searchosc")
 }
-/// `/tmp/nativejelly-settings=<root|home|privacy|legal|playback|picker-quality|…>`.
+/// `/tmp/nativejelly-settings=<root|home|privacy|legal|playback|picker-quality|cat-display|...>`
+/// (`SettingsPage::boot_target` reads it).
 pub(crate) fn settings_boot_value() -> Option<String> {
     nj_base::devtrig::read("settings")
 }
@@ -955,28 +956,12 @@ fn settings_boot_arm(app: &mut App, fr: &mut Frame) {
     if !app.scenarios.settings_tried && fr.now.wrapping_sub(app.t0) > 800 {
         if matches!(app.route(), AppArg::Home) {
             app.scenarios.settings_tried = true;
-            let page = match app.scenarios.dev.settings_boot.as_deref().map(str::trim).unwrap_or("root") {
-                "" | "root" => crate::screens::family::SettingsPage::Root,
-                "home" => crate::screens::family::SettingsPage::Favourites,
-                "privacy" => crate::screens::family::SettingsPage::Privacy,
-                "legal" => crate::screens::family::SettingsPage::Legal,
-                "language" => crate::screens::family::SettingsPage::Language,
-                "root-back" => crate::screens::family::SettingsPage::RootBack,
-                "contribute" => crate::screens::family::SettingsPage::Contribute,
-                "playback" => crate::screens::family::SettingsPage::Playback,
-                // root → Playback → the Quality picker (`SettingsPage::boot_trail`), so BACK works.
-                "picker-quality" => crate::screens::family::SettingsPage::Picker(crate::screens::family::PickerKind::Quality),
-                "picker-next-episode" => crate::screens::family::SettingsPage::Picker(crate::screens::family::PickerKind::NextEpisode),
-                "picker-skip-interval" => crate::screens::family::SettingsPage::Picker(crate::screens::family::PickerKind::SkipInterval),
-                "picker-instant-dpad-seeking" => crate::screens::family::SettingsPage::Picker(crate::screens::family::PickerKind::InstantDpadSeeking),
-                "picker-episode-navigation" => crate::screens::family::SettingsPage::Picker(crate::screens::family::PickerKind::EpisodeNavigation),
-                "audio" => crate::screens::family::SettingsPage::AudioSubtitles,
-                _other => {
-                    #[cfg(feature = "devtriggers")]
-                    nj_base::eventlog::log(&format!("BADTRIGGER settings-boot target {_other:?} unknown; opened root instead"));
-                    crate::screens::family::SettingsPage::Root
-                }
-            };
+            let value = app.scenarios.dev.settings_boot.as_deref().map(str::trim).unwrap_or("root");
+            let page = crate::screens::family::SettingsPage::boot_target(value).unwrap_or_else(|| {
+                #[cfg(feature = "devtriggers")]
+                nj_base::eventlog::log(&format!("BADTRIGGER settings-boot target {value:?} unknown; opened root instead"));
+                crate::screens::family::SettingsPage::Root
+            });
             crate::app::bridge::open_settings_at(&mut app.pages, page);
         } else if fr.now.wrapping_sub(app.t0) > 12_000 {
             app.scenarios.settings_tried = true;

@@ -104,7 +104,8 @@ pub(crate) struct ChromeSnapshot {
     name: std::ffi::CString,
     name_w: f32,
     clock: std::ffi::CString,
-    clock_minute: Option<i64>,
+    /// The minute and the format [`Self::clock`] was last written for.
+    clock_minute: Option<(i64, crate::catalog::session::TimeFormat)>,
 }
 
 impl ChromeSnapshot {
@@ -242,13 +243,15 @@ impl ChromeSnapshot {
         ChromeRead { avatar: self.avatar(), avatar_focus }
     }
 
-    /// Advance the clock to `unix_s`, reading the local time only when the minute turns. Answers
-    /// whether the text changed, so the caller can ask for the one present it needs.
-    pub(crate) fn tick_clock(&mut self, unix_s: i64, local_minute: impl FnOnce(i64) -> Option<u32>) -> bool {
+    /// Advance the clock to `unix_s` in `format`, reading the local time only when the minute or
+    /// the format turns. Empty while the format hides the clock. Answers whether the text changed,
+    /// so the caller can ask for the one present it needs.
+    pub(crate) fn tick_clock(&mut self, unix_s: i64, format: crate::catalog::session::TimeFormat,
+        local_minute: impl FnOnce(i64) -> Option<u32>) -> bool {
         let minute = unix_s.div_euclid(60);
-        if self.clock_minute == Some(minute) { return false; }
-        self.clock_minute = Some(minute);
-        let text = local_minute(unix_s).map(widgets::clock_text).unwrap_or_default();
+        if self.clock_minute == Some((minute, format)) { return false; }
+        self.clock_minute = Some((minute, format));
+        let text = local_minute(unix_s).and_then(|m| format.clock(m)).unwrap_or_default();
         let text = std::ffi::CString::new(text).unwrap_or_default();
         let changed = text != self.clock;
         self.clock = text;
@@ -387,16 +390,34 @@ mod tests {
 
     #[test]
     fn the_clock_reads_the_local_time_once_a_minute() {
+        use crate::catalog::session::TimeFormat::H24;
         let mut snapshot = ChromeSnapshot::default();
         let mut reads = 0;
-        assert!(snapshot.tick_clock(600, |_| { reads += 1; Some(9 * 60 + 5) }));
+        assert!(snapshot.tick_clock(600, H24, |_| { reads += 1; Some(9 * 60 + 5) }));
         assert_eq!(snapshot.clock().to_str().unwrap(), "09:05");
-        assert!(!snapshot.tick_clock(659, |_| { reads += 1; Some(9 * 60 + 5) }), "the same minute is silent");
-        assert!(snapshot.tick_clock(660, |_| { reads += 1; Some(9 * 60 + 6) }));
+        assert!(!snapshot.tick_clock(659, H24, |_| { reads += 1; Some(9 * 60 + 5) }), "the same minute is silent");
+        assert!(snapshot.tick_clock(660, H24, |_| { reads += 1; Some(9 * 60 + 6) }));
         assert_eq!(snapshot.clock().to_str().unwrap(), "09:06");
         assert_eq!(reads, 2, "the local time is read only when the minute turns");
-        assert!(snapshot.tick_clock(86_400, |_| Some(0)));
+        assert!(snapshot.tick_clock(86_400, H24, |_| Some(0)));
         assert_eq!(snapshot.clock().to_str().unwrap(), "00:00", "24 h, zero padded");
+    }
+
+    /// The time format turns the rail clock at once, within the same minute: 12-hour reads
+    /// `1:06 PM`, and Hide leaves no text to draw.
+    #[test]
+    fn the_rail_clock_follows_the_time_format() {
+        use crate::catalog::session::TimeFormat;
+        let _language = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
+        let mut snapshot = ChromeSnapshot::default();
+        let at = |_| Some(13 * 60 + 6);
+        assert!(snapshot.tick_clock(600, TimeFormat::H24, at));
+        assert_eq!(snapshot.clock().to_str().unwrap(), "13:06");
+        assert!(snapshot.tick_clock(600, TimeFormat::H12, at), "a format change is a change in the same minute");
+        assert_eq!(snapshot.clock().to_str().unwrap(), "1:06 PM");
+        assert!(snapshot.tick_clock(600, TimeFormat::None, at));
+        assert_eq!(snapshot.clock().to_bytes(), b"", "hidden: nothing to draw");
+        assert!(!snapshot.tick_clock(610, TimeFormat::None, at), "and it stays quiet");
     }
 
     #[test]

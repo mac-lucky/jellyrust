@@ -65,9 +65,9 @@ impl Drop for Account {
         while self.sign_ins.borrow_mut().pop().is_some() {}
     }
 }
-/// An Audio & Subtitles field list that has loaded `account`'s snapshot (and published it).
-pub(super) fn loaded_audio_page(account: &Account) -> PreferencesPage {
-    let mut page = PreferencesPage::new(EntryId(0), Kind::AudioSubtitles);
+/// A `kind` field list that has loaded `account`'s snapshot (and published it).
+pub(super) fn loaded_page(account: &Account, kind: Kind) -> PreferencesPage {
+    let mut page = PreferencesPage::new(EntryId(0), kind);
     page.txn.request = Some(account.request.clone());
     page.txn.snapshot = Some(account.snapshot.clone());
     page.txn.publish();
@@ -78,7 +78,8 @@ pub(super) fn loaded_audio_page(account: &Account) -> PreferencesPage {
 #[test]
 fn account_constructor_is_inert_and_first_enter_emits_one_load_effect() {
     let _serial = nj_base::testlock::serial();
-    let mut page = PreferencesPage::new(EntryId(0), Kind::AudioSubtitles);
+    let _signed_in = crate::jf::preferences::LiveSignInForTest::new("http://10.0.0.2:8096", "pref-first-enter");
+    let mut page = PreferencesPage::new(EntryId(0), Kind::Subtitles);
     assert!(page.txn.pending.is_none());
     assert!(page.txn.request.is_none());
     assert!(page.state.io.status.is_empty());
@@ -121,11 +122,14 @@ fn every_field_row_pushes_its_picker_and_nothing_else() {
     let _serial = nj_base::testlock::serial();
     let _session = crate::catalog::session::TempSession::new("pref-field-rows-push");
     let account = Account::new("pref-field-rows", 11, AudioPreferences::default());
-    let mut playback = PreferencesPage::new(EntryId(0), Kind::Playback);
-    let mut audio = loaded_audio_page(&account);
+    let mut playback = loaded_page(&account, Kind::Player);
+    let mut subtitles = loaded_page(&account, Kind::Subtitles);
     for (page, fields) in [
-        (&mut playback, vec![PickerKind::Quality, PickerKind::DirectPlay, PickerKind::SubtitleSize, PickerKind::SubtitlePosition, PickerKind::NextEpisode, PickerKind::SkipInterval]),
-        (&mut audio, vec![PickerKind::AudioLanguage, PickerKind::SubtitleMode, PickerKind::SubtitleLanguage, PickerKind::DefaultAudioTrack, PickerKind::RememberAudio, PickerKind::RememberSubtitles, PickerKind::Voice]),
+        (&mut playback, vec![PickerKind::Quality, PickerKind::DirectPlay, PickerKind::NextEpisode, PickerKind::SkipInterval,
+            PickerKind::InstantDpadSeeking, PickerKind::EpisodeNavigation, PickerKind::Voice, PickerKind::AudioLanguage,
+            PickerKind::DefaultAudioTrack, PickerKind::RememberAudio]),
+        (&mut subtitles, vec![PickerKind::SubtitleSize, PickerKind::SubtitlePosition, PickerKind::SubtitleMode,
+            PickerKind::SubtitleLanguage, PickerKind::RememberSubtitles]),
     ] {
         for field in fields {
             let key = RowId::Field(field).key().0;
@@ -143,7 +147,7 @@ fn the_field_list_shows_the_value_a_picker_committed_after_the_pop() {
     let _serial = nj_base::testlock::serial();
     let _session = crate::catalog::session::TempSession::new("pref-parent-refresh");
     let account = Account::new("pref-parent-refresh", 12, AudioPreferences { subtitle_mode: crate::jf::preferences::SubtitleMode::None, ..Default::default() });
-    let mut parent = loaded_audio_page(&account);
+    let mut parent = loaded_page(&account, Kind::Subtitles);
     let mode_row = parent.form.index_of(&RowId::Field(PickerKind::SubtitleMode)).unwrap();
     assert_eq!(parent.state.values[mode_row], nj_platform::i18n::msg::settings_audio_manual());
     let mut picker = PickerPage::new(EntryId(0), PickerKind::SubtitleMode);
@@ -166,7 +170,7 @@ fn the_field_list_rereads_a_local_value_a_picker_committed() {
     let _session = crate::catalog::session::TempSession::new("pref-parent-local");
     let previous = crate::route::quality();
     crate::route::restore_quality(Quality::Original);
-    let mut parent = PreferencesPage::new(EntryId(0), Kind::Playback);
+    let mut parent = PreferencesPage::new(EntryId(0), Kind::Player);
     let before = parent.state.values[0].clone();
     crate::route::restore_quality(Quality::P480);
     drive(&mut parent, tick(), 0);
@@ -184,7 +188,7 @@ fn the_field_list_rereads_a_subtitle_look_picked_elsewhere() {
     let (size, position) = (crate::route::subtitle_size(), crate::route::subtitle_position());
     crate::route::restore_subtitle_size(crate::route::SubtitleSize::Medium);
     crate::route::restore_subtitle_position(crate::route::SubtitlePosition::Low);
-    let mut parent = PreferencesPage::new(EntryId(0), Kind::Playback);
+    let mut parent = PreferencesPage::new(EntryId(0), Kind::Subtitles);
     let size_row = parent.form.index_of(&RowId::Field(PickerKind::SubtitleSize)).unwrap();
     let position_row = parent.form.index_of(&RowId::Field(PickerKind::SubtitlePosition)).unwrap();
     assert_eq!(parent.state.values[size_row], nj_platform::i18n::msg::settings_playback_subtitle_size_medium());
@@ -198,32 +202,144 @@ fn the_field_list_rereads_a_subtitle_look_picked_elsewhere() {
     crate::route::restore_subtitle_position(position);
 }
 
-/// Every field belongs to exactly the page whose list shows it: the Audio & Subtitles page lists
-/// its four account fields and nothing else, the Playback page the six local ones, so a picker's
-/// `kind()` (its crumb, its copy, whether it loads the Jellyfin user preferences) can never disagree with the
-/// list that opened it.
+/// Every field belongs to exactly the page whose list shows it: Playback lists the local
+/// playback fields, Dubbing and voice-over and the account's three audio fields; Subtitles the two
+/// local caption fields and the account's three subtitle fields. So a picker's category (its
+/// crumb, its BACK) can never disagree with the list that opened it.
 #[test]
 fn every_field_reports_the_page_whose_list_shows_it() {
     let prefs = AudioPreferences::default();
-    for kind in [Kind::Playback, Kind::AudioSubtitles] {
+    for kind in [Kind::Player, Kind::Subtitles] {
         let inputs = FieldListInputs { kind, quality: Quality::Original, direct_play: DirectPlayMode::Auto,
-            prefs: Some(&prefs), busy: false, show_retry: false };
-        for &field in fields_of(&inputs) {
-            assert_eq!(field.kind(), kind, "{field:?} is listed by {kind:?}");
+            prefs: Some(&prefs), busy: false, show_retry: false, ui_rows: UI_PREF_ROWS, ui_values: &[] };
+        for field in fields_of(&inputs) {
+            assert_eq!(field.category(), kind.category(), "{field:?} is listed by {kind:?}");
         }
     }
-    let audio = FieldListInputs { kind: Kind::AudioSubtitles, quality: Quality::Original, direct_play: DirectPlayMode::Auto,
-        prefs: Some(&prefs), busy: false, show_retry: false };
-    assert_eq!(fields_of(&audio), &[PickerKind::Voice, PickerKind::AudioLanguage, PickerKind::SubtitleMode, PickerKind::SubtitleLanguage, PickerKind::DefaultAudioTrack, PickerKind::RememberAudio, PickerKind::RememberSubtitles]);
 }
 
-/// The Dubbing and voice-over row is saved on this TV, so the page lists it before the account
-/// preferences land and when they fail to; it leads the list, so the cursor the page opened on
-/// stays on the first row when the account rows land under it.
+/// The local rows are listed before the account answers and when it fails to; they lead the list,
+/// so the cursor the page opened on stays on the first row when the account rows land under it.
 #[test]
-fn the_local_voice_row_is_listed_without_the_account_preferences() {
-    let inputs = |show_retry| FieldListInputs { kind: Kind::AudioSubtitles, quality: Quality::Original,
-        direct_play: DirectPlayMode::Auto, prefs: None, busy: false, show_retry };
-    assert_eq!(fields_of(&inputs(false)), &[PickerKind::Voice]);
-    assert_eq!(fields_of(&inputs(true)), &[PickerKind::Voice]);
+fn the_local_rows_are_listed_without_the_account_preferences() {
+    for kind in [Kind::Player, Kind::Subtitles] {
+        let inputs = |show_retry, prefs| FieldListInputs { kind, quality: Quality::Original,
+            direct_play: DirectPlayMode::Auto, prefs, busy: false, show_retry, ui_rows: UI_PREF_ROWS, ui_values: &[] };
+        assert_eq!(fields_of(&inputs(false, None)), local_fields(kind));
+        assert_eq!(fields_of(&inputs(true, None)), local_fields(kind));
+        let prefs = AudioPreferences::default();
+        let loaded = fields_of(&inputs(false, Some(&prefs)));
+        assert_eq!(&loaded[..local_fields(kind).len()], local_fields(kind), "{kind:?}: the local rows lead");
+    }
+}
+
+/// Signed out there is no account to load: the first Enter asks for nothing.
+#[test]
+fn signed_out_a_preference_page_never_loads_the_account() {
+    let _serial = nj_base::testlock::serial();
+    for kind in [Kind::Player, Kind::Subtitles] {
+        let mut page = PreferencesPage::new(EntryId(0), kind);
+        let mut emitted = drive(&mut page, ScreenEvent::Enter(Enter::Fresh { focus: FocusTarget::ContainerGroup(GroupId(0)) }), 0);
+        emitted.extend(drive(&mut page, tick(), 0));
+        assert_eq!(preference_commands(&emitted), 0, "{kind:?}");
+        assert!(!page.state.io.busy && page.state.io.status.is_empty(), "{kind:?}: no status, no Retry");
+    }
+}
+
+/// A Toggle UI preference row listed on Playback (the shipped table has none there yet).
+static PLAYER_TOGGLE: &[super::super::ui_pref_rows::UiPrefRow] = &[super::super::ui_pref_rows::UiPrefRow {
+    key: "test_hide_clock",
+    category: SettingsCategory::Player,
+    kind: super::super::ui_pref_rows::UiPrefKind::Toggle,
+    title: nj_platform::i18n::msg::settings_time_format_none,
+    detail: nj_platform::i18n::msg::settings_time_format_detail,
+    get: |p| u8::from(p.time_format == crate::catalog::session::TimeFormat::None),
+    set: |p, v| p.time_format = if v != 0 { crate::catalog::session::TimeFormat::None } else { Default::default() },
+}];
+
+fn state_hash(page: &PreferencesPage) -> u64 {
+    let mut canon = Canon::new();
+    LogicalState::write(&page.state, &mut canon);
+    canon.finish()
+}
+
+/// A Toggle UI preference row on a preference page flips in place through the one Ui write.
+#[test]
+fn a_ui_preference_toggle_flips_in_place_on_a_preference_page() {
+    let _serial = nj_base::testlock::serial();
+    let _session = crate::catalog::session::TempSession::new("pref-ui-toggle");
+    let mut page = PreferencesPage::with_ui_rows(EntryId(0), Kind::Player, PLAYER_TOGGLE);
+    let key = UI_KEY_BASE;
+    let index = page.form.index_of_key(RowKey(key)).expect("the Toggle is listed with the local rows");
+    assert_eq!(index, local_fields(Kind::Player).len(), "after the local fields");
+    let toggle = |page: &PreferencesPage| page.form.table.sections.iter().flat_map(|s| &s.rows).nth(index).and_then(|r| r.toggle);
+    assert_eq!(toggle(&page), Some(false));
+    let emitted = drive(&mut page, ScreenEvent::Activate(key), key);
+    let reply = emitted.into_iter().find_map(|e| match e.fx {
+        Fx::App(AppFx::Preferences(PreferenceCmd::Ui { key: "test_hide_clock", value: 1, reply })) => Some(reply),
+        _ => None,
+    }).expect("one Ui write");
+    assert_eq!(toggle(&page), Some(true), "shown on at once");
+    assert_eq!(page.state.ui_pending, Some(("test_hide_clock", 1)));
+    reply.send(false).unwrap();
+    drive(&mut page, tick(), key);
+    assert_eq!(toggle(&page), Some(false), "a refused write shows the stored value again");
+    assert_eq!(page.state.ui_pending, None);
+}
+
+/// A UI preference row's value is part of the page's logical state, as it is on every other
+/// category page: a landed flip changes the hash even after its pending write is gone.
+#[test]
+fn a_landed_ui_preference_flip_changes_the_page_state() {
+    let _serial = nj_base::testlock::serial();
+    let _session = crate::catalog::session::TempSession::new("pref-ui-state");
+    let mut page = PreferencesPage::with_ui_rows(EntryId(0), Kind::Player, PLAYER_TOGGLE);
+    let before = state_hash(&page);
+    let emitted = drive(&mut page, ScreenEvent::Activate(UI_KEY_BASE), UI_KEY_BASE);
+    let reply = emitted.into_iter().find_map(|e| match e.fx {
+        Fx::App(AppFx::Preferences(PreferenceCmd::Ui { reply, .. })) => Some(reply),
+        _ => None,
+    }).expect("one Ui write");
+    assert!(crate::catalog::session::ui_prefs::save(|p| p.time_format = crate::catalog::session::TimeFormat::None));
+    reply.send(true).unwrap();
+    drive(&mut page, tick(), UI_KEY_BASE);
+    assert_eq!(page.state.ui_pending, None, "the write landed");
+    assert_eq!(page.state.ui, vec![1]);
+    assert_ne!(state_hash(&page), before, "the flipped value is visible to a replay");
+}
+
+/// The account load holds only the account's rows: while it is in flight the local rows of
+/// Playback and Subtitles draw live and open their pickers at once, as they did before those pages
+/// listed account rows. The account rows and Retry wait for it.
+#[test]
+fn the_local_rows_never_wait_for_the_account() {
+    let _serial = nj_base::testlock::serial();
+    let _session = crate::catalog::session::TempSession::new("pref-local-rows-live");
+    let account = Account::new("pref-local-rows-live", 13, AudioPreferences::default());
+    let dim = |page: &PreferencesPage, field| {
+        let index = page.form.index_of(&RowId::Field(field)).unwrap();
+        page.form.table.sections.iter().flat_map(|s| &s.rows).nth(index).unwrap().dim
+    };
+    for kind in [Kind::Player, Kind::Subtitles] {
+        let mut page = PreferencesPage::new(EntryId(0), kind);
+        drive(&mut page, ScreenEvent::Enter(Enter::Fresh { focus: FocusTarget::ContainerGroup(GroupId(0)) }), 0);
+        assert!(page.state.io.busy, "{kind:?}: the account is loading");
+        for &field in local_fields(kind) {
+            assert!(!dim(&page, field), "{field:?} is drawn live");
+            let key = RowId::Field(field).key().0;
+            assert_eq!(pushed(&drive(&mut page, ScreenEvent::Activate(key), key)), vec![SettingsPage::Picker(field)],
+                "{field:?} opens at once");
+        }
+        // Loaded, then saving again: the account rows are the ones that wait.
+        let mut page = loaded_page(&account, kind);
+        page.state.io.busy = true;
+        page.rebuild(None);
+        for &field in account_fields(kind) {
+            assert!(dim(&page, field), "{field:?} waits for the account");
+            let key = RowId::Field(field).key().0;
+            assert!(pushed(&drive(&mut page, ScreenEvent::Activate(key), key)).is_empty(), "{field:?} holds");
+        }
+        let quality = RowId::Field(local_fields(kind)[0]).key().0;
+        assert_eq!(pushed(&drive(&mut page, ScreenEvent::Activate(quality), quality)).len(), 1);
+    }
 }

@@ -1,5 +1,6 @@
-//! Playback defaults and Jellyfin user preferences on the shared Settings table: the two field-list
-//! pages (Playback, Audio & Subtitles) and, in [`picker`], the choice list each field pushes.
+//! Playback defaults and Jellyfin user preferences on the shared Settings table: the two category
+//! pages that list them (Playback and Subtitles) and, in [`picker`], the choice list each field
+//! pushes, a local UI preference's included (`super::ui_pref_rows`).
 //!
 //! **One navigation architecture.** A field row is a `Nav` item of the page's [`FormTable`]:
 //! activating it pushes `SettingsPage::Picker(field)` through [`form_activate`], the family's one
@@ -30,18 +31,21 @@ use crate::ui::table::Row;
 use crate::ui::table_screen::{Header, TableScreen};
 use crate::ui::route_screen::RouteLayout;
 use crate::ui::Rect;
-use super::family::{form_activate, form_focus, form_right_target, InnerHost, PickerKind, SettingsPage};
+use super::family::{form_activate, form_focus, form_right_target, InnerHost, PickerKind, SettingsCategory, SettingsPage};
+use super::ui_pref_rows::{UiPrefRow, UiWrite, UI_PREF_ROWS};
 use super::registry::{word, AccountPreferenceReply, AppFx, PreferenceCmd, BAND};
 
 mod picker;
 pub(crate) use picker::{PickerPage, SHAPE as PICKER_SHAPE};
 
-pub(crate) const SHAPE: &str = "PreferencesV3{kind:u8,selection:u32,busy:bool,status:str,quality:u8,direct_play:u8,values:[str]}";
+pub(crate) const SHAPE: &str = "PreferencesV4{kind:u8,selection:u32,busy:bool,status:str,quality:u8,direct_play:u8,values:[str],ui_pending:Option<(str,u8)>,ui:[u8]}";
 
+/// Which category page a [`PreferencesPage`] is: the two that list playback and account fields.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Kind { Playback, AudioSubtitles }
+pub(crate) enum Kind { Player, Subtitles }
 impl PickerKind {
     fn title(self) -> &'static str { match self {
+        Self::Ui(key) => super::ui_pref_rows::row(key).map_or("", |r| (r.title)()),
         Self::Quality => nj_platform::i18n::msg::settings_playback_quality(), Self::DirectPlay => nj_platform::i18n::msg::settings_playback_direct_play(),
         Self::SubtitleSize => nj_platform::i18n::msg::settings_playback_subtitle_size(), Self::SubtitlePosition => nj_platform::i18n::msg::settings_playback_subtitle_position(),
         Self::NextEpisode => nj_platform::i18n::msg::settings_playback_next_episode(),
@@ -57,6 +61,7 @@ impl PickerKind {
     /// What this field's picker says about it under its title. The six account fields share the
     /// account note (it is about where those values are saved); each local one has its own.
     fn copy(self) -> &'static str { match self {
+        Self::Ui(key) => super::ui_pref_rows::row(key).map_or("", |r| (r.detail)()),
         Self::Quality => nj_platform::i18n::msg::settings_playback_quality_copy(),
         Self::DirectPlay => nj_platform::i18n::msg::settings_playback_direct_play_copy(),
         Self::SubtitleSize => nj_platform::i18n::msg::settings_playback_subtitle_size_copy(),
@@ -69,30 +74,44 @@ impl PickerKind {
         Self::AudioLanguage | Self::SubtitleMode | Self::SubtitleLanguage | Self::DefaultAudioTrack
             | Self::RememberAudio | Self::RememberSubtitles => nj_platform::i18n::msg::settings_audio_account_note(),
     }}
-    /// The field-list page this field belongs to.
-    fn kind(self) -> Kind {
-        match self {
-            Self::Quality | Self::DirectPlay | Self::SubtitleSize | Self::SubtitlePosition | Self::NextEpisode | Self::SkipInterval | Self::InstantDpadSeeking | Self::EpisodeNavigation => Kind::Playback,
-            Self::AudioLanguage | Self::SubtitleMode | Self::SubtitleLanguage | Self::DefaultAudioTrack
-                | Self::RememberAudio | Self::RememberSubtitles | Self::Voice => Kind::AudioSubtitles,
-        }
+    /// The category page that lists this field: its picker's crumb names it.
+    fn category(self) -> SettingsCategory {
+        SettingsPage::Picker(self).category().unwrap_or(SettingsCategory::Display)
     }
     /// Saved in the Jellyfin user's configuration (its picker loads and writes the account), rather
     /// than on this television.
-    fn account(self) -> bool { self.kind() == Kind::AudioSubtitles && self != Self::Voice }
+    fn account(self) -> bool {
+        matches!(self, Self::AudioLanguage | Self::SubtitleMode | Self::SubtitleLanguage | Self::DefaultAudioTrack
+            | Self::RememberAudio | Self::RememberSubtitles)
+    }
 }
 impl Kind {
-    fn title(self) -> &'static str {
-        match self {
-            Kind::Playback => nj_platform::i18n::msg::settings_playback_title(), Kind::AudioSubtitles => nj_platform::i18n::msg::settings_audio_title(),
+    /// The page `category` mounts, when it is one of these two.
+    pub(crate) fn of(category: SettingsCategory) -> Option<Kind> {
+        match category {
+            SettingsCategory::Player => Some(Kind::Player),
+            SettingsCategory::Subtitles => Some(Kind::Subtitles),
+            _ => None,
         }
     }
+    fn category(self) -> SettingsCategory {
+        match self { Kind::Player => SettingsCategory::Player, Kind::Subtitles => SettingsCategory::Subtitles }
+    }
+    fn title(self) -> &'static str { self.category().title() }
     fn word(self) -> &'static str {
-        match self { Kind::Playback => word::PLAYBACK, Kind::AudioSubtitles => word::AUDIO }
+        match self { Kind::Player => word::PLAYBACK, Kind::Subtitles => word::SUBTITLES }
     }
 }
+
+/// A Jellyfin user is signed in: the account fields can load. Signed out, a page lists its local
+/// rows alone and never asks for the account.
+fn account_live() -> bool {
+    crate::jf::store::current().is_some()
+}
 #[derive(Clone, Debug, PartialEq, Eq)]
-enum Value { Quality(Quality), DirectPlay(DirectPlayMode), SubtitleSize(SubtitleSize), SubtitlePosition(SubtitlePosition), NextEpisode(NextEpisodeMode), SkipInterval(SkipInterval), EpisodeNavigation(EpisodeNavigation), InstantDpadSeeking(InstantDpadSeeking), Language(String), Mode(SubtitleMode), DefaultTrack(bool), Remember(bool), Voice(VoicePreference) }
+enum Value { Quality(Quality), DirectPlay(DirectPlayMode), SubtitleSize(SubtitleSize), SubtitlePosition(SubtitlePosition), NextEpisode(NextEpisodeMode), SkipInterval(SkipInterval), EpisodeNavigation(EpisodeNavigation), InstantDpadSeeking(InstantDpadSeeking), Language(String), Mode(SubtitleMode), DefaultTrack(bool), Remember(bool), Voice(VoicePreference),
+    /// A UI preference's option: its row key and the option's position.
+    Ui(&'static str, u8) }
 
 /// The hashed half of a transaction: what the page shows while a load or save is in flight.
 struct Io { busy: bool, status: String }
@@ -105,7 +124,7 @@ impl Subject {
     /// two pickers whose outcome it overrides (Quality is pinned to Original, Direct Play is the
     /// setting). The other four Playback pickers are untouched by it.
     fn overridden_by_force(self) -> bool {
-        matches!(self, Self::Page(Kind::Playback) | Self::Picker(PickerKind::Quality | PickerKind::DirectPlay))
+        matches!(self, Self::Page(Kind::Player) | Self::Picker(PickerKind::Quality | PickerKind::DirectPlay))
     }
 }
 
@@ -121,8 +140,7 @@ fn copy_text<'a>(subject: Subject, status: &'a str, direct_play: DirectPlayMode)
     }
     if forced { return Cow::Borrowed(nj_platform::i18n::msg::settings_playback_force_note()); }
     Cow::Borrowed(match subject {
-        Subject::Page(Kind::AudioSubtitles) => nj_platform::i18n::msg::settings_audio_account_note(),
-        Subject::Page(Kind::Playback) => nj_platform::i18n::msg::settings_playback_copy(),
+        Subject::Page(kind) => kind.category().detail(),
         Subject::Picker(field) => field.copy(),
     })
 }
@@ -223,6 +241,7 @@ impl Txn {
             Value::EpisodeNavigation(value) => PreferenceCmd::EpisodeNavigation { value, reply },
             Value::SkipInterval(interval) => PreferenceCmd::SkipInterval { interval, reply },
             Value::Voice(value) => PreferenceCmd::VoicePreference { value, reply },
+            Value::Ui(key, value) => PreferenceCmd::Ui { key, value, reply },
             _ => return,
         };
         self.pending = Some(Pending::Local(rx)); io.busy = true; self.saving = true;
@@ -282,37 +301,47 @@ impl Txn {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum RowId { Field(PickerKind), Retry }
+enum RowId { Field(PickerKind), Retry, UiToggle(&'static str) }
+/// The first focus key of a page's UI preference rows: past every field's code. A row's key is
+/// this plus its position in the row table, so it is unique on any page.
+const UI_KEY_BASE: u32 = 200;
 impl FormId for RowId {
-    /// Hand-assigned, per page: each field's position in ITS page's list (what its table index was
-    /// before the page moved onto a form, so a recorded focus on a field row is unchanged), Retry
-    /// after them. Keys only need to be unique within one page.
+    /// Hand-assigned: a field's key is its [`PickerKind::code`], unique across both pages, and Retry
+    /// takes a number past them. A UI preference row is keyed by its table position (`item_keyed`).
     fn key(&self) -> RowKey {
         RowKey(match self {
-            Self::Field(PickerKind::Quality | PickerKind::AudioLanguage) => 0,
-            Self::Field(PickerKind::DirectPlay | PickerKind::SubtitleMode) => 1,
-            Self::Field(PickerKind::SubtitleSize | PickerKind::SubtitleLanguage) => 2,
-            Self::Field(PickerKind::SubtitlePosition | PickerKind::DefaultAudioTrack) => 3,
-            Self::Field(PickerKind::NextEpisode | PickerKind::RememberAudio) => 4,
-            Self::Field(PickerKind::SkipInterval | PickerKind::RememberSubtitles) => 5,
-            Self::Field(PickerKind::InstantDpadSeeking | PickerKind::Voice) => 7,
-            Self::Field(PickerKind::EpisodeNavigation) => 8,
-            Self::Retry => 6,
+            Self::Field(PickerKind::Ui(_)) | Self::UiToggle(_) => UI_KEY_BASE,
+            Self::Field(kind) => u32::from(kind.code()),
+            Self::Retry => 99,
         })
     }
 }
+/// The focus key of the row on a Playback or Subtitles page that opens `kind`'s picker.
+pub(super) fn field_key(kind: PickerKind) -> u32 {
+    match kind {
+        PickerKind::Ui(key) => UI_PREF_ROWS.iter().position(|r| r.key == key).map_or(UI_KEY_BASE, |i| UI_KEY_BASE + i as u32),
+        kind => RowId::Field(kind).key().0,
+    }
+}
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Action { Open, Retry }
+enum Action { Open, Retry, UiToggle(&'static str) }
 
 struct State {
     kind: Kind, selected: u32, io: Io,
     quality: Quality, direct_play: DirectPlayMode, values: Vec<String>,
+    /// A UI preference Toggle's write in flight (key, value), shown before its receipt lands.
+    ui_pending: Option<(&'static str, u8)>,
+    /// Each of this category's UI preference rows' shown value, in row order.
+    ui: Vec<u8>,
 }
 impl LogicalState for State {
     fn write(&self, c: &mut Canon) {
         c.u8(self.kind as u8).u32(self.selected).bool(self.io.busy).str(&self.io.status)
             .u8(self.quality as u8).u8(self.direct_play as u8).u32(self.values.len() as u32);
         for v in &self.values { c.str(v); }
+        c.option(self.ui_pending.as_ref(), |c, (key, value)| { c.str(key).u8(*value); });
+        c.seq(self.ui.len());
+        for &v in &self.ui { c.u8(v); }
     }
     fn probe(&self, out: &mut String) {
         out.push_str(&format!("preferences {:?} sel={} busy={}", self.kind, self.selected, self.io.busy));
@@ -336,16 +365,25 @@ pub(crate) struct PreferencesPage {
     episode_navigation: EpisodeNavigation,
     instant_dpad_seeking: InstantDpadSeeking,
     voice: VoicePreference,
+    /// The UI preferences the rows were last built from (not canonical state, like `look`).
+    ui: crate::catalog::session::UiPrefs,
+    /// The table the page's UI preference rows come from ([`UI_PREF_ROWS`]; a test's own).
+    ui_rows: &'static [UiPrefRow],
+    ui_write: UiWrite,
 }
 impl PreferencesPage {
     pub(crate) fn new(entry: EntryId, kind: Kind) -> Self {
+        Self::with_ui_rows(entry, kind, UI_PREF_ROWS)
+    }
+    pub(super) fn with_ui_rows(entry: EntryId, kind: Kind, ui_rows: &'static [UiPrefRow]) -> Self {
         let mut s = Self { entry, form: FormTable::new(BAND),
             state: State { kind, selected: 0, io: Io { busy: false, status: String::new() },
-                quality: crate::route::quality(), direct_play: crate::route::direct_play_mode(), values: Vec::new() },
+                quality: crate::route::quality(), direct_play: crate::route::direct_play_mode(), values: Vec::new(),
+                ui_pending: None, ui: Vec::new() },
             copy: String::new(), txn: Txn::new(false),
             look: (crate::route::subtitle_size(), crate::route::subtitle_position()),
             next_episode: crate::route::next_episode_mode(), skip_interval: crate::route::skip_interval(), instant_dpad_seeking: crate::route::instant_dpad_seeking(), episode_navigation: crate::route::episode_navigation(),
-            voice: crate::route::voice_preference() };
+            voice: crate::route::voice_preference(), ui: Default::default(), ui_rows, ui_write: UiWrite::default() };
         s.rebuild(None);
         s
     }
@@ -359,7 +397,7 @@ impl PreferencesPage {
             Delivery::Screen(ScreenEvent::Enter(Enter::Fresh { focus: FocusTarget::Elem(FocusKey { entry: self.entry, elem: key }) }))));
     }
     fn start_initial_load(&mut self, fx: &mut Effects<'_, InnerHost>) -> bool {
-        if self.state.kind == Kind::AudioSubtitles && self.txn.request.is_none()
+        if account_live() && self.txn.request.is_none()
             && self.txn.snapshot.is_none() && self.txn.pending.is_none() && self.state.io.status.is_empty() {
             self.txn.load(&mut self.state.io, fx);
             true
@@ -375,10 +413,15 @@ impl PreferencesPage {
         self.episode_navigation = crate::route::episode_navigation();
         self.voice = crate::route::voice_preference();
         self.skip_interval = crate::route::skip_interval();
+        self.ui = crate::catalog::session::peek().ui_prefs.clone();
+        self.state.ui_pending = self.ui_write.pending();
         self.copy = copy_text(Subject::Page(self.state.kind), &self.state.io.status, self.state.direct_play).into_owned();
+        let shown: Vec<_> = self.ui_rows.iter().map(|r| (r.get)(&self.ui_write.shown(&self.ui, r))).collect();
+        self.state.ui = super::ui_pref_rows::rows_in(self.ui_rows, self.state.kind.category()).map(|(i, _)| shown[i]).collect();
         let inputs = FieldListInputs {
             kind: self.state.kind, quality: self.state.quality, direct_play: self.state.direct_play,
             prefs: self.txn.prefs(), busy: self.state.io.busy, show_retry: !self.state.io.status.is_empty(),
+            ui_rows: self.ui_rows, ui_values: &shown,
         };
         self.state.values = fields_of(&inputs).iter()
             .map(|&f| field_readout(f, inputs.quality, inputs.direct_play, inputs.prefs)).collect();
@@ -391,11 +434,21 @@ impl PreferencesPage {
         self.rebuild(keep);
     }
     fn activate(&mut self, key: u32, fx: &mut Effects<'_, InnerHost>) {
-        if self.state.io.busy { return; }
+        // Account I/O holds only the rows it is about: the local rows never wait for the server.
+        let waits = self.form.index_of_key(RowKey(key)).and_then(|i| self.form.id_at(i))
+            .is_none_or(|id| matches!(id, RowId::Retry) || matches!(id, RowId::Field(f) if f.account()));
+        if self.state.io.busy && waits { return; }
         match form_activate(&self.form, key, fx) {
             Some(Action::Retry) => {
                 if let Some(update) = self.txn.retry.clone() { self.txn.start_account(&mut self.state.io, Some(update), fx); }
                 else { self.txn.load(&mut self.state.io, fx); }
+                self.rebuild_keeping();
+                fx.invalidate(nj_machine::present::Provenance::Input);
+            }
+            Some(Action::UiToggle(key)) => {
+                let Some(row) = self.ui_rows.iter().find(|r| r.key == key) else { return };
+                let command = self.ui_write.toggle(row, &self.ui);
+                fx.push(Fx::App(AppFx::Preferences(command)));
                 self.rebuild_keeping();
                 fx.invalidate(nj_machine::present::Provenance::Input);
             }
@@ -404,15 +457,29 @@ impl PreferencesPage {
     }
 }
 
-/// Which fields `kind`'s list shows: Audio & Subtitles lists its account fields once a snapshot
-/// has loaded, after the TV-local Dubbing and voice-over row, which it always lists. Leading the
-/// list keeps the cursor a fresh page seats on that row at the top when the account rows land.
-fn fields_of(inputs: &FieldListInputs<'_>) -> &'static [PickerKind] {
-    match inputs.kind {
-        Kind::Playback => &[PickerKind::Quality, PickerKind::DirectPlay, PickerKind::SubtitleSize, PickerKind::SubtitlePosition, PickerKind::NextEpisode, PickerKind::SkipInterval, PickerKind::InstantDpadSeeking, PickerKind::EpisodeNavigation],
-        Kind::AudioSubtitles if inputs.prefs.is_some() => &[PickerKind::Voice, PickerKind::AudioLanguage, PickerKind::SubtitleMode, PickerKind::SubtitleLanguage, PickerKind::DefaultAudioTrack, PickerKind::RememberAudio, PickerKind::RememberSubtitles],
-        Kind::AudioSubtitles => &[PickerKind::Voice],
+/// The fields saved on this television, which each page always lists, first.
+fn local_fields(kind: Kind) -> &'static [PickerKind] {
+    match kind {
+        Kind::Player => &[PickerKind::Quality, PickerKind::DirectPlay, PickerKind::NextEpisode, PickerKind::SkipInterval,
+            PickerKind::InstantDpadSeeking, PickerKind::EpisodeNavigation, PickerKind::Voice],
+        Kind::Subtitles => &[PickerKind::SubtitleSize, PickerKind::SubtitlePosition],
     }
+}
+/// The Jellyfin user's fields, listed once a snapshot has loaded: UNDER the local rows, so the
+/// cursor a fresh page seats on its first row stays put when they land.
+fn account_fields(kind: Kind) -> &'static [PickerKind] {
+    match kind {
+        Kind::Player => &[PickerKind::AudioLanguage, PickerKind::DefaultAudioTrack, PickerKind::RememberAudio],
+        Kind::Subtitles => &[PickerKind::SubtitleMode, PickerKind::SubtitleLanguage, PickerKind::RememberSubtitles],
+    }
+}
+/// Which fields `kind`'s list shows, in order.
+fn fields_of(inputs: &FieldListInputs<'_>) -> Vec<PickerKind> {
+    let mut fields = local_fields(inputs.kind).to_vec();
+    if inputs.prefs.is_some() {
+        fields.extend_from_slice(account_fields(inputs.kind));
+    }
+    fields
 }
 /// `PickerKind`'s current [`Value`] from the two locally-saved settings plus the account preferences, if
 /// loaded. Free rather than a page method so [`field_section`] needs no page and no globals.
@@ -434,6 +501,8 @@ fn resolve_value(field: PickerKind, quality: Quality, direct_play: DirectPlayMod
         PickerKind::RememberAudio => Value::Remember(prefs.is_none_or(|p| p.remember_audio_selections)),
         PickerKind::RememberSubtitles => Value::Remember(prefs.is_none_or(|p| p.remember_subtitle_selections)),
         PickerKind::Voice => Value::Voice(crate::route::voice_preference()),
+        PickerKind::Ui(key) => Value::Ui(key, super::ui_pref_rows::row(key)
+            .map_or(0, |r| (r.get)(&crate::catalog::session::peek().ui_prefs))),
     }
 }
 /// `PickerKind`'s picker options.
@@ -466,6 +535,8 @@ fn field_options(field: PickerKind, quality: Quality, direct_play: DirectPlayMod
                 else { nj_platform::i18n::msg::settings_playback_instant_dpad_seeking_off() }).into(), Value::Remember(on))).collect(),
         PickerKind::Voice => VoicePreference::LADDER.into_iter()
             .map(|v| (voice_label(v).into(), Value::Voice(v))).collect(),
+        PickerKind::Ui(key) => super::ui_pref_rows::row(key).and_then(|r| r.choice()).unwrap_or_default().iter()
+            .enumerate().map(|(i, label)| (label().into(), Value::Ui(key, i as u8))).collect(),
         // The server's languages (`jf::preferences`), keyed by the code it stores.
         PickerKind::AudioLanguage | PickerKind::SubtitleLanguage => {
             let mut result = vec![(nj_platform::i18n::msg::settings_audio_no_preference().into(), Value::Language(String::new()))];
@@ -505,17 +576,43 @@ struct FieldListInputs<'a> {
     direct_play: DirectPlayMode,
     /// The signed-in account's audio/subtitle preferences, once a snapshot has loaded.
     prefs: Option<&'a AudioPreferences>,
+    /// An account load or save is in flight: the account rows dim (the local rows stay live).
     busy: bool,
     /// Show the Retry row: the account kind has a non-empty status message and nothing is in flight.
     show_retry: bool,
+    /// The UI preference rows' table, and each row's shown value (by position in it).
+    ui_rows: &'static [UiPrefRow],
+    ui_values: &'a [u8],
 }
-/// The page's field list as a [`Form`]: each field a `Nav` item onto its picker page, plus the
-/// Audio & Subtitles Retry button, built from [`FieldListInputs`] alone.
+/// The page's field list as a [`Form`]: each field a `Nav` item onto its picker page, the
+/// category's UI preference rows after the local fields, then the account fields and the Retry
+/// button, built from [`FieldListInputs`] alone.
 fn field_form(inputs: &FieldListInputs<'_>) -> Form<RowId, Action, SettingsPage> {
     let mut section = FormSection::new("");
-    for &field in fields_of(inputs) {
+    let fields = fields_of(inputs);
+    let (local, account) = fields.split_at(local_fields(inputs.kind).len());
+    section = field_rows(section, inputs, local);
+    for (i, row) in super::ui_pref_rows::rows_in(inputs.ui_rows, inputs.kind.category()) {
+        let mut prefs = crate::catalog::session::UiPrefs::default();
+        (row.set)(&mut prefs, inputs.ui_values.get(i).copied().unwrap_or(0));
+        let (id, action) = match row.choice() {
+            Some(_) => (RowId::Field(PickerKind::Ui(row.key)), Action::Open),
+            None => (RowId::UiToggle(row.key), Action::UiToggle(row.key)),
+        };
+        section = section.item_keyed(id, RowKey(UI_KEY_BASE + i as u32), row.activation(), action,
+            row.table_row(&prefs));
+    }
+    section = field_rows(section, inputs, account);
+    section = section.item_if(!inputs.busy && inputs.show_retry,
+        RowId::Retry, RowKind::Button, Action::Retry,
+        Row::new(nj_platform::i18n::msg::settings_audio_retry()).detail(nj_platform::i18n::msg::settings_audio_retry_detail()));
+    Form::new().section(section)
+}
+fn field_rows(mut section: FormSection<RowId, Action, SettingsPage>, inputs: &FieldListInputs<'_>, fields: &[PickerKind])
+    -> FormSection<RowId, Action, SettingsPage> {
+    for &field in fields {
         let value = field_readout(field, inputs.quality, inputs.direct_play, inputs.prefs);
-        let mut row = Row::new(field.title()).value(&value).chevron(true).dim(inputs.busy);
+        let mut row = Row::new(field.title()).value(&value).chevron(true).dim(inputs.busy && field.account());
         // A language's name is the server's text, not the app's.
         if matches!(resolve_value(field, inputs.quality, inputs.direct_play, inputs.prefs), Value::Language(code) if !code.is_empty()) {
             row = row.server_value();
@@ -523,16 +620,9 @@ fn field_form(inputs: &FieldListInputs<'_>) -> Form<RowId, Action, SettingsPage>
         if field == PickerKind::Quality && inputs.direct_play == DirectPlayMode::Forced {
             row = row.detail(nj_platform::i18n::msg::settings_playback_overridden());
         }
-        // The page's header says its values live on the server; this one does not.
-        if field == PickerKind::Voice {
-            row = row.detail(nj_platform::i18n::msg::settings_audio_voice_detail());
-        }
         section = section.item(RowId::Field(field), RowKind::Nav(SettingsPage::Picker(field)), Action::Open, row);
     }
-    section = section.item_if(inputs.kind == Kind::AudioSubtitles && !inputs.busy && inputs.show_retry,
-        RowId::Retry, RowKind::Button, Action::Retry,
-        Row::new(nj_platform::i18n::msg::settings_audio_retry()).detail(nj_platform::i18n::msg::settings_audio_retry_detail()));
-    Form::new().section(section)
+    section
 }
 fn mode_label(mode: DirectPlayMode) -> &'static str {
     match mode { DirectPlayMode::Auto => nj_platform::i18n::msg::settings_playback_auto(), DirectPlayMode::Forced => nj_platform::i18n::msg::settings_playback_forced(), DirectPlayMode::Disabled => nj_platform::i18n::msg::settings_playback_disabled() }
@@ -611,14 +701,16 @@ impl Machine<InnerHost> for PreferencesPage {
                 let adopted = self.txn.adopt_shared();
                 let had_rows = self.form.table.n_rows() > 0;
                 let landed = self.txn.poll(&mut self.state.io, fx) != Landed::Nothing;
-                if landed || stale || started || adopted || self.state.quality != crate::route::quality()
+                let ui_landed = self.ui_write.poll();
+                if landed || stale || started || adopted || ui_landed || self.state.quality != crate::route::quality()
                     || self.state.direct_play != crate::route::direct_play_mode()
                     || self.look != (crate::route::subtitle_size(), crate::route::subtitle_position())
                     || self.next_episode != crate::route::next_episode_mode()
                     || self.instant_dpad_seeking != crate::route::instant_dpad_seeking()
                     || self.episode_navigation != crate::route::episode_navigation()
                     || self.voice != crate::route::voice_preference()
-                    || self.skip_interval != crate::route::skip_interval() {
+                    || self.skip_interval != crate::route::skip_interval()
+                    || self.ui != crate::catalog::session::peek().ui_prefs {
                     self.rebuild_keeping();
                     // An empty loading table had no engine seat. Give its first landing (or
                     // Retry row) one so OK works immediately, without moving an existing
@@ -679,7 +771,7 @@ impl Screen<InnerHost> for PreferencesPage {
 pub(super) fn nav_items_for_test(kind: Kind, prefs: Option<&AudioPreferences>) -> Vec<(u32, SettingsPage)> {
     let mut form: FormTable<RowId, Action, SettingsPage> = FormTable::new(BAND);
     form.set(field_form(&FieldListInputs { kind, quality: Quality::Original, direct_play: DirectPlayMode::Auto,
-        prefs, busy: false, show_retry: false }), None);
+        prefs, busy: false, show_retry: false, ui_rows: UI_PREF_ROWS, ui_values: &[] }), None);
     (0..form.table.n_rows() as usize).filter_map(|i| match form.binding_at(i)?.kind.clone() {
         RowKind::Nav(dest) => Some((form.key_at(i)?.0, dest)),
         _ => None,

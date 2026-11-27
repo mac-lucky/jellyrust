@@ -280,10 +280,9 @@ fn composed_owner_favourites_footer_survives_left_down_and_idle_frames() {
     assert_eq!(d.nav.input_owner(), Some(InputOwner::Entry(id)));
 }
 
-/// **The composition, at depth.** Signed out, the Settings root's rows are Video & playback
-/// / Language / Privacy & data / Legal notices / About, so OK on Legal notices pushes the Legal index; LEFT off that index's
-/// column then runs the whole chain — edge rule, synthetic BACK, the surface's own pop —
-/// and lands back on the Settings root with the surface still up and still owning input.
+/// **The composition, at depth.** OK on the About category pushes its page; LEFT off that page's
+/// column then runs the whole chain - edge rule, synthetic BACK, the surface's own pop - and lands
+/// back on the Settings root with the surface still up and still owning input.
 #[test]
 fn left_inside_the_family_pops_the_inner_stack_and_never_dismisses_the_surface() {
     let _g = nj_base::testlock::serial();
@@ -295,20 +294,20 @@ fn left_inside_the_family_pops_the_inner_stack_and_never_dismisses_the_surface()
         path(&d, id)
     );
 
-    seat(&mut d, id, root_key(RootId::Legal));
+    seat(&mut d, id, cat_key(SettingsCategory::About));
     frame(&mut d, &mut rig, 32, vec![key(Key::Ok, tick(32))]);
     assert!(
-        path(&d, id).contains("/legal:"),
-        "OK on Legal notices pushed the index: {}",
+        path(&d, id).contains("/category[about]:"),
+        "OK on About pushed its page: {}",
         path(&d, id)
     );
 
-    seat(&mut d, id, 0);
+    seat(&mut d, id, row_key(RowId::Privacy));
     frame(&mut d, &mut rig, 48, vec![key(Key::Left, tick(48))]);
     let p = path(&d, id);
     assert!(
-        !p.contains("/legal:"),
-        "LEFT popped the index off the surface's stack: {p}"
+        !p.contains("/category[about]:"),
+        "LEFT popped the page off the surface's stack: {p}"
     );
     assert!(
         p.starts_with("settings/root:"),
@@ -338,7 +337,7 @@ fn left_at_the_surfaces_own_root_dismisses_it() {
     let _g = nj_base::testlock::serial();
     let _sess = scratch_session("composed-left-root");
     let (mut d, mut rig, id) = opened();
-    seat(&mut d, id, root_key(RootId::Playback));
+    seat(&mut d, id, cat_key(SettingsCategory::Player));
     frame(&mut d, &mut rig, 32, vec![key(Key::Left, tick(32))]);
     assert!(
         path(&d, id).starts_with("settings/root:"),
@@ -361,8 +360,8 @@ fn left_at_the_surfaces_own_root_dismisses_it() {
     );
 }
 
-/// **Regression, end to end: OK on Settings' second row must not reopen Legal already seated on
-/// Legal's own second row.** Traced to every page in this family sharing the surface's outer
+/// **Regression, end to end: OK on a category must not open its page already seated on the
+/// root's remembered row.** Traced to every page in this family sharing the surface's outer
 /// `EntryId` and `GroupId(0)` (`RouteSurface::run_inner`, `FocusTarget`'s doc on `machine.rs`): a
 /// push used to ask the engine for `FocusTarget::ContainerGroup`, whose `Seat::Remembered` policy
 /// read `remembered_in(entry, GroupId(0))` back regardless of which page was ASKING — so the row
@@ -377,9 +376,8 @@ fn left_at_the_surfaces_own_root_dismisses_it() {
 /// snapshot, so neither can observe this regression; only a real key through the real engine
 /// leaves a real remembered cursor for `ContainerGroup` to (wrongly) read back.
 ///
-/// Fixture choice: the SIGNED-OUT root, like every other test in this file — its Legal notices
-/// row (by identity: its `RowKey`, not an index). A signed-in root prepends Favourites
-/// and moves Legal down, which would still prove the same thing but is not what `opened()` boots.
+/// Fixture choice: the SIGNED-OUT root, like every other test in this file - its About category
+/// (by identity: its `RowKey`, not an index), the fourth DOWN from Display.
 #[test]
 fn a_real_push_seats_the_new_page_fresh_and_a_pop_restores_the_row_that_opened_it() {
     let _g = nj_base::testlock::serial();
@@ -392,44 +390,44 @@ fn a_real_push_seats_the_new_page_fresh_and_a_pop_restores_the_row_that_opened_i
     );
 
     // Mounting the surface already seats row 0 (its own `Enter::Fresh`); four real DOWNs
-    // move focus — and the engine's remembered cursor for `(id, GroupId(0))` — to row 4.
+    // move focus - and the engine's remembered cursor for `(id, GroupId(0))` - to row 4.
     for i in 1..=4u32 {
         frame(&mut d, &mut rig, 16 * i, vec![key(Key::Down, tick(16 * i))]);
     }
-    let legal_row = d.focus().expect("a row is focused after a real DOWN");
-    assert_eq!(legal_row.elem, root_key(RootId::Legal), "the fourth DOWN is Legal notices in the signed-out fixture");
+    let about_row = d.focus().expect("a row is focused after a real DOWN");
+    assert_eq!(about_row.elem, cat_key(SettingsCategory::About), "the fourth DOWN is About in the signed-out fixture");
 
     frame(&mut d, &mut rig, 72, vec![key(Key::Ok, tick(72))]);
     assert!(
-        path(&d, id).contains("/legal:"),
-        "OK on Legal notices pushed the index: {}",
+        path(&d, id).contains("/category[about]:"),
+        "OK on About pushed its page: {}",
         path(&d, id)
     );
     assert_eq!(
         d.focus().map(|k| k.elem),
-        Some(0),
-        "the pushed Legal index must seat on ITS OWN first row, not Settings root's remembered \
-         row 1 — the leak `ContainerGroup`'s `Seat::Remembered` used to produce"
+        Some(row_key(RowId::Privacy)),
+        "the pushed page must seat on ITS OWN first row, not the root's remembered row - the leak \
+         `ContainerGroup`'s `Seat::Remembered` used to produce"
     );
 
-    // The leak, when present, survives an idle frame too — the seat is not a one-frame fluke.
+    // The leak, when present, survives an idle frame too - the seat is not a one-frame fluke.
     frame(&mut d, &mut rig, 80, vec![]);
     assert_eq!(
         d.focus().map(|k| k.elem),
-        Some(0),
-        "…and the fresh seat holds after an idle frame"
+        Some(row_key(RowId::Privacy)),
+        "...and the fresh seat holds after an idle frame"
     );
 
     frame(&mut d, &mut rig, 96, vec![key(Key::Back, tick(96))]);
     let p = path(&d, id);
-    assert!(!p.contains("/legal:"), "BACK popped the index off the surface's stack: {p}");
+    assert!(!p.contains("/category[about]:"), "BACK popped the page off the surface's stack: {p}");
     assert!(
         p.starts_with("settings/root:"),
         "…and landed back on the Settings root: {p}"
     );
     assert_eq!(
         d.focus(),
-        Some(legal_row),
+        Some(about_row),
         "BACK restores the parent to the row that opened it, unaffected by this fix (the pop \
          path's own `FocusTarget::Elem`)"
     );
@@ -448,7 +446,7 @@ fn playback_picker_seats_the_saved_option_and_restores_its_parent_row() {
     crate::route::restore_quality(crate::route::Quality::P480);
     crate::route::restore_direct_play_mode(crate::route::DirectPlayMode::Auto);
     for back in [Key::Back, Key::Left] {
-        let (mut d, mut rig, id) = surface_opened(SettingsPage::Playback);
+        let (mut d, mut rig, id) = surface_opened(SettingsPage::Category(SettingsCategory::Player));
         // A real DOWN/UP gives the engine an explicit parent cursor at Default quality.
         frame(&mut d, &mut rig, 32, vec![key(Key::Down, tick(32))]);
         frame(&mut d, &mut rig, 48, vec![key(Key::Up, tick(48))]);
@@ -470,9 +468,9 @@ fn playback_picker_seats_the_saved_option_and_restores_its_parent_row() {
 }
 
 
-/// A receipt is a real async table landing under the page's one TV-local row (Dubbing and
-/// voice-over, key 7), which the mount lists and seats while the account load is in flight. The
-/// account rows (or a failed load's Retry, key 6) land under it, the seat stays on that top row,
+/// A receipt is a real async table landing under the Subtitles page's TV-local rows (size, key 2,
+/// and position, key 3), which the mount lists and seats while the account load is in flight. The
+/// account rows (or a failed load's Retry, key 99) land under them, the seat stays on the top row,
 /// and the first OK works without a direction key seating the engine.
 #[test]
 fn account_preference_landing_seats_the_first_rows_and_retry_landing() {
@@ -482,10 +480,11 @@ fn account_preference_landing_seats_the_first_rows_and_retry_landing() {
     let _sess = scratch_session("composed-preference-load-seat");
     let _signed_in = crate::jf::preferences::LiveSignInForTest::new("http://10.0.0.2:8096", "preference-seat-fixture");
     let (request, snapshot) = PreferenceRequest::fixture_for_test("http://10.0.0.2:8096", "preference-seat-fixture", AudioPreferences::default());
+    let (size, mode, retry) = (2, 7, 99);
     for fail_first in [false, true] {
-        let (mut d, mut rig, id) = surface_opened(SettingsPage::AudioSubtitles);
+        let (mut d, mut rig, id) = surface_opened(SettingsPage::Category(SettingsCategory::Subtitles));
         frame(&mut d, &mut rig, 32, vec![]);
-        assert_eq!(d.focus(), Some(FocusKey { entry: id, elem: 7 }), "loading lists and seats the local row");
+        assert_eq!(d.focus(), Some(FocusKey { entry: id, elem: size }), "loading lists and seats the local rows");
         let Some(PreferenceCmd::Load { reply }) = rig.preference_commands.pop() else {
             panic!("the screen must ask its host for the initial load");
         };
@@ -493,45 +492,66 @@ fn account_preference_landing_seats_the_first_rows_and_retry_landing() {
             Err(PreferenceError::Unavailable)
         } else { Ok(snapshot.clone()) } }).unwrap();
         frame(&mut d, &mut rig, 48, vec![]);
-        assert_eq!(d.focus(), Some(FocusKey { entry: id, elem: 7 }),
+        assert_eq!(d.focus(), Some(FocusKey { entry: id, elem: size }),
             "the rows that land, an error's Retry included, land under the seated top row");
+        let mut ms = 48;
         if fail_first {
-            frame(&mut d, &mut rig, 56, vec![key(Key::Down, tick(56))]);
-            assert_eq!(d.focus(), Some(FocusKey { entry: id, elem: 6 }), "Retry is the next row");
-            frame(&mut d, &mut rig, 64, vec![key(Key::Ok, tick(64))]);
+            ms = walk_to(&mut d, &mut rig, ms, retry);
+            ms += 16;
+            frame(&mut d, &mut rig, ms, vec![key(Key::Ok, tick(ms))]);
             let Some(PreferenceCmd::Load { reply }) = rig.preference_commands.pop() else {
                 panic!("OK must immediately activate Retry");
             };
-            frame(&mut d, &mut rig, 80, vec![]);
+            ms += 16;
+            frame(&mut d, &mut rig, ms, vec![]);
             reply.send(AccountPreferenceReply { request: Some(request.clone()), outcome: Ok(snapshot.clone()) }).unwrap();
-            frame(&mut d, &mut rig, 96, vec![]);
-            assert_eq!(d.focus(), Some(FocusKey { entry: id, elem: 7 }), "a vanished Retry reopens on the top row");
+            ms += 16;
+            frame(&mut d, &mut rig, ms, vec![]);
+            assert_eq!(d.focus(), Some(FocusKey { entry: id, elem: 3 }), "a vanished Retry falls to the row before it");
         }
-        frame(&mut d, &mut rig, 104, vec![key(Key::Down, tick(104))]);
-        frame(&mut d, &mut rig, 112, vec![key(Key::Ok, tick(112))]);
-        assert!(path(&d, id).contains("picker DirectPlay") == false && path(&d, id).contains("picker AudioLanguage"),
-            "the first OK after loading must push the language picker: {}", path(&d, id));
-        frame(&mut d, &mut rig, 128, vec![key(Key::Back, tick(128))]);
+        ms = walk_to(&mut d, &mut rig, ms, mode);
+        ms += 16;
+        frame(&mut d, &mut rig, ms, vec![key(Key::Ok, tick(ms))]);
+        assert!(path(&d, id).contains("picker SubtitleMode"), "OK pushes the mode picker: {}", path(&d, id));
+        ms += 16;
+        frame(&mut d, &mut rig, ms, vec![key(Key::Back, tick(ms))]);
         assert!(!path(&d, id).contains("picker "), "BACK pops the picker: {}", path(&d, id));
-        assert_eq!(d.focus(), Some(FocusKey { entry: id, elem: 0 }), "BACK restores the row that opened it");
-        frame(&mut d, &mut rig, 144, vec![key(Key::Down, tick(144))]);
-        frame(&mut d, &mut rig, 160, vec![key(Key::Ok, tick(160))]);
+        assert_eq!(d.focus(), Some(FocusKey { entry: id, elem: mode }), "BACK restores the row that opened it");
+        ms += 16;
+        frame(&mut d, &mut rig, ms, vec![key(Key::Ok, tick(ms))]);
         assert!(path(&d, id).contains("picker SubtitleMode"), "{}", path(&d, id));
         // The picker opens on the current mode, and OK on it changes nothing (and saves nothing):
         // move to another mode first.
-        frame(&mut d, &mut rig, 168, vec![key(Key::Down, tick(168))]);
-        frame(&mut d, &mut rig, 176, vec![key(Key::Ok, tick(176))]);
+        ms += 16;
+        frame(&mut d, &mut rig, ms, vec![key(Key::Down, tick(ms))]);
+        ms += 16;
+        frame(&mut d, &mut rig, ms, vec![key(Key::Ok, tick(ms))]);
         let Some(PreferenceCmd::Save { reply, .. }) = rig.preference_commands.pop() else {
             panic!("choosing a subtitle mode must ask the host to save");
         };
         assert!(path(&d, id).contains("picker SubtitleMode"), "the picker stays until the receipt is durable");
         assert!(reply.send(AccountPreferenceReply { request: Some(request.clone()),
             outcome: Ok(snapshot.clone()) }).is_ok());
-        frame(&mut d, &mut rig, 208, vec![]);
-        frame(&mut d, &mut rig, 224, vec![]);
+        frame(&mut d, &mut rig, ms + 32, vec![]);
+        frame(&mut d, &mut rig, ms + 48, vec![]);
         assert!(!path(&d, id).contains("picker "), "the durable receipt pops the picker: {}", path(&d, id));
-        assert_eq!(d.focus(), Some(FocusKey { entry: id, elem: 1 }),
+        assert_eq!(d.focus(), Some(FocusKey { entry: id, elem: mode }),
             "the list is back on the row that opened the picker");
+    }
+}
+
+/// Signed out, the Playback and Subtitles pages list their local rows alone: no account load is
+/// asked for and no status or Retry row appears.
+#[test]
+fn signed_out_the_preference_pages_never_ask_for_the_account() {
+    let _g = nj_base::testlock::serial();
+    let _sess = scratch_session("composed-preference-signed-out");
+    for category in [SettingsCategory::Player, SettingsCategory::Subtitles] {
+        let (mut d, mut rig, id) = surface_opened(SettingsPage::Category(category));
+        let ms = settle_frames(&mut d, &mut rig, 16);
+        settle_frames(&mut d, &mut rig, ms);
+        assert!(rig.preference_commands.is_empty(), "{category:?}: no account load signed out");
+        assert!(path(&d, id).contains("busy=false"), "{category:?}: {}", path(&d, id));
     }
 }
 
@@ -551,7 +571,7 @@ fn force_warning_engine_focus_confirms_only_the_chosen_answer() {
         vec![down, up]
     };
     for confirm in [false, true] {
-        let (mut d, mut rig, id) = surface_opened(SettingsPage::Playback);
+        let (mut d, mut rig, id) = surface_opened(SettingsPage::Category(SettingsCategory::Player));
         frame(&mut d, &mut rig, 32, vec![key(Key::Down, tick(32))]);
         assert_eq!(d.focus(), Some(FocusKey { entry: id, elem: 1 }));
         frame(&mut d, &mut rig, 48, ok(48));
@@ -624,43 +644,34 @@ fn a_typed_app_id_reaches_the_page_through_the_surface() {
     crate::route::restore_root_back(previous);
 }
 
-/// Owner report: entering Audio & Subtitles from the Settings root landed focus on the LAST row
-/// of the loaded table. The page mounts empty (its rows arrive with the account receipt), so the
-/// push's `FirstInGroup` found no group to seat — and the engine kept the ROOT page's key. Every
-/// page in this family shares the surface's `EntryId`, so that stale key (the Audio & Subtitles
-/// row, the root's last) read as a row of the new page once rows landed and was clamped onto
-/// the new table's last row. Drive the real push from the real root row.
+/// Owner report: entering a preference page from the Settings root landed focus on the wrong row.
+/// Every page in this family shares the surface's `EntryId`, so the root's stale key (the
+/// Subtitles category, 7) reads as a row of the new page - Subtitle mode is key 7 there, and it
+/// lands with the account. The push must seat the page's own first row and keep it there.
 #[test]
-fn audio_subtitles_pushed_from_the_root_seats_its_first_row_when_rows_land() {
+fn subtitles_pushed_from_the_root_seats_its_first_row_when_rows_land() {
     use crate::jf::preferences::{AudioPreferences, PreferenceRequest};
     use registry::{AccountPreferenceReply, PreferenceCmd};
     let _g = nj_base::testlock::serial();
-    let _sess = multi_user_session("composed-audio-push-first-row");
-    let _signed_in = crate::jf::preferences::LiveSignInForTest::new("http://10.0.0.2:8096", "audio-push-fixture");
-    let (request, snapshot) = PreferenceRequest::fixture_for_test("http://10.0.0.2:8096", "audio-push-fixture", AudioPreferences::default());
+    let _sess = multi_user_session("composed-subtitles-push-first-row");
+    let _signed_in = crate::jf::preferences::LiveSignInForTest::new("http://10.0.0.2:8096", "subtitles-push-fixture");
+    let (request, snapshot) = PreferenceRequest::fixture_for_test("http://10.0.0.2:8096", "subtitles-push-fixture", AudioPreferences::default());
     let (mut d, mut rig, id) = opened();
-    // Audio & Subtitles is the signed-in root's third row (Favorite libraries, Video & playback,
-    // Audio & subtitles): walk DOWN twice.
-    let mut ms = 32;
-    for _ in 0..2 {
-        frame(&mut d, &mut rig, ms, vec![key(Key::Down, tick(ms))]);
-        ms += 16;
-    }
-    let audio_row = d.focus().expect("a root row is focused").elem;
-    assert_eq!(audio_row, root_key(RootId::AudioSubtitles),
-        "the premise: Audio & subtitles is the root's row, not the page's first row");
-    frame(&mut d, &mut rig, ms, vec![key(Key::Ok, tick(ms))]);
-    assert!(path(&d, id).contains("/audio-subtitles:"), "OK pushed Audio & Subtitles: {}", path(&d, id));
-    frame(&mut d, &mut rig, ms + 16, vec![]);
+    let ms = settle_frames(&mut d, &mut rig, 16);
+    let ms = walk_to(&mut d, &mut rig, ms, cat_key(SettingsCategory::Subtitles));
+    let subtitles_row = d.focus().expect("a root row is focused").elem;
+    assert_eq!(subtitles_row, 7, "the premise: the root's key is the page's Subtitle mode key");
+    frame(&mut d, &mut rig, ms + 16, vec![key(Key::Ok, tick(ms + 16))]);
+    assert!(path(&d, id).contains("/category[subtitles]:"), "OK pushed Subtitles: {}", path(&d, id));
+    frame(&mut d, &mut rig, ms + 32, vec![]);
     let Some(PreferenceCmd::Load { reply }) = rig.preference_commands.pop() else {
         panic!("the pushed page must ask its host for the initial load");
     };
     reply.send(AccountPreferenceReply { request: Some(request), outcome: Ok(snapshot) }).unwrap();
-    frame(&mut d, &mut rig, ms + 32, vec![]);
     frame(&mut d, &mut rig, ms + 48, vec![]);
-    // The top row is the TV-local Dubbing and voice-over row (key 7), listed from the mount on.
-    assert_eq!(d.focus(), Some(FocusKey { entry: id, elem: 7 }),
-        "the page seats its top row, not the root's stale row {audio_row}");
+    frame(&mut d, &mut rig, ms + 64, vec![]);
+    assert_eq!(d.focus(), Some(FocusKey { entry: id, elem: 2 }),
+        "the page seats its top row (Subtitle size), not the root's stale key {subtitles_row}");
 }
 
 // ---- a rebuild that moves or drops rows, through the REAL dispatcher and focus engine ----------
@@ -701,18 +712,18 @@ fn sign_out() {
 }
 
 #[test]
-fn a_sign_out_that_drops_the_focused_row_lands_the_engine_on_the_next_survivor() {
+fn a_sign_out_that_drops_the_focused_category_lands_the_engine_on_the_next_survivor() {
     let _g = nj_base::testlock::serial();
     let _sess = multi_user_session("composed-reseat-signout");
     let (mut d, mut rig, id) = opened();
     let mut ms = settle_frames(&mut d, &mut rig, 16);
-    ms = walk_to(&mut d, &mut rig, ms, root_key(RootId::TrailerAutoplay));
-    assert_eq!(d.focus().map(|k| k.elem), Some(root_key(RootId::TrailerAutoplay)), "premise: signed in, on Trailer autoplay");
+    ms = walk_to(&mut d, &mut rig, ms, cat_key(SettingsCategory::Details));
+    assert_eq!(d.focus().map(|k| k.elem), Some(cat_key(SettingsCategory::Details)), "premise: signed in, on Details");
     sign_out();
     settle_frames(&mut d, &mut rig, ms);
-    assert_eq!(d.focus().map(|k| k.elem), Some(root_key(RootId::RootBack)),
+    assert_eq!(d.focus().map(|k| k.elem), Some(cat_key(SettingsCategory::Player)),
         "the engine follows the page's identity landing (next survivor), not row 0");
-    assert_eq!(sel_of(&d, id), root_key(RootId::RootBack), "the page and the engine agree");
+    assert_eq!(sel_of(&d, id), cat_key(SettingsCategory::Player), "the page and the engine agree");
 }
 
 #[test]
@@ -728,18 +739,17 @@ fn a_dropped_plaintext_row_never_leaves_the_engine_on_a_neighbour_that_took_its_
         saved = saved.with_plaintext_choice(&account, m, PlaintextChoice::Allowed);
     }
     crate::catalog::session::save(&saved);
-    let (mut d, mut rig, id) = opened();
+    let (mut d, mut rig, id) = surface_opened(SettingsPage::Category(SettingsCategory::Account));
     let mut ms = settle_frames(&mut d, &mut rig, 16);
-    let (a, b, c) = (PLAINTEXT_KEY_BASE, PLAINTEXT_KEY_BASE + 1, PLAINTEXT_KEY_BASE + 2);
+    let b = PLAINTEXT_KEY_BASE + 1;
     ms = walk_to(&mut d, &mut rig, ms, b);
     assert_eq!(d.focus().map(|k| k.elem), Some(b), "premise: focus on the second server");
-    let _ = (a, c);
     // the first server's answer is withdrawn: B is now the FIRST switch, key 1000
     crate::catalog::session::save(&crate::catalog::session::peek().with_plaintext_choice(&account, "m-a", PlaintextChoice::Undecided));
     ms = settle_frames(&mut d, &mut rig, ms);
     assert_eq!(d.focus().map(|k| k.elem), Some(PLAINTEXT_KEY_BASE),
         "focus stays on m-b, which moved to the first switch; the stale key 1001 now names m-c");
-    assert_eq!(sel_of(&d, id), PLAINTEXT_KEY_BASE);
+    assert!(path(&d, id).contains(&format!("category account sel={PLAINTEXT_KEY_BASE} ")), "{}", path(&d, id));
     frame(&mut d, &mut rig, ms + 16, vec![key(Key::Ok, tick(ms + 16))]);
     nj_base::storage_worker::drain_for_test();
     let after = crate::catalog::session::peek();
@@ -755,16 +765,16 @@ fn a_pop_after_the_list_changed_reseats_on_the_row_the_page_landed_on() {
     let _sess = multi_user_session("composed-reseat-pop");
     let (mut d, mut rig, id) = opened();
     let mut ms = settle_frames(&mut d, &mut rig, 16);
-    ms = walk_to(&mut d, &mut rig, ms, root_key(RootId::AudioSubtitles));
+    ms = walk_to(&mut d, &mut rig, ms, cat_key(SettingsCategory::Account));
     frame(&mut d, &mut rig, ms + 16, vec![key(Key::Ok, tick(ms + 16))]);
     ms = settle_frames(&mut d, &mut rig, ms + 16);
-    assert!(path(&d, id).contains("audio"), "premise: the Audio & subtitles page is pushed: {}", path(&d, id));
-    sign_out(); // Audio & subtitles is a signed-in row: it is gone when we come back
+    assert!(path(&d, id).contains("/category[account]:"), "premise: the Account page is pushed: {}", path(&d, id));
+    sign_out(); // Account is a signed-in category: it is gone when we come back
     ms = settle_frames(&mut d, &mut rig, ms);
     frame(&mut d, &mut rig, ms + 16, vec![key(Key::Back, tick(ms + 16))]);
     settle_frames(&mut d, &mut rig, ms + 16);
     assert!(path(&d, id).starts_with("settings/root:"), "{}", path(&d, id));
-    assert_eq!(d.focus().map(|k| k.elem), Some(root_key(RootId::Language)),
+    assert_eq!(d.focus().map(|k| k.elem), Some(cat_key(SettingsCategory::About)),
         "the stale remembered key reseats on the page's landing (next survivor), not row 0");
-    assert_eq!(sel_of(&d, id), root_key(RootId::Language));
+    assert_eq!(sel_of(&d, id), cat_key(SettingsCategory::About));
 }

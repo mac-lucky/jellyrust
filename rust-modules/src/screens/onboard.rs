@@ -714,7 +714,7 @@ impl<H: DirectoryLike> Screen<H> for OnboardScreen {
         &self.state
     }
     fn crumb(&self, _cx: &Cx<'_, H>) -> Option<Cow<'_, str>> {
-        Some(Cow::Borrowed(if self.settings { nj_platform::i18n::msg::settings_title() } else { nj_platform::i18n::msg::settings_profiles_title() }))
+        Some(Cow::Borrowed(if self.settings { super::family::SettingsCategory::Home.title() } else { nj_platform::i18n::msg::settings_profiles_title() }))
     }
     fn prepare(&mut self, _b: &mut Budget, _cx: &Cx<'_, H>) {}
     fn draw(&mut self, f: &mut DrawFrame<'_, '_, H>) {
@@ -728,7 +728,7 @@ impl<H: DirectoryLike> Screen<H> for OnboardScreen {
         let body = self.body_copy(directory);
         Header::new(
             layout,
-            Some(if self.settings { nj_platform::i18n::msg::settings_title() } else { nj_platform::i18n::msg::settings_profiles_title() }),
+            Some(if self.settings { super::family::SettingsCategory::Home.title() } else { nj_platform::i18n::msg::settings_profiles_title() }),
             if self.settings { nj_platform::i18n::msg::settings_libraries_title() } else { nj_platform::i18n::msg::settings_onboard_title() },
             &body,
         )

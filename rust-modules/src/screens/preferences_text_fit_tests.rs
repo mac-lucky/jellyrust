@@ -1,5 +1,5 @@
-//! **Every Playback / Audio & Subtitles field row, and every picker level it opens onto, fits its
-//! column in every shipped language.** Lives beside the page (not in `settings_text_fit_tests.rs`)
+//! **Every Playback / Subtitles field row, and every picker level it opens onto, fits its column
+//! in every shipped language.** Lives beside the page (not in `settings_text_fit_tests.rs`)
 //! because `ci/check-deps.sh` forbids a screen from naming a sibling screen.
 //!
 //! The sweeps are a SUM over each field's own readouts and details, never a product of fields:
@@ -17,13 +17,15 @@ fn frame_w() -> f32 {
 }
 
 fn playback(quality: Quality, direct_play: DirectPlayMode) -> FieldListInputs<'static> {
-    FieldListInputs { kind: Kind::Playback, quality, direct_play, prefs: None, busy: false, show_retry: false }
+    FieldListInputs { kind: Kind::Player, quality, direct_play, prefs: None, busy: false, show_retry: false,
+        ui_rows: UI_PREF_ROWS, ui_values: &[] }
 }
 
-fn audio(prefs: Option<&AudioPreferences>) -> FieldListInputs<'_> {
+/// A page with the account loaded: Playback's audio fields, Subtitles' subtitle fields.
+fn account(kind: Kind, prefs: Option<&AudioPreferences>) -> FieldListInputs<'_> {
     FieldListInputs {
-        kind: Kind::AudioSubtitles, quality: Quality::Original, direct_play: DirectPlayMode::Auto,
-        prefs, busy: false, show_retry: false,
+        kind, quality: Quality::Original, direct_play: DirectPlayMode::Auto,
+        prefs, busy: false, show_retry: false, ui_rows: UI_PREF_ROWS, ui_values: &[],
     }
 }
 
@@ -69,12 +71,12 @@ fn every_field_readout_and_detail_fits_its_column_in_every_language() {
         }
         for size in crate::route::SubtitleSize::LADDER {
             crate::route::restore_subtitle_size(size);
-            check_field_section(&format!("{tag} subtitle_size={size:?}"), &playback(Quality::Original, DirectPlayMode::Auto), &mut out);
+            check_field_section(&format!("{tag} subtitle_size={size:?}"), &account(Kind::Subtitles, None), &mut out);
         }
         crate::route::restore_subtitle_size(crate::route::SubtitleSize::Medium);
         for position in crate::route::SubtitlePosition::LADDER {
             crate::route::restore_subtitle_position(position);
-            check_field_section(&format!("{tag} subtitle_position={position:?}"), &playback(Quality::Original, DirectPlayMode::Auto), &mut out);
+            check_field_section(&format!("{tag} subtitle_position={position:?}"), &account(Kind::Subtitles, None), &mut out);
         }
         crate::route::restore_subtitle_position(crate::route::SubtitlePosition::Low);
         for mode in crate::route::NextEpisodeMode::LADDER {
@@ -88,32 +90,34 @@ fn every_field_readout_and_detail_fits_its_column_in_every_language() {
         }
         crate::route::restore_skip_interval(crate::route::SkipInterval::Seconds10);
 
-        check_field_section(&format!("{tag} retry row"), &FieldListInputs { show_retry: true, ..audio(None) }, &mut out);
+        for kind in [Kind::Player, Kind::Subtitles] {
+            check_field_section(&format!("{tag} {kind:?} retry row"), &FieldListInputs { show_retry: true, ..account(kind, None) }, &mut out);
 
-        // A language read-out is the server's name for it (exempt); the empty preference is ours.
-        let mut prefs = AudioPreferences { cultures: std::sync::Arc::new(vec![crate::jf::preferences::Culture {
-            code: "fre".into(), name: "French".into() }]), ..Default::default() };
-        check_field_section(&format!("{tag} no language"), &audio(Some(&prefs)), &mut out);
-        prefs.audio_language = Some("fre".into());
-        prefs.subtitle_language = Some("fre".into());
-        check_field_section(&format!("{tag} language=fre"), &audio(Some(&prefs)), &mut out);
+            // A language read-out is the server's name for it (exempt); the empty preference is ours.
+            let mut prefs = AudioPreferences { cultures: std::sync::Arc::new(vec![crate::jf::preferences::Culture {
+                code: "fre".into(), name: "French".into() }]), ..Default::default() };
+            check_field_section(&format!("{tag} {kind:?} no language"), &account(kind, Some(&prefs)), &mut out);
+            prefs.audio_language = Some("fre".into());
+            prefs.subtitle_language = Some("fre".into());
+            check_field_section(&format!("{tag} {kind:?} language=fre"), &account(kind, Some(&prefs)), &mut out);
 
-        let mut prefs = AudioPreferences::default();
-        for mode in crate::jf::preferences::SubtitleMode::ALL {
-            prefs.subtitle_mode = mode;
-            check_field_section(&format!("{tag} subtitle_mode={mode:?}"), &audio(Some(&prefs)), &mut out);
-        }
-        let mut prefs = AudioPreferences::default();
-        for on in [true, false] {
-            prefs.play_default_audio_track = on;
-            check_field_section(&format!("{tag} default_track={on}"), &audio(Some(&prefs)), &mut out);
-            prefs.remember_audio_selections = on;
-            prefs.remember_subtitle_selections = on;
-            check_field_section(&format!("{tag} remember={on}"), &audio(Some(&prefs)), &mut out);
-        }
-        for voice in crate::route::VoicePreference::LADDER {
-            crate::route::restore_voice_preference(voice);
-            check_field_section(&format!("{tag} voice={voice:?}"), &audio(Some(&prefs)), &mut out);
+            let mut prefs = AudioPreferences::default();
+            for mode in crate::jf::preferences::SubtitleMode::ALL {
+                prefs.subtitle_mode = mode;
+                check_field_section(&format!("{tag} {kind:?} subtitle_mode={mode:?}"), &account(kind, Some(&prefs)), &mut out);
+            }
+            let mut prefs = AudioPreferences::default();
+            for on in [true, false] {
+                prefs.play_default_audio_track = on;
+                check_field_section(&format!("{tag} {kind:?} default_track={on}"), &account(kind, Some(&prefs)), &mut out);
+                prefs.remember_audio_selections = on;
+                prefs.remember_subtitle_selections = on;
+                check_field_section(&format!("{tag} {kind:?} remember={on}"), &account(kind, Some(&prefs)), &mut out);
+            }
+            for voice in crate::route::VoicePreference::LADDER {
+                crate::route::restore_voice_preference(voice);
+                check_field_section(&format!("{tag} {kind:?} voice={voice:?}"), &account(kind, Some(&prefs)), &mut out);
+            }
         }
         crate::route::restore_voice_preference(crate::route::VoicePreference::Any);
     }
@@ -130,13 +134,12 @@ fn every_picker_level_fits_its_column_in_every_language() {
     for language in SHIPPED {
         let _guard = language_on_this_thread_for_test(language);
         let tag = language.tag();
-        for kind in [Kind::Playback, Kind::AudioSubtitles] {
-            let prefs = AudioPreferences::default();
-            let fields: &[PickerKind] = match kind {
-                Kind::Playback => &[PickerKind::Quality, PickerKind::DirectPlay, PickerKind::SubtitleSize, PickerKind::SubtitlePosition, PickerKind::NextEpisode, PickerKind::SkipInterval],
-                Kind::AudioSubtitles => &[PickerKind::AudioLanguage, PickerKind::SubtitleMode, PickerKind::SubtitleLanguage, PickerKind::DefaultAudioTrack, PickerKind::RememberAudio, PickerKind::RememberSubtitles, PickerKind::Voice],
-            };
-            for &field in fields {
+        let prefs = AudioPreferences::default();
+        for kind in [Kind::Player, Kind::Subtitles] {
+            let mut fields = fields_of(&account(kind, Some(&prefs)));
+            // every UI preference's picker, whichever category lists it
+            fields.extend(UI_PREF_ROWS.iter().filter(|r| r.choice().is_some() && kind == Kind::Player).map(|r| PickerKind::Ui(r.key)));
+            for field in fields {
                 let current = resolve_value(field, Quality::Original, DirectPlayMode::Auto, Some(&prefs));
                 let section = field_options(field, Quality::Original, DirectPlayMode::Auto, Some(&prefs)).into_iter()
                     .fold(Section::new(""), |section, (label, value)| section.row(Row::new(&label).checked(value == current)));
@@ -228,8 +231,9 @@ fn every_explanation_under_a_title_fits_the_column_in_every_language() {
     for language in SHIPPED {
         let _guard = language_on_this_thread_for_test(language);
         let tag = language.tag();
-        let mut subjects = vec![Subject::Page(Kind::Playback), Subject::Page(Kind::AudioSubtitles)];
+        let mut subjects = vec![Subject::Page(Kind::Player), Subject::Page(Kind::Subtitles)];
         subjects.extend(all_fields.map(Subject::Picker));
+        subjects.extend(UI_PREF_ROWS.iter().map(|r| Subject::Picker(PickerKind::Ui(r.key))));
         for subject in subjects {
             for direct_play in [DirectPlayMode::Auto, DirectPlayMode::Forced] {
                 for status in ["", nj_platform::i18n::msg::settings_playback_save_failed()] {
@@ -256,7 +260,7 @@ fn each_local_picker_has_its_own_explanation_in_every_language() {
     for language in SHIPPED {
         let _guard = language_on_this_thread_for_test(language);
         let tag = language.tag();
-        let page = copy_text(Subject::Page(Kind::Playback), "", DirectPlayMode::Auto).into_owned();
+        let page = copy_text(Subject::Page(Kind::Player), "", DirectPlayMode::Auto).into_owned();
         let copies: Vec<String> = fields.iter().map(|&f| copy_text(Subject::Picker(f), "", DirectPlayMode::Auto).into_owned()).collect();
         for (i, copy) in copies.iter().enumerate() {
             assert!(!copy.is_empty(), "{tag} {:?}", fields[i]);
@@ -266,7 +270,7 @@ fn each_local_picker_has_its_own_explanation_in_every_language() {
         assert_eq!(copies[0], nj_platform::i18n::msg::settings_playback_quality_copy(), "{tag}");
         // Force Direct Play overrides only what it changes: the page list, Quality and Direct Play.
         let forced = |subject| copy_text(subject, "", DirectPlayMode::Forced).into_owned();
-        for subject in [Subject::Page(Kind::Playback), Subject::Picker(PickerKind::Quality), Subject::Picker(PickerKind::DirectPlay)] {
+        for subject in [Subject::Page(Kind::Player), Subject::Picker(PickerKind::Quality), Subject::Picker(PickerKind::DirectPlay)] {
             assert_eq!(forced(subject), nj_platform::i18n::msg::settings_playback_force_note(), "{tag} {subject:?}");
         }
         for (i, &field) in fields.iter().enumerate().skip(2) {

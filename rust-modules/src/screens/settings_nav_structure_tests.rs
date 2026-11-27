@@ -1,7 +1,8 @@
 //! **One navigation architecture, enforced structurally** (docs/settings-form.md, "Navigation").
 //!
-//! For every form page the Settings family mounts — the root (signed out, and signed in to a
-//! multi-user account), Playback, and Audio & Subtitles with a loaded snapshot — and for every
+//! For every form page the Settings family mounts - the root (signed out, and signed in to a
+//! multi-user account), each category page with a door, Playback, and Subtitles with a loaded
+//! snapshot - and for every
 //! `Nav` row of each, driven through the REAL dispatcher and focus engine: OK, RIGHT (rule 8) and a
 //! pointer click each push exactly that row's destination, and BACK re-seats focus on the same
 //! row. A page that grew a private submenu, or a `Nav` row whose activation path differs from its
@@ -13,7 +14,6 @@ use super::composed_tests::{surface_opened, frame, opened, path, settle_frames, 
 use super::*;
 use super::test_support::*;
 use crate::jf::preferences::{AudioPreferences, PreferenceRequest};
-use super::super::family::PickerKind;
 use crate::screens::registry;
 use crate::ui::dispatch::Dispatcher;
 use crate::ui::fixture::{key, tick};
@@ -97,12 +97,119 @@ fn root_items() -> Vec<(u32, SettingsPage)> {
     nav_items(&page.form)
 }
 
+/// The categories the root lists, in order.
+fn listed() -> Vec<SettingsCategory> {
+    let page = RootPage::new(EntryId(0), crate::stores::browse::DirectoryView::empty_for_test());
+    (0..page.form.table.n_rows() as usize).filter_map(|i| page.form.id_at(i).copied()).collect()
+}
+
+/// **The root lists exactly the categories whose page has a row, in Litefin's order**: signed
+/// out, the account-backed ones are absent; signed in to a multi-user account, Home, Details and
+/// Account join them. The categories no slice has given a row yet are never listed.
+#[test]
+fn the_root_lists_exactly_the_visible_categories_in_litefins_order() {
+    use SettingsCategory as C;
+    let _g = nj_base::testlock::serial();
+    {
+        let _sess = scratch_session("nav-structure-categories-out");
+        assert_eq!(listed(), [C::Display, C::Player, C::Subtitles, C::Controls, C::About]);
+    }
+    let _sess = multi_user_session("nav-structure-categories-in");
+    assert_eq!(listed(), [C::Display, C::Home, C::Details, C::Player, C::Subtitles, C::Controls, C::Account, C::About]);
+    for hidden in [C::Layout, C::Sidebar, C::Osd, C::Performance, C::Plugins, C::Libraries] {
+        assert!(!listed().contains(&hidden), "{hidden:?} has no row yet and must not be listed");
+    }
+    // every listed row carries its category's icon pair
+    let page = RootPage::new(EntryId(0), crate::stores::browse::DirectoryView::empty_for_test());
+    for (i, row) in page.form.table.sections.iter().flat_map(|s| &s.rows).enumerate() {
+        let c = *page.form.id_at(i).unwrap();
+        assert_eq!(row.icon, Some(c.icon()), "{c:?}");
+        assert_eq!(row.label, c.title());
+    }
+}
+
+/// **Every row the old pages held is reachable under its category**, row by row: each category
+/// page's form (signed in to a multi-user account, the account loaded) lists it, and nothing is
+/// listed twice across the pages.
+#[test]
+fn every_moved_row_is_reachable_under_its_category() {
+    use super::super::family::PickerKind as K;
+    use SettingsCategory as C;
+    let _g = nj_base::testlock::serial();
+    let _sess = multi_user_session("nav-structure-moved-rows");
+    let inputs = super::root_navigation_tests::inputs_for(true);
+    let rows_of = |c: C| -> Vec<RowId> {
+        let mut t = FormTable::<RowId, Action, SettingsPage>::new(registry::BAND);
+        t.set(category_form(c, &inputs), None);
+        (0..t.table.n_rows() as usize).filter_map(|i| t.id_at(i).cloned()).collect()
+    };
+    assert_eq!(rows_of(C::Display), [RowId::Language, RowId::Ui("time_format")]);
+    assert_eq!(rows_of(C::Home), [RowId::Favourites]);
+    assert_eq!(rows_of(C::Details), [RowId::TrailerAutoplay]);
+    assert_eq!(rows_of(C::Controls), [RowId::RootBack]);
+    assert_eq!(rows_of(C::Account), [RowId::AutoSignIn]);
+    assert_eq!(rows_of(C::About), [RowId::Privacy, RowId::Legal, RowId::About]);
+    for c in [C::Layout, C::Sidebar, C::Osd, C::Performance, C::Plugins, C::Libraries] {
+        assert!(rows_of(c).is_empty(), "{c:?}");
+    }
+    let prefs = AudioPreferences::default();
+    let pickers = |kind, prefs| super::super::preferences::nav_items_for_test(kind, prefs).into_iter()
+        .map(|(_, d)| d).collect::<Vec<_>>();
+    use super::super::preferences::Kind;
+    let p = SettingsPage::Picker;
+    assert_eq!(pickers(Kind::Player, Some(&prefs)), [p(K::Quality), p(K::DirectPlay), p(K::NextEpisode), p(K::SkipInterval),
+        p(K::InstantDpadSeeking), p(K::EpisodeNavigation), p(K::Voice), p(K::AudioLanguage), p(K::DefaultAudioTrack), p(K::RememberAudio)]);
+    assert_eq!(pickers(Kind::Subtitles, Some(&prefs)), [p(K::SubtitleSize), p(K::SubtitlePosition), p(K::SubtitleMode),
+        p(K::SubtitleLanguage), p(K::RememberSubtitles)]);
+    assert_eq!(pickers(Kind::Player, None), [p(K::Quality), p(K::DirectPlay), p(K::NextEpisode), p(K::SkipInterval),
+        p(K::InstantDpadSeeking), p(K::EpisodeNavigation), p(K::Voice)], "the account rows wait for the account");
+    assert_eq!(pickers(Kind::Subtitles, None), [p(K::SubtitleSize), p(K::SubtitlePosition)]);
+}
+
+/// **Every picker's parent is the page that lists it**: a picker is pushed from exactly the
+/// category its `parent()` names, so its BACK and its crumb land where its OK came from.
+#[test]
+fn every_pickers_parent_is_the_page_that_lists_it() {
+    use super::super::family::PickerKind as K;
+    use super::super::preferences::Kind;
+    let _g = nj_base::testlock::serial();
+    let _sess = multi_user_session("nav-structure-picker-parents");
+    let prefs = AudioPreferences::default();
+    let mut seen = Vec::new();
+    for kind in [Kind::Player, Kind::Subtitles] {
+        let category = if kind == Kind::Player { SettingsCategory::Player } else { SettingsCategory::Subtitles };
+        for (_, dest) in super::super::preferences::nav_items_for_test(kind, Some(&prefs)) {
+            let SettingsPage::Picker(field) = dest else { panic!("{dest:?} is not a picker") };
+            assert_eq!(field.parent(), SettingsPage::Category(category), "{field:?}");
+            seen.push(field);
+        }
+    }
+    let inputs = super::root_navigation_tests::inputs_for(true);
+    for c in SettingsCategory::ALL {
+        let mut t = FormTable::<RowId, Action, SettingsPage>::new(registry::BAND);
+        t.set(category_form(c, &inputs), None);
+        for (_, dest) in nav_items(&t) {
+            if let SettingsPage::Picker(field) = dest {
+                assert_eq!(field.parent(), SettingsPage::Category(c), "{field:?}");
+                seen.push(field);
+            }
+        }
+    }
+    let all = [K::Quality, K::DirectPlay, K::SubtitleSize, K::SubtitlePosition, K::NextEpisode, K::SkipInterval,
+        K::AudioLanguage, K::SubtitleMode, K::SubtitleLanguage, K::DefaultAudioTrack, K::RememberAudio,
+        K::RememberSubtitles, K::InstantDpadSeeking, K::EpisodeNavigation, K::Voice, K::Ui("time_format")];
+    for field in all {
+        assert_eq!(seen.iter().filter(|f| **f == field).count(), 1, "{field:?} is listed exactly once");
+    }
+    assert_eq!(seen.len(), all.len());
+}
+
 #[test]
 fn every_root_nav_item_pushes_exactly_its_dest_signed_out() {
     let _g = nj_base::testlock::serial();
     let _sess = scratch_session("nav-structure-root-out");
     let items = root_items();
-    assert!(items.iter().any(|(_, d)| *d == SettingsPage::Playback), "{items:?}");
+    assert!(items.iter().any(|(_, d)| *d == SettingsPage::Category(SettingsCategory::Player)), "{items:?}");
     assert_every_nav_item_pushes_exactly_its_dest("root (signed out)", &items, &opened);
 }
 
@@ -111,33 +218,43 @@ fn every_root_nav_item_pushes_exactly_its_dest_signed_in() {
     let _g = nj_base::testlock::serial();
     let _sess = multi_user_session("nav-structure-root-in");
     let items = root_items();
-    assert!(items.iter().any(|(_, d)| *d == SettingsPage::AudioSubtitles), "{items:?}");
+    assert!(items.iter().any(|(_, d)| *d == SettingsPage::Category(SettingsCategory::Account)), "{items:?}");
     assert_every_nav_item_pushes_exactly_its_dest("root (signed in)", &items, &opened);
+}
+
+/// Every door of every category page that has one, through the real dispatcher.
+#[test]
+fn every_category_door_pushes_exactly_its_dest() {
+    let _g = nj_base::testlock::serial();
+    let _sess = multi_user_session("nav-structure-category-doors");
+    let inputs = super::root_navigation_tests::inputs_for(true);
+    for c in [SettingsCategory::Display, SettingsCategory::Home, SettingsCategory::Controls, SettingsCategory::About] {
+        let mut t = FormTable::<RowId, Action, SettingsPage>::new(registry::BAND);
+        t.set(category_form(c, &inputs), None);
+        let items = nav_items(&t);
+        assert_every_nav_item_pushes_exactly_its_dest(&format!("{c:?}"), &items, &|| surface_opened(SettingsPage::Category(c)));
+    }
 }
 
 #[test]
 fn every_playback_field_pushes_its_picker() {
     let _g = nj_base::testlock::serial();
     let _sess = scratch_session("nav-structure-playback");
-    let items = super::super::preferences::nav_items_for_test(super::super::preferences::Kind::Playback, None);
-    assert_eq!(items.iter().map(|(_, d)| *d).collect::<Vec<_>>(),
-        [SettingsPage::Picker(PickerKind::Quality), SettingsPage::Picker(PickerKind::DirectPlay),
-         SettingsPage::Picker(PickerKind::SubtitleSize), SettingsPage::Picker(PickerKind::SubtitlePosition),
-         SettingsPage::Picker(PickerKind::NextEpisode), SettingsPage::Picker(PickerKind::SkipInterval),
-         SettingsPage::Picker(PickerKind::InstantDpadSeeking), SettingsPage::Picker(PickerKind::EpisodeNavigation)]);
-    assert_every_nav_item_pushes_exactly_its_dest("playback", &items, &|| surface_opened(SettingsPage::Playback));
+    let items = super::super::preferences::nav_items_for_test(super::super::preferences::Kind::Player, None);
+    assert_eq!(items.len(), 7, "{items:?}");
+    assert_every_nav_item_pushes_exactly_its_dest("playback", &items, &|| surface_opened(SettingsPage::Category(SettingsCategory::Player)));
 }
 
 #[test]
-fn every_audio_and_subtitles_field_pushes_its_picker() {
+fn every_subtitles_field_pushes_its_picker() {
     let _g = nj_base::testlock::serial();
-    let _sess = scratch_session("nav-structure-audio");
-    let _signed_in = crate::jf::preferences::LiveSignInForTest::new("http://10.0.0.2:8096", "nav-structure-audio");
-    let (request, snapshot) = PreferenceRequest::fixture_for_test("http://10.0.0.2:8096", "nav-structure-audio", AudioPreferences::default());
-    let items = super::super::preferences::nav_items_for_test(super::super::preferences::Kind::AudioSubtitles, Some(&AudioPreferences::default()));
-    assert_eq!(items.len(), 7, "{items:?}");
-    assert_every_nav_item_pushes_exactly_its_dest("audio & subtitles", &items, &|| {
-        let (mut d, mut rig, id) = surface_opened(SettingsPage::AudioSubtitles);
+    let _sess = scratch_session("nav-structure-subtitles");
+    let _signed_in = crate::jf::preferences::LiveSignInForTest::new("http://10.0.0.2:8096", "nav-structure-subtitles");
+    let (request, snapshot) = PreferenceRequest::fixture_for_test("http://10.0.0.2:8096", "nav-structure-subtitles", AudioPreferences::default());
+    let items = super::super::preferences::nav_items_for_test(super::super::preferences::Kind::Subtitles, Some(&AudioPreferences::default()));
+    assert_eq!(items.len(), 5, "{items:?}");
+    assert_every_nav_item_pushes_exactly_its_dest("subtitles", &items, &|| {
+        let (mut d, mut rig, id) = surface_opened(SettingsPage::Category(SettingsCategory::Subtitles));
         frame(&mut d, &mut rig, 32, vec![]);
         let Some(registry::PreferenceCmd::Load { reply }) = rig.preference_commands.pop() else {
             panic!("the page asks its host for the load");

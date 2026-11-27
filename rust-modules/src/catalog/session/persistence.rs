@@ -819,6 +819,27 @@ mod db8_policy_tests {
         assert_eq!(public.preferences["future_preference"], current["future_preference"]);
     }
 
+    /// The UI preferences are one known key: a rewrite at their default clears the old object,
+    /// a rewrite with a value writes the new one, and an unknown neighbour survives both.
+    #[test]
+    fn ui_prefs_are_a_known_key_beside_preserved_unknown_ones() {
+        let current = serde_json::json!({
+            "ui_prefs": {"time_format": "h12"}, "future_preference": {"enabled": true}
+        });
+        let (mut public, _) = super::super::split_canonical(&super::super::Session::default()).unwrap();
+        preserve_unknown_preferences(&current, &mut public.preferences);
+        assert!(public.preferences.get("ui_prefs").is_none(), "a default rewrite clears the old value");
+        assert_eq!(public.preferences["future_preference"], current["future_preference"]);
+        assert_eq!(super::super::public_session(&public).ui_prefs.time_format, super::super::TimeFormat::H24);
+
+        let mut session = super::super::Session::default();
+        session.ui_prefs.time_format = super::super::TimeFormat::None;
+        let (mut public, _) = super::super::split_canonical(&session).unwrap();
+        preserve_unknown_preferences(&current, &mut public.preferences);
+        assert_eq!(public.preferences["ui_prefs"]["time_format"], "none", "the new value wins");
+        assert_eq!(public.preferences["future_preference"], current["future_preference"]);
+    }
+
     #[test]
     fn omitted_known_defaults_are_cleared_while_opaque_values_survive() {
         let known = ["subtitle_size", "subtitle_position", "next_episode_mode", "skip_interval", "root_back",

@@ -184,7 +184,7 @@ impl LegalIndex {
         TableScreen::new(
             Header::new(
                 RouteLayout::panel(),
-                Some(nj_platform::i18n::msg::settings_title()),
+                Some(super::family::SettingsCategory::About.title()),
                 nj_platform::i18n::msg::settings_legal_title(),
                 nj_platform::i18n::msg::settings_legal_copy(),
             ),
@@ -239,7 +239,7 @@ impl Screen<InnerHost> for LegalIndex {
         &self.state
     }
     fn crumb(&self, _cx: &Cx<'_, InnerHost>) -> Option<Cow<'_, str>> {
-        Some(Cow::Borrowed(nj_platform::i18n::msg::settings_title()))
+        Some(Cow::Borrowed(super::family::SettingsCategory::About.title()))
     }
     fn prepare(&mut self, _b: &mut Budget, _cx: &Cx<'_, InnerHost>) {}
     fn draw(&mut self, f: &mut DrawFrame<'_, '_, InnerHost>) {
@@ -336,7 +336,7 @@ impl DocumentPage {
         Self {
             entry,
             reader: DocumentReader::new(),
-            crumb: nj_platform::i18n::msg::settings_title(),
+            crumb: super::family::SettingsCategory::About.title(),
             title: nj_platform::i18n::msg::settings_about_title(),
             subtitle: nj_platform::i18n::msg::settings_about_subtitle(),
             body: Cow::Borrowed(&ABOUT),

@@ -5070,18 +5070,16 @@ fn draw_rail_avatar(p: Painter, data: AvatarRead<'_>, f: f32) {
     }
 }
 
-/// The global clock, top 32 / right 50, 24 h `HH:MM` (4.2). The application formats the text.
+/// The global clock, top 32 / right 50 (4.2). The application formats the text in the viewer's
+/// time format; an empty text (the clock hidden) draws nothing.
 pub(crate) fn draw_clock(p: Painter, text: &CStr) {
     use theme::sidebar as sb;
+    if text.is_empty() {
+        return;
+    }
     let sz = theme::size::lf::S22;
     let ty = nj_gfx::text::text_vcenter_y(sz, 0, sb::CLOCK_TOP + sb::CLOCK_LINE_H * 0.5);
     p.text(text.as_ptr(), crate::ui::consts::SCR_W - sb::CLOCK_RIGHT, ty, sz, sb::CLOCK_INK, 2, 0);
-}
-
-/// `HH:MM` for a minute of the day, zero padded, 24 h (`player:timeFormat=24h`, 4.2).
-pub(crate) fn clock_text(minute_of_day: u32) -> String {
-    let m = minute_of_day % (24 * 60);
-    format!("{:02}:{:02}", m / 60, m % 60)
 }
 
 /// [`ChromeRead`]'s avatar, re-drawn over the account menu's scrim — the `Scrim::lift` contract

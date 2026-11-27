@@ -1,7 +1,8 @@
 //! **The Settings family as a SURFACE with a stack of its own** (restructure spec §6.2
 //! `SettingsSurface`, phase 5b): [`RouteSurface`] is one modal entry on the app's `ModalStack`
 //! (Opaque, its host cached while it fades in and REPLACED once its ground has drawn) that owns
-//! a `NavStack<InnerHost>` of family pages — root → Privacy | Legal | Favourites → Document —
+//! a `NavStack<InnerHost>` of family pages - the root's category list, a category's page, the
+//! pages and pickers that page opens -
 //! and walks it on BACK before the container hears anything (`settings_back_walks_its_own_stack_
 //! not_the_apps`). The same type carries the FIRST-RUN consent question: a surface over the
 //! picker (or Home) whose root is the first stage and whose second stage is a push, so the two
@@ -50,7 +51,8 @@ use crate::ui::table::{Row, TableStyle};
 use crate::ui::table_screen::{Header, TableScreen};
 use crate::ui::{theme, Painter, Rect};
 
-use super::family::{form_activate, form_focus, form_right_target, inner_cx, InnerHost, SettingsPage, ALERT_GROUP};
+use super::family::{form_activate, form_focus, form_right_target, inner_cx, InnerHost, PickerKind, SettingsCategory, SettingsPage, ALERT_GROUP};
+use super::ui_pref_rows::{UiPrefRow, UiWrite, UI_PREF_ROWS};
 use super::plaintext_question::{self, AlertStep, PlaintextAlert};
 use super::registry::{word, AppFx, DirectoryLike};
 
@@ -357,8 +359,8 @@ impl RouteSurface {
     ///
     /// Two real pages emit exactly that bare `Pop` as their "I am done": `consent::band_commit`'s
     /// Settings arm (Privacy & data → Done) and `onboard::leave`'s settings arm (Favorite
-    /// libraries → Done/Cancel). Both are correct at the depth the ROOT surface puts them at —
-    /// pushed over the Settings root, so the pop reveals it — and both empty the stack when the
+    /// libraries: Done/Cancel). Both are correct at the depth the ROOT surface puts them at -
+    /// pushed over the category page that opened them, so the pop reveals it - and both empty the stack when the
     /// surface was booted ROOTED at that page, which `/tmp/nativejelly-settings=privacy|home` does
     /// (`app/run.rs`'s boot-target match). A `RELEASE` build compiles `devtrig::read` out and always
     /// roots at `SettingsPage::Root`, so this was never a shipping bug — but a Pop with nothing
@@ -459,8 +461,10 @@ fn mount_page(
         SettingsPage::Root => Box::new(RootPage::new(entry, cx.views)),
         SettingsPage::Language => Box::new(LanguagePage::new(entry)),
         SettingsPage::Contribute => Box::new(super::legal::DocumentPage::contribute(entry)),
-        SettingsPage::Playback => Box::new(super::preferences::PreferencesPage::new(entry, super::preferences::Kind::Playback)),
-        SettingsPage::AudioSubtitles => Box::new(super::preferences::PreferencesPage::new(entry, super::preferences::Kind::AudioSubtitles)),
+        SettingsPage::Category(c) => match super::preferences::Kind::of(c) {
+            Some(kind) => Box::new(super::preferences::PreferencesPage::new(entry, kind)),
+            None => Box::new(CategoryPage::new(entry, c, cx.views)),
+        },
         SettingsPage::Legal => Box::new(super::legal::LegalIndex::new(entry)),
         SettingsPage::About => Box::new(super::legal::DocumentPage::about(entry)),
         SettingsPage::Document(i) => Box::new(super::legal::DocumentPage::legal(entry, i)),
@@ -499,9 +503,12 @@ fn mount_page(
 /// census, as of 2026-09-07, one line per page kind, so the next reader can check it instead of
 /// trusting it:
 ///
-///  * `RootPage` → `RootState`: the selected row's `RowKey` (identity, not position; `remembered` holds
-///    the same keys for the root), Automatically Sign In, and trailer autoplay.
-///  * `PreferencesPage` (Playback, Audio & Subtitles): the selected field's `RowKey`, confirmed
+///  * `RootPage` -> `RootState`: the selected category's `RowKey` (identity, not position;
+///    `remembered` holds the same keys for the root) and which categories are listed.
+///  * `CategoryPage` -> `CategoryState`: which category, the selected row's `RowKey`, Automatically
+///    Sign In, trailer autoplay, the language, the unencrypted-connection switches and the UI
+///    preference rows' values.
+///  * `PreferencesPage` (Playback, Subtitles): the selected field's `RowKey`, confirmed
 ///    values and pending/error presentation. See `screens::preferences::SHAPE`.
 ///  * `PickerPage` (one preference's choice list, `SettingsPage::Picker`): which field, the
 ///    selected option's position, the checked option, pending/error presentation and the Force
@@ -608,14 +615,14 @@ impl<H: DirectoryLike> Machine<H> for RouteSurface {
             ScreenEvent::Mount => {
                 self.run_inner(cx, fx);
                 let boot = std::mem::take(&mut self.boot);
-                // the root's category list marks, and BACK returns to, the row an interactive
-                // visit would have opened the trail from
-                if let (Some(root), Some(key)) = (self.inner.top().map(|e| e.id), boot.first().and_then(|p| root_row_for(*p))) {
-                    let to = FocusKey { entry: self.entry, elem: key.0 };
-                    self.deliver(root, ScreenEvent::FocusMoved { from: None, to, by: nj_machine::machine::By::Restore }, cx, fx);
-                    self.remembered.push((root, key.0));
-                }
                 for page in boot {
+                    // each page of the trail marks, and BACK returns to, the row an interactive
+                    // visit would have opened the next one from (the root's category list too)
+                    if let (Some(below), Some(key)) = (self.inner.top().map(|e| e.id), opener_key(page)) {
+                        let to = FocusKey { entry: self.entry, elem: key };
+                        self.deliver(below, ScreenEvent::FocusMoved { from: None, to, by: nj_machine::machine::By::Restore }, cx, fx);
+                        self.remembered.push((below, key));
+                    }
                     self.inner.request(NavOp::Push(page), ReturnState::default());
                     self.run_inner(cx, fx);
                 }
@@ -983,107 +990,28 @@ impl Mounter<InnerHost> for RouteSurface {
 }
 
 // ---------------------------------------------------------------------------------------------
-// the root page
+// the root page: Litefin's category list
 // ---------------------------------------------------------------------------------------------
 
-/// A server's machine id — the identity of its "connect without encryption" row. Not
-/// [`MachineId`], which names a UI machine (`machine/src/machine.rs`).
-#[derive(Clone, PartialEq, Eq, Debug)]
-struct ServerMachineId(String);
-
-/// A root row's identity: what selection survives a rebuild by, and what a test addresses a row
-/// by. Its focus key ([`FormId::key`]) is hand-assigned below and unrelated to the row's position,
-/// so reordering the form moves no key; every key stays below `registry::BAND`.
-#[derive(Clone, PartialEq, Eq, Debug)]
-enum RootId {
-    Favourites,
-    Playback,
-    AudioSubtitles,
-    Language,
-    AutoSignIn,
-    TrailerAutoplay,
-    RootBack,
-    /// One server's switch. Its key is [`PLAINTEXT_KEY_BASE`] plus its position in the section
-    /// ([`root_form`] assigns it); its identity is the machine, so a rebuild keeps the row.
-    Plaintext(ServerMachineId),
-    Privacy,
-    Legal,
-    About,
-}
-
-/// The root row that opens `page` (a picker's parent page's), for a boot trail's seat.
-fn root_row_for(page: SettingsPage) -> Option<RowKey> {
-    let id = match page {
-        SettingsPage::Picker(kind) => return root_row_for(kind.parent()),
-        SettingsPage::Favourites => RootId::Favourites,
-        SettingsPage::Playback => RootId::Playback,
-        SettingsPage::AudioSubtitles => RootId::AudioSubtitles,
-        SettingsPage::Language | SettingsPage::Contribute => RootId::Language,
-        SettingsPage::RootBack => RootId::RootBack,
-        SettingsPage::Privacy => RootId::Privacy,
-        SettingsPage::Legal | SettingsPage::Document(_) => RootId::Legal,
-        SettingsPage::About => RootId::About,
-        SettingsPage::Root => return None,
-    };
-    Some(id.key())
-}
-
-/// The first key of the per-server switches: past every fixed [`RootId`] key.
-const PLAINTEXT_KEY_BASE: u32 = 1000;
-
-impl FormId for RootId {
+/// A category's row on the root: its focus key is its code, so reordering or hiding categories
+/// moves no key, and every key stays below `registry::BAND`.
+impl FormId for SettingsCategory {
     fn key(&self) -> RowKey {
-        RowKey(match self {
-            RootId::Playback => 1,
-            RootId::AudioSubtitles => 2,
-            RootId::Favourites => 3,
-            RootId::Language => 4,
-            RootId::AutoSignIn => 5,
-            RootId::TrailerAutoplay => 6,
-            RootId::Privacy => 7,
-            RootId::Legal => 8,
-            RootId::About => 9,
-            RootId::RootBack => 10,
-            // the base; `root_form` adds the position (`item_keyed`)
-            RootId::Plaintext(_) => PLAINTEXT_KEY_BASE,
-        })
+        RowKey(*self as u32)
     }
-}
-
-/// What a root row does beyond opening a page (a `Nav` row never reaches it — see
-/// [`FormTable::activate`]).
-#[derive(Clone, PartialEq, Eq, Debug)]
-enum Action {
-    /// A `Nav` row's slot: opening its page is [`RowKind::Nav`]'s job, so nothing dispatches this.
-    Door,
-    AutoSignIn,
-    TrailerAutoplay,
-    /// A server's "connect without encryption" switch.
-    Plaintext(ServerMachineId),
 }
 
 /// The Settings root's rows are Litefin's category list (`docs/litefin-look.md` 9).
 const ROOT_STYLE: TableStyle = TableStyle::Menu;
 
-/// The Settings root: a table of destinations, every row a door (no band; rule 9 in full).
+/// The Settings root: one door per category whose page has a row to show, in Litefin's order.
 pub(crate) struct RootPage {
     entry: EntryId,
-    form: FormTable<RootId, Action, SettingsPage>,
+    form: FormTable<SettingsCategory, (), SettingsPage>,
     state: RootState,
     session_watch: crate::catalog::session::VisibleSessionWatch,
     session_snapshot: std::sync::Arc<crate::catalog::session::Session>,
-    pending_auto: Option<(bool, nj_base::storage_worker::TypedTicket<bool>)>,
-    pending_trailer: Option<(bool, nj_base::storage_worker::TypedTicket<bool>)>,
-    /// The servers the signed-in account answered nj_platform::i18n::msg::settings_plaintext_question() for, then the
-    /// ones discovery offers it for and nobody has answered, by row — the `(machine_id, allowed)`
-    /// each switch shows.
-    plaintext_rows: Vec<(String, bool)>,
-    /// A switch flipped here and not yet reflected by the answers it reads (`grant::choices`):
-    /// shown optimistically until they agree.
-    pending_plaintext: Option<(String, bool)>,
-    /// The shared question (`screens::plaintext_question`), asked when a switch is turned ON.
-    alert: PlaintextAlert,
-    /// `plex::grant::revision` as last read — an offer or an answer landing rebuilds the rows.
+    /// `plex::grant::revision` as last read: an offer or an answer can list or hide Account.
     grant_seen: u64,
     /// A page is pushed over the root (`ScreenEvent::Cover` .. `Uncover`): the list then marks the
     /// category that page belongs to as ACTIVE and the content panel is that page's.
@@ -1091,205 +1019,38 @@ pub(crate) struct RootPage {
 }
 
 struct RootState {
-    /// The selected row's focus key — an identity, not a position.
+    /// The selected row's focus key (its category's code).
     sel: RowKey,
-    auto_sign_in: bool,
-    trailer_autoplay: bool,
-    language: nj_platform::i18n::Preference,
-    /// Each unencrypted-connection switch, in row order. Written to the canon only when there is
-    /// one, so every other root's digest is unchanged.
-    plaintext: Vec<bool>,
+    /// The categories listed, one bit per code.
+    listed: u32,
 }
 
 impl LogicalState for RootState {
     fn write(&self, w: &mut Canon) {
-        w.u32(self.sel.0).bool(self.auto_sign_in).bool(self.trailer_autoplay).str(self.language.tag());
-        if !self.plaintext.is_empty() {
-            w.u32(self.plaintext.len() as u32);
-            for &on in &self.plaintext {
-                w.bool(on);
-            }
-        }
+        w.u32(self.sel.0).u32(self.listed);
     }
     fn probe(&self, out: &mut String) {
-        out.push_str(&format!(
-            "root sel={} auto_sign_in={} trailer_autoplay={} language={}",
-            self.sel.0, self.auto_sign_in, self.trailer_autoplay, self.language.tag()
-        ));
-        if !self.plaintext.is_empty() {
-            out.push_str(&format!(" plaintext={:?}", self.plaintext));
-        }
+        out.push_str(&format!("root sel={} listed={:#x}", self.sel.0, self.listed));
     }
 }
 
-/// A Jellyfin answer's row identity: its server and its address, in a namespace no Plex
-/// `machineIdentifier` can take.
-fn jellyfin_row(server_id: &str, server: &str) -> String {
-    format!("jfplain:{server_id}@{server}")
+/// The categories the root lists for `inputs`: each one whose page would show a row. Playback and
+/// Subtitles always list their local fields.
+fn listed_categories(inputs: &CategoryInputs) -> Vec<SettingsCategory> {
+    SettingsCategory::ALL.into_iter().filter(|&c| super::preferences::Kind::of(c).is_some()
+        || category_form(c, inputs).slots().iter().any(Option::is_some)).collect()
 }
 
-/// `host:port` of an origin's base, for a row's name.
-fn address_of(base: &str) -> String {
-    crate::catalog::Origin::parse(base).map_or_else(|| base.to_owned(), |o| format!("{}:{}", o.host(), o.port()))
-}
-
-/// One unencrypted-connection switch's plain data — see [`RootPage::plaintext_inputs`] for how
-/// this is gathered and [`root_form`] for how it becomes a row.
-struct PlaintextRowInput {
-    machine: ServerMachineId,
-    /// The server's own name, or the app's fallback ("Server") when none is known.
-    name: String,
-    /// `name` is a real machine name (Server text, may elide); false when it is the app's own
-    /// fallback string, which is App text and must never elide.
-    named: bool,
-    on: bool,
-    /// Whether a grant carries the server right now, stated quietly in the detail line.
-    connected: bool,
-}
-
-/// Every argument [`root_form`] builds the Settings root's rows from — what [`RootPage::
-/// rebuild`] gathers (mostly from `crate::catalog::session::peek_settled()` and its own pending-write
-/// state) before calling the pure builder, so the builder itself never reads a global and a test
-/// can drive it directly with a synthesized combination no real session may currently be in.
-struct RootInputs {
-    signed_in: bool,
-    /// A one-person account already skips the profile picker; only a multi-user account is ever
-    /// shown the Automatically Sign In switch.
-    multi_user: bool,
-    library_count: i64,
-    auto_sign_in: bool,
-    trailer_autoplay: bool,
-    language: nj_platform::i18n::Preference,
-    /// Unencrypted-connection switches, in row order — empty when signed out or when nobody has
-    /// an answered/offered plaintext question.
-    plaintext: Vec<PlaintextRowInput>,
-}
-
-/// The Settings root as a [`Form`], built from plain arguments rather than `&self` — see
-/// [`RootInputs`]. `RootPage::rebuild` gathers the inputs and calls this; the text-fit tests
-/// (`settings_text_fit_tests.rs`) call it directly, over every `RootInputs` combination worth
-/// checking, without a real signed-in session. Reordering the page is moving a line here.
-fn root_form(inputs: &RootInputs) -> Form<RootId, Action, SettingsPage> {
-    let signed_in = inputs.signed_in;
-    // Order: Libraries, Playback (player experience only), System (Language, Automatically Sign
-    // In, Trailer autoplay), Unencrypted connections, Privacy, then About alone at the very end.
-    //
-    // The Libraries section is Libraries and the row is Favorite libraries: the switch governs
-    // the whole app — Home's shelves, the top tab strip and the Library's Sources picker.
-    let libraries = FormSection::new(nj_platform::i18n::msg::settings_libraries_section())
-        .visible(signed_in)
-        .item(
-            RootId::Favourites,
-            RowKind::Nav(SettingsPage::Favourites),
-            Action::Door,
-            Row::new(nj_platform::i18n::msg::settings_libraries_title())
-                .detail(nj_platform::i18n::msg::settings_libraries_detail())
-                .value(nj_platform::i18n::msg::settings_libraries_count(inputs.library_count))
-                .chevron(true),
-        );
-    let playback = FormSection::new(nj_platform::i18n::msg::settings_playback_section())
-        .item(
-            RootId::Playback,
-            RowKind::Nav(SettingsPage::Playback),
-            Action::Door,
-            Row::new(nj_platform::i18n::msg::settings_playback_title())
-                .detail(nj_platform::i18n::msg::settings_playback_detail())
-                .chevron(true),
-        )
-        .item_if(
-            signed_in,
-            RootId::AudioSubtitles,
-            RowKind::Nav(SettingsPage::AudioSubtitles),
-            Action::Door,
-            Row::new(nj_platform::i18n::msg::settings_audio_title())
-                .detail(nj_platform::i18n::msg::settings_audio_detail())
-                .chevron(true),
-        );
-    let system = FormSection::new(nj_platform::i18n::msg::settings_system_section())
-        .item(
-            RootId::Language,
-            RowKind::Nav(SettingsPage::Language),
-            Action::Door,
-            Row::new(nj_platform::i18n::msg::settings_language_title())
-                .detail(nj_platform::i18n::msg::settings_language_detail())
-                .value(preference_name(inputs.language))
-                .chevron(true),
-        )
-        .item_if(
-            signed_in && inputs.multi_user,
-            RootId::AutoSignIn,
-            RowKind::Toggle,
-            Action::AutoSignIn,
-            Row::new(nj_platform::i18n::msg::settings_auto_sign_in_title())
-                .detail(nj_platform::i18n::msg::settings_auto_sign_in_detail())
-                .toggle(inputs.auto_sign_in),
-        )
-        .item_if(
-            signed_in,
-            RootId::TrailerAutoplay,
-            RowKind::Toggle,
-            Action::TrailerAutoplay,
-            Row::new(nj_platform::i18n::msg::settings_trailers_title())
-                .detail(nj_platform::i18n::msg::settings_trailers_detail())
-                .toggle(inputs.trailer_autoplay),
-        )
-        .item(
-            RootId::RootBack,
-            RowKind::Nav(SettingsPage::RootBack),
-            Action::Door,
-            Row::new(nj_platform::i18n::msg::settings_root_back_title())
-                .detail(nj_platform::i18n::msg::settings_root_back_detail())
-                .chevron(true),
-        );
-    let has_plaintext = signed_in && !inputs.plaintext.is_empty();
-    let mut plaintext = FormSection::new(nj_platform::i18n::msg::settings_plaintext_section()).visible(has_plaintext);
-    if has_plaintext {
-        for (i, row) in inputs.plaintext.iter().enumerate() {
-            let label = Row::new(&row.name);
-            let label = if row.named { label.server_label() } else { label };
-            plaintext = plaintext.item_keyed(
-                RootId::Plaintext(row.machine.clone()),
-                RowKey(PLAINTEXT_KEY_BASE + i as u32),
-                RowKind::Toggle,
-                Action::Plaintext(row.machine.clone()),
-                label
-                    .detail(plaintext_question::settings_detail(row.on, row.connected))
-                    .toggle(row.on),
-            );
-        }
-    }
-    let privacy = FormSection::new(nj_platform::i18n::msg::settings_privacy_section())
-        .item(
-            RootId::Privacy,
-            RowKind::Nav(SettingsPage::Privacy),
-            Action::Door,
-            Row::new(nj_platform::i18n::msg::settings_privacy_title())
-                .detail(nj_platform::i18n::msg::settings_privacy_detail())
-                .chevron(true),
-        )
-        .item(
-            RootId::Legal,
-            RowKind::Nav(SettingsPage::Legal),
-            Action::Door,
-            Row::new(nj_platform::i18n::msg::settings_legal_title())
-                .detail(nj_platform::i18n::msg::settings_legal_detail())
-                .chevron(true),
-        );
-    let about = FormSection::new(nj_platform::i18n::msg::settings_about_section()).item(
-        RootId::About,
-        RowKind::Nav(SettingsPage::About),
-        Action::Door,
-        Row::new(nj_platform::i18n::msg::settings_about_title())
-            .detail(nj_platform::i18n::msg::settings_about_detail())
-            .chevron(true),
-    );
-    Form::new()
-        .section(libraries)
-        .section(playback)
-        .section(system)
-        .section(plaintext)
-        .section(privacy)
-        .section(about)
+/// The Settings root as a [`Form`]: one `Nav` row per listed category, its icon beside its name.
+/// The description is not drawn in the list: it is the content panel's subtitle while the
+/// category is focused.
+fn root_form(listed: &[SettingsCategory]) -> Form<SettingsCategory, (), SettingsPage> {
+    let section = listed.iter().fold(FormSection::new(""), |section, &c| {
+        let (idle, lit) = c.icon();
+        section.item(c, RowKind::Nav(SettingsPage::Category(c)), (),
+            Row::new(c.title()).detail(c.detail()).icon(idle, lit))
+    });
+    Form::new().section(section)
 }
 
 impl RootPage {
@@ -1299,133 +1060,31 @@ impl RootPage {
             form: FormTable::new(super::registry::BAND),
             session_watch: Default::default(),
             session_snapshot: Default::default(),
-            pending_auto: None, pending_trailer: None,
-            plaintext_rows: Vec::new(),
-            pending_plaintext: None,
-            alert: PlaintextAlert::new(ALERT_GROUP, super::registry::ALERT, super::registry::ALERT + 1),
             grant_seen: crate::catalog::grant::revision(),
             covered: false,
-            state: RootState {
-                sel: RowKey(0),
-                auto_sign_in: false,
-                trailer_autoplay: true,
-                language: nj_platform::i18n::Preference::System,
-                plaintext: Vec::new(),
-            },
+            state: RootState { sel: RowKey(0), listed: 0 },
         };
         s.rebuild(directory);
         s
     }
 
-    /// Re-derive the rows from the session, keeping focus on the row it is on BY IDENTITY (a
-    /// vanished row falls to its next, else previous, neighbour — `FormTable::set`).
+    /// Re-derive the list from the session, keeping focus on its category BY IDENTITY (a hidden
+    /// category falls to its next, else previous, neighbour - `FormTable::set`).
     fn rebuild(&mut self, directory: crate::stores::browse::DirectoryView<'_>) {
         if let Some(snapshot) = crate::catalog::session::peek_settled() {
             self.session_snapshot = snapshot;
         }
-        let sess = &self.session_snapshot;
-        let signed_in = sess.account(crate::catalog::session::current().as_ref()).signed_in;
-        let auto_sign_in = self.pending_auto.as_ref().map_or_else(|| sess.auto_sign_in(), |(value, _)| *value);
-        let trailer_autoplay = self.pending_trailer.as_ref().map_or_else(|| sess.trailer_autoplay(), |(value, _)| *value);
-        // Several Plex Home profiles, or several Jellyfin users kept on this television: either
-        // way there is a who's-watching screen for Automatically Sign In to skip.
-        let multi_user = sess.home_users.len() > 1 || crate::jf::store::roster().users.len() > 1;
-        self.state.auto_sign_in = auto_sign_in;
-        self.state.trailer_autoplay = trailer_autoplay;
-        self.state.language = nj_platform::i18n::saved_preference();
-        let plaintext = if signed_in { self.plaintext_inputs() } else { Vec::new() };
-        let form = root_form(&RootInputs {
-            signed_in, multi_user, library_count: directory.pinned_count() as i64,
-            auto_sign_in, trailer_autoplay, language: self.state.language, plaintext,
-        });
-        let keep = self.form.selected_id().cloned();
+        let inputs = category_inputs(&self.session_snapshot, directory, &mut Pending::default(), UI_PREF_ROWS);
+        let listed = listed_categories(&inputs);
+        self.state.listed = listed.iter().fold(0, |bits, &c| bits | 1 << c as u32);
+        let keep = self.form.selected_id().copied();
         self.form.table.compact = false;
         self.form.table.set_style(ROOT_STYLE);
-        self.form.set(form, keep.as_ref());
+        self.form.set(root_form(&listed), keep.as_ref());
         self.form.table.list_focused = !self.covered;
         if let Some(key) = self.form.key_at(self.form.table.sel.max(0) as usize) {
             self.state.sel = key;
         }
-    }
-
-    /// **Unencrypted connections**: one input per server the signed-in account answered
-    /// nj_platform::i18n::msg::settings_plaintext_question() for (`grant::choices` — this session's answers over the
-    /// session file's, for THIS account only), so an allowed one is here to turn off again — and,
-    /// switched off, one per server discovery offers the question for that nobody has answered
-    /// (`grant::offers`), so a signed-in person whose server went plaintext-only has a place to
-    /// say yes. Reads `self.session_snapshot`/`self.pending_plaintext` (the account and the
-    /// switch's own optimistic-write state), and records what it found back onto
-    /// `self.plaintext_rows`/`self.state.plaintext` for [`RootPage::activate`]/[`LogicalState`] —
-    /// what it returns is the plain [`PlaintextRowInput`]s [`root_form`] (a pure builder) turns
-    /// into rows and [`Action::Plaintext`] entries.
-    fn plaintext_inputs(&mut self) -> Vec<PlaintextRowInput> {
-        use crate::catalog::session::PlaintextChoice;
-        let sess = &self.session_snapshot;
-        let answered = crate::catalog::grant::choices(&sess.plaintext_consent, &sess.account_token);
-        let mut rows: Vec<(String, bool)> = answered
-            .iter()
-            .filter(|(_, choice)| *choice != PlaintextChoice::Undecided)
-            .map(|(machine, choice)| (machine.clone(), choice.allows()))
-            .collect();
-        for offer in crate::catalog::grant::offers() {
-            if plaintext_question::asks(Some(&offer)) && !rows.iter().any(|(m, _)| *m == offer.machine_id) {
-                rows.push((offer.machine_id, false));
-            }
-        }
-        // The optimistic value holds until the answers read agree with it.
-        if let Some((machine, on)) = &self.pending_plaintext {
-            match rows.iter_mut().find(|(m, _)| m == machine) {
-                Some(row) if row.1 == *on => self.pending_plaintext = None,
-                Some(row) => row.1 = *on,
-                None => {}
-            }
-        }
-        // A Jellyfin server's answer is the Jellyfin record's (`jf::plaintext`), one per (server, address).
-        let jellyfin = crate::jf::store::plaintext_answers();
-        for answer in &jellyfin {
-            let key = jellyfin_row(&answer.server_id, &answer.server);
-            let on = match &self.pending_plaintext {
-                Some((pending, on)) if *pending == key => *on,
-                _ => answer.allowed,
-            };
-            rows.push((key, on));
-        }
-        if let Some((machine, on)) = &self.pending_plaintext {
-            if jellyfin.iter().any(|a| jellyfin_row(&a.server_id, &a.server) == *machine && a.allowed == *on) {
-                self.pending_plaintext = None;
-            }
-        }
-        self.plaintext_rows = rows.clone();
-        self.state.plaintext = rows.iter().map(|(_, on)| *on).collect();
-        let offers = crate::catalog::grant::offers();
-        rows.into_iter()
-            .map(|(machine, on)| {
-                if let Some(answer) = jellyfin.iter().find(|a| jellyfin_row(&a.server_id, &a.server) == machine) {
-                    let named = !answer.server_name.trim().is_empty();
-                    let name = if named {
-                        format!("{} \u{b7} {}", answer.server_name, address_of(&answer.server))
-                    } else {
-                        address_of(&answer.server)
-                    };
-                    let connected = on && crate::catalog::grant::granted_origin(&crate::catalog::grant::jellyfin_machine(&answer.server_id))
-                        .is_some_and(|o| o.base() == answer.server);
-                    return PlaintextRowInput { machine: ServerMachineId(machine), name, named: true, on, connected };
-                }
-                // An offered server was never reached, so the session file does not know it yet:
-                // the name discovery settled with comes first.
-                let real_name = offers
-                    .iter()
-                    .find(|o| o.machine_id == machine && !o.name.is_empty())
-                    .map(|o| o.name.clone())
-                    .or_else(|| sess.sources.iter()
-                        .find(|s| s.machine_id == machine && !s.name.is_empty())
-                        .map(|s| s.name.clone()));
-                let named = real_name.is_some();
-                let name = real_name.unwrap_or_else(|| nj_platform::i18n::msg::settings_plaintext_server().to_string());
-                let connected = on && crate::catalog::grant::granted_origin(&machine).is_some();
-                PlaintextRowInput { machine: ServerMachineId(machine), name, named, on, connected }
-            })
-            .collect()
     }
 
     /// The root as Litefin's Settings page: the rows are the category list, and the content
@@ -1442,6 +1101,546 @@ impl RootPage {
             .keyed(&self.form)
     }
 
+    /// Activate the row whose focus key is `key`: every row is a door.
+    fn activate(&mut self, key: u32, fx: &mut Effects<'_, InnerHost>) {
+        let _ = form_activate(&self.form, key, fx);
+    }
+}
+
+impl Machine<InnerHost> for RootPage {
+    type Ev = ScreenEvent<InnerHost>;
+    fn step(
+        &mut self,
+        ev: &Self::Ev,
+        cx: &Cx<'_, InnerHost>,
+        fx: &mut Effects<'_, InnerHost>,
+    ) -> Handled {
+        match ev {
+            ScreenEvent::Enter(_) => {
+                // a return from a category: what it holds may have changed
+                self.rebuild(cx.views);
+                Handled::Yes
+            }
+            ScreenEvent::Tick(t) => {
+                let mut landed = self.session_watch.changed();
+                let revision = crate::catalog::grant::revision();
+                if revision != self.grant_seen {
+                    self.grant_seen = revision;
+                    landed = true;
+                }
+                if landed {
+                    self.rebuild(cx.views);
+                    fx.invalidate(nj_machine::present::Provenance::Landing(MachineId::Session));
+                }
+                self.form.table.update(t.dt(), RouteLayout::panel().menu_table().h);
+                Handled::Yes
+            }
+            ScreenEvent::Cover | ScreenEvent::Uncover => {
+                self.covered = matches!(ev, ScreenEvent::Cover);
+                self.form.table.list_focused = !self.covered;
+                Handled::Yes
+            }
+            ScreenEvent::FocusMoved { to, .. } => {
+                form_focus(&mut self.form, to.elem);
+                if let Some(key) = self.form.key_at(self.form.table.sel.max(0) as usize) {
+                    self.state.sel = key;
+                }
+                Handled::Yes
+            }
+            ScreenEvent::Activate(e) => {
+                self.activate(*e, fx);
+                Handled::Yes
+            }
+            ScreenEvent::Input(nj_machine::machine::InputEvent {
+                kind: nj_machine::machine::InputKind::Key { key: Key::Right, at_edge: true, .. },
+                ..
+            }) => {
+                // rule 8: RIGHT on a row that opens nested content enters it, exactly as OK does
+                if let Some(key) = cx.focus.current.and_then(|k| form_right_target(&self.form, k.elem)) {
+                    self.activate(key, fx);
+                }
+                Handled::Yes
+            }
+            _ => Handled::No,
+        }
+    }
+}
+
+crate::focusable_via_view!(RootPage, InnerHost, view);
+
+impl RootPage {
+    /// The root's draw with its content panel (the focused category's header) through `panel`:
+    /// `f.painter` at rest, the surface's parent role while a page pops back to the list, so the
+    /// leaving page's header is never drawn over a full-strength one.
+    fn draw_with_panel(&mut self, f: &mut DrawFrame<'_, '_, InnerHost>, panel: Painter) {
+        let layout = RouteLayout::panel();
+        layout.draw_menu_ground(f.painter);
+        if self.covered {
+            // beside a pushed page: the list alone, its category marked active; no stops (the
+            // surface does not take them from a covered root either)
+            self.form.table.draw(f.painter, layout.menu_table(), f.measure);
+            return;
+        }
+        let mut v = self.view();
+        v.header.paint(panel, f.measure);
+        let frame = v.table.frame;
+        crate::ui::screen::Part::<InnerHost>::draw(&mut v.table, f, frame);
+    }
+}
+
+impl Screen<InnerHost> for RootPage {
+    fn name(&self) -> &'static str {
+        word::SETTINGS
+    }
+    fn state(&self) -> &dyn LogicalState {
+        &self.state
+    }
+    fn crumb(&self, _cx: &Cx<'_, InnerHost>) -> Option<Cow<'_, str>> {
+        None
+    }
+    fn prepare(&mut self, _b: &mut Budget, _cx: &Cx<'_, InnerHost>) {}
+    fn draw(&mut self, f: &mut DrawFrame<'_, '_, InnerHost>) {
+        let panel = f.painter;
+        self.draw_with_panel(f, panel);
+    }
+    fn as_any_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+        Some(self)
+    }
+    fn render(&self) -> RenderStrategy {
+        RenderStrategy::Page
+    }
+    fn focus_source(&self) -> FocusSource {
+        FocusSource::Engine
+    }
+    fn hit_source(&self) -> HitSource {
+        HitSource::Engine
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// a category's page (every category but Playback and Subtitles, which `screens::preferences` owns)
+// ---------------------------------------------------------------------------------------------
+
+/// A server's machine id - the identity of its "connect without encryption" row. Not
+/// [`MachineId`], which names a UI machine (`machine/src/machine.rs`).
+#[derive(Clone, PartialEq, Eq, Debug)]
+struct ServerMachineId(String);
+
+/// A category row's identity: what selection survives a rebuild by, and what a test addresses a
+/// row by. Its focus key ([`FormId::key`]) is hand-assigned below and unrelated to the row's
+/// position, so reordering the form moves no key; every key stays below `registry::BAND`.
+#[derive(Clone, PartialEq, Eq, Debug)]
+enum RowId {
+    Favourites,
+    Language,
+    AutoSignIn,
+    TrailerAutoplay,
+    RootBack,
+    /// One server's switch. Its key is [`PLAINTEXT_KEY_BASE`] plus its position in the section
+    /// ([`category_form`] assigns it); its identity is the machine, so a rebuild keeps the row.
+    Plaintext(ServerMachineId),
+    Privacy,
+    Legal,
+    About,
+    /// A local UI preference's row, by its key; its focus key is [`UI_KEY_BASE`] plus its position
+    /// in the row table.
+    Ui(&'static str),
+}
+
+/// The first key of the per-server switches: past every fixed [`RowId`] key.
+const PLAINTEXT_KEY_BASE: u32 = 1000;
+/// The first key of the UI preference rows: past the per-server switches.
+const UI_KEY_BASE: u32 = 2000;
+
+impl FormId for RowId {
+    fn key(&self) -> RowKey {
+        RowKey(match self {
+            RowId::Favourites => 3,
+            RowId::Language => 4,
+            RowId::AutoSignIn => 5,
+            RowId::TrailerAutoplay => 6,
+            RowId::Privacy => 7,
+            RowId::Legal => 8,
+            RowId::About => 9,
+            RowId::RootBack => 10,
+            // the bases; `category_form` adds the position (`item_keyed`)
+            RowId::Plaintext(_) => PLAINTEXT_KEY_BASE,
+            RowId::Ui(_) => UI_KEY_BASE,
+        })
+    }
+}
+
+/// What a category row does beyond opening a page (a `Nav` row never reaches it - see
+/// [`FormTable::activate`]).
+#[derive(Clone, PartialEq, Eq, Debug)]
+enum Action {
+    /// A `Nav` row's slot: opening its page is [`RowKind::Nav`]'s job, so nothing dispatches this.
+    Door,
+    AutoSignIn,
+    TrailerAutoplay,
+    /// A server's "connect without encryption" switch.
+    Plaintext(ServerMachineId),
+    /// A UI preference Toggle, by its key.
+    UiToggle(&'static str),
+}
+
+/// The focus key of the row that opens `page` on the page beneath it, for a boot trail's seats:
+/// the root's category, a category page's door or field, the Language page's guide. `None` where
+/// the opener keeps its key to itself (a Legal document) and the parent opens on its first row.
+fn opener_key(page: SettingsPage) -> Option<u32> {
+    Some(match page {
+        SettingsPage::Root | SettingsPage::Document(_) => return None,
+        SettingsPage::Category(c) => c.key().0,
+        SettingsPage::Language => RowId::Language.key().0,
+        SettingsPage::Contribute => LangId::Contribute.key().0,
+        SettingsPage::Favourites => RowId::Favourites.key().0,
+        SettingsPage::RootBack => RowId::RootBack.key().0,
+        SettingsPage::Privacy => RowId::Privacy.key().0,
+        SettingsPage::Legal => RowId::Legal.key().0,
+        SettingsPage::About => RowId::About.key().0,
+        SettingsPage::Picker(kind) => match (kind, kind.parent()) {
+            (_, SettingsPage::Category(c)) if super::preferences::Kind::of(c).is_some() => super::preferences::field_key(kind),
+            (PickerKind::Ui(key), _) => UI_KEY_BASE + UI_PREF_ROWS.iter().position(|r| r.key == key)? as u32,
+            _ => return None,
+        },
+    })
+}
+
+/// The writes a category page has in flight and shows optimistically until they land.
+#[derive(Default)]
+struct Pending {
+    auto_sign_in: Option<(bool, nj_base::storage_worker::TypedTicket<bool>)>,
+    trailer: Option<(bool, nj_base::storage_worker::TypedTicket<bool>)>,
+    /// A switch flipped here and not yet reflected by the answers it reads (`grant::choices`).
+    plaintext: Option<(String, bool)>,
+    ui: UiWrite,
+}
+
+/// A Jellyfin answer's row identity: its server and its address, in a namespace no Plex
+/// `machineIdentifier` can take.
+fn jellyfin_row(server_id: &str, server: &str) -> String {
+    format!("jfplain:{server_id}@{server}")
+}
+
+/// `host:port` of an origin's base, for a row's name.
+fn address_of(base: &str) -> String {
+    crate::catalog::Origin::parse(base).map_or_else(|| base.to_owned(), |o| format!("{}:{}", o.host(), o.port()))
+}
+
+/// One unencrypted-connection switch's plain data - see [`plaintext_inputs`] for how this is
+/// gathered and [`category_form`] for how it becomes a row.
+struct PlaintextRowInput {
+    machine: ServerMachineId,
+    /// The server's own name, or the app's fallback ("Server") when none is known.
+    name: String,
+    /// `name` is a real machine name (Server text, may elide); false when it is the app's own
+    /// fallback string, which is App text and must never elide.
+    named: bool,
+    on: bool,
+    /// Whether a grant carries the server right now, stated quietly in the detail line.
+    connected: bool,
+}
+
+/// Every argument [`category_form`] builds a category's rows from - what [`category_inputs`]
+/// gathers (mostly from `crate::catalog::session::peek_settled()` and the page's pending writes),
+/// so the builder itself never reads a global and a test can drive it directly with a synthesized
+/// combination no real session may currently be in.
+struct CategoryInputs {
+    signed_in: bool,
+    /// A one-person account already skips the profile picker; only a multi-user account is ever
+    /// shown the Automatically Sign In switch.
+    multi_user: bool,
+    library_count: i64,
+    auto_sign_in: bool,
+    trailer_autoplay: bool,
+    language: nj_platform::i18n::Preference,
+    /// Unencrypted-connection switches, in row order - empty when signed out or when nobody has
+    /// an answered/offered plaintext question.
+    plaintext: Vec<PlaintextRowInput>,
+    /// The UI preference rows' table and the preferences they show (a pending Toggle applied).
+    ui_rows: &'static [UiPrefRow],
+    ui: Vec<crate::catalog::session::UiPrefs>,
+}
+
+/// **Unencrypted connections**: one input per server the signed-in account answered the
+/// plaintext question for (`grant::choices` - this session's answers over the session file's,
+/// for THIS account only), so an allowed one is here to turn off again - and, switched off, one
+/// per server discovery offers the question for that nobody has answered (`grant::offers`), so a
+/// signed-in person whose server went plaintext-only has a place to say yes. `pending` is the
+/// switch's own optimistic write, cleared here once the answers read agree with it.
+fn plaintext_inputs(sess: &crate::catalog::session::Session, pending: &mut Option<(String, bool)>) -> Vec<PlaintextRowInput> {
+    use crate::catalog::session::PlaintextChoice;
+    let answered = crate::catalog::grant::choices(&sess.plaintext_consent, &sess.account_token);
+    let mut rows: Vec<(String, bool)> = answered
+        .iter()
+        .filter(|(_, choice)| *choice != PlaintextChoice::Undecided)
+        .map(|(machine, choice)| (machine.clone(), choice.allows()))
+        .collect();
+    for offer in crate::catalog::grant::offers() {
+        if plaintext_question::asks(Some(&offer)) && !rows.iter().any(|(m, _)| *m == offer.machine_id) {
+            rows.push((offer.machine_id, false));
+        }
+    }
+    // The optimistic value holds until the answers read agree with it.
+    if let Some((machine, on)) = pending.as_ref() {
+        match rows.iter_mut().find(|(m, _)| m == machine) {
+            Some(row) if row.1 == *on => *pending = None,
+            Some(row) => row.1 = *on,
+            None => {}
+        }
+    }
+    // A Jellyfin server's answer is the Jellyfin record's (`jf::plaintext`), one per (server, address).
+    let jellyfin = crate::jf::store::plaintext_answers();
+    for answer in &jellyfin {
+        let key = jellyfin_row(&answer.server_id, &answer.server);
+        let on = match pending.as_ref() {
+            Some((p, on)) if *p == key => *on,
+            _ => answer.allowed,
+        };
+        rows.push((key, on));
+    }
+    if let Some((machine, on)) = pending.as_ref() {
+        if jellyfin.iter().any(|a| jellyfin_row(&a.server_id, &a.server) == *machine && a.allowed == *on) {
+            *pending = None;
+        }
+    }
+    let offers = crate::catalog::grant::offers();
+    rows.into_iter()
+        .map(|(machine, on)| {
+            if let Some(answer) = jellyfin.iter().find(|a| jellyfin_row(&a.server_id, &a.server) == machine) {
+                let named = !answer.server_name.trim().is_empty();
+                let name = if named {
+                    format!("{} \u{b7} {}", answer.server_name, address_of(&answer.server))
+                } else {
+                    address_of(&answer.server)
+                };
+                let connected = on && crate::catalog::grant::granted_origin(&crate::catalog::grant::jellyfin_machine(&answer.server_id))
+                    .is_some_and(|o| o.base() == answer.server);
+                return PlaintextRowInput { machine: ServerMachineId(machine), name, named: true, on, connected };
+            }
+            // An offered server was never reached, so the session file does not know it yet:
+            // the name discovery settled with comes first.
+            let real_name = offers
+                .iter()
+                .find(|o| o.machine_id == machine && !o.name.is_empty())
+                .map(|o| o.name.clone())
+                .or_else(|| sess.sources.iter()
+                    .find(|s| s.machine_id == machine && !s.name.is_empty())
+                    .map(|s| s.name.clone()));
+            let named = real_name.is_some();
+            let name = real_name.unwrap_or_else(|| nj_platform::i18n::msg::settings_plaintext_server().to_string());
+            let connected = on && crate::catalog::grant::granted_origin(&machine).is_some();
+            PlaintextRowInput { machine: ServerMachineId(machine), name, named, on, connected }
+        })
+        .collect()
+}
+
+/// Gather [`CategoryInputs`] from the session snapshot and `pending` (the page's own writes; the
+/// root passes none), so the root and every category page read one set of facts. An optimistic
+/// switch that the answers now agree with is cleared on the way (`plaintext_inputs`).
+fn category_inputs(sess: &crate::catalog::session::Session, directory: crate::stores::browse::DirectoryView<'_>,
+    pending: &mut Pending, ui_rows: &'static [UiPrefRow]) -> CategoryInputs {
+    let signed_in = sess.account(crate::catalog::session::current().as_ref()).signed_in;
+    // Several Plex Home profiles, or several Jellyfin users kept on this television: either way
+    // there is a who's-watching screen for Automatically Sign In to skip.
+    let multi_user = sess.home_users.len() > 1 || crate::jf::store::roster().users.len() > 1;
+    CategoryInputs {
+        signed_in, multi_user, library_count: directory.pinned_count() as i64,
+        auto_sign_in: pending.auto_sign_in.as_ref().map_or_else(|| sess.auto_sign_in(), |(value, _)| *value),
+        trailer_autoplay: pending.trailer.as_ref().map_or_else(|| sess.trailer_autoplay(), |(value, _)| *value),
+        language: nj_platform::i18n::saved_preference(),
+        plaintext: if signed_in { plaintext_inputs(sess, &mut pending.plaintext) } else { Vec::new() },
+        ui_rows,
+        ui: ui_rows.iter().map(|r| pending.ui.shown(&sess.ui_prefs, r)).collect(),
+    }
+}
+
+/// A category's page as a [`Form`], built from plain arguments rather than `&self` - see
+/// [`CategoryInputs`]. Each category's own rows first, then its UI preference rows; the root lists
+/// the category only when this holds a row. Reordering a page is moving a line here.
+fn category_form(category: SettingsCategory, inputs: &CategoryInputs) -> Form<RowId, Action, SettingsPage> {
+    use nj_platform::i18n::msg;
+    use SettingsCategory as C;
+    let signed_in = inputs.signed_in;
+    let door = |title: &str, detail: &str| Row::new(title).detail(detail).chevron(true);
+    let mut main = FormSection::new("");
+    let mut plaintext = FormSection::new(msg::settings_plaintext_section()).visible(false);
+    match category {
+        C::Display => {
+            main = main.item(RowId::Language, RowKind::Nav(SettingsPage::Language), Action::Door,
+                door(msg::settings_language_title(), msg::settings_language_detail()).value(preference_name(inputs.language)));
+        }
+        // The switch governs the whole app: Home's shelves, the sidebar and the Library's Sources.
+        C::Home => {
+            main = main.item_if(signed_in, RowId::Favourites, RowKind::Nav(SettingsPage::Favourites), Action::Door,
+                door(msg::settings_libraries_title(), msg::settings_libraries_detail())
+                    .value(msg::settings_libraries_count(inputs.library_count)));
+        }
+        C::Details => {
+            main = main.item_if(signed_in, RowId::TrailerAutoplay, RowKind::Toggle, Action::TrailerAutoplay,
+                Row::new(msg::settings_trailers_title()).detail(msg::settings_trailers_detail()).toggle(inputs.trailer_autoplay));
+        }
+        C::Controls => {
+            main = main.item(RowId::RootBack, RowKind::Nav(SettingsPage::RootBack), Action::Door,
+                door(msg::settings_root_back_title(), msg::settings_root_back_detail()));
+        }
+        C::Account => {
+            main = main.item_if(signed_in && inputs.multi_user, RowId::AutoSignIn, RowKind::Toggle, Action::AutoSignIn,
+                Row::new(msg::settings_auto_sign_in_title()).detail(msg::settings_auto_sign_in_detail()).toggle(inputs.auto_sign_in));
+            let has_plaintext = signed_in && !inputs.plaintext.is_empty();
+            plaintext = plaintext.visible(has_plaintext);
+            for (i, row) in inputs.plaintext.iter().enumerate().filter(|_| has_plaintext) {
+                let label = Row::new(&row.name);
+                let label = if row.named { label.server_label() } else { label };
+                plaintext = plaintext.item_keyed(
+                    RowId::Plaintext(row.machine.clone()),
+                    RowKey(PLAINTEXT_KEY_BASE + i as u32),
+                    RowKind::Toggle,
+                    Action::Plaintext(row.machine.clone()),
+                    label.detail(plaintext_question::settings_detail(row.on, row.connected)).toggle(row.on),
+                );
+            }
+        }
+        C::About => {
+            main = main
+                .item(RowId::Privacy, RowKind::Nav(SettingsPage::Privacy), Action::Door,
+                    door(msg::settings_privacy_title(), msg::settings_privacy_detail()))
+                .item(RowId::Legal, RowKind::Nav(SettingsPage::Legal), Action::Door,
+                    door(msg::settings_legal_title(), msg::settings_legal_detail()))
+                .item(RowId::About, RowKind::Nav(SettingsPage::About), Action::Door,
+                    door(msg::settings_about_title(), msg::settings_about_detail()));
+        }
+        C::Layout | C::Sidebar | C::Osd | C::Player | C::Subtitles | C::Performance | C::Plugins | C::Libraries => {}
+    }
+    for (i, row) in super::ui_pref_rows::rows_in(inputs.ui_rows, category) {
+        let action = if row.choice().is_some() { Action::Door } else { Action::UiToggle(row.key) };
+        main = main.item_keyed(RowId::Ui(row.key), RowKey(UI_KEY_BASE + i as u32), row.activation(), action,
+            row.table_row(&inputs.ui[i]));
+    }
+    Form::new().section(main).section(plaintext)
+}
+
+/// One category's page: its rows in the content panel, the Account page's unencrypted-connection
+/// question over them.
+pub(crate) struct CategoryPage {
+    entry: EntryId,
+    category: SettingsCategory,
+    form: FormTable<RowId, Action, SettingsPage>,
+    state: CategoryState,
+    session_watch: crate::catalog::session::VisibleSessionWatch,
+    session_snapshot: std::sync::Arc<crate::catalog::session::Session>,
+    pending: Pending,
+    /// The UI preference rows' table ([`UI_PREF_ROWS`]; a test's own).
+    ui_rows: &'static [UiPrefRow],
+    /// The servers the signed-in account answered the plaintext question for, then the ones
+    /// discovery offers it for and nobody has answered, by row - the `(machine_id, allowed)` each
+    /// switch shows.
+    plaintext_rows: Vec<(String, bool)>,
+    /// The shared question (`screens::plaintext_question`), asked when a switch is turned ON.
+    alert: PlaintextAlert,
+    /// `plex::grant::revision` as last read - an offer or an answer landing rebuilds the rows.
+    grant_seen: u64,
+}
+
+struct CategoryState {
+    category: SettingsCategory,
+    /// The selected row's focus key - an identity, not a position.
+    sel: RowKey,
+    auto_sign_in: bool,
+    trailer_autoplay: bool,
+    language: nj_platform::i18n::Preference,
+    /// Each unencrypted-connection switch, in row order.
+    plaintext: Vec<bool>,
+    /// Each UI preference row's shown value, in row order.
+    ui: Vec<u8>,
+}
+
+impl LogicalState for CategoryState {
+    fn write(&self, w: &mut Canon) {
+        w.u8(self.category as u8).u32(self.sel.0).bool(self.auto_sign_in).bool(self.trailer_autoplay).str(self.language.tag());
+        w.seq(self.plaintext.len());
+        for &on in &self.plaintext {
+            w.bool(on);
+        }
+        w.seq(self.ui.len());
+        for &v in &self.ui {
+            w.u8(v);
+        }
+    }
+    fn probe(&self, out: &mut String) {
+        out.push_str(&format!(
+            "category {} sel={} auto_sign_in={} trailer_autoplay={} language={}",
+            self.category.word(), self.sel.0, self.auto_sign_in, self.trailer_autoplay, self.language.tag()
+        ));
+        if !self.plaintext.is_empty() {
+            out.push_str(&format!(" plaintext={:?}", self.plaintext));
+        }
+        if !self.ui.is_empty() {
+            out.push_str(&format!(" ui={:?}", self.ui));
+        }
+    }
+}
+
+impl CategoryPage {
+    fn new(entry: EntryId, category: SettingsCategory, directory: crate::stores::browse::DirectoryView<'_>) -> Self {
+        Self::with_ui_rows(entry, category, directory, UI_PREF_ROWS)
+    }
+
+    fn with_ui_rows(entry: EntryId, category: SettingsCategory, directory: crate::stores::browse::DirectoryView<'_>,
+        ui_rows: &'static [UiPrefRow]) -> Self {
+        let mut s = Self {
+            entry,
+            category,
+            form: FormTable::new(super::registry::BAND),
+            session_watch: Default::default(),
+            session_snapshot: Default::default(),
+            pending: Pending::default(),
+            ui_rows,
+            plaintext_rows: Vec::new(),
+            alert: PlaintextAlert::new(ALERT_GROUP, super::registry::ALERT, super::registry::ALERT + 1),
+            grant_seen: crate::catalog::grant::revision(),
+            state: CategoryState {
+                category,
+                sel: RowKey(0),
+                auto_sign_in: false,
+                trailer_autoplay: true,
+                language: nj_platform::i18n::Preference::System,
+                plaintext: Vec::new(),
+                ui: Vec::new(),
+            },
+        };
+        s.rebuild(directory);
+        s
+    }
+
+    /// Re-derive the rows from the session, keeping focus on the row it is on BY IDENTITY (a
+    /// vanished row falls to its next, else previous, neighbour - `FormTable::set`).
+    fn rebuild(&mut self, directory: crate::stores::browse::DirectoryView<'_>) {
+        if let Some(snapshot) = crate::catalog::session::peek_settled() {
+            self.session_snapshot = snapshot;
+        }
+        let inputs = category_inputs(&self.session_snapshot, directory, &mut self.pending, self.ui_rows);
+        self.plaintext_rows = inputs.plaintext.iter().map(|r| (r.machine.0.clone(), r.on)).collect();
+        self.state.plaintext = inputs.plaintext.iter().map(|r| r.on).collect();
+        self.state.auto_sign_in = inputs.auto_sign_in;
+        self.state.trailer_autoplay = inputs.trailer_autoplay;
+        self.state.language = inputs.language;
+        let listed: Vec<usize> = super::ui_pref_rows::rows_in(self.ui_rows, self.category).map(|(i, _)| i).collect();
+        self.state.ui = listed.iter().map(|&i| (self.ui_rows[i].get)(&inputs.ui[i])).collect();
+        let keep = self.form.selected_id().cloned();
+        super::family::style_page_table(&mut self.form.table);
+        self.form.set(category_form(self.category, &inputs), keep.as_ref());
+        self.form.table.list_focused = true;
+        if let Some(key) = self.form.key_at(self.form.table.sel.max(0) as usize) {
+            self.state.sel = key;
+        }
+    }
+
+    fn view(&self) -> TableScreen<'_> {
+        TableScreen::new(Header::new(RouteLayout::panel(), Some(nj_platform::i18n::msg::settings_title()),
+            self.category.title(), self.category.detail()), &self.form.table, GroupId(0), self.entry).keyed(&self.form)
+    }
+
     /// Activate the row whose focus key is `key` (an `Activate` element or the RIGHT rule's).
     fn activate(&mut self, key: u32, directory: crate::stores::browse::DirectoryView<'_>,
         fx: &mut Effects<'_, InnerHost>) {
@@ -1454,7 +1653,7 @@ impl RootPage {
                 let on = !self.state.auto_sign_in;
                 if let Ok(ticket) = crate::catalog::session::queue_update_ticket(move |current|
                     (current.auto_sign_in() != on).then(|| current.with_auto_sign_in(on))) {
-                    self.pending_auto = Some((on, ticket));
+                    self.pending.auto_sign_in = Some((on, ticket));
                 }
                 self.rebuild(directory);
             }
@@ -1462,9 +1661,16 @@ impl RootPage {
                 let on = !self.state.trailer_autoplay;
                 if let Ok(ticket) = crate::catalog::session::queue_update_ticket(move |current|
                     (current.trailer_autoplay() != on).then(|| current.with_trailer_autoplay(on))) {
-                    self.pending_trailer = Some((on, ticket));
+                    self.pending.trailer = Some((on, ticket));
                 }
                 self.rebuild(directory);
+            }
+            Action::UiToggle(key) => {
+                let Some(row) = self.ui_rows.iter().find(|r| r.key == key) else { return };
+                let command = self.pending.ui.toggle(row, &self.session_snapshot.ui_prefs);
+                fx.push(Fx::App(AppFx::Preferences(command)));
+                self.rebuild(directory);
+                fx.invalidate(Provenance::Input);
             }
             Action::Plaintext(ServerMachineId(machine)) => {
                 use crate::catalog::session::PlaintextChoice;
@@ -1472,7 +1678,7 @@ impl RootPage {
                     return;
                 };
                 // A Jellyfin server: off withdraws its grant at once; on lets the app prove the
-                // server again and reconnect (`app::jf_login::step_plaintext`), with no question —
+                // server again and reconnect (`app::jf_login::step_plaintext`), with no question -
                 // turning the switch on IS the answer.
                 if let Some(answer) = crate::jf::store::plaintext_answers().into_iter()
                     .find(|a| jellyfin_row(&a.server_id, &a.server) == machine) {
@@ -1486,12 +1692,12 @@ impl RootPage {
                     }
                     let roster = crate::jf::store::roster();
                     let _ = nj_base::storage_worker::submit_retained(move || crate::jf::store::persist(&roster));
-                    self.pending_plaintext = Some((machine, !on));
+                    self.pending.plaintext = Some((machine, !on));
                     self.rebuild(directory);
                     return;
                 }
                 if !on {
-                    // ON asks first — the same question the sign-in and the failure read-outs
+                    // ON asks first - the same question the sign-in and the failure read-outs
                     // put, seated on *Not now*; only its *Connect* allows (`alert_answer`).
                     let sid = crate::catalog::id_of_machine(&machine);
                     self.alert.open(&machine, sid, MachineId::Instance(InstanceId(0)), fx);
@@ -1502,15 +1708,13 @@ impl RootPage {
                 nj_base::eventlog::log("settings: unencrypted connections turned off for one server");
                 let account = crate::catalog::grant::account_key(&self.session_snapshot.account_token);
                 if crate::catalog::grant::record(&account, &machine, PlaintextChoice::Revoked).is_ok() {
-                    self.pending_plaintext = Some((machine, false));
+                    self.pending.plaintext = Some((machine, false));
                 }
                 self.rebuild(directory);
             }
         }
     }
-}
 
-impl RootPage {
     /// The question was answered: send the one command it became (a *Connect* shows the switch
     /// on at once; Session records it and re-finds the server), and hand focus back to the table.
     fn alert_answer(&mut self, cmd: Option<crate::auth::SessionCmd>, directory: crate::stores::browse::DirectoryView<'_>,
@@ -1518,7 +1722,7 @@ impl RootPage {
         if let Some(cmd) = cmd {
             if let crate::auth::SessionCmd::AnswerPlaintext { machine_id, choice, .. } = &cmd {
                 if choice.allows() {
-                    self.pending_plaintext = Some((machine_id.clone(), true));
+                    self.pending.plaintext = Some((machine_id.clone(), true));
                 }
             }
             fx.push(Fx::App(super::registry::AppFx::Session(cmd)));
@@ -1529,7 +1733,7 @@ impl RootPage {
     }
 }
 
-impl Machine<InnerHost> for RootPage {
+impl Machine<InnerHost> for CategoryPage {
     type Ev = ScreenEvent<InnerHost>;
     fn step(
         &mut self,
@@ -1552,8 +1756,8 @@ impl Machine<InnerHost> for RootPage {
                 Handled::Yes
             }
             ScreenEvent::Tick(t) => {
-                let mut landed = self.session_watch.changed();
-                for pending in [&mut self.pending_auto, &mut self.pending_trailer] {
+                let mut landed = self.session_watch.changed() | self.pending.ui.poll();
+                for pending in [&mut self.pending.auto_sign_in, &mut self.pending.trailer] {
                     if pending.as_ref().is_some_and(|(_, ticket)| !matches!(ticket.try_recv(),
                         Err(std::sync::mpsc::TryRecvError::Empty))) {
                         // Read AFTER the receipt: the worker may have installed Locked/Blocked
@@ -1578,15 +1782,11 @@ impl Machine<InnerHost> for RootPage {
                     self.alert.withdraw();
                 }
                 self.alert.update(t.dt());
-                if landed { self.rebuild(cx.views); fx.invalidate(nj_machine::present::Provenance::Landing(MachineId::Session)); }
-
-                self.form.table
-                    .update(t.dt(), RouteLayout::panel().menu_table().h);
-                Handled::Yes
-            }
-            ScreenEvent::Cover | ScreenEvent::Uncover => {
-                self.covered = matches!(ev, ScreenEvent::Cover);
-                self.form.table.list_focused = !self.covered;
+                if landed {
+                    self.rebuild(cx.views);
+                    fx.invalidate(nj_machine::present::Provenance::Landing(MachineId::Session));
+                }
+                self.form.table.update(t.dt(), RouteLayout::panel().sectioned_table().h);
                 Handled::Yes
             }
             ScreenEvent::FocusMoved { to, .. } => {
@@ -1601,12 +1801,7 @@ impl Machine<InnerHost> for RootPage {
                 Handled::Yes
             }
             ScreenEvent::Input(nj_machine::machine::InputEvent {
-                kind:
-                    nj_machine::machine::InputKind::Key {
-                        key: Key::Right,
-                        at_edge: true,
-                        ..
-                    },
+                kind: nj_machine::machine::InputKind::Key { key: Key::Right, at_edge: true, .. },
                 ..
             }) => {
                 // rule 8: RIGHT on a row that opens nested content enters it, exactly as OK does
@@ -1620,9 +1815,9 @@ impl Machine<InnerHost> for RootPage {
     }
 }
 
-/// The table's focus, unless the question is open — then its two answers ALONE (a modal traps
-/// focus, §7.3 step 7), exactly as Privacy & data's delete alert.
-impl Focusable<InnerHost> for RootPage {
+/// The table's focus, unless the question is open - then its two answers ALONE (a modal traps
+/// focus, spec 7.3 step 7), exactly as Privacy & data's delete alert.
+impl Focusable<InnerHost> for CategoryPage {
     fn groups(&self, cx: &Cx<'_, InnerHost>, out: &mut Vec<GroupSpec>) {
         if !self.alert.groups(out) {
             Focusable::<InnerHost>::groups(&self.view(), cx, out)
@@ -1663,58 +1858,27 @@ impl Focusable<InnerHost> for RootPage {
     }
 }
 
-impl RootPage {
-    /// The root's draw with its content panel (the header and a focused switch) through `panel`:
-    /// `f.painter` at rest, the surface's parent role while a page pops back to the list, so the
-    /// leaving page's header is never drawn over a full-strength one.
-    fn draw_with_panel(&mut self, f: &mut DrawFrame<'_, '_, InnerHost>, panel: Painter) {
-        let layout = RouteLayout::panel();
-        layout.draw_menu_ground(f.painter);
-        if self.covered {
-            // beside a pushed page: the list alone, its category marked active; no stops (the
-            // surface does not take them from a covered root either)
-            self.form.table.draw(f.painter, layout.menu_table(), f.measure);
-            return;
-        }
-        let mut v = self.view();
-        v.header.paint(panel, f.measure);
-        let frame = v.table.frame;
-        crate::ui::screen::Part::<InnerHost>::draw(&mut v.table, f, frame);
-        // a category button carries no control: a focused switch's state is the panel's, under
-        // its header, as Litefin's pill with its word
-        let sel = self.form.table.sel.max(0) as usize;
-        if let Some(on) = self.form.table.sections.iter().flat_map(|s| s.rows.iter()).nth(sel).and_then(|r| r.toggle) {
-            use crate::ui::table::{draw_switch, SWITCH_H, SWITCH_W};
-            let c = layout.content;
-            let cy = c.y + SWITCH_H;
-            draw_switch(panel, c.x + SWITCH_W, cy, on, 1.0);
-            let word = if on { nj_platform::i18n::msg::widgets_toggle_on() } else { nj_platform::i18n::msg::widgets_toggle_off() };
-            let x = c.x + SWITCH_W + theme::space::SM;
-            crate::ui::text_view::TextView::new(word, theme::size::lf::S22, theme::TEXT_PRIMARY)
-                .max_lines(1)
-                .draw(panel, Rect::new(x, cy - f.measure.cap_h(theme::size::lf::S22) * 0.5, c.x + c.w - x, SWITCH_H));
-        }
-        self.alert.draw(f, self.entry);
-    }
-}
-
-impl Screen<InnerHost> for RootPage {
+impl Screen<InnerHost> for CategoryPage {
     fn name(&self) -> &'static str {
-        word::SETTINGS
+        word::CATEGORY
     }
     fn state(&self) -> &dyn LogicalState {
         &self.state
     }
     fn crumb(&self, _cx: &Cx<'_, InnerHost>) -> Option<Cow<'_, str>> {
-        None
+        Some(Cow::Borrowed(nj_platform::i18n::msg::settings_title()))
     }
     fn prepare(&mut self, _b: &mut Budget, _cx: &Cx<'_, InnerHost>) {}
     fn draw(&mut self, f: &mut DrawFrame<'_, '_, InnerHost>) {
-        let panel = f.painter;
-        self.draw_with_panel(f, panel);
-    }
-    fn as_any_mut(&mut self) -> Option<&mut dyn std::any::Any> {
-        Some(self)
+        let mut v = self.view();
+        if self.form.table.n_rows() == 0 {
+            // a page whose rows all left (signed out under it): its header alone, never the
+            // table's empty-list line
+            v.header.paint(f.painter, f.measure);
+        } else {
+            crate::ui::screen::Part::<InnerHost>::draw(&mut v, f, Rect::FULL);
+        }
+        self.alert.draw(f, self.entry);
     }
     fn render(&self) -> RenderStrategy {
         RenderStrategy::Page
@@ -1883,7 +2047,7 @@ impl LanguagePage {
         } else {
             nj_platform::i18n::msg::settings_language_copy()
         };
-        TableScreen::new(Header::new(RouteLayout::panel(), Some(nj_platform::i18n::msg::settings_title()),
+        TableScreen::new(Header::new(RouteLayout::panel(), Some(super::family::SettingsCategory::Display.title()),
             nj_platform::i18n::msg::settings_language_title(), copy), &self.form.table, GroupId(0), self.entry).keyed(&self.form)
     }
 
@@ -1965,7 +2129,7 @@ crate::focusable_via_view!(LanguagePage, InnerHost, view);
 impl Screen<InnerHost> for LanguagePage {
     fn name(&self) -> &'static str { "language" }
     fn state(&self) -> &dyn LogicalState { &self.state }
-    fn crumb(&self, _cx: &Cx<'_, InnerHost>) -> Option<Cow<'_, str>> { Some(Cow::Borrowed(nj_platform::i18n::msg::settings_title())) }
+    fn crumb(&self, _cx: &Cx<'_, InnerHost>) -> Option<Cow<'_, str>> { Some(Cow::Borrowed(super::family::SettingsCategory::Display.title())) }
     fn prepare(&mut self, _b: &mut Budget, _cx: &Cx<'_, InnerHost>) {}
     fn draw(&mut self, f: &mut DrawFrame<'_, '_, InnerHost>) {
         crate::ui::screen::Part::<InnerHost>::draw(&mut self.view(), f, Rect::FULL);

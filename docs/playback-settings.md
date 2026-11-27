@@ -1,8 +1,12 @@
 # Playback settings
 
-Settings has **Video & playback** and **Audio & subtitles** pages. Quality and Direct Play
-are saved on this television; language preferences are saved to the signed-in Jellyfin user on
-the server and are shared with that user's other Jellyfin clients.
+Settings has **Playback** and **Subtitles** categories (`docs/settings-form.md`, "Categories").
+Playback lists Quality, Direct Play, Next episode, Skip interval, Instant D-pad seeking, Episode
+navigation and Dubbing and voice-over, then the account's audio rows; Subtitles lists Subtitle
+size and position, then the account's subtitle rows. The local rows are saved on this
+television; the account rows are saved to the signed-in Jellyfin user on the server and are
+shared with that user's other Jellyfin clients. The account rows appear once the account loads;
+while it loads or saves only they wait, and the local rows stay usable.
 
 ## Quality and Direct Play
 
@@ -27,8 +31,10 @@ Audio passthrough remains the television's Digital Sound Output setting.
 
 ## Jellyfin user preferences
 
-**Audio & subtitles** edits the six playback fields of the signed-in user's Jellyfin
-`UserConfiguration` (`jf/preferences.rs`, issue #41):
+The account rows edit the six playback fields of the signed-in user's Jellyfin
+`UserConfiguration` (`jf/preferences.rs`, issue #41): the three audio rows on **Playback**, the
+three subtitle rows on **Subtitles**. Each page lists them under its local rows once the account
+answers, and only while a Jellyfin user is signed in:
 
 | Row | Field | Options |
 |---|---|---|
@@ -47,9 +53,9 @@ The values live on the server, per user, so every Jellyfin client of that user s
 nothing of them is stored on the television. Playback reads them from `/Users/Me` at each start
 (`Jf::language_prefs`), so a save applies from the next playback.
 
-The page's first row, **Dubbing and voice-over**, is the exception: Jellyfin has no such field, so
-it is saved on this television (`Session::voice_preference`, captured into `ResolveEnv` at each
-play), its row says so, and the page lists it from the moment it opens, whether or not the account
+**Dubbing and voice-over**, on Playback beside the audio rows, is not a Jellyfin field: it is
+saved on this television (`Session::voice_preference`, captured into `ResolveEnv` at each play),
+and the page lists it with its local rows from the moment it opens, whether or not the account
 preferences load. It ranks audio tracks by what their title names (`route::voice_kind`: "lektor
 ai"/"ai lektor" is an AI voice-over, "lektor"/"voice-over" a voice-over, "dubbing" or the word
 "dub" a dub):

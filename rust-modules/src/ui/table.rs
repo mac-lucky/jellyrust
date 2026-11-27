@@ -75,6 +75,11 @@ pub struct Row {
     /// `[icon] [label]` rows). `checked` wins the slot when both are set: a picker's active mark is
     /// state, an action glyph is only decoration.
     pub licon: Option<crate::ui::icons::Icon>,
+    /// A leading MARK beside the label, Litefin's category icon (`docs/litefin-look.md` 9): the
+    /// first glyph (the outline) idle, the second (the filled cut) while the row is focused or is
+    /// the list's active selection. Its own column ([`ICON_W`] and [`ICON_GAP`]), not the check
+    /// column; a row without one draws and lays out exactly as before it existed.
+    pub icon: Option<(crate::ui::icons::Icon, crate::ui::icons::Icon)>,
     pub dim: bool, // render dimmer (unavailable / de-emphasised)
     /// A **non-selectable hairline** that groups the rows above it from the rows below (the item
     /// menu's navigation-vs-state divider). It occupies a global row index like any other row, but
@@ -109,6 +114,7 @@ impl Row {
             value_dim: false,
             ticon: None,
             licon: None,
+            icon: None,
             dim: false,
             sep: false,
             destructive: false,
@@ -211,6 +217,15 @@ impl Row {
     pub fn licon(mut self, i: crate::ui::icons::Icon) -> Self {
         self.licon = Some(i);
         self
+    }
+    /// Give the row a leading mark - see [`Row::icon`].
+    pub fn icon(mut self, idle: crate::ui::icons::Icon, lit: crate::ui::icons::Icon) -> Self {
+        self.icon = Some((idle, lit));
+        self
+    }
+    /// The [`Row::icon`] glyph to draw: the filled cut when `lit` (focused or active).
+    fn mark(&self, lit: bool) -> Option<crate::ui::icons::Icon> {
+        self.icon.map(|(idle, filled)| if lit { filled } else { idle })
     }
     pub fn dim(mut self, v: bool) -> Self {
         self.dim = v;
@@ -394,6 +409,10 @@ pub const MENU_MIN_W: f32 = 300.0;
 pub const MENU_MAX_W: f32 = 650.0;
 const CHECK_W: f32 = 32.0; // leading check column
 const GAP: f32 = 16.0; // check→label gap
+/// A [`Row::icon`] mark's square, and the air between it and the label (Litefin's `.menu-icon`:
+/// 26 by 26, margin-right 14).
+const ICON_W: f32 = 26.0;
+const ICON_GAP: f32 = 14.0;
 /// Focused-row pill corner radius. `pub` for the [`ROW_H`] caller shape.
 pub const PILL_RAD: f32 = 18.0;
 /// Pill inset from the row's top/bottom. `pub` for the [`ROW_H`] caller shape.
@@ -1354,8 +1373,11 @@ impl TableView {
     /// The leading check column plus its gap to the label: always reserved in Classic, and in the
     /// Litefin styles only when some row wears a mark there.
     fn lead_w(&self) -> f32 {
-        let marked = || self.sections.iter().flat_map(|s| s.rows.iter()).any(|r| r.checked || r.licon.is_some());
-        if self.m().lead_always || marked() { CHECK_W + GAP } else { 0.0 }
+        let rows = || self.sections.iter().flat_map(|s| s.rows.iter());
+        let marked = || rows().any(|r| r.checked || r.licon.is_some());
+        let check = if self.m().lead_always || marked() { CHECK_W + GAP } else { 0.0 };
+        let icon = if rows().any(|r| r.icon.is_some()) { ICON_W + ICON_GAP } else { 0.0 };
+        check.max(icon)
     }
 
     /// The word a row's trailing slot shows in THIS table: [`Row::readout`], except that a style
@@ -1933,6 +1955,9 @@ impl TableView {
                 let cs = 26.0f32;
                 let cr = Rect::new(content_x + (CHECK_W - cs) * 0.5, cyc - cs * 0.5, cs, cs);
                 crate::ui::icons::draw(p, li, cr, base);
+            } else if let Some(glyph) = row.mark(focused || active.is_some()) {
+                // the filled cut wherever the row is lit: focused, or the list's active selection
+                crate::ui::icons::draw(p, glyph, Rect::new(content_x, cyc - ICON_W * 0.5, ICON_W, ICON_W), base);
             }
             // trailing accessory (SVG)
             let mut trailing = 0.0f32;
@@ -2698,6 +2723,44 @@ mod tests {
         assert!(t.row_opens(0), "a hidden chevron still opens its page (RIGHT, rule 8)");
         assert_eq!(MENU.active.map(|(fill, _)| fill), Some(theme::SELECTED_FILL));
         assert_eq!(CLASSIC.active, None, "a Classic list that loses focus marks nothing");
+    }
+
+    /// **A category's icon** (9 Left category list, `.menu-icon`): a row with a mark lays its label
+    /// out after the 26px icon and its 14px gap, the outline drawn idle and the filled cut while
+    /// the row is focused or active; a Menu table without one keeps today's geometry exactly.
+    #[test]
+    fn a_menu_row_with_an_icon_lays_its_label_after_the_icon() {
+        use crate::ui::fixture::FixtureMeasure as M;
+        use crate::ui::icons::Icon;
+        let frame = Rect::new(0.0, 0.0, 380.0, 400.0);
+        let label_x = |t: &TableView, label: &str| {
+            let runs = crate::ui::draw_census::capture_runs(|| t.draw(Painter::recording(), frame, &M));
+            runs.into_iter().find(|r| r.text == label).map(|r| r.at.x).expect("the label is drawn")
+        };
+        let menu = |rows: Vec<Row>| {
+            let mut t = TableView::new();
+            t.set_style(TableStyle::Menu);
+            t.set_sections(vec![rows.into_iter().fold(Section::new(""), Section::row)], 0, false);
+            t
+        };
+        let plain = menu(vec![Row::new("Display"), Row::new("About")]);
+        assert_eq!(plain.lead_w(), 0.0, "no icon: no lead column");
+        assert_eq!(label_x(&plain, "About"), frame.x + MENU.side + MENU.pad, "the label starts at the padding");
+        assert_eq!(plain.row_columns(&plain.sections[0].rows[0], frame.w, &M).label_w,
+            frame.w - 2.0 * (MENU.side + MENU.pad), "the label column is the whole content width");
+        assert_eq!((plain.row_height(0), plain.measured_height()), (MENU.row_h, 2.0 * MENU.row_h));
+
+        let mut iconed = menu(vec![Row::new("Display").icon(Icon::Display, Icon::DisplayFill),
+            Row::new("About").icon(Icon::About, Icon::AboutFill)]);
+        assert_eq!(iconed.lead_w(), ICON_W + ICON_GAP);
+        assert_eq!(label_x(&iconed, "About"), frame.x + MENU.side + MENU.pad + ICON_W + ICON_GAP, "the label follows the icon");
+        assert_eq!(iconed.row_columns(&iconed.sections[0].rows[0], frame.w, &M).label_w,
+            frame.w - 2.0 * (MENU.side + MENU.pad) - ICON_W - ICON_GAP);
+        assert_eq!((iconed.row_height(0), iconed.measured_height()), (MENU.row_h, 2.0 * MENU.row_h), "an icon adds no height");
+        let row = &iconed.sections[0].rows[1];
+        assert_eq!((row.mark(false), row.mark(true)), (Some(Icon::About), Some(Icon::AboutFill)), "outline idle, filled lit");
+        iconed.list_focused = false;
+        assert_eq!(label_x(&iconed, "Display"), frame.x + MENU.side + MENU.pad + ICON_W + ICON_GAP, "the active row too");
     }
 
     /// **Litefin's track menu** (10 Track menus): the section header is the menu's title, kept in

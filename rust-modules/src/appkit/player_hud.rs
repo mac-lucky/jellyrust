@@ -1,5 +1,5 @@
 //! The player OSD, as Litefin draws it (`docs/litefin-look.md` 10): a header with the title and
-//! the 24-hour clock, the controls row (transport on the left, "Ends at", tracks / chapters /
+//! the clock (in the viewer's time format), the controls row (transport on the left, "Ends at", tracks / chapters /
 //! settings on the right) above the seek row, each on its own black gradient. Composed from retui
 //! widgets (`TransportButton`, `OsdPill`, `Spinner`, the figure read-outs) drawn through a
 //! `Painter`, reading the live playback state via crate::player (TX + playpos_ns/duration_ns). The
@@ -1240,9 +1240,18 @@ pub(crate) fn osd_time(ns: i64, of_ns: i64) -> String {
     }
 }
 
-/// `HH:MM`, 24-hour (`player:timeFormat=24h` on both TVs, `docs/litefin-look.md` 0).
-fn clock_24h(minutes: u32) -> String {
-    format!("{:02}:{:02}", minutes / 60 % 24, minutes % 60)
+/// The OSD clock at `now_secs` past local midnight, in the viewer's time format (`ui_prefs`):
+/// `None` while the format hides it.
+fn osd_clock(format: crate::catalog::session::TimeFormat, now_secs: Option<u32>) -> Option<String> {
+    now_secs.and_then(|s| format.clock(s / 60))
+}
+
+/// "Ends at" for an item at `pos_ns` of `dur_ns`, in the same format as the clock beside it:
+/// `None` while the format hides the clock, and until the duration is known.
+fn ends_at_text(format: crate::catalog::session::TimeFormat, now_secs: Option<u32>, pos_ns: i64, dur_ns: i64) -> Option<String> {
+    now_secs.and_then(|s| ends_at_minutes(s, pos_ns, dur_ns))
+        .and_then(|m| format.clock(m))
+        .map(|t| nj_platform::i18n::msg::player_osd_ends_at(&t))
 }
 
 /// **Seconds past local midnight on the television's clock** — the OSD clock and "Ends at".
@@ -1373,7 +1382,7 @@ fn header_runs(n: Option<&crate::metadata::NowPlaying>, title: &str, context: &s
     (n.title.clone(), secondary)
 }
 
-/// The header: gradient, title runs on the left, the 24-hour clock on the right. No back button
+/// The header: gradient, title runs on the left, the clock (if shown) on the right. No back button
 /// (`osdHideBackButton` on TV) and the text title, not the logo (`osdShowLogo` off).
 fn draw_header(p: Painter, main: &str, secondary: &str, clock: Option<&str>, measure: &dyn nj_machine::machine::Measure) {
     p.rect(Rect::new(0.0, 0.0, SCR_W, HEADER_H), 0.0, osd::GRADIENT_FROM, osd::GRADIENT_TO, 0.0);
@@ -1624,8 +1633,10 @@ pub(crate) fn draw_hud(
     let p = Painter::root().alpha(alpha);
     draw_scrim(p);
     let secs = local_seconds();
+    let format = crate::catalog::session::peek().ui_prefs.time_format;
     let (main, secondary) = header_title(ps, meta);
-    draw_header(p, &main, &secondary, secs.map(|s| clock_24h(s / 60)).as_deref(), measure);
+    // a hidden clock gives the title the header's full width
+    draw_header(p, &main, &secondary, osd_clock(format, secs).as_deref(), measure);
     if !transport {
         preview.release();
         return;
@@ -1637,8 +1648,7 @@ pub(crate) fn draw_hud(
         ControlSlot::UpNext(_) => crate::appkit::up_next::draw(ps, row, up, p, focus == 1, btn, now, measure),
         ControlSlot::Skip(pr) => crate::appkit::skip_pill::draw(row, p, pr, focus == 1, measure),
         ControlSlot::Discs(c) => {
-            let ends_at = secs.and_then(|s| ends_at_minutes(s, bar.pos_ns, bar.dur_ns))
-                .map(|m| nj_platform::i18n::msg::player_osd_ends_at(&clock_24h(m)));
+            let ends_at = ends_at_text(format, secs, bar.pos_ns, bar.dur_ns);
             draw_controls(p, row, c, (focus == 1).then_some(btn), crate::player::TX.paused.load(Relaxed),
                 crate::route::cur_sub_sid(ps) != 0, ends_at.as_deref());
         }
@@ -1690,14 +1700,34 @@ mod tests {
         assert_eq!(osd_time(1_955 * s, 9_010 * s), "0:32:35");
         assert_eq!(osd_time(9_010 * s, 9_010 * s), "2:30:10");
         assert_eq!(osd_time(-5 * s, 60 * s), "00:00");
-        assert_eq!(clock_24h(0), "00:00");
-        assert_eq!(clock_24h(21 * 60 + 5), "21:05");
+        assert_eq!(osd_clock(crate::catalog::session::TimeFormat::H24, Some(0)).as_deref(), Some("00:00"));
+        assert_eq!(osd_clock(crate::catalog::session::TimeFormat::H24, Some((21 * 60 + 5) * 60 + 59)).as_deref(), Some("21:05"));
         assert_eq!(ends_at_minutes((23 * 60 + 50) * 60, 0, 30 * 60 * s), Some(20), "past midnight");
         assert_eq!(ends_at_minutes(600 * 60, 50 * 60 * s, 30 * 60 * s), Some(600), "a finished item ends now");
         let at = |h: u32, m: u32, sec: u32| (h * 60 + m) * 60 + sec;
         assert_eq!(ends_at_minutes(at(20, 59, 50), 0, 620 * s), Some(21 * 60 + 10),
             "20:59:50 with 10:20 left ends 21:10:10, not 21:09");
         assert_eq!(ends_at_minutes(at(20, 59, 50), 0, 0), None, "no duration yet: no Ends at");
+    }
+
+    /// The viewer's time format reaches the OSD: 12-hour reads `1:06 PM` for the clock and its
+    /// "Ends at", and Hide leaves neither (the header title then takes the clock's width and the
+    /// controls row draws no text after its left group).
+    #[test]
+    fn the_osd_clock_and_ends_at_follow_the_time_format() {
+        use crate::catalog::session::TimeFormat;
+        let _language = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
+        let s = 1_000_000_000i64;
+        let now = Some((13 * 60 + 6) * 60);
+        assert_eq!(osd_clock(TimeFormat::H24, now).as_deref(), Some("13:06"));
+        assert_eq!(osd_clock(TimeFormat::H12, now).as_deref(), Some("1:06 PM"));
+        assert_eq!(osd_clock(TimeFormat::None, now), None);
+        assert_eq!(ends_at_text(TimeFormat::H24, now, 0, 30 * 60 * s), Some(nj_platform::i18n::msg::player_osd_ends_at("13:36")));
+        assert_eq!(ends_at_text(TimeFormat::H12, now, 0, 30 * 60 * s), Some(nj_platform::i18n::msg::player_osd_ends_at("1:36 PM")));
+        assert_eq!(ends_at_text(TimeFormat::H12, Some((23 * 60 + 50) * 60), 0, 30 * 60 * s),
+            Some(nj_platform::i18n::msg::player_osd_ends_at("12:20 AM")), "past midnight");
+        assert_eq!(ends_at_text(TimeFormat::None, now, 0, 30 * 60 * s), None, "hidden with the clock");
+        assert_eq!(ends_at_text(TimeFormat::H24, now, 0, 0), None, "no duration yet");
     }
 
     /// The controls row (10): the left group from the OSD's edge, 11.52 apart with the play circle

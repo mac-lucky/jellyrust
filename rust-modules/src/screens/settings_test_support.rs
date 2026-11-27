@@ -106,10 +106,9 @@ impl Screen<InnerHost> for DrawProbe {
     fn render(&self) -> RenderStrategy { RenderStrategy::Page }
 }
 
-/// **Tests mounting a real root page need a scratch session, because `RootPage::rebuild` asks
-/// whether this television is signed in and the row set DEPENDS ON THE ANSWER** — signed in, a `Libraries`
-/// section with *Favorite libraries* is prepended, so row 1 stops being *Legal notices* and
-/// becomes *Privacy & data*. Without the redirect that question is answered by whatever
+/// **Tests mounting a real root or category page need a scratch session, because `rebuild` asks
+/// whether this television is signed in and the row set DEPENDS ON THE ANSWER** - signed in, the
+/// root lists Home, Details and Account, so the second category stops being Playback. Without the redirect that question is answered by whatever
 /// `auth.json` happens to be on the machine running `make check`, so the two tests below that
 /// press row 1 passed on a runner and failed on the maintainer's own Mac — a real signal that
 /// reads exactly like flakiness. `session::TempSession` writes a file with no account token
@@ -156,20 +155,48 @@ pub(super) fn multi_user_session(tag: &str) -> crate::catalog::session::TempSess
     t
 }
 
-/// The focus element (the `RowKey` number) of a root row: rows are addressed by identity, never
-/// by their position in the table. Not for `RootId::Plaintext`, whose key is its position.
-pub(super) fn root_key(id: RootId) -> u32 {
+/// The focus element (the `RowKey` number) of a category's row on the root: rows are addressed by
+/// identity, never by their position in the table.
+pub(super) fn cat_key(c: SettingsCategory) -> u32 {
+    c.key().0
+}
+
+/// The focus element of a category page's row. Not for `RowId::Plaintext` or `RowId::Ui`, whose
+/// key is a base plus a position.
+pub(super) fn row_key(id: RowId) -> u32 {
     id.key().0
 }
 
-/// Park the root's focus on `id` the way the engine would (`FocusMoved` to the row's key).
-pub(super) fn select_root(page: &mut RootPage, id: RootId) {
-    let entry = page.entry;
-    let mut out = Vec::new();
-    let mut present = nj_machine::present::Present::new();
-    let mut fx = Effects::new(&mut out, MachineId::Session, &mut present);
-    let to = FocusKey { entry, elem: root_key(id) };
-    page.step(&ScreenEvent::FocusMoved { from: None, to, by: crate::ui::screen::By::Dir }, &cx(None), &mut fx);
+/// A surface booted at `page` (its trail: root, then the category, then the page) and mounted.
+pub(super) fn surface_at(page: SettingsPage) -> RouteSurface {
+    let mut s = RouteSurface::new(EntryId(0), InstanceId(0), Family::Settings, page,
+        crate::catalog_fetch::HubsSnapshot::empty_for_test().view());
+    step(&mut s, ScreenEvent::Mount, None);
+    s
+}
+
+/// Focus `elem` on the surface's top page and press OK on it, as the engine would.
+pub(super) fn press(s: &mut RouteSurface, elem: u32) -> Vec<Stamped<InnerHost>> {
+    let entry = s.entry;
+    let to = FocusKey { entry, elem };
+    step(s, ScreenEvent::FocusMoved { from: None, to, by: crate::ui::screen::By::Dir }, Some(to));
+    step(s, ScreenEvent::Activate(elem), Some(to))
+}
+
+/// The focus target the surface's last re-seat asked for, among `out`.
+pub(super) fn reseat_of(out: &[Stamped<InnerHost>]) -> Option<FocusTarget<u32>> {
+    out.iter().find_map(|st| match &st.fx {
+        Fx::Deliver(_, Delivery::Screen(ScreenEvent::Enter(Enter::Fresh { focus }))) => Some(*focus),
+        _ => None,
+    })
+}
+
+/// The element the surface's last re-seat named, when it named one.
+pub(super) fn reseat_elem(out: &[Stamped<InnerHost>]) -> Option<FocusKey<u32>> {
+    match reseat_of(out) {
+        Some(FocusTarget::Elem(k)) => Some(k),
+        _ => None,
+    }
 }
 
 /// Run the push spring to rest on 16 ms frames — bounded, so a spring that never settles

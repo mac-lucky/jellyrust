@@ -106,9 +106,8 @@ The bullets below are the design, written before the migration. `family::table_f
   write; stale-request recovery as today. Crumb = parent kind title, title = field title (as
   preferences.rs:125 today). Added to the mounter, page ids/words, canon encoding and the recorded
   shape (family.rs:89, settings.rs:433).
-- Parent refresh: a picker's durable write bumps a preferences revision (plex/account/
-  preferences.rs) that the parent Playback / Audio & Subtitles page observes and reloads on;
-  `Enter` alone only does the initial load today (preferences.rs:452,463). Test: after BACK the
+- Parent refresh: a picker's durable write publishes the confirmed snapshot that the parent
+  Playback or Subtitles page adopts on its `Enter` (`Txn::adopt_shared`). Test: after BACK the
   parent readout shows the committed value.
 - `PreferencesPage`'s `picker_table`, `submenu`, `leaving`, `state.picker` are DELETED. No page
   in the family owns a `RoutePush` except the family itself (structural test/grep gate).
@@ -146,3 +145,28 @@ The bullets below are the design, written before the migration. `family::table_f
 4. Language, Legal index, Consent controls, Item / Account / More menus on FormTable.
 5. Track menu and Source list (note/separator slots); delete every remaining parallel
    action/target vector.
+
+## Categories
+
+The Settings root is Litefin's category list (`docs/litefin-look.md` 9): `SettingsCategory`
+(`screens/family.rs`) in Litefin's order, each a `Nav` row with its icon pair (`Row::icon`) onto
+`SettingsPage::Category(c)`. The root lists a category only while its page has a row to show
+(`listed_categories` builds each page's form and asks), so a category nobody has given a row yet
+stays hidden with no edit to the root.
+
+- Playback and Subtitles mount `screens::preferences::PreferencesPage` (the local fields first,
+  then the Jellyfin user's once the account answers, only while one is signed in); every other
+  category mounts `screens::settings::CategoryPage`, whose rows `category_form` declares per
+  category: Display (Language), Home (Favourite libraries), Details (trailer autoplay),
+  Controls (Back on Home), Account (Automatically Sign In, the unencrypted-connection switches)
+  and About (Privacy & data, Legal notices, About JellyRust).
+- Local look-and-feel settings live in ONE session field, `UiPrefs`
+  (`catalog/session/ui_prefs.rs`, whose module doc is the recipe for a new one), and reach every
+  category page through one table, `screens::ui_pref_rows::UI_PREF_ROWS`: a Choice row opens the
+  shared picker (`PickerKind::Ui(key)`), a Toggle row flips in place, and both write through
+  `PreferenceCmd::Ui`. The first is the time format (Display).
+- A page's parent is `SettingsPage::parent` (a picker's, `PickerKind::parent`), which a boot
+  target's trail walks: `nativejelly-settings=<value>` (`SettingsPage::boot_target`) takes every
+  value a release accepted, `cat-<category>` for each category and `picker-<key>` for a UI
+  preference's picker, and BACK from it returns along that chain to the row each page was opened
+  from.

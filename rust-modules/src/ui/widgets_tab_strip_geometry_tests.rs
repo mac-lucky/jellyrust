@@ -71,14 +71,6 @@ fn the_rail_sits_where_litefin_puts_it() {
     assert_eq!(rail_popover_rect(rail_item_rect(0, 4), 40).y, 10.0);
 }
 
-#[test]
-fn the_clock_reads_24_hours_zero_padded() {
-    assert_eq!(clock_text(0), "00:00");
-    assert_eq!(clock_text(9 * 60 + 5), "09:05");
-    assert_eq!(clock_text(23 * 60 + 59), "23:59");
-    assert_eq!(clock_text(24 * 60 + 1), "00:01", "a day wraps");
-}
-
 /// **The rail animates while focus moves and asks for nothing at rest** (the two tests
 /// `ui/CLAUDE.md` owes anything that animates): the squircle pop, the label pill and the popover's
 /// opening all ride its springs, so they report through `nj_machine::idle` exactly while one is

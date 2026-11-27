@@ -59,39 +59,150 @@ pub(crate) fn pre_home_ground(hubs: crate::catalog_fetch::HubsView<'_>) -> Sessi
         watch: Default::default(), from_session: live.is_none(), seed }
 }
 
-/// A page of the surface's own stack (§6.2: root → Privacy | Legal | Favourites → Document).
+/// **The Settings root's categories, in Litefin's order** (`docs/litefin-look.md` 9). The number
+/// is the category's hashed code (`SettingsPage::Category`'s logical state): append only, never
+/// renumber. The root lists a category only while its page has a row to show.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum SettingsCategory {
+    Display = 0,
+    Layout = 1,
+    Home = 2,
+    Details = 3,
+    Sidebar = 4,
+    Osd = 5,
+    Player = 6,
+    Subtitles = 7,
+    Performance = 8,
+    Controls = 9,
+    Plugins = 10,
+    Account = 11,
+    Libraries = 12,
+    About = 13,
+}
+
+impl SettingsCategory {
+    /// Every category, in the order the root lists them.
+    pub(crate) const ALL: [Self; 14] = [
+        Self::Display, Self::Layout, Self::Home, Self::Details, Self::Sidebar, Self::Osd,
+        Self::Player, Self::Subtitles, Self::Performance, Self::Controls, Self::Plugins,
+        Self::Account, Self::Libraries, Self::About,
+    ];
+
+    /// The word a boot target names it by (`nativejelly-settings=cat-<word>`) and its probe says.
+    pub(crate) fn word(self) -> &'static str {
+        match self {
+            Self::Display => "display",
+            Self::Layout => "layout",
+            Self::Home => "home",
+            Self::Details => "details",
+            Self::Sidebar => "sidebar",
+            Self::Osd => "osd",
+            Self::Player => "player",
+            Self::Subtitles => "subtitles",
+            Self::Performance => "performance",
+            Self::Controls => "controls",
+            Self::Plugins => "plugins",
+            Self::Account => "account",
+            Self::Libraries => "libraries",
+            Self::About => "about",
+        }
+    }
+
+    pub(crate) fn title(self) -> &'static str {
+        use nj_platform::i18n::msg;
+        match self {
+            Self::Display => msg::settings_category_display(),
+            Self::Layout => msg::settings_category_layout(),
+            Self::Home => msg::settings_category_home(),
+            Self::Details => msg::settings_category_details(),
+            Self::Sidebar => msg::settings_category_sidebar(),
+            Self::Osd => msg::settings_category_osd(),
+            Self::Player => msg::settings_category_player(),
+            Self::Subtitles => msg::settings_category_subtitles(),
+            Self::Performance => msg::settings_category_performance(),
+            Self::Controls => msg::settings_category_controls(),
+            Self::Plugins => msg::settings_category_plugins(),
+            Self::Account => msg::settings_category_account(),
+            Self::Libraries => msg::settings_category_libraries(),
+            Self::About => msg::settings_category_about(),
+        }
+    }
+
+    /// What the category holds: the content panel's subtitle under its title.
+    pub(crate) fn detail(self) -> &'static str {
+        use nj_platform::i18n::msg;
+        match self {
+            Self::Display => msg::settings_category_display_detail(),
+            Self::Layout => msg::settings_category_layout_detail(),
+            Self::Home => msg::settings_category_home_detail(),
+            Self::Details => msg::settings_category_details_detail(),
+            Self::Sidebar => msg::settings_category_sidebar_detail(),
+            Self::Osd => msg::settings_category_osd_detail(),
+            Self::Player => msg::settings_category_player_detail(),
+            Self::Subtitles => msg::settings_category_subtitles_detail(),
+            Self::Performance => msg::settings_category_performance_detail(),
+            Self::Controls => msg::settings_category_controls_detail(),
+            Self::Plugins => msg::settings_category_plugins_detail(),
+            Self::Account => msg::settings_category_account_detail(),
+            Self::Libraries => msg::settings_category_libraries_detail(),
+            Self::About => msg::settings_category_about_detail(),
+        }
+    }
+
+    /// Litefin's mark for the category (`src/utils/Icons.js` `settingsIcons`): the outline idle,
+    /// the filled cut while the category is focused or open.
+    pub(crate) fn icon(self) -> (crate::ui::icons::Icon, crate::ui::icons::Icon) {
+        use crate::ui::icons::Icon;
+        match self {
+            Self::Display => (Icon::Display, Icon::DisplayFill),
+            Self::Layout => (Icon::Layout, Icon::LayoutFill),
+            Self::Home => (Icon::Home2, Icon::Home2Fill),
+            Self::Details => (Icon::Details, Icon::DetailsFill),
+            Self::Sidebar => (Icon::Sidebar, Icon::SidebarFill),
+            Self::Osd => (Icon::Osd, Icon::OsdFill),
+            Self::Player => (Icon::PlayCircle, Icon::PlayCircleFill),
+            Self::Subtitles => (Icon::Subtitles, Icon::SubtitlesFill),
+            Self::Performance => (Icon::Performance, Icon::PerformanceFill),
+            Self::Controls => (Icon::Controls, Icon::ControlsFill),
+            Self::Plugins => (Icon::Plugins, Icon::PluginsFill),
+            Self::Account => (Icon::AccountCircle, Icon::AccountCircleFill),
+            Self::Libraries => (Icon::Libraries, Icon::LibrariesFill),
+            Self::About => (Icon::About, Icon::AboutFill),
+        }
+    }
+}
+
+/// A page of the surface's own stack (spec 6.2: root, then a category, then its doors and pickers).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum SettingsPage {
-    /// The Settings root (`ui::settings`'s table).
+    /// The Settings root: the category list (`screens::settings`'s `RootPage`).
     Root,
     /// Install-wide language choice, applied next launch.
     Language,
     /// Translation contribution guide with an offline QR link.
     Contribute,
-    /// Install-wide playback defaults.
-    Playback,
-    /// Plex account audio and subtitle preferences.
-    AudioSubtitles,
     /// Favorite libraries — the onboard screen in Settings mode.
     Favourites,
     /// Privacy & data.
     Privacy,
     /// The Legal index.
     Legal,
-    /// About PlxNative, a document pushed straight from the root.
+    /// About JellyRust, a document the About category opens.
     About,
     /// One Legal document, by index into `screens::legal`'s page list.
     Document(u8),
-    /// One playback / account preference's choice list, pushed from Playback or Audio & Subtitles.
+    /// One preference's choice list, pushed from the category page that lists it.
     Picker(PickerKind),
     /// What BACK does at a root (`screens::root_back`).
     RootBack,
+    /// One category's page, pushed from the root's list.
+    Category(SettingsCategory),
 }
 
-/// Which preference a [`SettingsPage::Picker`] edits. The parent page (`Playback` for the local ones,
-/// `AudioSubtitles` for the six account ones and the local [`PickerKind::Voice`]) and the page's own title/options live in `screens::preferences`;
-/// the NAME of the field lives here because the parent pushes it through this vocabulary rather
-/// than through the module that implements it (the module doc's rule).
+/// Which preference a [`SettingsPage::Picker`] edits. The parent page ([`PickerKind::parent`]) and
+/// the page's own title/options live in `screens::preferences`; the NAME of the field lives here
+/// because the parent pushes it through this vocabulary rather than through the module that
+/// implements it (the module doc's rule). [`PickerKind::code`] is hashed: never renumber.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum PickerKind {
     Quality,
@@ -110,31 +221,118 @@ pub(crate) enum PickerKind {
     RememberSubtitles,
     InstantDpadSeeking,
     EpisodeNavigation,
-    /// Dubbing or lektor (`route::VoicePreference`): local, though it sits on Audio & Subtitles.
+    /// Dubbing or lektor (`route::VoicePreference`): local, beside the account audio rows.
     Voice,
+    /// A Choice row of the local UI preferences, by its stable key in
+    /// `screens::ui_pref_rows::UI_PREF_ROWS`.
+    Ui(&'static str),
 }
 
 impl SettingsPage {
-    /// The pages a boot target opens the surface over, root first, so BACK from it lands where an
-    /// interactive visit would and the Settings root's category list stands beside it:
-    /// `nativejelly-settings=picker-…` is root → Playback → the picker, any other page root → the
-    /// page. The root is booted alone.
-    pub(crate) fn boot_trail(self) -> Vec<SettingsPage> {
+    /// The page an interactive visit opens this one from: a category's door or picker, the root's
+    /// category, and nothing above the root.
+    pub(crate) fn parent(self) -> Option<SettingsPage> {
+        use SettingsCategory as C;
+        Some(match self {
+            SettingsPage::Root => return None,
+            SettingsPage::Category(_) => SettingsPage::Root,
+            SettingsPage::Language => SettingsPage::Category(C::Display),
+            SettingsPage::Contribute => SettingsPage::Language,
+            SettingsPage::Favourites => SettingsPage::Category(C::Home),
+            SettingsPage::RootBack => SettingsPage::Category(C::Controls),
+            SettingsPage::Privacy | SettingsPage::Legal | SettingsPage::About => SettingsPage::Category(C::About),
+            SettingsPage::Document(_) => SettingsPage::Legal,
+            SettingsPage::Picker(kind) => kind.parent(),
+        })
+    }
+
+    /// The category this page belongs to: the one the root's list marks while it is open.
+    pub(crate) fn category(self) -> Option<SettingsCategory> {
         match self {
-            SettingsPage::Root => vec![self],
-            SettingsPage::Picker(kind) => vec![SettingsPage::Root, kind.parent(), self],
-            page => vec![SettingsPage::Root, page],
+            SettingsPage::Category(c) => Some(c),
+            page => page.parent()?.category(),
         }
+    }
+
+    /// The pages a boot target opens the surface over, root first, so BACK from it lands where an
+    /// interactive visit would and the Settings root's category list stands beside it: the page's
+    /// [`parent`](Self::parent) chain, then the page. The root is booted alone.
+    pub(crate) fn boot_trail(self) -> Vec<SettingsPage> {
+        let mut trail = vec![self];
+        while let Some(parent) = trail.last().and_then(|p| p.parent()) {
+            trail.push(parent);
+        }
+        trail.reverse();
+        trail
+    }
+
+    /// The page a `nativejelly-settings=<value>` boot target names: `root`, a page's word, the
+    /// pickers by field, and `cat-<category>`. Every value a release has accepted keeps landing on
+    /// the page that now holds its rows (`playback` and `audio` open the Playback category).
+    pub(crate) fn boot_target(value: &str) -> Option<SettingsPage> {
+        use SettingsCategory as C;
+        Some(match value {
+            "" | "root" => SettingsPage::Root,
+            "home" => SettingsPage::Favourites,
+            "privacy" => SettingsPage::Privacy,
+            "legal" => SettingsPage::Legal,
+            "language" => SettingsPage::Language,
+            "root-back" => SettingsPage::RootBack,
+            "contribute" => SettingsPage::Contribute,
+            "playback" | "audio" => SettingsPage::Category(C::Player),
+            "picker-quality" => SettingsPage::Picker(PickerKind::Quality),
+            "picker-next-episode" => SettingsPage::Picker(PickerKind::NextEpisode),
+            "picker-skip-interval" => SettingsPage::Picker(PickerKind::SkipInterval),
+            "picker-instant-dpad-seeking" => SettingsPage::Picker(PickerKind::InstantDpadSeeking),
+            "picker-episode-navigation" => SettingsPage::Picker(PickerKind::EpisodeNavigation),
+            other => {
+                if let Some(word) = other.strip_prefix("cat-") {
+                    return C::ALL.into_iter().find(|c| c.word() == word).map(SettingsPage::Category);
+                }
+                // `picker-<key>` for every local UI preference's choice list, `_` spelt `-`
+                let key = other.strip_prefix("picker-")?;
+                let row = super::ui_pref_rows::UI_PREF_ROWS.iter()
+                    .find(|r| r.key.replace('_', "-") == key && r.choice().is_some())?;
+                SettingsPage::Picker(PickerKind::Ui(row.key))
+            }
+        })
     }
 }
 
 impl PickerKind {
-    /// The page that lists this field (its picker is pushed from there and returns there).
+    /// The category page that lists this field (its picker is pushed from there and returns there).
     pub(crate) fn parent(self) -> SettingsPage {
+        use SettingsCategory as C;
+        SettingsPage::Category(match self {
+            PickerKind::Quality | PickerKind::DirectPlay | PickerKind::NextEpisode | PickerKind::SkipInterval
+                | PickerKind::InstantDpadSeeking | PickerKind::EpisodeNavigation | PickerKind::AudioLanguage
+                | PickerKind::DefaultAudioTrack | PickerKind::RememberAudio | PickerKind::Voice => C::Player,
+            PickerKind::SubtitleSize | PickerKind::SubtitlePosition | PickerKind::SubtitleMode
+                | PickerKind::SubtitleLanguage | PickerKind::RememberSubtitles => C::Subtitles,
+            PickerKind::Ui(key) => super::ui_pref_rows::row(key).map_or(C::Display, |r| r.category),
+        })
+    }
+
+    /// The field's hashed code: each fieldless kind's declaration index, as it always was, and one
+    /// code for every UI preference (its key is hashed beside it).
+    pub(crate) fn code(self) -> u8 {
         match self {
-            PickerKind::Quality | PickerKind::DirectPlay | PickerKind::SubtitleSize | PickerKind::SubtitlePosition | PickerKind::NextEpisode | PickerKind::SkipInterval | PickerKind::InstantDpadSeeking | PickerKind::EpisodeNavigation => SettingsPage::Playback,
-            PickerKind::AudioLanguage | PickerKind::SubtitleMode | PickerKind::SubtitleLanguage | PickerKind::DefaultAudioTrack
-                | PickerKind::RememberAudio | PickerKind::RememberSubtitles | PickerKind::Voice => SettingsPage::AudioSubtitles,
+            PickerKind::Quality => 0,
+            PickerKind::DirectPlay => 1,
+            PickerKind::SubtitleSize => 2,
+            PickerKind::SubtitlePosition => 3,
+            PickerKind::NextEpisode => 4,
+            PickerKind::SkipInterval => 5,
+            PickerKind::AudioLanguage => 6,
+            PickerKind::SubtitleMode => 7,
+            PickerKind::SubtitleLanguage => 8,
+            PickerKind::DefaultAudioTrack => 9,
+            PickerKind::RememberAudio => 10,
+            PickerKind::RememberSubtitles => 11,
+            PickerKind::InstantDpadSeeking => 12,
+            PickerKind::EpisodeNavigation => 13,
+            PickerKind::Voice => 14,
+            PickerKind::Ui(_) => 15,
         }
     }
 }
@@ -146,8 +344,7 @@ impl ScreenArg for SettingsPage {
     fn id(&self) -> ScreenId {
         ScreenId(match self {
             SettingsPage::Root => 100,
-            SettingsPage::Playback => 108,
-            SettingsPage::AudioSubtitles => 109,
+            // 108 and 109 were the Playback and Audio & Subtitles pages: retired, never reused
             SettingsPage::Language => 110,
             SettingsPage::Contribute => 111,
             SettingsPage::Favourites => 101,
@@ -157,6 +354,7 @@ impl ScreenArg for SettingsPage {
             SettingsPage::Document(_) => 105,
             SettingsPage::Picker(_) => 112,
             SettingsPage::RootBack => 113,
+            SettingsPage::Category(_) => 114,
         })
     }
     fn title(&self) -> Option<&str> {
@@ -187,24 +385,24 @@ impl LogicalState for SettingsPage {
             SettingsPage::Root
             | SettingsPage::Language
             | SettingsPage::Contribute
-            | SettingsPage::Playback
-            | SettingsPage::AudioSubtitles
             | SettingsPage::Favourites
             | SettingsPage::Privacy
             | SettingsPage::Legal
             | SettingsPage::About
             | SettingsPage::RootBack => 0,
             SettingsPage::Document(i) => *i,
-            SettingsPage::Picker(kind) => *kind as u8,
+            SettingsPage::Picker(kind) => kind.code(),
+            SettingsPage::Category(c) => *c as u8,
         });
+        if let SettingsPage::Picker(PickerKind::Ui(key)) = self {
+            w.str(key);
+        }
     }
     fn probe(&self, out: &mut String) {
         out.push_str(match self {
             SettingsPage::Root => "root",
             SettingsPage::Language => "language",
             SettingsPage::Contribute => "contribute",
-            SettingsPage::Playback => "playback",
-            SettingsPage::AudioSubtitles => "audio-subtitles",
             SettingsPage::Favourites => "favourites",
             SettingsPage::Privacy => "privacy",
             SettingsPage::Legal => "legal",
@@ -212,12 +410,16 @@ impl LogicalState for SettingsPage {
             SettingsPage::Document(_) => "document",
             SettingsPage::Picker(_) => "picker",
             SettingsPage::RootBack => "root-back",
+            SettingsPage::Category(_) => "category",
         });
         if let SettingsPage::Document(i) = self {
             out.push_str(&format!("[{i}]"));
         }
-        if let SettingsPage::Picker(kind) = self {
-            out.push_str(&format!("[{}]", *kind as u8));
+        match self {
+            SettingsPage::Picker(PickerKind::Ui(key)) => out.push_str(&format!("[{}:{key}]", PickerKind::Ui(key).code())),
+            SettingsPage::Picker(kind) => out.push_str(&format!("[{}]", kind.code())),
+            SettingsPage::Category(c) => out.push_str(&format!("[{}]", c.word())),
+            _ => {}
         }
     }
 }
@@ -368,8 +570,6 @@ mod tests {
             SettingsPage::Root,
             SettingsPage::Language,
             SettingsPage::Contribute,
-            SettingsPage::Playback,
-            SettingsPage::AudioSubtitles,
             SettingsPage::Favourites,
             SettingsPage::Privacy,
             SettingsPage::Legal,
@@ -377,6 +577,7 @@ mod tests {
             SettingsPage::Document(0),
             SettingsPage::Picker(PickerKind::Quality),
             SettingsPage::RootBack,
+            SettingsPage::Category(SettingsCategory::Display),
         ];
         let mut ids: Vec<u32> = pages.iter().map(|p| crate::ui::screen::ScreenArg::id(p).0).collect();
         ids.sort_unstable();
@@ -394,6 +595,57 @@ mod tests {
         assert_eq!(SettingsPage::Document(0).id(), SettingsPage::Document(5).id());
         // …but `same_instance` still tells them apart, since it is bare equality here:
         assert!(!SettingsPage::Document(0).same_instance(&SettingsPage::Document(1)));
+    }
+}
+
+#[cfg(test)]
+mod category_tests {
+    use super::*;
+
+    /// The codes a recording hashed before the UI preferences joined `PickerKind` are unchanged.
+    #[test]
+    fn picker_codes_keep_their_declaration_numbers() {
+        let kinds = [PickerKind::Quality, PickerKind::DirectPlay, PickerKind::SubtitleSize, PickerKind::SubtitlePosition,
+            PickerKind::NextEpisode, PickerKind::SkipInterval, PickerKind::AudioLanguage, PickerKind::SubtitleMode,
+            PickerKind::SubtitleLanguage, PickerKind::DefaultAudioTrack, PickerKind::RememberAudio,
+            PickerKind::RememberSubtitles, PickerKind::InstantDpadSeeking, PickerKind::EpisodeNavigation, PickerKind::Voice];
+        for (i, kind) in kinds.into_iter().enumerate() {
+            assert_eq!(kind.code() as usize, i, "{kind:?}");
+        }
+        let (a, b) = (SettingsPage::Picker(PickerKind::Ui("a")), SettingsPage::Picker(PickerKind::Ui("b")));
+        assert_ne!(nj_machine::machine::LogicalState::hash(&a), nj_machine::machine::LogicalState::hash(&b),
+            "two UI preference pickers hash apart by key");
+    }
+
+    /// Every category has its own code and word, in Litefin's order.
+    #[test]
+    fn the_categories_are_litefins_in_order() {
+        let words: Vec<&str> = SettingsCategory::ALL.iter().map(|c| c.word()).collect();
+        assert_eq!(words, ["display", "layout", "home", "details", "sidebar", "osd", "player", "subtitles",
+            "performance", "controls", "plugins", "account", "libraries", "about"]);
+        for (i, c) in SettingsCategory::ALL.into_iter().enumerate() {
+            assert_eq!(c as usize, i, "{c:?}: the code is the list position");
+        }
+    }
+
+    /// A boot trail is the page's parent chain from the root, so BACK walks it as a visit would.
+    #[test]
+    fn a_boot_trail_is_the_parent_chain_from_the_root() {
+        use SettingsCategory as C;
+        assert_eq!(SettingsPage::Root.boot_trail(), [SettingsPage::Root]);
+        assert_eq!(SettingsPage::Category(C::Player).boot_trail(), [SettingsPage::Root, SettingsPage::Category(C::Player)]);
+        assert_eq!(SettingsPage::Picker(PickerKind::Quality).boot_trail(),
+            [SettingsPage::Root, SettingsPage::Category(C::Player), SettingsPage::Picker(PickerKind::Quality)]);
+        assert_eq!(SettingsPage::Picker(PickerKind::SubtitleSize).boot_trail(),
+            [SettingsPage::Root, SettingsPage::Category(C::Subtitles), SettingsPage::Picker(PickerKind::SubtitleSize)]);
+        assert_eq!(SettingsPage::Document(2).boot_trail(),
+            [SettingsPage::Root, SettingsPage::Category(C::About), SettingsPage::Legal, SettingsPage::Document(2)]);
+        assert_eq!(SettingsPage::Contribute.boot_trail(),
+            [SettingsPage::Root, SettingsPage::Category(C::Display), SettingsPage::Language, SettingsPage::Contribute]);
+        assert_eq!(SettingsPage::Favourites.category(), Some(C::Home));
+        assert_eq!(SettingsPage::RootBack.category(), Some(C::Controls));
+        assert_eq!(SettingsPage::Picker(PickerKind::Ui("time_format")).category(), Some(C::Display));
+        assert_eq!(SettingsPage::Root.category(), None);
     }
 }
 
