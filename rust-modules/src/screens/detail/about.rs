@@ -2,13 +2,15 @@
 //! `.details-rich-meta`, `docs/litefin-look.md` 5).
 //!
 //! Two stops. The Show more pill under the hero's overview ([`CARD_ELEM`]) opens the About panel
-//! with the whole record; the table directly below the split ([`LANGUAGES_ELEM`]) holds Genres,
+//! with the whole record; it is there only when the overview was clamped, or always with Always
+//! Show Detailed View Button (`detail_layout::HeroChain::more`). The table directly below the split ([`LANGUAGES_ELEM`]) holds Genres,
 //! Directors and Writers as chips plus the Audio and Subtitles languages, and opens the Track
 //! information panel, so it is a stop only while the item has its own file to inspect. The
 //! focused table takes Litefin's accent outline and accent-dark fill.
 
 use std::ffi::CString;
 
+use crate::catalog::session::RichMetadata;
 use crate::metadata::Detail;
 use crate::ui::widgets::LfPlate;
 use crate::ui::{theme, Painter, Rect};
@@ -57,10 +59,11 @@ pub(crate) struct MetaRow {
     pub(crate) chips: Vec<String>,
 }
 
-/// The rows `d` fills: genres, directors, writers and studios as Litefin's `genres-studios-writers`
-/// style reads them (the household's default; its Tags row belongs to the `all` style only), then
-/// the audio and subtitle languages, each language once. A row with nothing in it is not drawn.
-pub(crate) fn rows_of(d: &Detail) -> Vec<MetaRow> {
+/// The rows `d` fills: genres, directors, writers and studios as Litefin's Rich Metadata Display
+/// `style` keeps them (`genres-studios-writers` by default; JellyRust has no Tags row for `all` to
+/// add), then the audio and subtitle languages, each language once, whatever the style: they are
+/// the Track information stop's, not Litefin's metadata. A row with nothing in it is not drawn.
+pub(crate) fn rows_of(d: &Detail, style: RichMetadata) -> Vec<MetaRow> {
     use nj_platform::i18n::msg;
     fn langs(streams: &[crate::metadata::Stream]) -> Vec<String> {
         let mut out: Vec<String> = Vec::new();
@@ -73,11 +76,12 @@ pub(crate) fn rows_of(d: &Detail) -> Vec<MetaRow> {
         out
     }
     let writers = d.crew.iter().filter(|c| c.role.contains("Writer")).map(|c| c.tag.clone()).collect();
+    let kept = |on: bool, chips: Vec<String>| if on { chips } else { Vec::new() };
     [
-        MetaRow { label: msg::details_genres(), chips: d.genres.clone() },
-        MetaRow { label: msg::details_directors(), chips: d.directors.clone() },
-        MetaRow { label: msg::details_writers(), chips: writers },
-        MetaRow { label: msg::details_studios(), chips: d.studios.clone() },
+        MetaRow { label: msg::details_genres(), chips: kept(style.genres(), d.genres.clone()) },
+        MetaRow { label: msg::details_directors(), chips: kept(style.crew(), d.directors.clone()) },
+        MetaRow { label: msg::details_writers(), chips: kept(style.crew(), writers) },
+        MetaRow { label: msg::details_studios(), chips: kept(style.studios(), d.studios.clone()) },
         MetaRow { label: msg::details_audio(), chips: langs(&d.audio) },
         MetaRow { label: msg::details_subtitles(), chips: langs(&d.subs) },
     ]
@@ -87,8 +91,8 @@ pub(crate) fn rows_of(d: &Detail) -> Vec<MetaRow> {
 }
 
 /// The table's settled height in the flow, its top margin included; 0 without a row.
-pub(crate) fn block_h(d: &Detail) -> f32 {
-    let n = rows_of(d).len();
+pub(crate) fn block_h(d: &Detail, style: RichMetadata) -> f32 {
+    let n = rows_of(d, style).len();
     if n == 0 { 0.0 } else { MARGIN_TOP + n as f32 * row_h() }
 }
 
@@ -104,13 +108,13 @@ impl Rows {
         Self { dirty: true, identity: None, rows: Vec::new() }
     }
 
-    pub(crate) fn update(&mut self, d: &Detail) {
+    pub(crate) fn update(&mut self, d: &Detail, style: RichMetadata) {
         if !self.dirty && self.identity.as_ref().is_some_and(|(sid, rk)| *sid == d.sid && rk == &d.rk) {
             return;
         }
         self.dirty = false;
         self.identity = Some((d.sid, d.rk.clone()));
-        self.rows = rows_of(d);
+        self.rows = rows_of(d, style);
     }
 
     pub(crate) fn invalidate(&mut self) {
@@ -195,13 +199,13 @@ mod tests {
     #[test]
     fn the_table_rows_are_the_items_own_and_empty_rows_take_no_room() {
         use nj_platform::i18n::msg;
-        let rows = rows_of(&movie());
+        let rows = rows_of(&movie(), RichMetadata::default());
         let labels: Vec<_> = rows.iter().map(|r| r.label).collect();
         assert_eq!(labels, [msg::details_genres(), msg::details_directors(), msg::details_writers(), msg::details_studios(), msg::details_audio()]);
         assert_eq!(rows[3].chips, ["Blender Studio"]);
         assert_eq!(rows[4].chips, ["English"]);
-        assert_eq!(block_h(&movie()), MARGIN_TOP + 5.0 * row_h());
-        assert_eq!(block_h(&Detail::default()), 0.0);
+        assert_eq!(block_h(&movie(), RichMetadata::default()), MARGIN_TOP + 5.0 * row_h());
+        assert_eq!(block_h(&Detail::default(), RichMetadata::default()), 0.0);
     }
 
     /// A same-identity landing that changes what the item says reaches the table once invalidated.
@@ -209,12 +213,12 @@ mod tests {
     fn a_same_identity_landing_rebuilds_the_rows_once_invalidated() {
         let mut rows = Rows::new();
         let mut d = movie();
-        rows.update(&d);
+        rows.update(&d, RichMetadata::default());
         d.genres = vec!["Action".into()];
-        rows.update(&d);
+        rows.update(&d, RichMetadata::default());
         assert_eq!(rows.rows[0].chips, ["Drama", "Sci-Fi"], "same identity, not invalidated");
         rows.invalidate();
-        rows.update(&d);
+        rows.update(&d, RichMetadata::default());
         assert_eq!(rows.rows[0].chips, ["Action"]);
     }
 

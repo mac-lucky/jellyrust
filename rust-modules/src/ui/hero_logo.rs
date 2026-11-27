@@ -161,6 +161,8 @@ pub struct HeroLogo<'a> {
     /// Litefin's detail logo (`docs/litefin-look.md` 5): `object-fit: contain` inside the band,
     /// centred on it vertically, and no text fallback, because the page sets the title beside it.
     contained: bool,
+    /// The title as text even when a logo exists (Home's Use Text Titles).
+    text_only: bool,
 }
 
 impl<'a> HeroLogo<'a> {
@@ -175,7 +177,13 @@ impl<'a> HeroLogo<'a> {
             rung,
             align: HAlign::Left,
             contained: false,
+            text_only: false,
         }
+    }
+    /// Draw the title as text whether or not the item has a logo.
+    pub fn text_only(mut self, on: bool) -> Self {
+        self.text_only = on;
+        self
     }
     /// Draw the logo `contain`ed in the band (aligned by [`HeroLogo::align`], centred vertically)
     /// and nothing at all when the item has none — see [`HeroLogo::contained`]'s field.
@@ -213,7 +221,8 @@ impl<'a> HeroLogo<'a> {
         // The hero draws the item the shelf under it has focused, and that shelf is the server
         // being browsed — so its clearLogo is asked of the current server. An item that came from
         // somewhere else (a merged Continue Watching row) names its own, once items carry one.
-        if let Some((tex, sw, sh)) = crate::ui::tex::logo_src(self.sid, self.rk) {
+        // text only asks for no logo at all
+        if let Some((tex, sw, sh)) = (!self.text_only).then(|| crate::ui::tex::logo_src(self.sid, self.rk)).flatten() {
             let (w, h) = fit(self.rung, sw, sh, band.w);
             // NOT pixel-snapped: a logo is SCALED content, and the crispness contract snaps
             // 1:1-texel content only (see the note above `theme.rs`'s size ladder).
@@ -243,6 +252,8 @@ mod tests {
     // `ui::tex::logo_src` + `text::elide`) is deliberately NOT tested here: it reaches GL and the
     // font, and `text_cap_band`'s host fallback would measure the fallback rather than the device
     // font, which is worse than no test.
+    // The one exception, `a_text_only_title_asks_for_no_logo`, drives `HeroLogo::draw` through a
+    // recording painter only for which path it takes, never for what the text measures.
 
     /// `contain` keeps the aspect and touches the binding side of the box: a wordmark the width, a
     /// square emblem the height (5: the 280x100 detail logo box).
@@ -491,5 +502,38 @@ mod tests {
         let above = fit(LogoRung::lerp(Hero, Compact, 1.5), src_w, src_h, col_w);
         let at_1 = fit(LogoRung::lerp(Hero, Compact, 1.0), src_w, src_h, col_w);
         assert_eq!(above, at_1, "t>1 must clamp to t=1");
+    }
+
+    /// Use Text Titles (home-details slice): a text-only title never asks the source for the
+    /// clearLogo and draws the title as text; the default asks for the logo first.
+    #[test]
+    fn a_text_only_title_asks_for_no_logo() {
+        use std::cell::Cell;
+        use nj_machine::machine::PosterKey;
+        thread_local! { static ASKED: Cell<u32> = const { Cell::new(0) }; }
+        struct Count;
+        impl crate::ui::tex::Source for Count {
+            fn probe(&self, _: u16, _: &str, _: i32, _: i32, _: bool) -> Option<PosterKey> { None }
+            fn warm(&self, _: u16, _: &str, _: i32, _: i32, _: bool) -> crate::ui::tex::Warm { crate::ui::tex::Warm::Known }
+            fn logo(&self, _: u16, _: &str) -> Option<PosterKey> {
+                ASKED.with(|a| a.set(a.get() + 1));
+                None
+            }
+            fn logo_warm(&self, _: u16, _: &str) -> crate::ui::tex::Warm { crate::ui::tex::Warm::Known }
+            fn unresident(&self, _: PosterKey, _: bool) {}
+            fn idle(&self) -> bool { true }
+        }
+        static SOURCE: Count = Count;
+        crate::ui::tex::install(&SOURCE);
+        let measure = crate::ui::fixture::FixtureMeasure;
+        let band = Rect::new(0.0, 0.0, 400.0, 130.0);
+        let draw = |text: bool| crate::ui::draw_census::capture_runs(|| {
+            HeroLogo::new(1, "42", "A Title", Hero).text_only(text).draw(Painter::recording(), band, &measure)
+        });
+        let runs = draw(true);
+        assert_eq!(ASKED.with(Cell::get), 0, "no logo asked for");
+        assert!(runs.iter().any(|r| r.text == "A Title"), "{runs:?}");
+        draw(false);
+        assert_eq!(ASKED.with(Cell::get), 1, "the default asks for the logo");
     }
 }

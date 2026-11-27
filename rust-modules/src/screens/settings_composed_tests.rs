@@ -377,7 +377,7 @@ fn left_at_the_surfaces_own_root_dismisses_it() {
 /// leaves a real remembered cursor for `ContainerGroup` to (wrongly) read back.
 ///
 /// Fixture choice: the SIGNED-OUT root, like every other test in this file - its About category
-/// (by identity: its `RowKey`, not an index), the fourth DOWN from Display.
+/// (by identity: its `RowKey`, not an index), the sixth DOWN from Display.
 #[test]
 fn a_real_push_seats_the_new_page_fresh_and_a_pop_restores_the_row_that_opened_it() {
     let _g = nj_base::testlock::serial();
@@ -389,15 +389,15 @@ fn a_real_push_seats_the_new_page_fresh_and_a_pop_restores_the_row_that_opened_i
         path(&d, id)
     );
 
-    // Mounting the surface already seats row 0 (its own `Enter::Fresh`); four real DOWNs
-    // move focus - and the engine's remembered cursor for `(id, GroupId(0))` - to row 4.
-    for i in 1..=4u32 {
+    // Mounting the surface already seats row 0 (its own `Enter::Fresh`); six real DOWNs
+    // move focus - and the engine's remembered cursor for `(id, GroupId(0))` - to row 6.
+    for i in 1..=6u32 {
         frame(&mut d, &mut rig, 16 * i, vec![key(Key::Down, tick(16 * i))]);
     }
     let about_row = d.focus().expect("a row is focused after a real DOWN");
-    assert_eq!(about_row.elem, cat_key(SettingsCategory::About), "the fourth DOWN is About in the signed-out fixture");
+    assert_eq!(about_row.elem, cat_key(SettingsCategory::About), "the sixth DOWN is About in the signed-out fixture");
 
-    frame(&mut d, &mut rig, 72, vec![key(Key::Ok, tick(72))]);
+    frame(&mut d, &mut rig, 104, vec![key(Key::Ok, tick(104))]);
     assert!(
         path(&d, id).contains("/category[about]:"),
         "OK on About pushed its page: {}",
@@ -411,14 +411,14 @@ fn a_real_push_seats_the_new_page_fresh_and_a_pop_restores_the_row_that_opened_i
     );
 
     // The leak, when present, survives an idle frame too - the seat is not a one-frame fluke.
-    frame(&mut d, &mut rig, 80, vec![]);
+    frame(&mut d, &mut rig, 112, vec![]);
     assert_eq!(
         d.focus().map(|k| k.elem),
         Some(row_key(RowId::Privacy)),
         "...and the fresh seat holds after an idle frame"
     );
 
-    frame(&mut d, &mut rig, 96, vec![key(Key::Back, tick(96))]);
+    frame(&mut d, &mut rig, 128, vec![key(Key::Back, tick(128))]);
     let p = path(&d, id);
     assert!(!p.contains("/category[about]:"), "BACK popped the page off the surface's stack: {p}");
     assert!(
@@ -718,13 +718,13 @@ fn a_sign_out_that_drops_the_focused_category_lands_the_engine_on_the_next_survi
     let _sess = multi_user_session("composed-reseat-signout");
     let (mut d, mut rig, id) = opened();
     let mut ms = settle_frames(&mut d, &mut rig, 16);
-    ms = walk_to(&mut d, &mut rig, ms, cat_key(SettingsCategory::Details));
-    assert_eq!(d.focus().map(|k| k.elem), Some(cat_key(SettingsCategory::Details)), "premise: signed in, on Details");
+    ms = walk_to(&mut d, &mut rig, ms, cat_key(SettingsCategory::Account));
+    assert_eq!(d.focus().map(|k| k.elem), Some(cat_key(SettingsCategory::Account)), "premise: signed in, on Account");
     sign_out();
     settle_frames(&mut d, &mut rig, ms);
-    assert_eq!(d.focus().map(|k| k.elem), Some(cat_key(SettingsCategory::Player)),
+    assert_eq!(d.focus().map(|k| k.elem), Some(cat_key(SettingsCategory::About)),
         "the engine follows the page's identity landing (next survivor), not row 0");
-    assert_eq!(sel_of(&d, id), cat_key(SettingsCategory::Player), "the page and the engine agree");
+    assert_eq!(sel_of(&d, id), cat_key(SettingsCategory::About), "the page and the engine agree");
 }
 
 #[test]

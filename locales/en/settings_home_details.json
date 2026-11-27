@@ -1,0 +1,414 @@
+{
+  "settings.home.initial_focus": {
+    "value": "Initial focus",
+    "description": "Settings row title: where Home puts the remote when it opens."
+  },
+  "settings.home.initial_focus.detail": {
+    "value": "Whether Home opens on the carousel or the first row.",
+    "description": "Settings row description under 'Initial focus' and its picker's explanation; at most two lines."
+  },
+  "settings.home.initial_focus.first_row": {
+    "value": "First row",
+    "description": "Settings picker option of 'Initial focus', also the row's value read-out."
+  },
+  "settings.home.initial_focus.carousel": {
+    "value": "Hero carousel",
+    "description": "Settings picker option of 'Initial focus', also the row's value read-out."
+  },
+  "settings.home.rows_limit": {
+    "value": "Home rows limit",
+    "description": "Settings row title: the most items each Home row holds."
+  },
+  "settings.home.rows_limit.detail": {
+    "value": "Items per Home row; a row shows 24 at most.",
+    "description": "Settings row description under 'Home rows limit' and its picker's explanation; at most two lines."
+  },
+  "settings.home.rows_limit.n8": {
+    "value": "8 items",
+    "description": "Settings picker option of 'Home rows limit', also the row's value read-out."
+  },
+  "settings.home.rows_limit.n10": {
+    "value": "10 items",
+    "description": "Settings picker option of 'Home rows limit', also the row's value read-out."
+  },
+  "settings.home.rows_limit.n12": {
+    "value": "12 items",
+    "description": "Settings picker option of 'Home rows limit', also the row's value read-out."
+  },
+  "settings.home.rows_limit.n15": {
+    "value": "15 items",
+    "description": "Settings picker option of 'Home rows limit', also the row's value read-out."
+  },
+  "settings.home.rows_limit.n20": {
+    "value": "20 items",
+    "description": "Settings picker option of 'Home rows limit', also the row's value read-out."
+  },
+  "settings.home.rows_limit.n25": {
+    "value": "25 items",
+    "description": "Settings picker option of 'Home rows limit', also the row's value read-out."
+  },
+  "settings.home.rows_limit.n30": {
+    "value": "30 items",
+    "description": "Settings picker option of 'Home rows limit', also the row's value read-out."
+  },
+  "settings.home.rows_limit.n50": {
+    "value": "50 items",
+    "description": "Settings picker option of 'Home rows limit', also the row's value read-out."
+  },
+  "settings.home.rows_limit.n100": {
+    "value": "100 items",
+    "description": "Settings picker option of 'Home rows limit', also the row's value read-out."
+  },
+  "settings.home.rows_limit.n200": {
+    "value": "200 items",
+    "description": "Settings picker option of 'Home rows limit', also the row's value read-out."
+  },
+  "settings.home.prefer_episode_images": {
+    "value": "Prefer episode images",
+    "description": "Settings row title: Next Up cards show episode pictures."
+  },
+  "settings.home.prefer_episode_images.detail": {
+    "value": "Episode cards show the episode, not the series art.",
+    "description": "Settings row description under 'Prefer episode images' and its picker's explanation; at most two lines."
+  },
+  "settings.home.next_up_days": {
+    "value": "Max days in Next Up",
+    "description": "Settings row title: how old a series' last watch may be for Next Up."
+  },
+  "settings.home.next_up_days.detail": {
+    "value": "How long a series stays in Next Up after a watch.",
+    "description": "Settings row description under 'Max days in Next Up' and its picker's explanation; at most two lines."
+  },
+  "settings.home.next_up_days.d0": {
+    "value": "Unlimited",
+    "description": "Settings picker option of 'Max days in Next Up', also the row's value read-out."
+  },
+  "settings.home.next_up_days.d1": {
+    "value": "1 day",
+    "description": "Settings picker option of 'Max days in Next Up', also the row's value read-out."
+  },
+  "settings.home.next_up_days.d2": {
+    "value": "2 days",
+    "description": "Settings picker option of 'Max days in Next Up', also the row's value read-out."
+  },
+  "settings.home.next_up_days.d3": {
+    "value": "3 days",
+    "description": "Settings picker option of 'Max days in Next Up', also the row's value read-out."
+  },
+  "settings.home.next_up_days.d4": {
+    "value": "4 days",
+    "description": "Settings picker option of 'Max days in Next Up', also the row's value read-out."
+  },
+  "settings.home.next_up_days.d5": {
+    "value": "5 days",
+    "description": "Settings picker option of 'Max days in Next Up', also the row's value read-out."
+  },
+  "settings.home.next_up_days.d6": {
+    "value": "6 days",
+    "description": "Settings picker option of 'Max days in Next Up', also the row's value read-out."
+  },
+  "settings.home.next_up_days.d7": {
+    "value": "7 days",
+    "description": "Settings picker option of 'Max days in Next Up', also the row's value read-out."
+  },
+  "settings.home.next_up_days.d14": {
+    "value": "14 days",
+    "description": "Settings picker option of 'Max days in Next Up', also the row's value read-out."
+  },
+  "settings.home.next_up_days.d21": {
+    "value": "21 days",
+    "description": "Settings picker option of 'Max days in Next Up', also the row's value read-out."
+  },
+  "settings.home.next_up_days.d28": {
+    "value": "28 days",
+    "description": "Settings picker option of 'Max days in Next Up', also the row's value read-out."
+  },
+  "settings.home.next_up_days.d30": {
+    "value": "30 days",
+    "description": "Settings picker option of 'Max days in Next Up', also the row's value read-out."
+  },
+  "settings.home.next_up_days.d60": {
+    "value": "2 months",
+    "description": "Settings picker option of 'Max days in Next Up', also the row's value read-out."
+  },
+  "settings.home.next_up_days.d90": {
+    "value": "3 months",
+    "description": "Settings picker option of 'Max days in Next Up', also the row's value read-out."
+  },
+  "settings.home.next_up_days.d180": {
+    "value": "6 months",
+    "description": "Settings picker option of 'Max days in Next Up', also the row's value read-out."
+  },
+  "settings.home.next_up_days.d365": {
+    "value": "1 year",
+    "description": "Settings picker option of 'Max days in Next Up', also the row's value read-out."
+  },
+  "settings.home.hide_library_labels": {
+    "value": "Hide library labels",
+    "description": "Settings row title: My Media tiles without their names."
+  },
+  "settings.home.hide_library_labels.detail": {
+    "value": "My Media tiles show no library name.",
+    "description": "Settings row description under 'Hide library labels' and its picker's explanation; at most two lines."
+  },
+  "settings.home.hero_carousel": {
+    "value": "Hero carousel",
+    "description": "Settings row title: the carousel at the top of Home on or off."
+  },
+  "settings.home.hero_carousel.detail": {
+    "value": "The featured carousel at the top of Home.",
+    "description": "Settings row description under 'Hero carousel' and its picker's explanation; at most two lines."
+  },
+  "settings.home.hero_interval": {
+    "value": "Carousel switch timer",
+    "description": "Settings row title: how long a carousel slide stays."
+  },
+  "settings.home.hero_interval.detail": {
+    "value": "How long each slide stays before the next one.",
+    "description": "Settings row description under 'Carousel switch timer' and its picker's explanation; at most two lines."
+  },
+  "settings.home.hero_interval.s2": {
+    "value": "2 seconds",
+    "description": "Settings picker option of 'Carousel switch timer', also the row's value read-out."
+  },
+  "settings.home.hero_interval.s4": {
+    "value": "4 seconds",
+    "description": "Settings picker option of 'Carousel switch timer', also the row's value read-out."
+  },
+  "settings.home.hero_interval.s5": {
+    "value": "5 seconds",
+    "description": "Settings picker option of 'Carousel switch timer', also the row's value read-out."
+  },
+  "settings.home.hero_interval.s8": {
+    "value": "8 seconds",
+    "description": "Settings picker option of 'Carousel switch timer', also the row's value read-out."
+  },
+  "settings.home.hero_interval.s10": {
+    "value": "10 seconds",
+    "description": "Settings picker option of 'Carousel switch timer', also the row's value read-out."
+  },
+  "settings.home.hero_interval.s15": {
+    "value": "15 seconds",
+    "description": "Settings picker option of 'Carousel switch timer', also the row's value read-out."
+  },
+  "settings.home.hero_interval.s20": {
+    "value": "20 seconds",
+    "description": "Settings picker option of 'Carousel switch timer', also the row's value read-out."
+  },
+  "settings.home.hero_interval.s25": {
+    "value": "25 seconds",
+    "description": "Settings picker option of 'Carousel switch timer', also the row's value read-out."
+  },
+  "settings.home.hero_interval.s30": {
+    "value": "30 seconds",
+    "description": "Settings picker option of 'Carousel switch timer', also the row's value read-out."
+  },
+  "settings.home.hero_interval.s40": {
+    "value": "40 seconds",
+    "description": "Settings picker option of 'Carousel switch timer', also the row's value read-out."
+  },
+  "settings.home.hero_interval.s60": {
+    "value": "60 seconds",
+    "description": "Settings picker option of 'Carousel switch timer', also the row's value read-out."
+  },
+  "settings.home.hero_count": {
+    "value": "Carousel item count",
+    "description": "Settings row title: how many titles the carousel holds."
+  },
+  "settings.home.hero_count.detail": {
+    "value": "How many titles the carousel loads.",
+    "description": "Settings row description under 'Carousel item count' and its picker's explanation; at most two lines."
+  },
+  "settings.home.hero_ignore_watched": {
+    "value": "Ignore watched content",
+    "description": "Settings row title: the carousel skips watched titles."
+  },
+  "settings.home.hero_ignore_watched.detail": {
+    "value": "The carousel leaves out titles you have watched.",
+    "description": "Settings row description under 'Ignore watched content' and its picker's explanation; at most two lines."
+  },
+  "settings.home.hero_text_titles": {
+    "value": "Use text titles",
+    "description": "Settings row title: the carousel writes titles instead of logos."
+  },
+  "settings.home.hero_text_titles.detail": {
+    "value": "The carousel writes titles instead of logos.",
+    "description": "Settings row description under 'Use text titles' and its picker's explanation; at most two lines."
+  },
+  "settings.details.score": {
+    "value": "Score visibility",
+    "description": "Settings row title: when a title's scores show."
+  },
+  "settings.details.score.detail": {
+    "value": "When the community and critic scores show.",
+    "description": "Settings row description under 'Score visibility' and its picker's explanation; at most two lines."
+  },
+  "settings.details.score.all": {
+    "value": "Show all",
+    "description": "Settings picker option of 'Score visibility', also the row's value read-out."
+  },
+  "settings.details.score.mystery": {
+    "value": "Mystery mode (hide all)",
+    "description": "Settings picker option of 'Score visibility', also the row's value read-out."
+  },
+  "settings.details.score.watched": {
+    "value": "Watched items only",
+    "description": "Settings picker option of 'Score visibility', also the row's value read-out."
+  },
+  "settings.details.overview_lines": {
+    "value": "Overview max lines",
+    "description": "Settings row title: how many lines of an overview show."
+  },
+  "settings.details.overview_lines.detail": {
+    "value": "How many lines of an overview show.",
+    "description": "Settings row description under 'Overview max lines' and its picker's explanation; at most two lines."
+  },
+  "settings.details.overview_lines.l2": {
+    "value": "2 lines",
+    "description": "Settings picker option of 'Overview max lines', also the row's value read-out."
+  },
+  "settings.details.overview_lines.l3": {
+    "value": "3 lines",
+    "description": "Settings picker option of 'Overview max lines', also the row's value read-out."
+  },
+  "settings.details.overview_lines.l4": {
+    "value": "4 lines",
+    "description": "Settings picker option of 'Overview max lines', also the row's value read-out."
+  },
+  "settings.details.overview_lines.l5": {
+    "value": "5 lines",
+    "description": "Settings picker option of 'Overview max lines', also the row's value read-out."
+  },
+  "settings.details.overview_lines.l6": {
+    "value": "6 lines",
+    "description": "Settings picker option of 'Overview max lines', also the row's value read-out."
+  },
+  "settings.details.overview_lines.l7": {
+    "value": "7 lines",
+    "description": "Settings picker option of 'Overview max lines', also the row's value read-out."
+  },
+  "settings.details.overview_lines.l8": {
+    "value": "8 lines",
+    "description": "Settings picker option of 'Overview max lines', also the row's value read-out."
+  },
+  "settings.details.overview_lines.l10": {
+    "value": "10 lines",
+    "description": "Settings picker option of 'Overview max lines', also the row's value read-out."
+  },
+  "settings.details.overview_lines.l12": {
+    "value": "12 lines",
+    "description": "Settings picker option of 'Overview max lines', also the row's value read-out."
+  },
+  "settings.details.overview_lines.l0": {
+    "value": "Unlimited",
+    "description": "Settings picker option of 'Overview max lines', also the row's value read-out."
+  },
+  "settings.details.always_show_more": {
+    "value": "Always show Show more",
+    "description": "Settings row title: the Show more button under every overview."
+  },
+  "settings.details.always_show_more.detail": {
+    "value": "Show more stays under an overview that fits.",
+    "description": "Settings row description under 'Always show Show more' and its picker's explanation; at most two lines."
+  },
+  "settings.details.hide_original_title": {
+    "value": "Hide original language title",
+    "description": "Settings row title: leave out the original-language title."
+  },
+  "settings.details.hide_original_title.detail": {
+    "value": "The original-language title is not shown.",
+    "description": "Settings row description under 'Hide original language title' and its picker's explanation; at most two lines."
+  },
+  "settings.details.episode_accent": {
+    "value": "Use secondary color for episode info",
+    "description": "Settings row title: the episode line in the accent color."
+  },
+  "settings.details.episode_accent.detail": {
+    "value": "The episode line takes the accent color.",
+    "description": "Settings row description under 'Use secondary color for episode info' and its picker's explanation; at most two lines."
+  },
+  "settings.details.show_dates": {
+    "value": "Show dates",
+    "description": "Settings row title: which dates a title's page shows."
+  },
+  "settings.details.show_dates.detail": {
+    "value": "Which of the added and aired dates show.",
+    "description": "Settings row description under 'Show dates' and its picker's explanation; at most two lines."
+  },
+  "settings.details.show_dates.none": {
+    "value": "Hide all",
+    "description": "Settings picker option of 'Show dates', also the row's value read-out."
+  },
+  "settings.details.show_dates.both": {
+    "value": "Show both",
+    "description": "Settings picker option of 'Show dates', also the row's value read-out."
+  },
+  "settings.details.show_dates.added": {
+    "value": "Added date only",
+    "description": "Settings picker option of 'Show dates', also the row's value read-out."
+  },
+  "settings.details.show_dates.aired": {
+    "value": "Aired date only",
+    "description": "Settings picker option of 'Show dates', also the row's value read-out."
+  },
+  "settings.details.dates_year": {
+    "value": "Include year in dates",
+    "description": "Settings row title: dates with their year."
+  },
+  "settings.details.dates_year.detail": {
+    "value": "Dates show the year as well as the day and month.",
+    "description": "Settings row description under 'Include year in dates' and its picker's explanation; at most two lines."
+  },
+  "settings.details.technical": {
+    "value": "Show technical details",
+    "description": "Settings row title: the technical pills under a title."
+  },
+  "settings.details.technical.detail": {
+    "value": "Resolution, codecs and audio under the title.",
+    "description": "Settings row description under 'Show technical details' and its picker's explanation; at most two lines."
+  },
+  "settings.details.rich_metadata": {
+    "value": "Rich metadata display",
+    "description": "Settings row title: which metadata rows a title's page lists."
+  },
+  "settings.details.rich_metadata.detail": {
+    "value": "Genres, directors, writers and studios to list.",
+    "description": "Settings row description under 'Rich metadata display' and its picker's explanation; at most two lines."
+  },
+  "settings.details.rich_metadata.all": {
+    "value": "Show everything",
+    "description": "Settings picker option of 'Rich metadata display', also the row's value read-out."
+  },
+  "settings.details.rich_metadata.gsw": {
+    "value": "Hide tags only",
+    "description": "Settings picker option of 'Rich metadata display', also the row's value read-out."
+  },
+  "settings.details.rich_metadata.gw": {
+    "value": "Hide tags and studios",
+    "description": "Settings picker option of 'Rich metadata display', also the row's value read-out."
+  },
+  "settings.details.rich_metadata.genres": {
+    "value": "Genres only",
+    "description": "Settings picker option of 'Rich metadata display', also the row's value read-out."
+  },
+  "settings.details.rich_metadata.none": {
+    "value": "Hide all",
+    "description": "Settings picker option of 'Rich metadata display', also the row's value read-out."
+  },
+  "settings.details.hide_cast": {
+    "value": "Hide cast and guest stars",
+    "description": "Settings row title: leave the cast row off a title's page."
+  },
+  "settings.details.hide_cast.detail": {
+    "value": "The Cast & Crew row is left off the page.",
+    "description": "Settings row description under 'Hide cast and guest stars' and its picker's explanation; at most two lines."
+  },
+  "settings.details.hide_similar": {
+    "value": "Hide More Like This",
+    "description": "Settings row title: leave the similar titles off a title's page."
+  },
+  "settings.details.hide_similar.detail": {
+    "value": "The similar titles row is left off the page.",
+    "description": "Settings row description under 'Hide More Like This' and its picker's explanation; at most two lines."
+  }
+}

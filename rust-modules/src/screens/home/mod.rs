@@ -70,6 +70,8 @@ const PLAINTEXT_CONNECT_ELEM: u32 = 0x0F01;
 
 const MAX_ITEMS: usize = crate::catalog_fetch::MAX_SHELF_ITEMS;
 const HERO_FLIP_CD: f32 = 0.35;
+/// The carousel's switch timer at its default (Carousel Switch Timer, `ui_prefs::HeroInterval`).
+#[cfg(test)]
 const HERO_AUTO_S: f32 = 8.0;
 /// The slides' crossfade: critically damped, 99% of the way in Litefin's one second.
 const K_FADE: f32 = 45.0;
@@ -399,10 +401,15 @@ pub(crate) struct HomeScreen {
     plaintext_alert: PlaintextAlert,
     backdrop: Backdrop,
     grid: Grid,
+    /// The local settings this page was last built with (Litefin's Home tab), re-read whenever it
+    /// is shown ([`Self::refresh_prefs`]). Not logical state: it is the session's, and every
+    /// decision it changes (the groups, the snap, the countdown) is recorded where it lands.
+    prefs: crate::catalog::session::UiPrefs,
 }
 
 impl HomeScreen {
     pub(crate) fn new(entry: EntryId, id: InstanceId) -> Self {
+        let prefs = crate::catalog::session::peek().ui_prefs.clone();
         Self {
             entry,
             instance: id,
@@ -426,7 +433,7 @@ impl HomeScreen {
             hero_zoom: 0.0,
             outgoing_zoom: 0.0,
             hero_band: Spring::at(0.0),
-            hero_auto: HERO_AUTO_S,
+            hero_auto: f32::from(prefs.hero_interval.0),
             hero_pinned: false,
             covered: false,
             snap_target: 0.0,
@@ -442,7 +449,69 @@ impl HomeScreen {
             plaintext_alert: PlaintextAlert::new(PLAINTEXT_GROUP, PLAINTEXT_CANCEL_ELEM, PLAINTEXT_CONNECT_ELEM),
             backdrop: Backdrop::new(),
             grid: Grid::new(),
+            prefs,
         }
+    }
+
+    /// Hero Carousel: off, Home has no hero and opens on its rows.
+    fn hero_on(&self) -> bool {
+        !self.prefs.hero_carousel_off
+    }
+
+    /// Carousel Switch Timer, in seconds.
+    fn auto_s(&self) -> f32 {
+        f32::from(self.prefs.hero_interval.0)
+    }
+
+    /// Re-read the settings: a change to what Home's fetch asks with refetches the rows, the same
+    /// store command a finished playback sends, so a Settings change shows when Settings closes.
+    fn refresh_prefs<H: HomeLike>(&mut self, fx: &mut Effects<'_, H>) {
+        let now = crate::catalog::session::peek().ui_prefs.clone();
+        if now == self.prefs {
+            return;
+        }
+        if crate::catalog_fetch::HomeFetch::of(&now) != crate::catalog_fetch::HomeFetch::of(&self.prefs) {
+            fx.push(Fx::App(AppFx::Store(StoreId::Hubs, StoreCmd::Hubs(HubsCmd::RefetchHubs))));
+        }
+        self.prefs = now;
+        self.hero_auto = self.hero_auto.min(self.auto_s());
+    }
+
+    /// The hero group's stops: a status read-out's action, else the hero itself while the
+    /// carousel is on.
+    fn hero_len(&self, view: HubsView<'_>) -> usize {
+        match status_read(view) {
+            Some((_, _, action)) => usize::from(action.is_some()),
+            None => usize::from(self.hero_on()),
+        }
+    }
+
+    /// Where Home seats focus when there is something to seat it on: a read-out's action, else
+    /// the hero or the first row as Initial Focus says (the first row with the carousel off). The
+    /// first row waits for the rows: a hero that lands a tick before them must not take the seat.
+    fn entry_group(&self, view: HubsView<'_>) -> Option<GroupId> {
+        let carousel = self.prefs.home_initial_focus == crate::catalog::session::HomeInitialFocus::Carousel;
+        if status_read(view).is_some() || (self.hero_on() && carousel) {
+            (self.hero_len(view) > 0).then_some(HERO_GROUP)
+        } else {
+            self.rows.first().map(|r| r.group)
+        }
+    }
+
+    /// The label block under row `row`'s cards: a library tile carries only its name, and none at
+    /// all with Hide Library Labels.
+    fn label_h(&self, row: usize) -> f32 {
+        match self.my_media(row) {
+            true if self.prefs.hide_library_labels => 0.0,
+            my_media => card_row::TileLabel::height(!my_media),
+        }
+    }
+
+    /// The label a draw lends row `row`'s cards (a catalog card names itself and takes only this
+    /// one's reveal): none on My Media with Hide Library Labels.
+    fn row_label(&self, row: usize) -> card_row::TileLabel {
+        let hidden = self.prefs.hide_library_labels && self.my_media(row);
+        card_row::TileLabel::default().revealed(if hidden { 0.0 } else { 1.0 })
     }
 
     pub(crate) fn restore(&mut self, memory: &HomeMemory) {
@@ -806,6 +875,9 @@ impl HomeScreen {
     }
 
     fn selected_hero<'a>(&self, view: HubsView<'a>) -> Option<HeroRef<'a>> {
+        if !self.hero_on() {
+            return None;
+        }
         self.carousel
             .as_ref()
             .and_then(|id| Self::hero_by_identity(view, id))
@@ -813,6 +885,9 @@ impl HomeScreen {
     }
 
     fn outgoing_hero<'a>(&self, view: HubsView<'a>) -> Option<HeroRef<'a>> {
+        if !self.hero_on() {
+            return None;
+        }
         self.outgoing
             .as_ref()
             .and_then(|id| Self::hero_by_identity(view, id))
@@ -847,7 +922,7 @@ impl HomeScreen {
         self.outgoing_zoom = self.hero_zoom;
         self.hero_zoom = 0.0;
         self.hero_flip_cd = HERO_FLIP_CD;
-        self.hero_auto = HERO_AUTO_S;
+        self.hero_auto = self.auto_s();
         true
     }
 
@@ -958,7 +1033,7 @@ impl HomeScreen {
     /// Row `row`'s height in the flow: its title, its cards, their labels (a library tile carries
     /// only its name) and the gap to the next row.
     fn pitch(&self, row: usize) -> f32 {
-        ROW_CARDS_DY + self.style(row).h + card_row::TileLabel::height(!self.my_media(row)) + ROW_FOOT
+        ROW_CARDS_DY + self.style(row).h + self.label_h(row) + ROW_FOOT
     }
 
     /// Row `row`'s top in the flow, from the first row's.
@@ -1025,21 +1100,25 @@ impl HomeScreen {
         let dt = t.dt();
         self.sync_catalog(cx);
         let view = H::hubs(cx);
-        let cta_available = hero_group_len(view) > 0;
-        if cta_available
-            && !self.cta_available
-            && !self.strip_chosen
-            && cx
-                .focus
-                .current
-                .is_none_or(|key| key.elem >= crate::ui::dispatch::STRIP_BASE)
-        {
-            self.reseat(FocusTarget::ContainerGroup(HERO_GROUP), cx, fx);
+        let entry = self.entry_group(view);
+        let cta_available = entry.is_some();
+        // Nobody chose the strip, nor the hero the container seated before anything landed while
+        // Initial Focus asks for the first row.
+        let unchosen = |key: FocusKey<u32>| key.elem >= crate::ui::dispatch::STRIP_BASE
+            || (key.elem == HERO_ELEM && entry != Some(HERO_GROUP));
+        if let Some(group) = entry.filter(|_| {
+            !self.cta_available && !self.strip_chosen && cx.focus.current.is_none_or(unchosen)
+        }) {
+            self.reseat(FocusTarget::ContainerGroup(group), cx, fx);
         }
         self.cta_available = cta_available;
         if self.rows.is_empty() {
             self.snap_target = 0.0;
             self.snap.jump(0.0);
+        } else if !self.hero_on() {
+            // no hero to dive from: the page stands on its rows
+            self.snap_target = 1.0;
+            self.snap.jump(1.0);
         }
         let current = crate::catalog::client_for(crate::catalog::current_server()).map(|c| c.machine_id());
         // `|` not `||`: both watches must re-read.
@@ -1086,9 +1165,11 @@ impl HomeScreen {
             // frame presents (`nj_machine::idle`, "What this module does NOT do"), so the countdown runs
             // whatever the gate does, and the flip it ends in reports itself — `outgoing` is set,
             // and `moving` below reports the crossfade. What keeps a hero left alone presenting is
-            // the Ken Burns zoom below, never this timer: the flip restarts the zoom every 8 s, short
-            // of its 12, so that zoom never runs out while the hero is on screen. That is Litefin's
-            // look and costs a full-rate present (~24 ms of GPU a frame on the TV). Whatever puts the
+            // the Ken Burns zoom below, never this timer: at the default 8 s Carousel Switch Timer
+            // the flip restarts the zoom short of its 12 (`ZOOM_S`), so that zoom never runs out
+            // while the hero is on screen. That is Litefin's look and costs a full-rate present
+            // (~24 ms of GPU a frame on the TV). A timer longer than `ZOOM_S` lets the zoom finish
+            // first: the slide then holds still and Home idles until the flip. Whatever puts the
             // hero away (a cover, the pin, the rows, a single slide) ends the flips; the zoom then
             // holds or runs out its 12 s, and Home goes idle.
             // `a_hero_left_alone_zooms_every_frame_and_flips_on_time` and
@@ -1099,7 +1180,7 @@ impl HomeScreen {
                 self.flip(view, 1);
             }
         } else {
-            self.hero_auto = HERO_AUTO_S;
+            self.hero_auto = self.auto_s();
         }
         self.snap
             .step(pinned_snap(self.snap_target, self.rows.len()), K_SNAP, dt);
@@ -1141,8 +1222,9 @@ impl HomeScreen {
         self.prefetch(view);
         // Ken Burns: the slide on screen grows for its first `ZOOM_S` seconds, while the page is
         // uncovered and its art in view; never under the screenshot pin, which wants a still frame.
-        // With several slides every flip restarts it before it is whole, so a hero left on screen
-        // presents every frame (Litefin's look) and this is the term that keeps it doing so.
+        // With several slides and a switch timer shorter than `ZOOM_S` every flip restarts it
+        // before it is whole, so a hero left on screen presents every frame (Litefin's look) and
+        // this is the term that keeps it doing so; a longer timer idles between zoom and flip.
         let zooming = !self.covered
             && !self.hero_pinned
             && art_on_screen
@@ -1176,7 +1258,7 @@ impl HomeScreen {
     /// neighbours and their logos evicted one another in a full store), and a warm never revives a
     /// slot the render cache released. That was the manual-flip blink (owner report 2026-09-30):
     /// a press within a second or so of the last flip found its backdrop not even requested, the
-    /// outgoing art slid off over the flat ground and the new one faded in afterwards, while the
+    /// outgoing art slid off over the flat ground and the new one faded in afterwards, while a fixed
     /// 8 s countdown always gave the warm time to land. A probe is demand — LRU-touched,
     /// evict-protected, re-armed after a release — and still goes through the source's queue and
     /// the frame's upload [`Budget`] like every other picture. Its cost is the two neighbours'
@@ -1198,8 +1280,10 @@ impl HomeScreen {
         for hero in neighbours() {
             crate::ui::widgets::resolve_tex_wh_on(hero.item.sid.raw(), &hero.item.art, 1280, 720, 0);
         }
-        if !(prefetch_armed(self.snap.pos, self.outgoing.is_some())
-            && crate::ui::tex::source_idle())
+        // Use Text Titles draws no logo, so none is warmed either.
+        if self.prefs.hero_text_titles
+            || !(prefetch_armed(self.snap.pos, self.outgoing.is_some())
+                && crate::ui::tex::source_idle())
         {
             return;
         }
@@ -1216,7 +1300,7 @@ impl HomeScreen {
         // Enter is queued behind this frame's Tick. Consume the CTA availability observed by
         // this seating request now, so that Tick cannot queue an implicit initial Hero seat
         // over the accepted target while the engine still holds its previous focus.
-        self.cta_available = hero_group_len(H::hubs(cx)) > 0;
+        self.cta_available = self.entry_group(H::hubs(cx)).is_some();
         fx.push(Fx::Deliver(
             MachineId::Instance(self.instance),
             Delivery::Screen(ScreenEvent::Enter(Enter::Fresh { focus })),
@@ -1259,6 +1343,10 @@ impl HomeScreen {
                 self.reseat(FocusTarget::Elem(key), cx, fx);
             }
             HomeCmd::Hero => {
+                // the carousel off (or a read-out without an action) leaves no hero stop to seat
+                if self.hero_len(H::hubs(cx)) == 0 {
+                    return Handled::No;
+                }
                 self.strip_chosen = false;
                 self.reseat(FocusTarget::ContainerGroup(HERO_GROUP), cx, fx);
             }
@@ -1440,10 +1528,11 @@ impl HomeScreen {
         };
         match (self.crossfade(), self.outgoing_hero(view)) {
             (Some(t), Some(old)) => {
-                hero_content(old.item, display_source(old.source), p.alpha(1.0 - t).translate(0.0, HERO_TEXT_RISE * t), measure);
-                hero_content(hero.item, display_source(hero.source), p.alpha(t).translate(0.0, HERO_TEXT_RISE * (1.0 - t)), measure);
+                let text = self.prefs.hero_text_titles;
+                hero_content(old.item, display_source(old.source), text, p.alpha(1.0 - t).translate(0.0, HERO_TEXT_RISE * t), measure);
+                hero_content(hero.item, display_source(hero.source), text, p.alpha(t).translate(0.0, HERO_TEXT_RISE * (1.0 - t)), measure);
             }
-            _ => hero_content(hero.item, display_source(hero.source), p, measure),
+            _ => hero_content(hero.item, display_source(hero.source), self.prefs.hero_text_titles, p, measure),
         }
         if view.hero_count() > 1 {
             PageDots::new(view.hero_count())
@@ -1504,7 +1593,7 @@ impl HomeScreen {
                     continue;
                 }
                 let (rect, scale) = self.drawn_card_geometry(row, col, 1.0);
-                let label = card_row::TileLabel::default();
+                let label = self.row_label(row);
                 card_row::draw_cell(p, self.art(row, item), rect, scale, sty, item.resume_frac(), &label, false, measure);
             }
         }
@@ -1533,7 +1622,7 @@ impl HomeScreen {
         let count = hub.items.len().min(MAX_ITEMS);
         let sty = self.style(row);
         // the card names itself from its row; its label's width is judged where the glide rests it
-        let label = card_row::TileLabel::default().settling(self.grid.shelf(row).settle_lag(count, col, sty));
+        let label = self.row_label(row).settling(self.grid.shelf(row).settle_lag(count, col, sty));
         card_row::draw_cell(p, self.art(row, item), rect, scale, sty, item.resume_frac(), &label, true, measure);
     }
 
@@ -1565,7 +1654,7 @@ impl HomeScreen {
     pub(crate) fn record_stops<H: HomeLike>(&self, f: &mut DrawFrame<'_, '_, H>, view: HubsView<'_>) {
         if !f.records_stops() { return; }
         let focus = f.focus.current;
-        if self.snap.pos < 0.5 && hero_group_len(view) > 0 {
+        if self.snap.pos < 0.5 && self.hero_len(view) > 0 {
             if let Some(placed) = Focusable::<H>::place(self, &HERO_ELEM, f.cx, At::Drawn) {
                 // The hero takes the pointer over its whole face above the rows; a read-out only
                 // over its action.
@@ -1752,7 +1841,9 @@ impl LogicalState for HomeScreen {
             // The plaintext question is the grant table's (`plex::grant::offers`), which no
             // recording can raise, and its alert only paints over a failed read-out. The clock
             // fact is `net::keypin`'s, likewise unraisable by a recording.
-            plaintext: _, plaintext_alert: _, clock: _ } = self;
+            plaintext: _, plaintext_alert: _, clock: _,
+            // The session's settings: what they change is the groups and the snap, encoded below.
+            prefs: _ } = self;
         c.f32(self.snap_target)
             .f32(self.snap.pos).f32(self.snap.vel)
             .f32(self.hero_flip_cd)
@@ -1824,7 +1915,7 @@ impl<H: HomeLike> Focusable<H> for HomeScreen {
                 EdgeRule::Stop,
             ],
             extent: self.hero_rect(view, cx.measure).unwrap_or(HERO_SEAT),
-            len: hero_group_len(view),
+            len: self.hero_len(view),
             elem: ElemKind::Control,
         });
         for (row, projection) in self.rows.iter().enumerate() {
@@ -1864,7 +1955,7 @@ impl<H: HomeLike> Focusable<H> for HomeScreen {
                     sty.margin_x,
                     top + ROW_CARDS_DY,
                     SCR_W - sty.margin_x,
-                    sty.h + card_row::TileLabel::height(!self.my_media(row)),
+                    sty.h + self.label_h(row),
                 ),
                 len: projection.elems.len(),
                 elem: ElemKind::Card,
@@ -1877,7 +1968,7 @@ impl<H: HomeLike> Focusable<H> for HomeScreen {
             return answer;
         }
         match self.locate(*key)? {
-            Located::Hero(index) => (index < hero_group_len(H::hubs(cx))).then_some(HERO_GROUP),
+            Located::Hero(index) => (index < self.hero_len(H::hubs(cx))).then_some(HERO_GROUP),
             Located::Item(row, _) => self.rows.get(row).map(|r| r.group),
             Located::Heading(row) => self.rows.get(row).map(|r| heading_group(r.group)),
         }
@@ -1975,7 +2066,7 @@ impl<H: HomeLike> Focusable<H> for HomeScreen {
         }
         if let Some(located) = self.locate(want.elem) {
             let valid = match located {
-                Located::Hero(index) => index < hero_group_len(H::hubs(cx)),
+                Located::Hero(index) => index < self.hero_len(H::hubs(cx)),
                 Located::Item(_, _) | Located::Heading(_) => true,
             };
             if valid {
@@ -2068,6 +2159,7 @@ impl HomeScreen {
             action?;
             return status_overlay(view, &self.plaintext, &self.clock)?.action_frame_measured(measure);
         }
+        // `selected_hero` is None with the carousel off: no hero, no stop.
         self.selected_hero(view)?;
         Some(HERO_SEAT)
     }
@@ -2159,10 +2251,11 @@ impl<H: HomeLike> Machine<H> for HomeScreen {
             ScreenEvent::RestoreMemory(PageMemory::Home(memory)) => {
                 self.restore(memory);
                 self.sync_catalog(cx);
-                self.cta_available = hero_group_len(H::hubs(cx)) > 0;
+                self.cta_available = self.entry_group(H::hubs(cx)).is_some();
                 Handled::Yes
             }
             ScreenEvent::Enter(_) => {
+                self.refresh_prefs(fx);
                 self.sync_catalog(cx);
                 fx.invalidate(Provenance::Nav);
                 Handled::Yes
@@ -2173,7 +2266,8 @@ impl<H: HomeLike> Machine<H> for HomeScreen {
             }
             ScreenEvent::Uncover => {
                 self.covered = false;
-                self.hero_auto = HERO_AUTO_S;
+                self.refresh_prefs(fx);
+                self.hero_auto = self.auto_s();
                 self.sync_catalog(cx);
                 fx.invalidate(Provenance::Nav);
                 Handled::Yes
@@ -2244,7 +2338,7 @@ impl<H: HomeLike> Machine<H> for HomeScreen {
                     self.strip_chosen = false;
                 }
                 if matches!(by, By::Dir | By::Pointer) {
-                    self.hero_auto = HERO_AUTO_S;
+                    self.hero_auto = self.auto_s();
                 }
                 fx.invalidate(Provenance::Input);
                 Handled::Yes
@@ -2300,9 +2394,17 @@ impl<H: HomeLike> Machine<H> for HomeScreen {
                     },
                 ..
             }) => {
-                if self.snap_target >= 0.5
-                    || self.snap.pos >= 0.5
-                    || self.focused_loc(cx.focus.current).is_some_and(Located::on_grid)
+                // With the carousel off there is no hero to fold to: BACK climbs to the first row,
+                // and from there it is the root's.
+                let below_first = matches!(self.focused_loc(cx.focus.current),
+                    Some(Located::Item(row, _) | Located::Heading(row)) if row > 0);
+                if let Some(first) = self.rows.first().map(|r| r.group).filter(|_| !self.hero_on() && below_first) {
+                    self.reseat(FocusTarget::ContainerGroup(first), cx, fx);
+                    fx.invalidate(Provenance::Input);
+                } else if self.hero_on()
+                    && (self.snap_target >= 0.5
+                        || self.snap.pos >= 0.5
+                        || self.focused_loc(cx.focus.current).is_some_and(Located::on_grid))
                 {
                     self.snap_target = 0.0;
                     self.visible_activation = cx
@@ -2354,11 +2456,16 @@ impl<H: HomeLike> Screen<H> for HomeScreen {
             }
             let heading = heading_group(projection.group);
             out.extend(linked_heading::links(heading, projection.group));
-            let above = row.checked_sub(1).map_or(HERO_GROUP, |r| self.rows[r].group);
+            let above = match row.checked_sub(1) {
+                Some(r) => self.rows[r].group,
+                None if self.hero_on() => HERO_GROUP,
+                // the first row under no hero: UP leaves the page as from any top row
+                None => continue,
+            };
             out.push(Link { from: heading, dir: Dir::Up, to: above });
             out.push(Link { from: above, dir: Dir::Down, to: heading });
         }
-        if let Some(first) = self.rows.first() {
+        if let Some(first) = self.rows.first().filter(|_| self.hero_on()) {
             out.push(Link {
                 from: HERO_GROUP,
                 dir: Dir::Down,
@@ -2502,12 +2609,6 @@ fn status_overlay<'a>(view: HubsView<'_>, plaintext: &'a OfferWatch, clock: &Clo
 }
 
 
-fn hero_group_len(view: HubsView<'_>) -> usize {
-    match status_read(view) {
-        Some((_, _, action)) => usize::from(action.is_some()),
-        None => 1,
-    }
-}
 
 /// Where a row rests its focused card's centre: the middle of the page beside the rail, x 100..1920
 /// (`docs/litefin-look.md` 4.2 Scrolling), clamped at the row's ends by its [`RowStyle`].
@@ -2726,7 +2827,7 @@ fn draw_meta(p: Painter, hero: &PmsMovie, x: f32, top: f32, measure: &dyn Measur
 
 /// One slide's content block, bottom-anchored at `landing_hero::TEXT_BOTTOM`: the logo box (the
 /// clearLogo, else the title), the meta line, the synopsis.
-fn hero_content(hero: &PmsMovie, source: &str, p: Painter, measure: &dyn Measure) {
+fn hero_content(hero: &PmsMovie, source: &str, text_title: bool, p: Painter, measure: &dyn Measure) {
     let episode = hero.kind == 3;
     let title = if episode && !hero.show_title.is_empty() {
         &hero.show_title
@@ -2743,6 +2844,7 @@ fn hero_content(hero: &PmsMovie, source: &str, p: Painter, measure: &dyn Measure
     };
     let top = landing_hero::logo_top(lines);
     HeroLogo::new(hero.sid.raw(), hero_logo_rk(hero), title, HERO_LOGO)
+        .text_only(text_title)
         .draw(p, Rect::new(TEXT_X, top, LOGO_W, LOGO_H), measure);
     let meta_top = top + LOGO_H + LOGO_GAP;
     let meta_w = draw_meta(p, hero, TEXT_X, meta_top, measure);

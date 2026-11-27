@@ -26,6 +26,7 @@ use std::ffi::{CStr, CString};
 use std::os::raw::c_int;
 
 use crate::metadata::{Detail, Episode, Extra};
+use crate::catalog::session::UiPrefs;
 use nj_machine::machine::{GroupId, Measure};
 use crate::ui::widgets::PosterMark;
 use crate::ui::{theme, Painter, Rect};
@@ -429,9 +430,16 @@ pub(crate) fn ctl_name(ctl: HeroCtl, has_restart: bool, name_show: bool) -> &'st
 
 /// The episode line in the accent: the series and the episode's address for an episode page, the
 /// on-deck episode a show's Play would start for a show page that has one.
-/// The original title line (5 Info column), only when it says something the title does not.
-pub(crate) fn original_title(d: &Detail) -> Option<&str> {
-    Some(d.original_title.as_str()).filter(|t| !t.is_empty() && *t != d.title)
+/// The original title line (5 Info column), only when it says something the title does not and
+/// Hide Original Language Title is off.
+pub(crate) fn original_title<'d>(d: &'d Detail, prefs: &UiPrefs) -> Option<&'d str> {
+    Some(d.original_title.as_str()).filter(|t| !prefs.hide_original_title && !t.is_empty() && *t != d.title)
+}
+
+/// The episode line's ink: the accent, which is what Litefin's Use Secondary Color for Episode Info
+/// paints (on by default), else the title's primary.
+pub(crate) fn episode_ink(prefs: &UiPrefs) -> [f32; 4] {
+    if prefs.episode_info_plain { theme::TEXT_PRIMARY } else { theme::BRAND_FILL }
 }
 
 pub(crate) fn episode_line(d: &Detail) -> Option<String> {
@@ -523,7 +531,10 @@ pub(crate) struct ScoreArt {
 /// One star and one critic score, as Litefin shows: the critic is the first critic score, and the
 /// star the first audience score from ANOTHER provider when there is one (Rotten Tomatoes'
 /// popcorn is the critic's own source talking twice; IMDb or TMDB is the community).
-pub(crate) fn meta_runs(d: &Detail, ends_at: Option<&str>, art: &ScoreArt) -> Vec<MetaRun> {
+///
+/// `prefs` is Litefin's Details tab: Score Visibility drops both scores (always, or until the item
+/// is watched), Show Dates keeps either date or neither, Include Year in Dates spells them.
+pub(crate) fn meta_runs(d: &Detail, ends_at: Option<&str>, art: &ScoreArt, prefs: &UiPrefs) -> Vec<MetaRun> {
     let mut out = Vec::new();
     if d.year > 0 {
         out.push(MetaRun::Text(d.year.to_string(), theme::TEXT_PRIMARY));
@@ -539,9 +550,9 @@ pub(crate) fn meta_runs(d: &Detail, ends_at: Option<&str>, art: &ScoreArt) -> Ve
     if !d.rating.is_empty() {
         out.push(MetaRun::Rating(d.rating.clone()));
     }
-    let critic = d.ratings.iter().find(|r| r.critic);
-    let star = d
-        .ratings
+    let scores = if prefs.score_visibility.shows(d.watched) { d.ratings.as_slice() } else { &[] };
+    let critic = scores.iter().find(|r| r.critic);
+    let star = scores
         .iter()
         .filter(|r| !r.critic)
         .min_by_key(|r| critic.is_some_and(|c| c.art.provider() == r.art.provider()));
@@ -554,11 +565,12 @@ pub(crate) fn meta_runs(d: &Detail, ends_at: Option<&str>, art: &ScoreArt) -> Ve
     if let Some(at) = ends_at {
         out.push(MetaRun::Text(nj_platform::i18n::msg::details_ends_at(at), theme::TEXT_SECONDARY));
     }
+    let date = |iso: &str, on: bool| if on { crate::ui::fmt::short_date(iso, prefs.dates_include_year) } else { String::new() };
     let aired = match hero_episode(d) {
-        Some(ep) if d.is_show => crate::ui::fmt::pretty_date(&ep.aired, 0),
-        _ => crate::ui::fmt::pretty_date(&d.aired, 0),
+        Some(ep) if d.is_show => date(&ep.aired, prefs.show_dates.aired()),
+        _ => date(&d.aired, prefs.show_dates.aired()),
     };
-    let added = crate::ui::fmt::pretty_date(&d.added, 0);
+    let added = date(&d.added, prefs.show_dates.added());
     let dates: Vec<String> = [
         (!added.is_empty()).then(|| nj_platform::i18n::msg::details_added(&added)),
         (!aired.is_empty()).then(|| nj_platform::i18n::msg::details_aired(&aired)),
@@ -1209,7 +1221,7 @@ mod tests {
             ],
             ..Default::default()
         };
-        let runs = meta_runs(&d, Some("21:40"), &art);
+        let runs = meta_runs(&d, Some("21:40"), &art, &UiPrefs { dates_include_year: true, ..Default::default() });
         assert_eq!(runs[0], MetaRun::Text("2012".into(), theme::TEXT_PRIMARY));
         assert_eq!(runs[1], MetaRun::Text("12m".into(), theme::TEXT_PRIMARY));
         assert_eq!(runs[2], MetaRun::Rating("PG-13".into()));
@@ -1218,10 +1230,58 @@ mod tests {
         assert_eq!(runs[5], MetaRun::Text("Ends at 21:40".into(), theme::TEXT_SECONDARY));
         assert!(matches!(&runs[6], MetaRun::Text(s, ink) if s.starts_with("Aired ") && *ink == theme::TEXT_SECONDARY));
         // the household shows the added date before the aired one, in one run (spec 0)
-        let added = meta_runs(&Detail { added: "2025-11-20".into(), ..d.clone() }, Some("21:40"), &art);
+        let added = meta_runs(&Detail { added: "2025-11-20".into(), ..d.clone() }, Some("21:40"), &art, &UiPrefs::default());
         assert!(matches!(&added[6], MetaRun::Text(s, _) if s.starts_with("Added ") && s.contains(" · Aired ")), "{:?}", added[6]);
         assert_eq!(added.len(), runs.len(), "one dates run, not two");
         assert_eq!(runs.len(), 7);
+    }
+
+    /// Score Visibility drops both scores (always, or until the item is watched); Show Dates keeps
+    /// either date, both or neither; Include Year in Dates spells them with or without the year.
+    #[test]
+    fn the_meta_row_follows_the_details_tab() {
+        use crate::catalog::session::{ScoreVisibility, ShowDates};
+        use crate::metadata::{Rating, RatingArt};
+        let _locale = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
+        let art = ScoreArt { scale: |_| crate::ui::fmt::RatingScale::Percent, mark: |_| &[] };
+        let d = Detail {
+            kind: "movie".into(), year: 2012, added: "2025-11-20".into(), aired: "2012-09-26".into(),
+            ratings: vec![Rating { art: RatingArt::TomatoFresh, value: 7.3, critic: true },
+                Rating { art: RatingArt::Tmdb, value: 7.1, critic: false }],
+            ..Default::default()
+        };
+        let scores = |p: &UiPrefs, d: &Detail| meta_runs(d, None, &art, p).iter()
+            .filter(|r| matches!(r, MetaRun::Star(_) | MetaRun::Critic(..))).count();
+        let mut p = UiPrefs::default();
+        assert_eq!(scores(&p, &d), 2);
+        p.score_visibility = ScoreVisibility::Mystery;
+        assert_eq!(scores(&p, &d), 0);
+        p.score_visibility = ScoreVisibility::Watched;
+        assert_eq!(scores(&p, &d), 0, "not watched yet");
+        assert_eq!(scores(&p, &Detail { watched: true, ..d.clone() }), 2);
+        let dates = |p: &UiPrefs| meta_runs(&d, None, &art, p).into_iter().find_map(|r| match r {
+            MetaRun::Text(s, _) if s.contains("Added") || s.contains("Aired") => Some(s),
+            _ => None,
+        });
+        let full = |iso: &str| crate::ui::fmt::pretty_date(iso, 0);
+        let short = |iso: &str| crate::ui::fmt::short_date(iso, false);
+        let mut p = UiPrefs::default();
+        for (show, year, want) in [
+            (ShowDates::None, false, None),
+            (ShowDates::Both, false, Some(format!("Added {} \u{b7} Aired {}", short("2025-11-20"), short("2012-09-26")))),
+            (ShowDates::Added, false, Some(format!("Added {}", short("2025-11-20")))),
+            (ShowDates::Aired, false, Some(format!("Aired {}", short("2012-09-26")))),
+            (ShowDates::Both, true, Some(format!("Added {} \u{b7} Aired {}", full("2025-11-20"), full("2012-09-26")))),
+            (ShowDates::Aired, true, Some(format!("Aired {}", full("2012-09-26")))),
+        ] {
+            p.show_dates = show;
+            p.dates_include_year = year;
+            assert_eq!(dates(&p), want, "{show:?} year={year}");
+        }
+        assert!(!short("2012-09-26").contains("2012") && full("2012-09-26").contains("2012"));
+        assert_eq!(short("2012-13-40"), "", "an impossible date draws nothing");
+        assert_eq!(episode_ink(&UiPrefs::default()), theme::BRAND_FILL, "the accent by default");
+        assert_eq!(episode_ink(&UiPrefs { episode_info_plain: true, ..Default::default() }), theme::TEXT_PRIMARY);
     }
 
     /// A show's Play runs out on the on-deck episode, so its end is that episode's; an untouched

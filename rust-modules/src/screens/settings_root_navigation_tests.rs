@@ -434,8 +434,8 @@ fn back_from_each_door_reseats_focus_on_the_same_row() {
 }
 
 /// A rebuild keeps the root's focus on its category by identity; a category that leaves the list
-/// (sign-out hides Home, Details and Account) lands on its NEXT surviving neighbour in the old
-/// order, and the page's own state follows.
+/// (sign-out hides Account; Home and Details keep their local rows) lands on its NEXT surviving
+/// neighbour in the old order, and the page's own state follows.
 #[test]
 fn a_rebuild_keeps_the_category_by_id_and_a_hidden_one_falls_to_its_neighbour() {
     use SettingsCategory as C;
@@ -443,7 +443,7 @@ fn a_rebuild_keeps_the_category_by_id_and_a_hidden_one_falls_to_its_neighbour() 
     let _sess = multi_user_session("root-rebuild-identity");
     let signed_in = listed_categories(&inputs_for(true));
     let signed_out = listed_categories(&inputs_for(false));
-    for (from, lands) in [(C::Home, C::Player), (C::Details, C::Player), (C::Account, C::About), (C::Controls, C::Controls)] {
+    for (from, lands) in [(C::Home, C::Home), (C::Details, C::Details), (C::Account, C::About), (C::Controls, C::Controls)] {
         let mut t = FormTable::<SettingsCategory, (), SettingsPage>::new(super::super::registry::BAND);
         t.set(root_form(&signed_in), Some(&from));
         assert_eq!(t.selected_id(), Some(&from));

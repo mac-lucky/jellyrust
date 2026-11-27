@@ -126,6 +126,11 @@ pub struct LocaleContext {
         icu_calendar::Gregorian,
         icu_datetime::fieldsets::YMD,
     >,
+    /// A date without its year (the detail page's dates, Litefin's Include Year in Dates off).
+    day_month: icu_datetime::FixedCalendarDateTimeFormatter<
+        icu_calendar::Gregorian,
+        icu_datetime::fieldsets::MD,
+    >,
 }
 impl LocaleContext {
     /// Exercise expanded catalogs without changing the process-wide locale or environment.
@@ -178,6 +183,14 @@ impl LocaleContext {
             )
             .expect("compiled English date data")
         });
+        let day_month = icu_datetime::FixedCalendarDateTimeFormatter::try_new(
+            format_locale.parse::<Locale>().expect("validated locale").into(),
+            icu_datetime::fieldsets::MD::short(),
+        )
+        .unwrap_or_else(|_| {
+            icu_datetime::FixedCalendarDateTimeFormatter::try_new(Default::default(), icu_datetime::fieldsets::MD::short())
+                .expect("compiled English date data")
+        });
         let plural =
             PluralRules::try_new_cardinal(language.tag().parse::<Locale>().unwrap().into())
                 .expect("compiled catalog plural data");
@@ -193,6 +206,7 @@ impl LocaleContext {
             plural,
             decimal,
             date,
+            day_month,
         }
     }
     pub fn preference(&self) -> Preference {
@@ -222,6 +236,11 @@ impl LocaleContext {
     pub fn date(&self, year: i32, month: u8, day: u8) -> Option<String> {
         let d = icu_calendar::Date::try_new_gregorian(year, month, day).ok()?;
         Some(self.date.format(&d).to_string())
+    }
+    /// [`Self::date`] without the year. A leap day is checked against a leap year.
+    pub fn day_month(&self, month: u8, day: u8) -> Option<String> {
+        let d = icu_calendar::Date::try_new_gregorian(2000, month, day).ok()?;
+        Some(self.day_month.format(&d).to_string())
     }
 }
 /// Reject control bytes and invalid tags before they can become HTTP headers. POSIX suffixes

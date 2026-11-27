@@ -87,6 +87,7 @@ fn body(entry: EntryId, rk: &str) -> DetailScreen {
         layout: std::cell::Cell::new(None),
         layout_pinned: std::cell::Cell::new(false),
         spot_facts: SpotFacts::default(),
+        prefs: Default::default(),
     }
 }
 struct Mount;

@@ -252,6 +252,19 @@ pub(crate) fn pretty_date(iso: &str, year: i64) -> String {
     }
 }
 
+/// A `YYYY-MM-DD` as the detail page's dates read it: the locale's full date with the year, or its
+/// day and month alone (Litefin's Include Year in Dates). Empty for anything unparseable.
+pub(crate) fn short_date(iso: &str, include_year: bool) -> String {
+    if include_year {
+        return pretty_date(iso, 0);
+    }
+    let mut parts = iso.splitn(3, '-').skip(1).map(|p| p.get(..2).unwrap_or(p).parse::<u8>().ok());
+    match (parts.next().flatten(), parts.next().flatten()) {
+        (Some(m), Some(d)) if !pretty_date(iso, 0).is_empty() => nj_platform::i18n::current().day_month(m, d).unwrap_or_default(),
+        _ => String::new(),
+    }
+}
+
 /// The units a review score is quoted in — the one thing about a provider the formatters need.
 /// The caller maps its own notion of a provider onto this (`screens::detail` maps
 /// `metadata::RatingArt`), so the library names no provider and no application type.

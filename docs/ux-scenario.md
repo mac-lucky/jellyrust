@@ -159,7 +159,9 @@ is what keeps stems and bars at their intended weight on a 1080p panel.
 
 Home opens on a **hero** — one item, full-bleed backdrop, with its logo or title, a one-line fact
 row (kind · year · rating), a truncated summary and an action row. The hero rotates through a set of
-promoted items; the dots under the action row show the position.
+promoted items; the dots under the action row show the position. The remote starts on the hero;
+Settings > Home > Initial focus starts it on the first row instead (Litefin's default, which here
+rises to the rows and folds the hero away), and Hero carousel turns the hero off.
 
 **Controls on the hero row**, left to right:
 

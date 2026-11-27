@@ -34,6 +34,7 @@ pub(crate) mod jf_row;
 
 /// Catalog rows Home holds at most, across EVERY source. A hard ceiling on the store the whole
 /// screen indexes into, not a per-server one — see [`allot`] for how the sources divide it.
+/// That is at the default Home Rows Limit; longer rows scale it ([`catalog_budget`]).
 const PMS_MAX_MOVIES: usize = 256;
 
 /// Cards one shelf holds at most — the number the grid can address (the owned Home's `MAX_ITEMS` is this
@@ -52,9 +53,49 @@ pub(crate) fn listable(type_str: &str) -> bool {
     matches!(type_str, "movie" | "show" | "season" | "episode")
 }
 
-/// Items asked of each hub endpoint, per source. `/hubs?count=` is items-per-hub, so this bounds
-/// a shelf, never the number of shelves.
-const HUB_FETCH_COUNT: i64 = 12;
+/// What Home's fetch reads of the local settings (`catalog::session::UiPrefs`, Litefin's Home
+/// tab), captured where a fetch is spawned. A change to any of it needs a refetch, which Home asks
+/// for when it is shown again (`screens::home`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct HomeFetch {
+    /// Items asked of each row's endpoint, per source (Home Rows Limit). `/hubs?count=` is
+    /// items-per-hub, so this bounds a shelf, never the number of shelves.
+    pub(crate) rows: i64,
+    /// Max days in Next Up; 0 asks for no cutoff.
+    pub(crate) next_up_days: u16,
+    /// Heroes a Jellyfin source asks for; 0 with the carousel off, which asks for no pool.
+    pub(crate) hero_count: i64,
+    /// The pool leaves out watched titles.
+    pub(crate) hero_unplayed: bool,
+    /// Continue Watching and Next Up episodes keep their own stills (Prefer Episode Images);
+    /// without it they wear the series' art, Litefin's spoiler-free default.
+    pub(crate) episode_images: bool,
+}
+
+impl HomeFetch {
+    pub(crate) fn of(p: &crate::catalog::session::UiPrefs) -> Self {
+        Self {
+            // shortcut: a row draws at most MAX_SHELF_ITEMS cards, so Litefin's 25-200 ask for that
+            // many; raise the row cap (`card_row::MAX_ROW_ITEMS`) to draw more.
+            rows: i64::from(p.home_rows_limit.0).min(MAX_SHELF_ITEMS as i64),
+            next_up_days: p.next_up_days.0,
+            hero_count: if p.hero_carousel_off { 0 } else { i64::from(p.hero_count.0) },
+            hero_unplayed: p.hero_ignore_watched,
+            episode_images: p.prefer_episode_images,
+        }
+    }
+
+    /// The fetch the session's settings ask for now.
+    pub(crate) fn current() -> Self {
+        Self::of(&crate::catalog::session::peek().ui_prefs)
+    }
+}
+
+impl Default for HomeFetch {
+    fn default() -> Self {
+        Self::of(&Default::default())
+    }
+}
 
 /// A catalog row — owned strings (the old C-ABI fixed `[u8; N]` buffers are gone; no C
 /// consumer remains). Fields pub(crate) so the UI / route / player read them directly.
@@ -775,24 +816,25 @@ struct SourceBuild {
 /// otherwise stamp these rows with the other machine's id — the one thing every `(sid, rk)`
 /// comparison downstream then trusts). A `&'static Client` also pins the exact address this fetch
 /// was aimed at even if the registry re-points that slot mid-request.
-fn fetch_source(c: &crate::catalog::Client, sid: ServerId) -> Option<SourceBuild> {
+fn fetch_source(c: &crate::catalog::Client, sid: ServerId, f: HomeFetch) -> Option<SourceBuild> {
     if let Some(j) = c.jf() {
         // The rows and the hero need nothing from each other: asked together. Next Up and the
         // hero pool are extras: either failing leaves its row out (the hero then draws from the
         // shelves), never the whole source.
         let (shelves, cw, next_up, hero) = std::thread::scope(|s| {
-            let cw = nj_base::task::beside(s, "home-continue", || j.continue_watching_items(HUB_FETCH_COUNT));
-            let next_up = nj_base::task::beside(s, "home-next-up", || j.next_up_items(HUB_FETCH_COUNT));
-            let hero = nj_base::task::beside(s, "home-hero", || j.hero_items(JF_HERO_COUNT));
-            (j.home_shelves(HUB_FETCH_COUNT), cw.finish(), next_up.finish(), hero.finish())
+            let cw = nj_base::task::beside(s, "home-continue", || j.continue_watching_items(f.rows));
+            let next_up = nj_base::task::beside(s, "home-next-up", || j.next_up_items(f.rows, f.next_up_days));
+            let hero = (f.hero_count > 0)
+                .then(|| nj_base::task::beside(s, "home-hero", || j.hero_items(f.hero_count, f.hero_unplayed)));
+            (j.home_shelves(f.rows), cw.finish(), next_up.finish(), hero.and_then(|h| h.finish()))
         });
-        return Some(project_jf(&shelves?, &cw?, &next_up.unwrap_or_default(), &hero.unwrap_or_default(), sid));
+        return Some(project_jf(&shelves?, &cw?, &next_up.unwrap_or_default(), &hero.unwrap_or_default(), sid, f));
     }
-    let mc = c.home_hubs(HUB_FETCH_COUNT)?;
+    let mc = c.home_hubs(f.rows)?;
     // The Continue Watching shelf comes from the DEDICATED hub (see `project`). Its failure fails
     // THIS SOURCE (`?`) — nothing of it commits and it retries on its own backoff. Losing the most
     // important shelf to a transient error would be worse than briefly showing the previous one.
-    let cw = c.continue_watching(HUB_FETCH_COUNT)?;
+    let cw = c.continue_watching(f.rows)?;
     Some(project(&mc, &cw, sid))
 }
 
@@ -899,29 +941,44 @@ pub(crate) const HUB_MY_MEDIA: &str = crate::jf::Jf::HOME_MY_MEDIA;
 pub(crate) const HUB_NEXT_UP: &str = "home.nextup";
 /// A source's hero pool, carried as a shelf that never becomes a row ([`merge_with_scope`]).
 const HUB_HERO: &str = "home.hero";
-/// How many heroes a Jellyfin source asks for: Litefin's default carousel count.
-const JF_HERO_COUNT: i64 = 5;
+/// The most heroes the carousel holds: Litefin's largest Carousel Item Count. Without a source
+/// pool the carousel is drawn from the rows and holds [`HERO_MAX`].
+const OWN_HERO_MAX: usize = 30;
 
 /// [`project`] for a Jellyfin source, in Litefin's row order: its Continue Watching deck
 /// (`/UserItems/Resume`), then Next Up, My Media and one Latest row per library as shelves (the
 /// merge lifts My Media ahead of the deck), and the hero pool as a [`HUB_HERO`] shelf. Rows are
 /// built straight from the `BaseItemDto`s by the same rules: listable types only, a row needs a
-/// title and a poster (a hero also a backdrop), an empty shelf is dropped.
+/// title and a poster (a hero also a backdrop), an empty shelf is dropped. Without
+/// `f.episode_images` a deck or Next Up episode shows the series' backdrop in place of its own
+/// still and gives nothing of the episode away.
+///
+/// The pool is the random `hero` read, else (it failed, or found nothing unplayed) this source's
+/// deck and Latest rows, watched titles left out under `f.hero_unplayed`; its `total` is the
+/// Carousel Item Count, which the merge caps the carousel at.
 fn project_jf(
     shelves: &[crate::jf::JfShelf],
     cw: &[crate::jf::models::BaseItemDto],
     next_up: &[crate::jf::models::BaseItemDto],
     hero: &[crate::jf::models::BaseItemDto],
     sid: ServerId,
+    f: HomeFetch,
 ) -> SourceBuild {
     let keep = |it: &crate::jf::models::BaseItemDto, sec: i64| {
         if !jf_row::listable(it) { return None; }
         let m = jf_row::row(it, sid, sec);
         (!m.title.is_empty() && !m.thumb.is_empty()).then_some(m)
     };
+    // A landscape card draws still, else thumb (the series poster), else art (`still_key`).
+    let spoiler_free = |mut m: PmsMovie| {
+        if !f.episode_images && m.kind == 3 {
+            m.still.clone_from(&m.art);
+        }
+        m
+    };
     let mut out = SourceBuild::default();
     out.cw = cw.iter()
-        .filter_map(|it| keep(it, 0).map(|m| CwItem { last_viewed_at: jf_row::last_played(it), m }))
+        .filter_map(|it| keep(it, 0).map(|m| CwItem { last_viewed_at: jf_row::last_played(it), m: spoiler_free(m) }))
         .collect();
     let mut push = |id: &str, key: &str, title: &str, library: &str, total: usize, items: Vec<PmsMovie>| {
         if !items.is_empty() {
@@ -929,7 +986,7 @@ fn project_jf(
         }
     };
     push(HUB_NEXT_UP, "", nj_platform::i18n::msg::home_next_up(), "", next_up.len(),
-        next_up.iter().filter_map(|it| keep(it, 0)).collect());
+        next_up.iter().filter_map(|it| keep(it, 0)).map(spoiler_free).collect());
     for shelf in shelves {
         let items: Vec<PmsMovie> = if shelf.identifier == HUB_MY_MEDIA {
             shelf.items.iter().filter_map(|view| jf_row::library(view, sid)).collect()
@@ -938,8 +995,17 @@ fn project_jf(
         };
         push(&shelf.identifier, &shelf.key, &shelf.title, &shelf.library, shelf.items.len(), items);
     }
-    push(HUB_HERO, "", "", "", hero.len(),
-        hero.iter().filter_map(|it| keep(it, 0)).filter(|m| !m.art.is_empty()).collect());
+    let mut pool: Vec<PmsMovie> = hero.iter().filter_map(|it| keep(it, 0)).filter(|m| !m.art.is_empty()).collect();
+    if pool.is_empty() && f.hero_count > 0 {
+        pool = out.cw.iter().map(|c| &c.m)
+            .chain(out.shelves.iter().filter(|sh| sh.hub_id.contains("recent")).flat_map(|sh| &sh.items))
+            .filter(|m| !m.art.is_empty() && !(f.hero_unplayed && m.watched))
+            .cloned()
+            .collect();
+    }
+    if !pool.is_empty() {
+        out.shelves.push(home_shelf(HUB_HERO, "", "", "", true, f.hero_count.max(0) as usize, pool));
+    }
     out
 }
 
@@ -1001,10 +1067,22 @@ pub(crate) fn allot(budget: usize, want: &[usize]) -> Vec<usize> {
 /// source that is really gone leaves the ROSTER, which is what drops its shelves.
 #[cfg(test)]
 fn merge(srcs: &[Src]) -> HubBuild {
-    merge_with_scope(srcs, &BrowseScope::standalone())
+    merge_within(srcs, &BrowseScope::standalone(), PMS_MAX_MOVIES)
 }
 
-fn merge_with_scope<'a>(srcs: &'a [Src], scope: &BrowseScope) -> HubBuild {
+/// [`merge_within`] the budget the session's Home Rows Limit gives.
+fn merge_with_scope(srcs: &[Src], scope: &BrowseScope) -> HubBuild {
+    merge_within(srcs, scope, catalog_budget(HomeFetch::current().rows))
+}
+
+/// The cards Home holds at most for rows of `rows` cards: [`PMS_MAX_MOVIES`] up to the default
+/// Home Rows Limit, and more for longer rows, so a Home keeps as many rows as it has there.
+fn catalog_budget(rows: i64) -> usize {
+    let default = HomeFetch::default().rows.max(1) as usize;
+    PMS_MAX_MOVIES * (rows.max(0) as usize).max(default) / default
+}
+
+fn merge_within<'a>(srcs: &'a [Src], scope: &BrowseScope, budget: usize) -> HubBuild {
     let pins = &scope.pins;
     let live: Vec<(&str, &SourceBuild)> = srcs
         .iter()
@@ -1100,7 +1178,7 @@ fn merge_with_scope<'a>(srcs: &'a [Src], scope: &BrowseScope) -> HubBuild {
         .iter()
         .map(|shelves| shelves.iter().map(Vec::len).sum())
         .collect();
-    let rows_for = allot(PMS_MAX_MOVIES - new_cat.len(), &row_want);
+    let rows_for = allot(budget.saturating_sub(new_cat.len()), &row_want);
 
     for (i, (handle, b)) in live.iter().enumerate() {
         let mut rows_left = rows_for[i];
@@ -1122,20 +1200,27 @@ fn merge_with_scope<'a>(srcs: &'a [Src], scope: &BrowseScope) -> HubBuild {
     // A source's own pool (Jellyfin's random films and series, [`HUB_HERO`]) wins: its cards join
     // the catalog without a row. Without one, Continue Watching items first, then Recently Added.
     // Either way deduped by the item's IDENTITY, with landscape `art` required (the hero draws a
-    // backdrop) and seasons skipped (a bare "Season 1" makes a poor billboard). Capped at HERO_MAX.
+    // backdrop) and seasons skipped (a bare "Season 1" makes a poor billboard). Capped at the
+    // Carousel Item Count the source pools were asked with (their `total`; one that names none,
+    // OWN_HERO_MAX), so several sources share one carousel of that size; at HERO_MAX without one.
     let mut new_pool: Vec<HeroSlot> = Vec::new();
     let mut pool_spans: Vec<(usize, usize)> = Vec::new();
+    let mut asked = 0;
     for (handle, b) in &live {
         for sh in b.shelves.iter().filter(|sh| sh.hub_id == HUB_HERO) {
             let start = new_cat.len();
-            for m in pinned(sh) {
+            // the pool is no row, so the row cap does not bound it: its own does
+            for m in sh.items.iter().filter(|m| item_pinned(pins, m)).take(OWN_HERO_MAX) {
                 new_cat.push(m.clone());
                 row_handle.push(handle);
             }
             pool_spans.push((start, new_cat.len() - start));
+            asked = asked.max(sh.total);
         }
     }
+    let mut pool_max = if asked == 0 { OWN_HERO_MAX } else { asked.min(OWN_HERO_MAX) };
     if pool_spans.iter().all(|&(_, len)| len == 0) {
+        pool_max = HERO_MAX;
         // Match on the locale-independent hubIdentifier, not the localized display title:
         // "home.continue" plus every Recently Added variant (home.movies.recent,
         // home.television.recent, promoted <type>.recentlyadded.<id>) all carry "recent".
@@ -1146,7 +1231,7 @@ fn merge_with_scope<'a>(srcs: &'a [Src], scope: &BrowseScope) -> HubBuild {
     }
     for (start, len) in pool_spans {
         for idx in start..start + len {
-            if new_pool.len() >= HERO_MAX {
+            if new_pool.len() >= pool_max {
                 break;
             }
             let m = &new_cat[idx];
@@ -1255,6 +1340,7 @@ impl Src {
         let request = HubRequest {
             gen: generation, seq: mint(), sid: self.sid,
             client: LandingClient::live(client), token_gen: client.token_gen(),
+            fetch: HomeFetch::current(),
         };
         self.client = Some(client);
         self.token_gen = request.token_gen;
@@ -1329,6 +1415,8 @@ pub(crate) struct HubRequest {
     sid: ServerId,
     client: LandingClient,
     token_gen: u32,
+    /// The settings this fetch asks with, read where it was minted.
+    fetch: HomeFetch,
 }
 
 impl HubRequest {
@@ -1762,8 +1850,8 @@ pub(crate) fn spawn_fetch(adapter: &Arc<PmsAdapter>, request: HubRequest) -> boo
     if REFUSE_FETCH_FOR_TEST.with(|flag| flag.get()) { return false; }
     let worker_adapter = Arc::clone(adapter);
     nj_base::task::spawn_small("hubs", move || {
-        let (client, sid) = (request.client.resource, request.sid);
-        let build = catch_unwind(move || fetch_source(client, sid)).ok().flatten();
+        let (client, sid, fetch) = (request.client.resource, request.sid, request.fetch);
+        let build = catch_unwind(move || fetch_source(client, sid, fetch)).ok().flatten();
         // Outside the panic guard: every admitted worker answers, including a panicking fetch.
         worker_adapter.results.lock().unwrap_or_else(|e| e.into_inner()).push(request.complete(build));
     })
@@ -2413,7 +2501,31 @@ mod beside_tests {
             answer,
         );
         let client = crate::catalog::client_for(server.sid).unwrap();
-        assert!(super::fetch_source(client, server.sid).is_some(), "{:?}", server.seen());
+        assert!(super::fetch_source(client, server.sid, super::HomeFetch::default()).is_some(), "{:?}", server.seen());
         assert_eq!(server.missed(), Vec::<String>::new(), "asked one after another: {:?}", server.seen());
+
+        // The Home settings reach the wire (on this same server: the registry's slots are few):
+        // every row asks for the rows limit, Next Up carries its age, the hero pool its count and
+        // its unplayed filter; with the carousel off no pool is asked for.
+        let param = |path: &str, key: &str| -> Option<String> {
+            path.split(['?', '&']).find_map(|kv| kv.strip_prefix(key)?.strip_prefix('=')).map(str::to_string)
+        };
+        let fetch = super::HomeFetch { rows: 8, next_up_days: 7, hero_count: 30, hero_unplayed: true, episode_images: false };
+        let before = server.seen().len();
+        assert!(super::fetch_source(client, server.sid, fetch).is_some());
+        let seen = server.seen().split_off(before);
+        let read = |prefix: &str| seen.iter().find(|p| p.starts_with(prefix)).unwrap_or_else(|| panic!("no {prefix}: {seen:?}")).clone();
+        let latest: Vec<String> = seen.iter().filter(|p| p.starts_with("/Items/Latest")).cloned().collect();
+        assert_eq!(latest.len(), 2, "one Latest row per library: {seen:?}");
+        for path in [read("/UserItems/Resume"), read("/Shows/NextUp")].into_iter().chain(latest) {
+            assert_eq!(param(&path, "Limit").as_deref(), Some("8"), "{path}");
+        }
+        assert!(param(&read("/Shows/NextUp"), "NextUpDateCutoff").is_some());
+        let hero = seen.iter().find(|p| p.contains("SortBy=Random")).expect("a hero read").clone();
+        assert_eq!((param(&hero, "Limit").as_deref(), param(&hero, "Filters").as_deref()), (Some("30"), Some("IsUnplayed")), "{hero}");
+        let before = server.seen().len();
+        assert!(super::fetch_source(client, server.sid, super::HomeFetch { hero_count: 0, ..fetch }).is_some());
+        let quiet = server.seen().split_off(before);
+        assert!(!quiet.iter().any(|p| p.contains("SortBy=Random")), "{quiet:?}");
     }
 }

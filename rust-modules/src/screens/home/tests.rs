@@ -1713,6 +1713,8 @@ fn first_catalog_landing_reseats_the_default_cta_unless_the_strip_was_chosen() {
     crate::catalog_fetch::seed_for_test(&mut state, &adapter, 0, crate::catalog_fetch::HubState::Loading);
     let empty = crate::catalog_fetch::hubs_snapshot(&state);
     let mut automatic = screen(empty.view());
+    // Initial Focus: Hero Carousel
+    automatic.prefs.home_initial_focus = crate::catalog::session::HomeInitialFocus::Carousel;
     let fallback = FocusKey {
         entry: automatic.entry,
         elem: crate::ui::dispatch::STRIP_BASE + 4,
@@ -1733,6 +1735,28 @@ fn first_catalog_landing_reseats_the_default_cta_unless_the_strip_was_chosen() {
         enter_target(&out),
         Some(FocusTarget::ContainerGroup(HERO_GROUP))
     ));
+
+    // Initial Focus: First Row (Litefin's default) seats the first row instead
+    crate::catalog_fetch::seed_for_test(&mut state, &adapter, 0, crate::catalog_fetch::HubState::Loading);
+    let empty = crate::catalog_fetch::hubs_snapshot(&state);
+    let mut first_row = screen(empty.view());
+    first_row.prefs.home_initial_focus = crate::catalog::session::HomeInitialFocus::FirstRow;
+    crate::catalog_fetch::seed_for_test(&mut state, &adapter, 1, crate::catalog_fetch::HubState::Ready);
+    let landed = crate::catalog_fetch::hubs_snapshot(&state);
+    let (_, out, _) = step(&mut first_row, landed.view(), Some(fallback), &ScreenEvent::Tick(Tick { ms: 16, dt_us: 16_000 }));
+    let row0 = first_row.rows[0].group;
+    assert!(matches!(enter_target(&out), Some(FocusTarget::ContainerGroup(g)) if g == row0), "{:?}", enter_target(&out));
+    // ...also from the hero the container seated before anything landed
+    crate::catalog_fetch::seed_for_test(&mut state, &adapter, 0, crate::catalog_fetch::HubState::Loading);
+    let empty = crate::catalog_fetch::hubs_snapshot(&state);
+    let mut seated = screen(empty.view());
+    seated.prefs.home_initial_focus = crate::catalog::session::HomeInitialFocus::FirstRow;
+    crate::catalog_fetch::seed_for_test(&mut state, &adapter, 1, crate::catalog_fetch::HubState::Ready);
+    let landed = crate::catalog_fetch::hubs_snapshot(&state);
+    let hero = FocusKey { entry: seated.entry, elem: HERO_ELEM };
+    let (_, out, _) = step(&mut seated, landed.view(), Some(hero), &ScreenEvent::Tick(Tick { ms: 16, dt_us: 16_000 }));
+    let row0 = seated.rows[0].group;
+    assert!(matches!(enter_target(&out), Some(FocusTarget::ContainerGroup(g)) if g == row0), "{:?}", enter_target(&out));
 
     crate::catalog_fetch::seed_for_test(&mut state, &adapter, 0, crate::catalog_fetch::HubState::Loading);
     let empty = crate::catalog_fetch::hubs_snapshot(&state);
@@ -2418,6 +2442,9 @@ struct HeroArtState {
     delivered: Vec<String>,
     /// Shelf posters still in flight — Home's ordinary state for its first seconds on screen.
     busy: bool,
+    /// clearLogo draws (`logo`) and warms (`logo_warm`) asked for.
+    logos: usize,
+    logo_warms: usize,
 }
 
 /// A poster source that answers READY only for what the test delivered, and records the rest.
@@ -2438,9 +2465,11 @@ impl crate::ui::tex::Source for HeroArtSpy {
         crate::ui::tex::Warm::Claimed
     }
     fn logo(&self, _: u16, _: &str) -> Option<nj_machine::machine::PosterKey> {
+        HERO_ART.with(|a| a.borrow_mut().logos += 1);
         None
     }
     fn logo_warm(&self, _: u16, _: &str) -> crate::ui::tex::Warm {
+        HERO_ART.with(|a| a.borrow_mut().logo_warms += 1);
         crate::ui::tex::Warm::Known
     }
     fn unresident(&self, _: nj_machine::machine::PosterKey, _: bool) {}
@@ -3198,4 +3227,218 @@ fn the_sideways_glide_moves_the_shelf_under_the_pointer_and_a_click_brings_it_ba
     tick(&mut s, first);
     tick(&mut s, first);
     assert!(s.grid.shelves[0].scroll_x() < 1.0, "a click on its first card brings the shelf back: {}", s.grid.shelves[0].scroll_x());
+}
+
+// ---- home-details slice: Litefin's Home tab
+
+/// A Home built with `edit` applied to the default settings.
+fn screen_with(view: HubsView<'_>, edit: impl FnOnce(&mut crate::catalog::session::UiPrefs)) -> HomeScreen {
+    let mut s = HomeScreen::new(EntryId(7), InstanceId(9));
+    edit(&mut s.prefs);
+    s.hero_auto = s.auto_s();
+    s.sync_catalog(&cx(view, None));
+    s.layout_grid();
+    s
+}
+
+/// **Hero Carousel off**: no hero group stop, no link into it, no hero stop for the pointer; the
+/// first landing seats the first row and the page stands on its rows with no dive, the first row
+/// resting at the focus line; BACK is the root's.
+#[test]
+fn with_the_carousel_off_home_stands_on_its_rows() {
+    let _guard = nj_base::testlock::serial();
+    let mut state = crate::catalog_fetch::PmsState::default();
+    let adapter = std::sync::Arc::new(crate::catalog_fetch::PmsAdapter::default());
+    crate::catalog_fetch::seed_for_test(&mut state, &adapter, 0, crate::catalog_fetch::HubState::Loading);
+    let empty = crate::catalog_fetch::hubs_snapshot(&state);
+    let mut s = screen_with(empty.view(), |p| p.hero_carousel_off = true);
+    crate::catalog_fetch::seed_for_test(&mut state, &adapter, 3, crate::catalog_fetch::HubState::Ready);
+    let snapshot = crate::catalog_fetch::hubs_snapshot(&state);
+    let view = snapshot.view();
+    assert!(view.hero_count() > 1, "premise: the catalog has heroes the page leaves undrawn");
+    let strip = FocusKey { entry: s.entry, elem: crate::ui::dispatch::STRIP_BASE + 4 };
+    let (_, out, _) = step(&mut s, view, Some(strip), &ScreenEvent::Tick(Tick { ms: 16, dt_us: 16_000 }));
+    let row0 = s.rows[0].group;
+    assert!(matches!(enter_target(&out), Some(FocusTarget::ContainerGroup(g)) if g == row0), "{:?}", enter_target(&out));
+    assert_eq!((s.snap.pos, s.snap_target), (1.0, 1.0), "no dive: the page is on its rows at once");
+    s.layout_grid();
+    assert_eq!(s.grid.shelves[0].base_y, ROW_FOCUS_TOP, "the first row rests at the focus line");
+
+    let card = first_card(&s);
+    let context = cx(view, Some(card));
+    let mut groups = Vec::new();
+    Focusable::<TestHost>::groups(&s, &context, &mut groups);
+    assert_eq!(groups[0].id, HERO_GROUP);
+    assert_eq!(groups[0].len, 0, "the hero group holds no stop");
+    let mut links = Vec::new();
+    Screen::<TestHost>::links(&s, &mut links);
+    assert!(links.iter().all(|l| l.from != HERO_GROUP && l.to != HERO_GROUP), "no door leads to a hero");
+    assert!(Focusable::<TestHost>::place(&s, &HERO_ELEM, &context, At::Drawn).is_none());
+    let hero = FocusKey { entry: s.entry, elem: HERO_ELEM };
+    assert_eq!(Focusable::<TestHost>::reconcile(&s, hero, &context), card, "a remembered hero seat lands on the rows");
+
+    // the pointer: the cards are hit where they are drawn, and the hero's old face is no target
+    s.grid.shelves[0].update(3, Some(0), &RowStyle::HOME, 1.0);
+    s.layout_grid();
+    let mut frame = DrawFrame::new(&context, Painter::root());
+    s.record_stops(&mut frame, view);
+    let mut map = HitMap::new();
+    map.fill(frame.into_stops());
+    map.swap();
+    let placed = Focusable::<TestHost>::place(&s, &card.elem, &context, At::Drawn).unwrap();
+    assert_eq!(map.resolve(Some(card.entry), PointerKind::Click, placed.rect.cx(), placed.rect.cy(), Some(card)).hit, Some(card));
+    let face = map.resolve(Some(card.entry), PointerKind::Click, HERO_SEAT.cx(), 10.0, Some(card)).hit;
+    assert!(face.is_none_or(|k| k.elem != HERO_ELEM), "{face:?}");
+
+    // ten seconds on the rows flip nothing, and BACK goes to the root
+    let before = s.carousel.clone();
+    for i in 2..=625 {
+        let _ = step(&mut s, view, Some(card), &ScreenEvent::Tick(Tick { ms: i * 16, dt_us: 16_000 }));
+    }
+    assert_eq!(s.carousel, before);
+    assert!(s.outgoing.is_none());
+    let back = ScreenEvent::Input(InputEvent {
+        at: Tick::default(),
+        source: Source::Sdl,
+        kind: InputKind::Key { key: Key::Back, sym: 0, wcode: 0, edge: Edge::Down, at_edge: false },
+    });
+    let (_, out, _) = step(&mut s, view, Some(card), &back);
+    assert!(out.iter().any(|st| matches!(&st.fx, Fx::App(AppFx::Loop(LoopReq::BackAtRoot)))));
+    assert!(!has_home(&out, |r| matches!(r, HomeReq::FoldToHero)));
+}
+
+/// Carousel Switch Timer paces the auto-advance.
+#[test]
+fn the_carousel_switch_timer_paces_the_flips() {
+    let _guard = nj_base::testlock::serial();
+    let mut state = crate::catalog_fetch::PmsState::default();
+    let adapter = std::sync::Arc::new(crate::catalog_fetch::PmsAdapter::default());
+    crate::catalog_fetch::seed_for_test(&mut state, &adapter, 3, crate::catalog_fetch::HubState::Ready);
+    let snapshot = crate::catalog_fetch::hubs_snapshot(&state);
+    let view = snapshot.view();
+    assert_eq!(f32::from(crate::catalog::session::HeroInterval::default().0), HERO_AUTO_S);
+    for seconds in [2u16, 15] {
+        let mut s = screen_with(view, |p| p.hero_interval = crate::catalog::session::HeroInterval(seconds));
+        let mut flipped_at = None;
+        for frame in 1..=1000u32 {
+            let _ = step(&mut s, view, None, &ScreenEvent::Tick(Tick { ms: frame * 16, dt_us: 16_000 }));
+            if s.outgoing.is_some() {
+                flipped_at.get_or_insert(frame);
+            }
+        }
+        let at = flipped_at.expect("a flip") as f32 * 0.016;
+        assert!((at - f32::from(seconds)).abs() < 0.05, "{seconds} s timer flipped at {at} s");
+    }
+}
+
+/// Hide Library Labels takes the name block off the My Media row: its pitch and its cards' band
+/// shrink by the label's height, and the rows under it move up with it.
+#[test]
+fn hide_library_labels_shortens_the_my_media_row() {
+    let _guard = nj_base::testlock::serial();
+    let mut state = crate::catalog_fetch::PmsState::default();
+    let adapter = std::sync::Arc::new(crate::catalog_fetch::PmsAdapter::default());
+    crate::catalog_fetch::seed_named_hubs_for_test(&mut state, &adapter, 2,
+        &[(HUB_MY_MEDIA, "", "My Media"), ("test.row", "", "Picks")]);
+    let snapshot = crate::catalog_fetch::hubs_snapshot(&state);
+    let view = snapshot.view();
+    let labelled = screen(view);
+    let bare = screen_with(view, |p| p.hide_library_labels = true);
+    let Some(mm) = (0..labelled.rows.len()).find(|&r| labelled.my_media(r)) else {
+        panic!("premise: a My Media row")
+    };
+    let label = card_row::TileLabel::height(false);
+    assert_eq!(labelled.pitch(mm) - bare.pitch(mm), label);
+    assert_eq!(bare.label_h(mm), 0.0);
+    assert_eq!(bare.row_label(mm).reveal, 0.0, "the name is not drawn");
+    if let Some(next) = (mm + 1 < labelled.rows.len()).then_some(mm + 1) {
+        assert_eq!(labelled.flow(next) - bare.flow(next), label, "the rows under it close up");
+        assert_eq!(bare.label_h(next), labelled.label_h(next), "only the libraries lose their names");
+    }
+}
+
+/// A Settings change to what the fetch asks with refetches Home when it is shown again; a change
+/// that only shapes the page does not.
+#[test]
+fn a_fetch_setting_change_refetches_when_home_is_shown_again() {
+    use crate::catalog::session::{ui_prefs, HeroCount, TempSession};
+    let _guard = nj_base::testlock::serial();
+    let _session = TempSession::new("home-details-refetch");
+    let mut state = crate::catalog_fetch::PmsState::default();
+    let adapter = std::sync::Arc::new(crate::catalog_fetch::PmsAdapter::default());
+    crate::catalog_fetch::seed_for_test(&mut state, &adapter, 3, crate::catalog_fetch::HubState::Ready);
+    let snapshot = crate::catalog_fetch::hubs_snapshot(&state);
+    let view = snapshot.view();
+    let mut s = screen(view);
+    let refetch = |out: &[Stamped<TestHost>]| out.iter().any(|st| matches!(&st.fx,
+        Fx::App(AppFx::Store(StoreId::Hubs, StoreCmd::Hubs(HubsCmd::RefetchHubs)))));
+    let (_, out, _) = step(&mut s, view, None, &ScreenEvent::Uncover);
+    assert!(!refetch(&out), "nothing changed");
+    assert!(ui_prefs::save(|p| p.hero_text_titles = true));
+    let (_, out, _) = step(&mut s, view, None, &ScreenEvent::Uncover);
+    assert!(!refetch(&out), "a drawing setting is the page's own");
+    assert!(s.prefs.hero_text_titles, "and the page took it");
+    assert!(ui_prefs::save(|p| p.hero_count = HeroCount(10)));
+    let (_, out, _) = step(&mut s, view, None, &ScreenEvent::Uncover);
+    assert!(refetch(&out), "a fetch setting asks for the rows again");
+    let (_, out, _) = step(&mut s, view, None, &ScreenEvent::Uncover);
+    assert!(!refetch(&out), "once");
+}
+
+/// **Use Text Titles**: Home's hero asks for no clear logo, neither to draw nor to warm for the
+/// neighbouring slides (its title is then written: `hero_logo`'s test); the default asks for both.
+#[test]
+fn use_text_titles_asks_home_for_no_clear_logo() {
+    let _guard = nj_base::testlock::serial();
+    crate::ui::tex::install(&HeroArtSpy);
+    crate::ui::tex::reset_for_test(64 << 20);
+    let mut state = crate::catalog_fetch::PmsState::default();
+    let adapter = std::sync::Arc::new(crate::catalog_fetch::PmsAdapter::default());
+    crate::catalog_fetch::seed_for_test(&mut state, &adapter, 4, crate::catalog_fetch::HubState::Ready);
+    let snapshot = crate::catalog_fetch::hubs_snapshot(&state);
+    let view = snapshot.view();
+    assert!(view.hero_count() > 1, "premise: neighbours to warm");
+    for text in [true, false] {
+        HERO_ART.with(|a| *a.borrow_mut() = HeroArtState::default());
+        let mut s = screen_with(view, |p| p.hero_text_titles = text);
+        let _ = step(&mut s, view, None, &hero_tick(16));
+        assert!(s.selected_hero(view).is_some(), "premise: a hero on screen");
+        let context = cx(view, None);
+        let mut f = DrawFrame::new(&context, Painter::recording());
+        nj_gfx::gfx::without_frame_clear(|| Screen::<TestHost>::draw(&mut s, &mut f));
+        let (logos, warms) = HERO_ART.with(|a| (a.borrow().logos, a.borrow().logo_warms));
+        if text {
+            assert_eq!((logos, warms), (0, 0), "text titles ask for no logo");
+        } else {
+            assert!(logos > 0 && warms > 0, "the default asks for logos: drawn {logos}, warmed {warms}");
+        }
+    }
+}
+
+/// With the carousel off, BACK from a row below the first climbs to the first row; from the first
+/// row it is the root's.
+#[test]
+fn with_the_carousel_off_back_climbs_to_the_first_row_first() {
+    let _guard = nj_base::testlock::serial();
+    let mut state = crate::catalog_fetch::PmsState::default();
+    let adapter = std::sync::Arc::new(crate::catalog_fetch::PmsAdapter::default());
+    crate::catalog_fetch::seed_named_hubs_for_test(&mut state, &adapter, 2,
+        &[("test.a", "", "A"), ("test.b", "", "B"), ("test.c", "", "C")]);
+    let snapshot = crate::catalog_fetch::hubs_snapshot(&state);
+    let view = snapshot.view();
+    let s = &mut screen_with(view, |p| p.hero_carousel_off = true);
+    assert!(s.rows.len() > 2, "premise: rows below the first");
+    let back = ScreenEvent::Input(InputEvent {
+        at: Tick::default(),
+        source: Source::Sdl,
+        kind: InputKind::Key { key: Key::Back, sym: 0, wcode: 0, edge: Edge::Down, at_edge: false },
+    });
+    let root = |out: &[Stamped<TestHost>]| out.iter().any(|st| matches!(&st.fx, Fx::App(AppFx::Loop(LoopReq::BackAtRoot))));
+    let deep = FocusKey { entry: s.entry, elem: s.rows[2].elems[0] };
+    let (_, out, _) = step(s, view, Some(deep), &back);
+    let row0 = s.rows[0].group;
+    assert!(matches!(enter_target(&out), Some(FocusTarget::ContainerGroup(g)) if g == row0), "{:?}", enter_target(&out));
+    assert!(!root(&out), "the first BACK stays on Home");
+    let (_, out, _) = step(s, view, Some(first_card(s)), &back);
+    assert!(root(&out), "BACK on the first row leaves");
 }

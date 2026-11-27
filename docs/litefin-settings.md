@@ -138,8 +138,8 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 
 | Setting (Litefin label) | Key | Values | Litefin default | Household | JellyRust |
 |---|---|---|---|---|---|
-| Initial Focus (hero on) | `pref:homeInitialFocus` | first-row, carousel | first-row | - | new: S3 (today the hero, `screens/home/mod.rs`) |
-| Home Rows Limit | `pref:homeRowsLimit` | 8, 10, 12, 15, 20, 25, 30, 50, 100, 200 | 12 | - | new: S3 (today 12, `catalog_fetch.rs` `HUB_FETCH_COUNT`) |
+| Initial Focus (hero on) | `pref:homeInitialFocus` | first-row, carousel | first-row | - | exists: Settings > Home > Initial focus (`screens/home/mod.rs` `entry_group`; defaults to the hero, not Litefin's first row: Litefin keeps the hero on screen above a focused first row, this Home rises to the rows and folds it away) |
+| Home Rows Limit | `pref:homeRowsLimit` | 8, 10, 12, 15, 20, 25, 30, 50, 100, 200 | 12 | - | exists: Settings > Home > Home rows limit (`catalog_fetch.rs` `HomeFetch`, `catalog_budget`; a row draws 24 cards at most, so 25 to 200 ask for 24) |
 | Merge Continue Watching & Next Up | `pref:mergeResumeNextUp` | on, off | on when the Litefin server plugin is present, else off | - | out: owner |
 | Enable Recommendation Rows | `pref:enableRecommendationRows` | on, off | off | - | feature: reco-rows |
 | Because You Watched Rows | `pref:becauseYouWatched` | on, off | off | - | feature: reco-rows |
@@ -153,23 +153,23 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 | Trending Series Collection | `pref:trendingSeriesCollection` | none, auto, top-rated, a collection | none | - | feature: collection-rows |
 | Use Collection Name as Header | `pref:useTrendingCollectionName` | on, off | off | - | feature: collection-rows |
 | Additional Collections on Home Screen (modal) | `pref:customCollectionRows` | collections and playlists | none | - | feature: collection-rows |
-| Prefer Episode Images | `pref:preferEpisodeImagesLocal` | on, off | off | - | new: S3 |
-| Max days in Next Up | `pref:nextUpMaxDays` | unlimited, 1-7, 14, 21, 28, 30, 60, 90, 180, 365 days | 365 | - | new: S3 (today 365, `jf/api.rs` `NEXT_UP_DAYS`) |
+| Prefer Episode Images | `pref:preferEpisodeImagesLocal` | on, off | off | - | exists: Settings > Home > Prefer episode images (`catalog_fetch.rs` `project_jf`; off, Continue Watching and Next Up episodes wear the series backdrop, as Litefin's spoiler-free cards do) |
+| Max days in Next Up | `pref:nextUpMaxDays` | unlimited, 1-7, 14, 21, 28, 30, 60, 90, 180, 365 days | 365 | - | exists: Settings > Home > Max days in Next Up (`jf/api.rs` `next_up_query`) |
 | Hide played from Recently Added | `pref:hidePlayedInLatest` (writes the server's `HidePlayedInLatest`) | on, off | the server value | - | new: S2 |
 | Library Thumbnails | `pref:libraryThumbMode` | off (from Jellyfin), static, dynamic (random backdrop) | off | - | feature: library-tiles |
 | Regenerate Thumbnails (static only) | - (action) | - | - | - | feature: library-tiles |
-| Hide Library Labels | `pref:hideLibraryLabels` | on, off | off | - | new: S3 |
+| Hide Library Labels | `pref:hideLibraryLabels` | on, off | off | - | exists: Settings > Home > Hide library labels (`screens/home/mod.rs` `label_h`) |
 | Hide Live TV from My Media | `pref:hideLiveTvInMyMedia` | on, off | off | `true` | fixed: hidden, My Media lists only libraries JellyRust opens (`jf/api.rs` `home_shelves`) |
 | Default Live TV Tab | `pref:defaultLiveTvTab` | suggestions, guide, channels | suggestions | - | none: JellyRust has no Live TV |
-| Hero Carousel | `pref:heroCarousel` | on, off | on | - | new: S3 (today always on) |
+| Hero Carousel | `pref:heroCarousel` | on, off | on | - | exists: Settings > Home > Hero carousel (`screens/home/mod.rs` `hero_on`; off, Home opens on its rows and asks for no pool) |
 | Hero Style | `pref:heroCarouselStyle` | banner, semi-immersive, immersive, immersive-performance | immersive-performance | - | feature: hero-variants |
 | Compact Mode | `pref:heroCarouselCompact` | on, off | on | `false` | feature: hero-variants |
 | Hero Background Quality | `pref:heroImageQuality` | default, then the eight image presets | default | - | fixed: sized to the box it fills (`jf/images.rs`) |
-| Carousel Switch Timer | `pref:heroCarouselInterval` | 2, 4, 5, 8, 10, 15, 20, 25, 30, 40, 60 s | 8 s | - | new: S3 (today 8 s, `screens/home/mod.rs` `HERO_AUTO_S`) |
-| Carousel Item Count | `pref:heroCarouselCount` | 1-10, 12, 15, 20, 25, 30 | 5 | - | new: S3 (today 5, `catalog_fetch.rs` `JF_HERO_COUNT`) |
+| Carousel Switch Timer | `pref:heroCarouselInterval` | 2, 4, 5, 8, 10, 15, 20, 25, 30, 40, 60 s | 8 s | - | exists: Settings > Home > Carousel switch timer (`screens/home/mod.rs` `auto_s`) |
+| Carousel Item Count | `pref:heroCarouselCount` | 1-10, 12, 15, 20, 25, 30 | 5 | - | exists: Settings > Home > Carousel item count (`catalog_fetch.rs` `HomeFetch`, `OWN_HERO_MAX`; the whole carousel, however many servers feed it) |
 | Show MDB Ratings & Awards (MDBList plugin on) | `pref:heroCarouselMdbList` | on, off | on | - | new: S6 |
-| Ignore Watched Content | `pref:heroCarouselIgnoreWatched` | on, off | off | - | new: S3 (today watched titles included, `jf/api.rs` `hero_query`) |
-| Use Text Titles | `pref:heroCarouselTextTitle` | on, off | off | - | new: S3 (today the logo, `screens/home/mod.rs` `HERO_LOGO`) |
+| Ignore Watched Content | `pref:heroCarouselIgnoreWatched` | on, off | off | - | exists: Settings > Home > Ignore watched content (`jf/api.rs` `hero_query`, `Filters=IsUnplayed`) |
+| Use Text Titles | `pref:heroCarouselTextTitle` | on, off | off | - | exists: Settings > Home > Use text titles (`ui/hero_logo.rs` `text_only`) |
 | Text Vignette Contrast | `pref:heroCarouselVignette` | transparent, 10% to 90% | 70% | - | fixed: one backdrop mask (`ui/landing_hero.rs` `MASK_X`, `MASK_Y`) |
 | Enable Zoom Effect | `pref:heroCarouselZoom` | on, off | off | `true` | fixed: on, 1.08 over 12 s (`ui/landing_hero.rs` `ZOOM_MAX`, `ZOOM_S`) |
 | BlurHash Color Fill | `pref:heroCarouselBlurhashFill` | on, off | off | - | fixed: on, the ambient corners come from the BlurHash (`jf/blurhash.rs`) |
@@ -185,25 +185,25 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 | Movies & Series Details Layout | `pref:detailsLayout` | posterLeft, posterRight, backdropMinimal, backdropLeft | posterLeft | - | feature: details-layouts |
 | Seasons & Episodes Details Layout | `pref:seasonEpisodeDetailsLayout` | same four | the movies layout | - | feature: details-layouts |
 | Episode Layout | `pref:episodeLayout` | grid, list | list | - | feature: details-layouts |
-| Score Visibility | `pref:scoreVisibility` | all, mystery (hide all), watched | all | - | new: S3 (today all, `screens/detail/hero.rs` `meta_runs`) |
-| Title and Icon Style (poster layouts) | `pref:detailsTitleStyle` | both, logo-only, text-only | both | - | new: S3 |
-| Overview Max Lines | `pref:detailsOverviewMaxLines` | 2-8, 10, 12, unlimited | 6 | - | new: S3 (today 6, `ui/detail_layout.rs` `OVERVIEW_LINES`) |
-| Always Show Detailed View Button | `pref:detailsAlwaysShowSeeMore` | on, off | off | - | new: S3 (today the Show more pill, `screens/detail/about.rs`) |
+| Score Visibility | `pref:scoreVisibility` | all, mystery (hide all), watched | all | - | exists: Settings > Details page > Score visibility (`screens/detail/hero.rs` `meta_runs`) |
+| Title and Icon Style (poster layouts) | `pref:detailsTitleStyle` | both, logo-only, text-only | both | - | feature: details-title-style |
+| Overview Max Lines | `pref:detailsOverviewMaxLines` | 2-8, 10, 12, unlimited | 6 | - | exists: Settings > Details page > Overview max lines (`screens/detail/mod.rs` `overview_lines`) |
+| Always Show Detailed View Button | `pref:detailsAlwaysShowSeeMore` | on, off | off | - | exists: Settings > Details page > Always show Show more (the pill is there only for a clamped overview by default, `screens/detail/mod.rs` `compute_hero_chain`) |
 | Hide Ghost Mode Button | `pref:hideGhostMode` | on, off | off | - | feature: ghost-mode |
-| Show Button Names Tooltip | `pref:showActionTooltips` | hidden, floating, cards | floating | - | new: S3 |
-| Hide Original Language Title | `pref:hideOriginalTitle` | on, off | off | - | new: S3 (today shown when it differs, `screens/detail/hero.rs` `original_title`) |
-| Use Secondary Color for Episode Info | `pref:secondaryTitleSecondaryColor` | on, off | on | - | new: S3 |
+| Show Button Names Tooltip | `pref:showActionTooltips` | hidden, floating, cards | floating | - | feature: action-tooltips |
+| Hide Original Language Title | `pref:hideOriginalTitle` | on, off | off | - | exists: Settings > Details page > Hide original language title (`screens/detail/hero.rs` `original_title`) |
+| Use Secondary Color for Episode Info | `pref:secondaryTitleSecondaryColor` | on, off | on | - | exists: Settings > Details page > Use secondary color for episode info (`screens/detail/hero.rs` `episode_ink`; on is the accent JellyRust drew) |
 | Show Awards Badges (MDBList plugin on) | `pref:showMdbAwards` | on, off | on | - | new: S6 |
-| Show Dates | `pref:showDates` (older `pref:showAddedDate`, `pref:showDateAired`) | none, both, added, aired | none | both (`pref:showAddedDate=true`, `pref:showDateAired=true`) | new: S3 (today both, `screens/detail/hero.rs` `meta_runs`) |
-| Include Year in Dates | `pref:showDatesIncludeYear` | on, off | off | - | new: S3 (today the locale's date, `ui/fmt.rs` `pretty_date`) |
-| Show Technical Details | `pref:showTechnicalDetails` | on, off | on | - | new: S3 (today on, the hero's tech pills, `screens/detail/hero.rs`) |
+| Show Dates | `pref:showDates` (older `pref:showAddedDate`, `pref:showDateAired`) | none, both, added, aired | none | both (`pref:showAddedDate=true`, `pref:showDateAired=true`) | exists: Settings > Details page > Show dates (`screens/detail/hero.rs` `meta_runs`) |
+| Include Year in Dates | `pref:showDatesIncludeYear` | on, off | off | - | exists: Settings > Details page > Include year in dates (`ui/fmt.rs` `short_date`; off by default, so the dates lose the year they had) |
+| Show Technical Details | `pref:showTechnicalDetails` | on, off | on | - | exists: Settings > Details page > Show technical details (`screens/detail/mod.rs` `tech_pills`) |
 | Show Filler & Canon Badges | `pref:detailsShowAnimeContentBadges` | on, off | off | - | out: owner |
 | Show Subbed & Dubbed Badges | `pref:detailsShowAudioBadges` | on, off | off | - | out: owner |
-| Rich Metadata Display | `pref:richMetadataStyle` | all, genres-studios-writers, genres-writers, genres-only, none | genres-studios-writers | - | new: S3 (today genres, directors and writers, `screens/detail/about.rs`) |
+| Rich Metadata Display | `pref:richMetadataStyle` | all, genres-studios-writers, genres-writers, genres-only, none | genres-studios-writers | - | exists: Settings > Details page > Rich metadata display (`screens/detail/about.rs` `rows_of`; JellyRust has genres, directors, writers and studios rows and no Tags row, so all reads as genres-studios-writers) |
 | Include Current Episode in More From Season | `pref:includeCurrentEpisodeInMoreFromSeason` | on, off | off | - | feature: details-sections |
 | Hide Next Up | `pref:hideNextUpSection` | on, off | off | - | feature: details-sections |
-| Hide Cast & Guest Stars | `pref:hideCastSection` | on, off | off | - | new: S3 (today shown, `screens/detail/cast.rs`) |
-| Hide More Like This | `pref:hideSimilarSection` | on, off | off | - | new: S3 (today shown, `screens/detail/related.rs`) |
+| Hide Cast & Guest Stars | `pref:hideCastSection` | on, off | off | - | exists: Settings > Details page > Hide cast and guest stars (`screens/detail/mod.rs` `sections`) |
+| Hide More Like This | `pref:hideSimilarSection` | on, off | off | - | exists: Settings > Details page > Hide More Like This (`screens/detail/mod.rs` `sections`) |
 | Show streaming services | `pref:showWatchProviders` | on, off | off | - | new: S5 |
 | Seerr Recommendations | `pref:SeerrRecommendations` | on, off | on | - | new: S5 |
 | Streaming availability country | `pref:watchProviderRegion` | two-letter country codes | `IT` | - | new: S5 |
@@ -527,6 +527,11 @@ already honours it read-only in `jf/api.rs` `home_shelves`).
   Layout. Needs posterRight, the two cinematic backdrop layouts and an episode grid.
 - `details-sections`: Hide Next Up, Include Current Episode in More From Season. Needs a Next Up
   row and a "more from this season" row on details pages.
+- `details-title-style`: Title and Icon Style. Its logo-only value draws the clear logo large in
+  the title's place (and swaps an episode's subtitle to its own name); JellyRust draws the logo
+  box and the text title together, Litefin's `both`.
+- `action-tooltips`: Show Button Names Tooltip. Its `cards` value needs name cards on the action
+  row; JellyRust floats the focused control's name, Litefin's `floating`.
 - `ghost-mode`: Hide Ghost Mode Button. Needs incognito playback (no progress reports) and its
   button.
 - `card-badges`: Show Version Counts. Needs a media version count badge on cards.
@@ -665,18 +670,17 @@ Rows per status, across all sixteen tables (361 rows):
 
 | Status | Rows |
 |---|---|
-| `exists` | 41 |
+| `exists` | 62 |
 | `fixed` | 111 |
-| `new: S1` | 1 |
+| `new: S1` | 3 |
 | `new: S2` | 1 |
-| `new: S3` | 37 |
+| `new: S3` | 14 |
 | `new: S4` | 28 |
 | `new: S5` | 4 |
 | `new: S6` | 3 |
 | `new: S7` | 2 |
 | `new: S9` | 3 |
-| `new: S10` | 2 |
-| `feature` | 71 |
+| `feature` | 73 |
 | `out` | 15 |
 | `none` | 42 |
 
@@ -686,8 +690,8 @@ Per category:
 |---|---|---|---|---|---|---|---|
 | 1. Display | 40 | 1 | 14 | 7 | 12 | 0 | 6 |
 | 2. Layout | 26 | 0 | 12 | 7 | 5 | 2 | 0 |
-| 3. Home | 39 | 0 | 7 | 12 | 17 | 2 | 1 |
-| 4. Details Page | 25 | 0 | 0 | 17 | 6 | 2 | 0 |
+| 3. Home | 39 | 10 | 7 | 2 | 17 | 2 | 1 |
+| 4. Details Page | 25 | 11 | 0 | 4 | 8 | 2 | 0 |
 | 5. Sidebar | 19 | 0 | 11 | 6 | 1 | 0 | 1 |
 | 6. Player OSD | 30 | 0 | 18 | 10 | 2 | 0 | 0 |
 | 7. Playback | 62 | 25 | 17 | 0 | 6 | 0 | 14 |
@@ -696,7 +700,7 @@ Per category:
 | 10. Controls | 8 | 1 | 1 | 0 | 6 | 0 | 0 |
 | 11. Plugins | 7 | 0 | 1 | 2 | 1 | 1 | 2 |
 | 12. Account | 6 | 3 | 0 | 0 | 3 | 0 | 0 |
-| 13. Libraries | 2 | 0 | 0 | 2 | 0 | 0 | 0 |
+| 13. Libraries (administrators only, placed before Backup) | 2 | 0 | 0 | 2 | 0 | 0 | 0 |
 | 14. Backup & Restore | 8 | 0 | 0 | 0 | 0 | 8 | 0 |
 | 15. About | 5 | 1 | 0 | 0 | 1 | 0 | 3 |
 | 16. Debug | 18 | 4 | 3 | 0 | 4 | 0 | 7 |
@@ -705,6 +709,7 @@ Rows per feature group:
 
 | Feature | Rows |
 |---|---|
+| `action-tooltips` | 1 |
 | `audio-fallbacks` | 1 |
 | `card-badges` | 1 |
 | `card-scaling` | 1 |
@@ -713,6 +718,7 @@ Rows per feature group:
 | `debug-overlay` | 4 |
 | `details-layouts` | 3 |
 | `details-sections` | 2 |
+| `details-title-style` | 1 |
 | `device-info` | 1 |
 | `exit-confirm` | 1 |
 | `ghost-mode` | 1 |

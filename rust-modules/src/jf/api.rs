@@ -793,22 +793,18 @@ impl<'a> Jf<'a> {
             .s("MediaTypes", "Video").s("ImageTypeLimit", "1").s("EnableImageTypes", "Primary,Backdrop,Logo,Thumb"))?.items)
     }
 
-    /// Next Up: the next unwatched episode of each series being watched in the last year
-    /// (Litefin's and jellyfin-web's default `NextUpDateCutoff`). One in progress is Continue
-    /// Watching's, so it is left out here.
-    pub fn next_up_items(&self, count: i64) -> Option<Vec<BaseItemDto>> {
-        const NEXT_UP_DAYS: u64 = 365;
+    /// Next Up: the next unwatched episode of each series watched in the last `days` days
+    /// (`NextUpDateCutoff`; Litefin's Max days in Next Up, 365 by default as in jellyfin-web; 0 asks
+    /// for no cutoff). One in progress is Continue Watching's, so it is left out here.
+    pub fn next_up_items(&self, count: i64, days: u16) -> Option<Vec<BaseItemDto>> {
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
-        let cutoff = iso_utc(now.saturating_sub(NEXT_UP_DAYS * 86_400));
-        Some(self.items(Q::new("/Shows/NextUp").i("Limit", count).s("Fields", PLAYABLE_FIELDS)
-            .b("EnableResumable", false).b("EnableRewatching", false).s("NextUpDateCutoff", &cutoff)
-            .s("ImageTypeLimit", "1").s("EnableImageTypes", "Primary,Backdrop,Logo,Thumb"))?.items)
+        Some(self.items(next_up_query(count, days, now))?.items)
     }
 
     /// The hero's pool: `count` random films and series that have a backdrop, Litefin's
-    /// `_loadHeroCarousel` query.
-    pub fn hero_items(&self, count: i64) -> Option<Vec<BaseItemDto>> {
-        Some(self.items(hero_query(count))?.items)
+    /// `_loadHeroCarousel` query; only unplayed ones with `unplayed`.
+    pub fn hero_items(&self, count: i64, unplayed: bool) -> Option<Vec<BaseItemDto>> {
+        Some(self.items(hero_query(count, unplayed))?.items)
     }
 
     /// The identifier of [`Self::home_shelves`]' My Media row, whose items are libraries.
@@ -969,10 +965,19 @@ fn with_listing_filters(mut b: Q, filters: &[(String, String)]) -> Q {
 /// [`Jf::hero_items`]' request: random films and series that carry a backdrop. `ImageTypes` is
 /// the `/Items` filter on the images an item has; `Filters` takes only `ItemFilter` values, and
 /// the server's comma-delimited binder silently drops anything else.
-fn hero_query(count: i64) -> Q {
+fn hero_query(count: i64, unplayed: bool) -> Q {
     Q::new("/Items").s("SortBy", "Random").b("Recursive", true).i("Limit", count)
         .s("IncludeItemTypes", "Movie,Series").s("ImageTypes", "Backdrop").s("Fields", LIST_FIELDS)
+        .s("Filters", if unplayed { "IsUnplayed" } else { "" })
         .s("ImageTypeLimit", "1").s("EnableImageTypes", "Primary,Backdrop,Logo")
+}
+
+/// [`Jf::next_up_items`]' request at `now` (Unix seconds); `days == 0` sends no cutoff.
+fn next_up_query(count: i64, days: u16, now: u64) -> Q {
+    let cutoff = if days == 0 { String::new() } else { iso_utc(now.saturating_sub(u64::from(days) * 86_400)) };
+    Q::new("/Shows/NextUp").i("Limit", count).s("Fields", PLAYABLE_FIELDS)
+        .b("EnableResumable", false).b("EnableRewatching", false).s("NextUpDateCutoff", &cutoff)
+        .s("ImageTypeLimit", "1").s("EnableImageTypes", "Primary,Backdrop,Logo,Thumb")
 }
 
 /// Unix seconds as an ISO 8601 UTC instant (`2025-11-21T08:00:00Z`), Howard Hinnant's
@@ -1047,10 +1052,32 @@ mod tests {
     /// random slides are five billboards; `Filters` has no backdrop value for the server to honour.
     #[test]
     fn the_hero_pool_asks_for_items_that_have_a_backdrop() {
-        let q = hero_query(5).build();
+        let q = hero_query(5, false).build();
         assert!(q.contains("ImageTypes=Backdrop"), "{q}");
         assert!(!q.contains("Filters="), "{q}");
         assert!(q.contains("SortBy=Random") && q.contains("Limit=5") && q.contains("IncludeItemTypes=Movie%2CSeries"), "{q}");
+    }
+
+    /// Ignore Watched Content asks only for unplayed titles; the carousel count is the limit.
+    #[test]
+    fn the_hero_pool_follows_the_carousel_settings() {
+        let q = hero_query(30, true).build();
+        assert_eq!(param(&q, "Filters"), Some("IsUnplayed"), "{q}");
+        assert_eq!(param(&q, "Limit"), Some("30"), "{q}");
+    }
+
+    /// Max days in Next Up is the cutoff's age; Unlimited sends none.
+    #[test]
+    fn next_up_cuts_off_at_the_chosen_age() {
+        let now = 1_763_712_000;
+        for days in [1u16, 7, 30, 365] {
+            let q = next_up_query(12, days, now).build();
+            let cutoff = param(&q, "NextUpDateCutoff").expect("a cutoff").replace("%3A", ":");
+            assert_eq!(now as i64 - convert::iso_to_unix(&cutoff), i64::from(days) * 86_400, "{days}: {q}");
+        }
+        let q = next_up_query(8, 0, now).build();
+        assert!(!q.contains("NextUpDateCutoff"), "{q}");
+        assert_eq!(param(&q, "Limit"), Some("8"), "{q}");
     }
 
     /// A loopback Jellyfin with one film library and two genres, the second of whose `/Items`
@@ -1226,7 +1253,7 @@ mod tests {
     fn next_up_leaves_out_series_abandoned_for_a_year() {
         let _g = nj_base::testlock::serial();
         let fake = Fake::new("next-up-cutoff", |_| page(Vec::new()));
-        fake.jf().next_up_items(12).expect("an answer");
+        fake.jf().next_up_items(12, 365).expect("an answer");
         let path = fake.paths().into_iter().find(|p| p.starts_with("/Shows/NextUp")).expect("a Next Up read");
         let cutoff = param(&path, "NextUpDateCutoff").unwrap_or_else(|| panic!("no cutoff: {path}")).replace("%3A", ":");
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64;

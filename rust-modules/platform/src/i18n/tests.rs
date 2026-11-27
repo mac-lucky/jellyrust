@@ -10,6 +10,9 @@ fn locale_resolution_separates_language_from_formatting() {
     let regional = LocaleContext::resolve(Preference::System, Some("en-GB"), None, None, None);
     assert_eq!(regional.format_locale(), "en-GB");
     assert_eq!(regional.date(2026, 9, 27).as_deref(), Some("27/09/2026"));
+    assert_eq!(regional.day_month(9, 27).as_deref(), Some("27/09"));
+    assert_eq!(regional.day_month(2, 29).as_deref(), Some("29/02"));
+    assert_eq!(regional.day_month(13, 1), None);
     let cx = LocaleContext::resolve(
         Preference::Be,
         Some("es-ES"),
@@ -24,6 +27,7 @@ fn locale_resolution_separates_language_from_formatting() {
     assert_eq!(cx.decimal(45, 1), "4,5");
     assert_eq!(cx.clock(), Clock::H24);
     assert_eq!(cx.date(2026, 9, 27).as_deref(), Some("27.09.2026"));
+    assert_eq!(cx.day_month(9, 27).as_deref(), Some("27.09."));
     assert_eq!(
         LocaleContext::resolve(Preference::System, Some("es_MX"), None, None, None).language(),
         Language::Es

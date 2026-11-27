@@ -104,15 +104,16 @@ fn listed() -> Vec<SettingsCategory> {
 }
 
 /// **The root lists exactly the categories whose page has a row, in Litefin's order**: signed
-/// out, the account-backed ones are absent; signed in to a multi-user account, Home, Details and
-/// Account join them. The categories no slice has given a row yet are never listed.
+/// out, the account-backed one (Account) is absent, Home and Details keep their local rows; signed
+/// in to a multi-user account, Account joins them. The categories no slice has given a row yet
+/// are never listed.
 #[test]
 fn the_root_lists_exactly_the_visible_categories_in_litefins_order() {
     use SettingsCategory as C;
     let _g = nj_base::testlock::serial();
     {
         let _sess = scratch_session("nav-structure-categories-out");
-        assert_eq!(listed(), [C::Display, C::Player, C::Subtitles, C::Controls, C::About]);
+        assert_eq!(listed(), [C::Display, C::Home, C::Details, C::Player, C::Subtitles, C::Controls, C::About]);
     }
     let _sess = multi_user_session("nav-structure-categories-in");
     assert_eq!(listed(), [C::Display, C::Home, C::Details, C::Player, C::Subtitles, C::Controls, C::Account, C::About]);
@@ -144,9 +145,10 @@ fn every_moved_row_is_reachable_under_its_category() {
         (0..t.table.n_rows() as usize).filter_map(|i| t.id_at(i).cloned()).collect()
     };
     assert_eq!(rows_of(C::Display), [RowId::Language, RowId::Ui("time_format")]);
-    assert_eq!(rows_of(C::Home), [RowId::Favourites]);
-    assert_eq!(rows_of(C::Details), [RowId::TrailerAutoplay]);
-    assert_eq!(rows_of(C::Controls), [RowId::RootBack, RowId::Ui("focus_first_item")]);
+    let ui = |c: C| super::super::ui_pref_rows::rows_in(UI_PREF_ROWS, c).map(|(_, r)| RowId::Ui(r.key));
+    assert_eq!(rows_of(C::Home), [RowId::Favourites].into_iter().chain(ui(C::Home)).collect::<Vec<_>>());
+    assert_eq!(rows_of(C::Details), [RowId::TrailerAutoplay].into_iter().chain(ui(C::Details)).collect::<Vec<_>>());
+    assert_eq!(rows_of(C::Controls), [RowId::RootBack].into_iter().chain(ui(C::Controls)).collect::<Vec<_>>());
     assert_eq!(rows_of(C::Account), [RowId::AutoSignIn]);
     assert_eq!(rows_of(C::About), [RowId::Privacy, RowId::Legal, RowId::About]);
     for c in [C::Layout, C::Sidebar, C::Osd, C::Performance, C::Plugins, C::Libraries] {
@@ -202,14 +204,12 @@ fn every_pickers_parent_is_the_page_that_lists_it() {
             }
         }
     }
-    let all = [K::Quality, K::DirectPlay, K::SubtitleSize, K::SubtitlePosition, K::NextEpisode, K::SkipInterval,
+    let mut all = vec![K::Quality, K::DirectPlay, K::SubtitleSize, K::SubtitlePosition, K::NextEpisode, K::SkipInterval,
         K::AudioLanguage, K::SubtitleMode, K::SubtitleLanguage, K::DefaultAudioTrack, K::RememberAudio,
-        K::RememberSubtitles, K::InstantDpadSeeking, K::EpisodeNavigation, K::Voice, K::Ui("time_format"),
-        // player-settings slice
-        K::Ui("skip_back"), K::Ui("resume_rewind"), K::Ui("watched_threshold"), K::Ui("next_up_trigger"),
-        K::Ui("max_audio_channels"), K::Ui("transcode_audio_channels"), K::Ui("intro_segment"), K::Ui("credits_segment"),
-        K::Ui("recap_segment"), K::Ui("preview_segment"), K::Ui("transcode_audio_codec")];
-    for field in all {
+        K::RememberSubtitles, K::InstantDpadSeeking, K::EpisodeNavigation, K::Voice];
+    // every Choice UI preference row opens its picker from its own category's page
+    all.extend(UI_PREF_ROWS.iter().filter(|r| r.choice().is_some()).map(|r| K::Ui(r.key)));
+    for &field in &all {
         assert_eq!(seen.iter().filter(|f| **f == field).count(), 1, "{field:?} is listed exactly once");
     }
     assert_eq!(seen.len(), all.len());

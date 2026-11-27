@@ -379,6 +379,28 @@ pub(crate) fn arm_audio_enhancements() {
     ));
 }
 
+/// `/tmp/nativejelly-uiprefs=<key>=<n>[,<key>=<n>...]` - set local UI preferences before any page
+/// reads them, through the real write (`ui_prefs::save`), so a shot can show a non-default look:
+/// `key` is a `screens::ui_pref_rows::UI_PREF_ROWS` key, `n` the row's option index (a switch's
+/// 0 off, 1 on), e.g. `uiprefs=hero_carousel=0,hide_cast=1`. A write that cannot land (a session
+/// with no client id) and an unknown pair are logged and skipped.
+pub(crate) fn arm_ui_prefs() {
+    let Some(v) = nj_base::devtrig::read("uiprefs") else { return };
+    for pair in v.trim().split(',').filter(|p| !p.is_empty()) {
+        let parsed = pair.split_once('=').and_then(|(key, n)| {
+            Some((crate::screens::ui_pref_rows::row(key.trim())?, n.trim().parse::<u8>().ok()?))
+        });
+        let Some((row, n)) = parsed else {
+            #[cfg(feature = "devtriggers")]
+            nj_base::eventlog::log(&format!("BADTRIGGER uiprefs {pair:?} names no row and option; skipped"));
+            continue;
+        };
+        let _landed = crate::catalog::session::ui_prefs::save(|p| (row.set)(p, n));
+        #[cfg(feature = "devtriggers")]
+        nj_base::eventlog::log(&format!("uiprefs: {}={n} landed={_landed}", row.key));
+    }
+}
+
 /// `/tmp/nativejelly-nobudget` — the frame budget's A/B CONTROL LEG (spec §8.1, phase 11).
 ///
 /// Present, admission is what it was before phase 11: the `Poster` quota of three per frame and
@@ -930,24 +952,32 @@ fn grid_library_search_heroidx_arm(app: &mut App, _fr: &mut Frame) {
     if !app.scenarios.grid_tried && _fr.now.wrapping_sub(app.t0) > 400 {
         app.scenarios.grid_tried = true;
         // `grid` alone (or `itemmenu`) seats the first card; `grid=<row>,<col>` any other.
-        if let Some(v) = nj_base::devtrig::read("grid").or_else(|| nj_base::devtrig::flag("itemmenu").then(String::new)) {
-            let (row, col) = screenshot::parse_cell(&v).unwrap_or((0, 0));
+        let grid = nj_base::devtrig::read("grid").or_else(|| nj_base::devtrig::flag("itemmenu").then(String::new));
+        if let Some(v) = &grid {
+            let (row, col) = screenshot::parse_cell(v).unwrap_or((0, 0));
             app.bridge.home_command(HomeCmd::FocusGrid { row, col });
         }
+        let mut hero_named = false;
         if let Some(q) = nj_base::devtrig::read("search") {
             apply_search_boot_trigger(&q, &mut app.pages, &mut app.bridge);
         }
         if let Some(s) = nj_base::devtrig::read("heroidx") {
             if let Ok(n) = s.parse::<c_int>() {
-                app.bridge.home_command(HomeCmd::SelectHero(n));
+                hero_named = app.bridge.home_command(HomeCmd::SelectHero(n));
             }
         }
         // `/tmp/nativejelly-heropin=<n>` — `heroidx`, then HOLD that billboard (no auto-advance):
         // the screenshot pipeline's pin, so a settled capture shows the slot its scene named.
         if let Some(s) = nj_base::devtrig::read("heropin") {
             if let Ok(n) = s.parse::<c_int>() {
-                app.bridge.home_command(HomeCmd::PinHero(n));
+                hero_named |= app.bridge.home_command(HomeCmd::PinHero(n));
             }
+        }
+        // A named slot also seats the hero, which Initial Focus's first row would otherwise keep
+        // behind the rows. Queued after the slot, it waits for the catalog with it; `grid` (and
+        // `itemmenu`) keep their card.
+        if hero_named && grid.is_none() {
+            app.bridge.home_command(HomeCmd::Hero);
         }
     }
 }

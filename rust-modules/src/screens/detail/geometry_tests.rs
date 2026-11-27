@@ -131,6 +131,7 @@ fn bare(sid: ServerId, rk: &str) -> DetailScreen {
         layout: std::cell::Cell::new(None),
         layout_pinned: std::cell::Cell::new(false),
         spot_facts: SpotFacts::default(),
+        prefs: Default::default(),
     };
     screen.sync_keys(test_store().view());
     screen
@@ -206,8 +207,9 @@ fn populated_detail_geometry_uses_recorded_metrics() {
     let _serial = install(d);
     crate::ui::rec::assert_measured_geometry(|measure| {
         let mut s = bare(sid, "show");
+        s.prefs.always_show_more = true;
         let meta = test_store().view();
-        s.about_rows.update(s.detail(meta).unwrap());
+        s.about_rows.update(s.detail(meta).unwrap(), Default::default());
         s.season_metrics.update(s.detail(meta).unwrap(), measure);
         let context = cx(measure, None);
         let mut groups = Vec::new();

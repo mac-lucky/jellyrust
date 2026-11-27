@@ -42,9 +42,26 @@ fn pending_home_grid_focus_wins_when_the_first_catalog_arrives() {
     }
 }
 
+/// Initial Focus: First Row (Litefin's default; this Home's default is the hero), for a test whose
+/// premise is the first-row seat. Hold the serial lock.
+fn first_row_seat() -> crate::catalog::session::TempSession {
+    let session = crate::catalog::session::TempSession::new("home-retention-first-row-seat");
+    assert!(crate::catalog::session::ui_prefs::save(|p| p.home_initial_focus = crate::catalog::session::HomeInitialFocus::FirstRow));
+    session
+}
+
+/// Initial Focus: Hero Carousel, the default and the seat every build before the setting took, for
+/// a test whose premise is the hero. Hold the serial lock.
+fn hero_seat() -> crate::catalog::session::TempSession {
+    let session = crate::catalog::session::TempSession::new("home-retention-hero-seat");
+    assert!(crate::catalog::session::ui_prefs::save(|p| p.home_initial_focus = crate::catalog::session::HomeInitialFocus::Carousel));
+    session
+}
+
 #[test]
 fn first_home_catalog_preserves_default_and_explicit_hero_seating() {
     let _guard = nj_base::testlock::serial();
+    let _session = hero_seat();
     for commands in [
         vec![],
         vec![HomeCmd::FocusGrid { row: usize::MAX, col: 0 }],
@@ -64,6 +81,17 @@ fn first_home_catalog_preserves_default_and_explicit_hero_seating() {
         assert_eq!(d.focus(), Some(FocusKey { entry, elem: 0 }), "commands={commands:?}");
         assert_eq!(rig.with_home(&d, |home, _, _| home.snap_target()), Some(0.0));
     }
+    // Initial Focus: First Row: Home opens on its first card, the page on the rows
+    assert!(crate::catalog::session::ui_prefs::save(|p| p.home_initial_focus = crate::catalog::session::HomeInitialFocus::FirstRow));
+    let mut d = Dispatcher::<AppHost>::new();
+    let mut rig = Bridge::for_test(|| 0);
+    rig.stores.hubs.seed_for_test(0, crate::catalog_fetch::HubState::Loading);
+    frame(&mut d, &mut rig, AppArg::Home, tick(0), vec![]);
+    d.set_focus_in(None, None);
+    rig.stores.hubs.seed_grid_for_test(3, 4);
+    frame(&mut d, &mut rig, AppArg::Home, tick(1), vec![]);
+    assert_eq!(rig.with_home(&d, |home, cx, focus| home.grid_position::<AppHost>(focus, cx)), Some(Some((0, 0))));
+    assert_eq!(rig.with_home(&d, |home, _, _| home.snap_target()), Some(1.0));
 }
 
 #[test]
@@ -157,6 +185,7 @@ fn removed_home_items_recover_near_their_old_slot_after_live_or_evicted_return()
 #[test]
 fn mounted_home_navigation_stays_inside_a_full_or_oversized_catalog() {
     let _guard = nj_base::testlock::serial();
+    let _seat = hero_seat();
     for offered in [16, 21] {
         let mut d = Dispatcher::<AppHost>::new();
         let mut rig = Bridge::for_test(|| 0);
@@ -190,6 +219,7 @@ fn mounted_home_navigation_stays_inside_a_full_or_oversized_catalog() {
 #[test]
 fn mounted_home_walks_to_the_twentieth_row() {
     let _guard = nj_base::testlock::serial();
+    let _seat = hero_seat();
     let mut d = Dispatcher::<AppHost>::new();
     let mut rig = Bridge::for_test(|| 0);
     rig.stores.hubs.seed_grid_for_test(20, 3);
@@ -208,6 +238,7 @@ fn mounted_home_walks_to_the_twentieth_row() {
 #[test]
 fn hero_keys_page_without_seating_a_pager_or_leaving_the_hero() {
     let _guard = nj_base::testlock::serial();
+    let _seat = hero_seat();
     let mut d = Dispatcher::<AppHost>::new();
     let mut rig = Bridge::for_test(|| 0);
     rig.stores.hubs.seed_for_test(3, crate::catalog_fetch::HubState::Ready);
@@ -242,6 +273,7 @@ fn hero_keys_page_without_seating_a_pager_or_leaving_the_hero() {
 fn left_on_the_hero_enters_the_rail_and_right_returns() {
     use crate::app::chrome::{item_key, Dest};
     let _guard = nj_base::testlock::serial();
+    let _seat = hero_seat();
     let mut d = Dispatcher::<AppHost>::new();
     let mut rig = Bridge::for_test(|| 0);
     rig.stores.hubs.seed_for_test(3, crate::catalog_fetch::HubState::Ready);
@@ -709,4 +741,64 @@ fn controlled_discovery_recaptures_the_directory_in_its_delivery_turn() {
     assert_eq!(rig.browse_directory().sources().len(), 1,
         "the result is visible to the following screen Tick, not the next frame capture");
     crate::catalog::reset_servers_for_test();
+}
+
+/// Initial Focus: First Row: a mounted Home whose catalog is already there opens on its first
+/// row, not on the hero the container seats at mount, and the page rises to the rows.
+#[test]
+fn mounted_home_opens_on_its_first_row_when_asked() {
+    let _guard = nj_base::testlock::serial();
+    let _session = first_row_seat();
+    let mut d = Dispatcher::<AppHost>::new();
+    let mut rig = Bridge::for_test(|| 0);
+    rig.stores.hubs.seed_for_test(3, crate::catalog_fetch::HubState::Ready);
+    for i in 0..4 { frame(&mut d, &mut rig, AppArg::Home, tick(i), vec![]); }
+    assert_eq!(rig.with_home(&d, |home, cx, focus| home.grid_position::<AppHost>(focus, cx)), Some(Some((0, 0))));
+    assert_eq!(rig.with_home(&d, |home, _, _| home.snap_target()), Some(1.0));
+}
+
+/// The boot hero triggers (`heroidx`, `heropin`) queue the slot and then `HomeCmd::Hero`: a slot
+/// alone picks the billboard behind Initial Focus's first row, the seat queued after it waits for
+/// the catalog with it and shows the hero, held through more than one switch timer.
+#[test]
+fn a_pinned_boot_hero_is_seated_over_the_first_row_seat() {
+    let _guard = nj_base::testlock::serial();
+    let first_row = first_row_seat();
+    for (commands, seat, snap) in [
+        (vec![HomeCmd::PinHero(1)], None, 1.0),
+        (vec![HomeCmd::PinHero(1), HomeCmd::Hero], Some(0), 0.0),
+    ] {
+        let mut d = Dispatcher::<AppHost>::new();
+        let mut rig = Bridge::for_test(|| 0);
+        rig.stores.hubs.seed_for_test(0, crate::catalog_fetch::HubState::Loading);
+        frame(&mut d, &mut rig, AppArg::Home, tick(0), vec![]);
+        d.set_focus_in(None, None);
+        for command in &commands { assert!(rig.home_command(*command)); }
+        rig.stores.hubs.seed_grid_for_test(3, 4);
+        frame(&mut d, &mut rig, AppArg::Home, tick(1), vec![]);
+        let hero = rig.with_home(&d, |home, cx, _| home.hero_item::<AppHost>(cx).unwrap().rk.clone());
+        // past the 8 s switch timer: the seat and the pinned slide hold
+        for i in 2..628 { frame(&mut d, &mut rig, AppArg::Home, tick(i), vec![]); }
+        let on_grid = rig.with_home(&d, |home, cx, focus| home.grid_position::<AppHost>(focus, cx)).unwrap();
+        match seat {
+            Some(elem) => assert_eq!((on_grid, d.focus().map(|k| k.elem)), (None, Some(elem)), "commands={commands:?}"),
+            None => assert_eq!(on_grid, Some((0, 0)), "commands={commands:?}"),
+        }
+        assert_eq!(rig.with_home(&d, |home, _, _| home.snap_target()), Some(snap), "commands={commands:?}");
+        assert_eq!(rig.with_home(&d, |home, cx, _| home.hero_item::<AppHost>(cx).unwrap().rk.clone()), hero);
+    }
+    // with the carousel off there is no hero to seat: Home stays on its rows
+    drop(first_row);
+    let _session = crate::catalog::session::TempSession::new("home-retention-boot-hero-off");
+    assert!(crate::catalog::session::ui_prefs::save(|p| p.hero_carousel_off = true));
+    let mut d = Dispatcher::<AppHost>::new();
+    let mut rig = Bridge::for_test(|| 0);
+    rig.stores.hubs.seed_for_test(0, crate::catalog_fetch::HubState::Loading);
+    frame(&mut d, &mut rig, AppArg::Home, tick(0), vec![]);
+    d.set_focus_in(None, None);
+    for command in [HomeCmd::PinHero(1), HomeCmd::Hero] { assert!(rig.home_command(command)); }
+    rig.stores.hubs.seed_grid_for_test(3, 4);
+    for i in 1..8 { frame(&mut d, &mut rig, AppArg::Home, tick(i), vec![]); }
+    assert_eq!(rig.with_home(&d, |home, cx, focus| home.grid_position::<AppHost>(focus, cx)), Some(Some((0, 0))));
+    assert_eq!(rig.with_home(&d, |home, _, _| home.snap_target()), Some(1.0));
 }

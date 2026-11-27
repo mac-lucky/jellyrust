@@ -218,6 +218,9 @@ pub(crate) struct DetailScreen {
     /// it can answer without constructing a throwaway empty owner. Derived, not logical state —
     /// deliberately absent from [`SHAPE`].
     spot_facts: SpotFacts,
+    /// Litefin's Details tab as it stood when this page was built (`catalog::session::UiPrefs`): a
+    /// Settings change shows on the next page opened. Configuration, not logical state.
+    prefs: crate::catalog::session::UiPrefs,
 }
 
 /// Snapshot of every metadata-dependent read [`DetailScreen::spot`] needs, taken while a real
@@ -398,7 +401,28 @@ impl DetailScreen {
             layout: Cell::new(None),
             layout_pinned: Cell::new(false),
             spot_facts: SpotFacts::default(),
+            prefs: crate::catalog::session::peek().ui_prefs.clone(),
         }
+    }
+
+    /// The More Like This row's cards; none with Hide More Like This.
+    fn related_len(&self, d: &Detail) -> usize {
+        if self.prefs.hide_similar { 0 } else { d.related.len() }
+    }
+
+    /// The Cast & Crew row's tiles; none with Hide Cast & Guest Stars.
+    fn cast_len(&self, d: &Detail) -> usize {
+        if self.prefs.hide_cast { 0 } else { d.credits_len() }
+    }
+
+    /// The tech pills, unless Show Technical Details is off.
+    fn tech_pills(&self, d: &Detail) -> Vec<(String, crate::ui::widgets::PillTone)> {
+        if self.prefs.hide_technical_details { Vec::new() } else { hero::tech_pills(d) }
+    }
+
+    /// Overview Max Lines (0 is unlimited).
+    fn overview_lines(&self) -> usize {
+        usize::from(self.prefs.overview_lines.0)
     }
 
     pub(crate) fn restore_memory(&mut self, memory: &DetailMemory, meta: crate::metadata::MetadataView<'_>) {
@@ -719,21 +743,25 @@ impl DetailScreen {
             .or_else(|| self.selected().map(|m| m.title.as_str()))
             .unwrap_or(nj_platform::i18n::msg::browse_library_loading());
         let overview = hero_blurb(d, self.selected());
+        let lines = self.overview_lines();
         let overview_h = if overview.is_empty() {
             0.0
         } else {
-            hero_overview(overview, measure).measure_h(lay::INFO_W)
+            hero_overview(overview, lines, measure).measure_h(lay::INFO_W)
         };
+        // Litefin shows its detailed-view button only for an overview the clamp cut, unless
+        // Always Show Detailed View Button says otherwise.
+        let cut = lines > 0 && !overview.is_empty() && hero_overview(overview, 0, measure).measure_h(lay::INFO_W) > overview_h;
         let (_, shape) = Self::poster_of(d, self.selected());
         lay::split_chain(lay::HeroInput {
             title_h: hero_title(title, measure).measure_h(lay::TITLE_W),
-            original: d.is_some_and(|d| hero::original_title(d).is_some()),
+            original: d.is_some_and(|d| hero::original_title(d, &self.prefs).is_some()),
             episode: d.is_some_and(|d| hero::episode_line(d).is_some()),
-            meta: d.is_some_and(|d| !hero::meta_runs(d, None, &SCORE_ART).is_empty()),
-            pills: d.is_some_and(|d| !hero::tech_pills(d).is_empty()),
+            meta: d.is_some_and(|d| !hero::meta_runs(d, None, &SCORE_ART, &self.prefs).is_empty()),
+            pills: d.is_some_and(|d| !self.tech_pills(d).is_empty()),
             tagline: d.is_some_and(|d| !d.tagline.is_empty()),
             overview_h,
-            more: d.is_some(),
+            more: d.is_some() && (self.prefs.always_show_more || cut),
             poster_h: shape.h(),
         })
     }
@@ -773,14 +801,14 @@ impl DetailScreen {
     /// it is a spring, and folding it into [`LayoutStamp`] would rebuild the whole flow — episode
     /// text measurement included — on every frame of every focus move. [`DetailScreen::band_open`]
     /// is what the cached number is lifted by at read time.
-    fn section_block_h(section: i32, d: &Detail) -> f32 {
+    fn section_block_h(&self, section: i32, d: &Detail) -> f32 {
         match section {
             1 => season::ROW_H,
             2 => episodes::block_h(d),
             3 => related::block_h(0.0),
             7 => collection::block_h(0.0),
             4 => cast::block_h(),
-            5 => about::block_h(d),
+            5 => about::block_h(d, self.prefs.rich_metadata),
             6 => extras::block_h(0.0),
             _ => 0.0,
         }
@@ -852,7 +880,7 @@ impl DetailScreen {
                 top[si] = y;
                 seen |= 1 << si;
             }
-            let h = Self::section_block_h(sec, d);
+            let h = self.section_block_h(sec, d);
             if si < section::SLOTS {
                 block[si] = h;
             }
@@ -895,7 +923,8 @@ impl DetailScreen {
                 out[n] = section::SectionId::Episode.raw();
                 n += 1;
             }
-            if d.credits_len() > 0 {
+            // A hidden row leaves the flow, so everything under it closes up.
+            if self.cast_len(d) > 0 {
                 out[n] = section::SectionId::Cast.raw();
                 n += 1;
             }
@@ -907,7 +936,7 @@ impl DetailScreen {
                 out[n] = section::SectionId::Collections.raw();
                 n += 1;
             }
-            if !d.related.is_empty() {
+            if self.related_len(d) > 0 {
                 out[n] = section::SectionId::Related.raw();
                 n += 1;
             }
@@ -961,7 +990,7 @@ impl DetailScreen {
         if (1..section::SLOTS).contains(&si) && c.seen & (1 << si) != 0 {
             return c.block[si] + self.band_open(section);
         }
-        Self::section_block_h(section, d) + self.band_open(section)
+        self.section_block_h(section, d) + self.band_open(section)
     }
 
     fn locate(&self, elem: u32, meta: crate::metadata::MetadataView<'_>) -> Option<Located> {
@@ -1072,7 +1101,7 @@ impl DetailScreen {
                     },
                 )
             }
-            3 if !d.related.is_empty() => related::elem(clamp(intent.spot.col, d.related.len())),
+            3 if self.related_len(d) > 0 => related::elem(clamp(intent.spot.col, d.related.len())),
             6 if !d.extras.is_empty() => extras::elem(clamp(intent.spot.col, extras::len(d))),
             7 if collection::len(d) > 0 => {
                 if intent.spot.col < 0 {
@@ -1081,14 +1110,16 @@ impl DetailScreen {
                     collection::elem(clamp(intent.spot.col, collection::len(d)))
                 }
             }
-            4 if d.credits_len() > 0 => cast::elem(clamp(intent.spot.col, d.credits_len())),
-            5 => Some(
-                if intent.spot.col > 0 && self.tracks_available(meta) {
-                    about::LANGUAGES_ELEM
+            4 if self.cast_len(d) > 0 => cast::elem(clamp(intent.spot.col, d.credits_len())),
+            5 => {
+                let more = self.layout.get().is_none_or(|c| c.chain.more);
+                let tracks = self.tracks_available(meta);
+                if (intent.spot.col > 0 || !more) && tracks {
+                    Some(about::LANGUAGES_ELEM)
                 } else {
-                    about::CARD_ELEM
-                },
-            ),
+                    more.then_some(about::CARD_ELEM)
+                }
+            }
             _ => Some(hero::ELEM_PLAY),
         }?;
         self.engine_key(local)
@@ -1238,7 +1269,8 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
                     // From the Show more pill under the overview down to the table's bottom.
                     let tracks = self.tracks_available(meta);
                     let pill = show_more_rect(chain, measure);
-                    let pill_y = pill.y - self.scroll_target;
+                    // without the pill the group is the table alone
+                    let pill_y = if chain.more { pill.y - self.scroll_target } else { top };
                     let bottom = top + self.block_h(5, d, measure);
                     out.push(GroupSpec {
                         id: about::ABOUT_GROUP,
@@ -1257,7 +1289,7 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
                             crate::ui::detail_layout::INFO_R - crate::ui::detail_layout::SPLIT_X,
                             (bottom - pill_y).max(pill.h),
                         ),
-                        len: 1 + usize::from(tracks),
+                        len: usize::from(chain.more) + usize::from(tracks),
                         elem: ElemKind::Control,
                     });
                 }
@@ -1269,12 +1301,12 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
     fn group_of(&self, key: &u32, cx: &Cx<'_, H>) -> Option<GroupId> {
         let meta = H::metadata(cx);
         let located = self.locate(*key, meta)?;
-        self.valid(located, meta).then(|| located.group())
+        self.valid(located, meta, cx.measure).then(|| located.group())
     }
 
     fn neighbour(&self, key: FocusKey<u32>, dir: Dir, cx: &Cx<'_, H>) -> Step<u32> {
         let meta = H::metadata(cx);
-        let Some(located) = self.locate(key.elem, meta).filter(|l| self.valid(*l, meta)) else {
+        let Some(located) = self.locate(key.elem, meta).filter(|l| self.valid(*l, meta, cx.measure)) else {
             return Step::Edge;
         };
         let moved = match located {
@@ -1325,7 +1357,7 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
             }
             Located::About(i) => match (i, dir, self.tracks_available(meta)) {
                 (0, Dir::Down, true) => Some(about::LANGUAGES_ELEM),
-                (1, Dir::Up, _) => Some(about::CARD_ELEM),
+                (1, Dir::Up, _) if self.hero_chain(cx.measure, meta).more => Some(about::CARD_ELEM),
                 _ => None,
             },
         };
@@ -1343,7 +1375,7 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
     fn place(&self, key: &u32, cx: &Cx<'_, H>, at: At) -> Option<Placed> {
         let meta = H::metadata(cx);
         let measure = cx.measure;
-        let located = self.locate(*key, meta).filter(|l| self.valid(*l, meta))?;
+        let located = self.locate(*key, meta).filter(|l| self.valid(*l, meta, measure))?;
         let d = self.detail(meta);
         let vertical = if at == At::Drawn {
             self.scroll.pos
@@ -1528,7 +1560,7 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
         }
         if self
             .locate(want.elem, meta)
-            .is_some_and(|located| self.valid(located, meta))
+            .is_some_and(|located| self.valid(located, meta, cx.measure))
         {
             return want;
         }
@@ -1622,8 +1654,10 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
                 from_i,
             ))
             .unwrap_or(cast::CAST_ELEM_RANGE_START)
-        } else {
+        } else if self.hero_chain(measure, meta).more {
             about::CARD_ELEM
+        } else {
+            about::LANGUAGES_ELEM
         };
         FocusKey {
             entry: self.entry,
@@ -1635,7 +1669,7 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
 }
 
 impl DetailScreen {
-    fn valid(&self, located: Located, meta: crate::metadata::MetadataView<'_>) -> bool {
+    fn valid(&self, located: Located, meta: crate::metadata::MetadataView<'_>, measure: &dyn nj_machine::machine::Measure) -> bool {
         let d = self.detail(meta);
         match located {
             // A control other than Play is never valid while full-trailer mode has narrowed the
@@ -1648,12 +1682,12 @@ impl DetailScreen {
             Located::Episode(i, _) => {
                 d.is_some_and(|d| i < d.episodes.len().min(episodes::MAX_ITEMS))
             }
-            Located::Related(i) => d.is_some_and(|d| i < d.related.len().min(512)),
+            Located::Related(i) => d.is_some_and(|d| i < self.related_len(d).min(512)),
             Located::Extras(i) => d.is_some_and(|d| i < extras::len(d)),
             Located::Collection(i) => d.is_some_and(|d| i < collection::len(d)),
             Located::CollectionHeading => d.is_some_and(|d| collection::len(d) > 0),
-            Located::Cast(i) => d.is_some_and(|d| i < d.credits_len().min(512)),
-            Located::About(0) => d.is_some(),
+            Located::Cast(i) => d.is_some_and(|d| i < self.cast_len(d).min(512)),
+            Located::About(0) => d.is_some() && self.hero_chain(measure, meta).more,
             Located::About(1) => d.is_some() && self.tracks_available(meta),
             Located::About(_) => false,
         }
@@ -1731,7 +1765,7 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Machine<H> for Det
                     self.about_rows.invalidate();
                     if let Some(detail) = self.detail(meta) {
                         self.season_metrics.update(detail, cx.measure);
-                        self.about_rows.update(detail);
+                        self.about_rows.update(detail, self.prefs.rich_metadata);
                     }
                 }
                 self.pump_restore(meta, fx);
@@ -2449,7 +2483,7 @@ impl DetailScreen {
 
         hero_title(title, measure).draw(prose, Rect::new(lay::INFO_X, chain.title_y, lay::TITLE_W, 0.0));
         if let Some(d) = d {
-            if let Some(original) = hero::original_title(d) {
+            if let Some(original) = hero::original_title(d, &self.prefs) {
                 let sz = theme::size::lf::S28;
                 let run = measure.fit_line(original, lay::TITLE_W, sz, false);
                 let ty = nj_gfx::text::text_vcenter_y(sz, 0, chain.original_y + lay::ORIGINAL_H * 0.5);
@@ -2459,13 +2493,13 @@ impl DetailScreen {
                 if let Ok(c) = std::ffi::CString::new(line) {
                     let sz = theme::size::lf::S29;
                     let ty = nj_gfx::text::text_vcenter_y(sz, 0, chain.episode_y + crate::ui::detail_layout::EPISODE_H * 0.5);
-                    prose.text(c.as_ptr(), lay::INFO_X, ty, sz, theme::BRAND_FILL, 0, 0);
+                    prose.text(c.as_ptr(), lay::INFO_X, ty, sz, hero::episode_ink(&self.prefs), 0, 0);
                 }
             }
             let ends_at = hero::ends_at(d);
-            let runs = hero::meta_runs(d, ends_at.as_deref(), &SCORE_ART);
+            let runs = hero::meta_runs(d, ends_at.as_deref(), &SCORE_ART, &self.prefs);
             hero::draw_meta(prose, &runs, lay::INFO_X, chain.meta_cy(), lay::INFO_R, measure);
-            hero::draw_pills(prose, &hero::tech_pills(d), lay::INFO_X, chain.pills_cy(), lay::INFO_R, measure);
+            hero::draw_pills(prose, &self.tech_pills(d), lay::INFO_X, chain.pills_cy(), lay::INFO_R, measure);
         }
         // Full-trailer mode takes the action row with the rest of the page: the transport drawn
         // over the top (`trailer::Transport::draw`) is the only control that state has. The row
@@ -2482,10 +2516,10 @@ impl DetailScreen {
         }
         let overview = hero_blurb(d, self.selected());
         if !overview.is_empty() {
-            hero_overview(overview, measure)
+            hero_overview(overview, self.overview_lines(), measure)
                 .draw(synopsis, Rect::new(lay::INFO_X, chain.overview_y, lay::INFO_W, 0.0));
         }
-        if d.is_some() {
+        if chain.more {
             let focused = cx.focus.current.is_some_and(|k| self.locate(k.elem, meta) == Some(Located::About(0)));
             self.draw_show_more(chrome, chain, focused, measure);
         }
@@ -2596,14 +2630,16 @@ impl DetailScreen {
                 elems.push((collection::HEADING_ELEM, Activate::Direct));
             }
             elems.extend(
-                (0..d.related.len().min(512))
+                (0..self.related_len(d).min(512))
                     .filter_map(|i| related::elem(i).map(|e| (e, Activate::Press))),
             );
             elems.extend(
-                (0..d.credits_len().min(512))
+                (0..self.cast_len(d).min(512))
                     .filter_map(|i| cast::elem(i).map(|e| (e, Activate::Press))),
             );
-            elems.push((about::CARD_ELEM, Activate::Press));
+            if self.hero_chain(f.cx.measure, meta).more {
+                elems.push((about::CARD_ELEM, Activate::Press));
+            }
             if self.tracks_available(meta) {
                 elems.push((about::LANGUAGES_ELEM, Activate::Press));
             }
@@ -2702,12 +2738,13 @@ fn hero_title<'a>(title: &'a str, measure: &'a dyn nj_machine::machine::Measure)
         .max_lines(crate::ui::detail_layout::TITLE_LINES)
 }
 
-/// The overview: 24px secondary, line-height 1.5, clamped to six lines (5).
-fn hero_overview<'a>(overview: &'a str, measure: &'a dyn nj_machine::machine::Measure) -> crate::ui::text_view::TextView<'a> {
+/// The overview: 24px secondary, line-height 1.5, clamped to `lines` (Overview Max Lines, six by
+/// default; 0 is the whole text) (5).
+fn hero_overview<'a>(overview: &'a str, lines: usize, measure: &'a dyn nj_machine::machine::Measure) -> crate::ui::text_view::TextView<'a> {
     crate::ui::text_view::TextView::new(overview, theme::size::lf::S24, theme::TEXT_SECONDARY)
         .with_measure(measure)
         .leading(crate::ui::detail_layout::OVERVIEW_LEAD)
-        .max_lines(crate::ui::detail_layout::OVERVIEW_LINES)
+        .max_lines(lines)
 }
 
 /// The Show more pill's frame: padding 6x12 around its label, 12 under the overview.
@@ -3069,7 +3106,7 @@ impl DetailScreen {
         let loaded = d.is_some();
         if let Some(d) = d {
             self.season_metrics.update(d, cx.measure);
-            self.about_rows.update(d);
+            self.about_rows.update(d, self.prefs.rich_metadata);
         }
 
         let focused = cx

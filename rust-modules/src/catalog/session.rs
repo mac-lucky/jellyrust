@@ -5818,6 +5818,9 @@ pub(crate) mod ui_prefs;
 pub(crate) use ui_prefs::{TimeFormat, UiPrefs};
 // player-settings slice
 pub(crate) use ui_prefs::{AudioChannels, NextUpTrigger, ResumeRewind, SegmentAction, TranscodeAudioCodec, UnofferedSegment, WatchedThreshold};
+// home-details slice
+pub(crate) use ui_prefs::{HeroCount, HeroInterval, HomeInitialFocus, HomeRowsLimit, NextUpDays, OverviewLines, RichMetadata,
+    ScoreVisibility, ShowDates};
 
 #[cfg(test)]
 mod direct_play_mode_tests {

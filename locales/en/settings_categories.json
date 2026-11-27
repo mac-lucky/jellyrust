@@ -20,7 +20,7 @@
     "description": "Settings category name in the left category list and the title of its page."
   },
   "settings.category.home.detail": {
-    "value": "The libraries Home and the sidebar show.",
+    "value": "Libraries, rows and the hero carousel.",
     "description": "Settings category description, shown under the category's title; at most two lines."
   },
   "settings.category.details": {
@@ -28,7 +28,7 @@
     "description": "Settings category name in the left category list and the title of its page."
   },
   "settings.category.details.detail": {
-    "value": "What a title's page does when it opens.",
+    "value": "What a title's page shows and does when it opens.",
     "description": "Settings category description, shown under the category's title; at most two lines."
   },
   "settings.category.sidebar": {

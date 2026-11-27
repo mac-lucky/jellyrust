@@ -164,7 +164,9 @@ stays hidden with no edit to the root.
   (`catalog/session/ui_prefs.rs`, whose module doc is the recipe for a new one), and reach every
   category page through one table, `screens::ui_pref_rows::UI_PREF_ROWS`: a Choice row opens the
   shared picker (`PickerKind::Ui(key)`), a Toggle row flips in place, and both write through
-  `PreferenceCmd::Ui`. The first is the time format (Display).
+  `PreferenceCmd::Ui`. The first is the time format (Display); Litefin's Home and Details Page
+  tabs follow (`docs/litefin-settings.md` 3 and 4). Home reads its settings when it is shown and
+  asks for a refetch when one its fetch reads changed; a detail page reads them when it is built.
 - A page's parent is `SettingsPage::parent` (a picker's, `PickerKind::parent`), which a boot
   target's trail walks: `nativejelly-settings=<value>` (`SettingsPage::boot_target`) takes every
   value a release accepted, `cat-<category>` for each category and `picker-<key>` for a UI

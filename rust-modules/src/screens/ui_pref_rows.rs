@@ -11,6 +11,9 @@ use crate::catalog::session::{TimeFormat, UiPrefs};
 // player-settings slice
 use crate::catalog::session::{AudioChannels, NextUpTrigger, ResumeRewind, SegmentAction, SkipInterval, TranscodeAudioCodec,
     UnofferedSegment, WatchedThreshold};
+// home-details slice
+use crate::catalog::session::{HeroCount, HeroInterval, HomeInitialFocus, HomeRowsLimit, NextUpDays, OverviewLines, RichMetadata,
+    ScoreVisibility, ShowDates};
 use crate::ui::form::RowKind;
 use crate::ui::table::Row;
 use nj_platform::i18n::msg;
@@ -38,6 +41,34 @@ pub(crate) struct UiPrefRow {
     pub(crate) detail: fn() -> &'static str,
     pub(crate) get: fn(&UiPrefs) -> u8,
     pub(crate) set: fn(&mut UiPrefs, u8),
+}
+
+// ---- home-details slice: row builders for the Home and Details rows below. `switch` is a
+// Toggle over a bool (`!field` for a setting stored as its opposite), `choice` a Choice over an
+// enum's `LADDER`, `number` one over a numeric ladder's.
+macro_rules! switch {
+    ($key:literal, $cat:ident, $title:path, $detail:path, !$field:ident) => {
+        UiPrefRow { key: $key, category: SettingsCategory::$cat, kind: UiPrefKind::Toggle, title: $title, detail: $detail,
+            get: |p| u8::from(!p.$field), set: |p, v| p.$field = v == 0 }
+    };
+    ($key:literal, $cat:ident, $title:path, $detail:path, $field:ident) => {
+        UiPrefRow { key: $key, category: SettingsCategory::$cat, kind: UiPrefKind::Toggle, title: $title, detail: $detail,
+            get: |p| u8::from(p.$field), set: |p, v| p.$field = v != 0 }
+    };
+}
+macro_rules! choice {
+    ($key:literal, $cat:ident, $title:path, $detail:path, $field:ident: $ty:ident, [$($label:expr),+ $(,)?]) => {
+        UiPrefRow { key: $key, category: SettingsCategory::$cat, kind: UiPrefKind::Choice(&[$($label),+]), title: $title,
+            detail: $detail, get: |p| $ty::LADDER.iter().position(|x| *x == p.$field).unwrap_or(0) as u8,
+            set: |p, v| p.$field = $ty::LADDER.get(v as usize).copied().unwrap_or_default() }
+    };
+}
+macro_rules! number {
+    ($key:literal, $cat:ident, $title:path, $detail:path, $field:ident: $ty:ident, [$($label:expr),+ $(,)?]) => {
+        UiPrefRow { key: $key, category: SettingsCategory::$cat, kind: UiPrefKind::Choice(&[$($label),+]), title: $title,
+            detail: $detail, get: |p| $ty::LADDER.iter().position(|x| *x == p.$field.0).unwrap_or(0) as u8,
+            set: |p, v| p.$field = $ty::LADDER.get(v as usize).map_or_else($ty::default, |&n| $ty(n)) }
+    };
 }
 
 /// Every local setting, in the order each category page lists its own.
@@ -195,6 +226,63 @@ pub(crate) static UI_PREF_ROWS: &[UiPrefRow] = &[UiPrefRow {
         set: |p, v| p.focus_first_item_off = v == 0,
     },
     // ---- end of the player-settings slice ----
+// ---- home-details slice: Litefin's Home tab, then its Details Page tab, each in Litefin's order
+choice!("home_initial_focus", Home, msg::settings_home_initial_focus, msg::settings_home_initial_focus_detail,
+    home_initial_focus: HomeInitialFocus, [msg::settings_home_initial_focus_first_row, msg::settings_home_initial_focus_carousel]),
+number!("home_rows_limit", Home, msg::settings_home_rows_limit, msg::settings_home_rows_limit_detail, home_rows_limit: HomeRowsLimit, [
+    msg::settings_home_rows_limit_n8, msg::settings_home_rows_limit_n10, msg::settings_home_rows_limit_n12,
+    msg::settings_home_rows_limit_n15, msg::settings_home_rows_limit_n20, msg::settings_home_rows_limit_n25,
+    msg::settings_home_rows_limit_n30, msg::settings_home_rows_limit_n50, msg::settings_home_rows_limit_n100,
+    msg::settings_home_rows_limit_n200]),
+switch!("prefer_episode_images", Home, msg::settings_home_prefer_episode_images, msg::settings_home_prefer_episode_images_detail,
+    prefer_episode_images),
+number!("next_up_days", Home, msg::settings_home_next_up_days, msg::settings_home_next_up_days_detail, next_up_days: NextUpDays, [
+    msg::settings_home_next_up_days_d0, msg::settings_home_next_up_days_d1, msg::settings_home_next_up_days_d2,
+    msg::settings_home_next_up_days_d3, msg::settings_home_next_up_days_d4, msg::settings_home_next_up_days_d5,
+    msg::settings_home_next_up_days_d6, msg::settings_home_next_up_days_d7, msg::settings_home_next_up_days_d14,
+    msg::settings_home_next_up_days_d21, msg::settings_home_next_up_days_d28, msg::settings_home_next_up_days_d30,
+    msg::settings_home_next_up_days_d60, msg::settings_home_next_up_days_d90, msg::settings_home_next_up_days_d180,
+    msg::settings_home_next_up_days_d365]),
+switch!("hide_library_labels", Home, msg::settings_home_hide_library_labels, msg::settings_home_hide_library_labels_detail,
+    hide_library_labels),
+switch!("hero_carousel", Home, msg::settings_home_hero_carousel, msg::settings_home_hero_carousel_detail, !hero_carousel_off),
+number!("hero_interval", Home, msg::settings_home_hero_interval, msg::settings_home_hero_interval_detail, hero_interval: HeroInterval, [
+    msg::settings_home_hero_interval_s2, msg::settings_home_hero_interval_s4, msg::settings_home_hero_interval_s5,
+    msg::settings_home_hero_interval_s8, msg::settings_home_hero_interval_s10, msg::settings_home_hero_interval_s15,
+    msg::settings_home_hero_interval_s20, msg::settings_home_hero_interval_s25, msg::settings_home_hero_interval_s30,
+    msg::settings_home_hero_interval_s40, msg::settings_home_hero_interval_s60]),
+// Litefin labels the counts with the bare number.
+number!("hero_count", Home, msg::settings_home_hero_count, msg::settings_home_hero_count_detail, hero_count: HeroCount, [
+    || "1", || "2", || "3", || "4", || "5", || "6", || "7", || "8", || "9", || "10", || "12", || "15", || "20", || "25", || "30"]),
+switch!("hero_ignore_watched", Home, msg::settings_home_hero_ignore_watched, msg::settings_home_hero_ignore_watched_detail,
+    hero_ignore_watched),
+switch!("hero_text_titles", Home, msg::settings_home_hero_text_titles, msg::settings_home_hero_text_titles_detail, hero_text_titles),
+choice!("score_visibility", Details, msg::settings_details_score, msg::settings_details_score_detail, score_visibility: ScoreVisibility,
+    [msg::settings_details_score_all, msg::settings_details_score_mystery, msg::settings_details_score_watched]),
+number!("overview_lines", Details, msg::settings_details_overview_lines, msg::settings_details_overview_lines_detail,
+    overview_lines: OverviewLines, [
+    msg::settings_details_overview_lines_l2, msg::settings_details_overview_lines_l3, msg::settings_details_overview_lines_l4,
+    msg::settings_details_overview_lines_l5, msg::settings_details_overview_lines_l6, msg::settings_details_overview_lines_l7,
+    msg::settings_details_overview_lines_l8, msg::settings_details_overview_lines_l10, msg::settings_details_overview_lines_l12,
+    msg::settings_details_overview_lines_l0]),
+switch!("always_show_more", Details, msg::settings_details_always_show_more, msg::settings_details_always_show_more_detail,
+    always_show_more),
+switch!("hide_original_title", Details, msg::settings_details_hide_original_title, msg::settings_details_hide_original_title_detail,
+    hide_original_title),
+switch!("episode_accent", Details, msg::settings_details_episode_accent, msg::settings_details_episode_accent_detail,
+    !episode_info_plain),
+choice!("show_dates", Details, msg::settings_details_show_dates, msg::settings_details_show_dates_detail, show_dates: ShowDates, [
+    msg::settings_details_show_dates_none, msg::settings_details_show_dates_both, msg::settings_details_show_dates_added,
+    msg::settings_details_show_dates_aired]),
+switch!("dates_include_year", Details, msg::settings_details_dates_year, msg::settings_details_dates_year_detail, dates_include_year),
+switch!("technical_details", Details, msg::settings_details_technical, msg::settings_details_technical_detail, !hide_technical_details),
+choice!("rich_metadata", Details, msg::settings_details_rich_metadata, msg::settings_details_rich_metadata_detail,
+    rich_metadata: RichMetadata, [
+    msg::settings_details_rich_metadata_all, msg::settings_details_rich_metadata_gsw, msg::settings_details_rich_metadata_gw,
+    msg::settings_details_rich_metadata_genres, msg::settings_details_rich_metadata_none]),
+switch!("hide_cast", Details, msg::settings_details_hide_cast, msg::settings_details_hide_cast_detail, hide_cast),
+switch!("hide_similar", Details, msg::settings_details_hide_similar, msg::settings_details_hide_similar_detail, hide_similar),
+// ---- end home-details slice
 ];
 
 // ---- player-settings slice: the option lists and ladder helpers its rows share ----
@@ -333,7 +421,9 @@ pub(crate) mod tests {
                 (r.set)(&mut p, v);
                 assert_eq!((r.get)(&p), v, "{} value {v}", r.key);
             }
-            assert!(((r.get)(&UiPrefs::default()) as usize) < n, "{}: the default is one of the options", r.key);
+            let mut p = UiPrefs::default();
+            (r.set)(&mut p, (r.get)(&UiPrefs::default()));
+            assert_eq!(p, UiPrefs::default(), "{}: the default reads back as itself", r.key);
         }
     }
 
@@ -364,5 +454,64 @@ pub(crate) mod tests {
         assert!(write.poll());
         assert_eq!(toggle.table_row(&write.shown(&prefs, toggle)).toggle, Some(false),
             "a refused write shows the stored value again");
+    }
+
+    // ---- home-details slice
+
+    /// Litefin's Home and Details tabs, row for row in its order, each editing its own setting.
+    #[test]
+    fn the_home_and_details_rows_follow_litefins_tabs() {
+        let _language = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
+        let keys = |c| rows_in(UI_PREF_ROWS, c).map(|(_, r)| r.key).collect::<Vec<_>>();
+        assert_eq!(keys(SettingsCategory::Home), ["home_initial_focus", "home_rows_limit", "prefer_episode_images", "next_up_days",
+            "hide_library_labels", "hero_carousel", "hero_interval", "hero_count", "hero_ignore_watched", "hero_text_titles"]);
+        assert_eq!(keys(SettingsCategory::Details), ["score_visibility", "overview_lines", "always_show_more", "hide_original_title",
+            "episode_accent", "show_dates", "dates_include_year", "technical_details", "rich_metadata", "hide_cast", "hide_similar"]);
+        let mut p = UiPrefs::default();
+        let read = |p: &UiPrefs, key| {
+            let row = row(key).unwrap();
+            let t = row.table_row(p);
+            t.value.map(|v| v.to_string()).or(t.toggle.map(|on| on.to_string())).unwrap()
+        };
+        assert_eq!(read(&p, "home_rows_limit"), "12 items");
+        assert_eq!(read(&p, "next_up_days"), "1 year");
+        assert_eq!(read(&p, "hero_interval"), "8 seconds");
+        assert_eq!(read(&p, "hero_count"), "5");
+        assert_eq!(read(&p, "overview_lines"), "6 lines");
+        assert_eq!(read(&p, "show_dates"), "Show both");
+        assert_eq!(read(&p, "rich_metadata"), "Hide tags only");
+        assert_eq!(read(&p, "hero_carousel"), "true", "the carousel is on by default");
+        assert_eq!(read(&p, "technical_details"), "true");
+        assert_eq!(read(&p, "episode_accent"), "true");
+        assert_eq!(read(&p, "hide_cast"), "false");
+        (row("hero_carousel").unwrap().set)(&mut p, 0);
+        assert!(p.hero_carousel_off, "switching the carousel off stores its opposite");
+        (row("next_up_days").unwrap().set)(&mut p, 0);
+        assert_eq!(p.next_up_days.0, 0, "Unlimited");
+        (row("overview_lines").unwrap().set)(&mut p, 9);
+        assert_eq!(p.overview_lines.0, 0, "Unlimited is Litefin's last option");
+        (row("hero_count").unwrap().set)(&mut p, 14);
+        assert_eq!(p.hero_count.0, 30);
+        (row("rich_metadata").unwrap().set)(&mut p, 3);
+        assert_eq!(p.rich_metadata, RichMetadata::GenresOnly);
+        (row("hide_similar").unwrap().set)(&mut p, 1);
+        assert!(p.hide_similar);
+        for r in UI_PREF_ROWS {
+            if let Some(options) = r.choice() {
+                let ladder = match r.key {
+                    "home_rows_limit" => HomeRowsLimit::LADDER.len(),
+                    "next_up_days" => NextUpDays::LADDER.len(),
+                    "hero_interval" => HeroInterval::LADDER.len(),
+                    "hero_count" => HeroCount::LADDER.len(),
+                    "overview_lines" => OverviewLines::LADDER.len(),
+                    "home_initial_focus" => HomeInitialFocus::LADDER.len(),
+                    "score_visibility" => ScoreVisibility::LADDER.len(),
+                    "show_dates" => ShowDates::LADDER.len(),
+                    "rich_metadata" => RichMetadata::LADDER.len(),
+                    _ => continue,
+                };
+                assert_eq!(options.len(), ladder, "{}: one label per option", r.key);
+            }
+        }
     }
 }

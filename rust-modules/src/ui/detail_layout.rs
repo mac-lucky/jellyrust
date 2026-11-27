@@ -36,7 +36,6 @@ pub(crate) const TITLE_W: f32 = INFO_W * 0.6;
 pub(crate) const TITLE_LEAD: f32 = theme::size::lf::S56 as f32 * 1.1;
 pub(crate) const TITLE_LINES: usize = 2;
 pub(crate) const OVERVIEW_LEAD: f32 = theme::size::lf::S24 as f32 * 1.5;
-pub(crate) const OVERVIEW_LINES: usize = 6;
 /// Below the title (12), the episode line, the meta row (16) and the actions row (44).
 const TITLE_GAP: f32 = 12.0;
 pub(crate) const EPISODE_H: f32 = theme::size::lf::S29 as f32 * 1.5;
@@ -132,6 +131,8 @@ pub(crate) struct HeroChain {
     pub(crate) more_y: f32,
     /// The split's bottom edge plus its 40: where the first section starts.
     pub(crate) content_top: f32,
+    /// Whether the Show more pill is drawn (and is a stop).
+    pub(crate) more: bool,
 }
 
 impl HeroChain {
@@ -181,7 +182,7 @@ pub(crate) fn split_chain(i: HeroInput) -> HeroChain {
         top = more_y + LfPlate::Chip { focused: false }.h();
     }
     let content_top = (SPLIT_TOP + i.poster_h).max(top) + SPLIT_BOTTOM;
-    HeroChain { title_y, original_y, episode_y, meta_y, pills_y, btn_y, tagline_y, overview_y, more_y, content_top }
+    HeroChain { title_y, original_y, episode_y, meta_y, pills_y, btn_y, tagline_y, overview_y, more_y, content_top, more: i.more }
 }
 
 #[cfg(test)]

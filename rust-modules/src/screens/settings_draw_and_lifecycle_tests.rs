@@ -162,10 +162,10 @@ fn every_category_detail_line_fits_a_known_good_width() {
                 row.label, row.detail);
         }
     }
-    assert_eq!(checked, 10,
-        "expected a detail line on Language, Time format, Favorite libraries, Play trailers automatically, \
-         Back on Home, Focus first item in Library, Automatically Sign In, Privacy & data, Legal notices and \
-         About JellyRust - got {checked}");
+    assert_eq!(checked, 8 + UI_PREF_ROWS.iter().filter(|r| super::super::preferences::Kind::of(r.category).is_none()).count(),
+        "expected a detail line on Language, Favorite libraries, Play trailers automatically, Back on Home, \
+         Automatically Sign In, Privacy & data, Legal notices, About JellyRust and every UI preference row on a \
+         category page - got {checked}");
 }
 
 /// **Popping back to the category list crossfades the content panel's header** (finding: the

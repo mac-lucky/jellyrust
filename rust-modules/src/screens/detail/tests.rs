@@ -139,6 +139,7 @@ fn bare(_guard: &nj_base::testlock::Serial, sid: ServerId, rk: &str) -> DetailSc
         layout: std::cell::Cell::new(None),
         layout_pinned: std::cell::Cell::new(false),
         spot_facts: SpotFacts::default(),
+        prefs: Default::default(),
     };
     screen.sync_keys(test_store().view());
     screen
@@ -3349,7 +3350,10 @@ fn up_from_a_member_reaches_the_heading_and_down_returns_to_that_member() {
     use crate::ui::focus::{FocusEngine, Outcome};
     let sid = ServerId::UNSET;
     let _guard = install(collection_movie(sid));
-    let screen = bare(&_guard, sid, "m1");
+    let mut screen = bare(&_guard, sid, "m1");
+    // the pill is a stop whatever the overview's length
+    screen.prefs.always_show_more = true;
+    let screen = screen;
     let owner = nj_machine::machine::InputOwner::Entry(EntryId(7));
     let mut engine = FocusEngine::new();
     let member = |i| screen.engine_key(collection::elem(i).unwrap()).unwrap();
@@ -3810,4 +3814,113 @@ fn the_sideways_glide_moves_the_related_shelf_but_not_the_episode_list() {
     for _ in 0..10 { step(&mut screen, &pan(y), None); }
     assert_eq!(screen.related.scroll_x(), 200.0, "a glide over the list leaves the shelf alone");
     clear();
+}
+
+// ---- home-details slice: Litefin's Details tab
+
+fn cast(tag: &str) -> crate::metadata::Cast {
+    crate::metadata::Cast { tag: tag.into(), role: "Self".into(), thumb: String::new(), id: 1, tag_key: String::new() }
+}
+
+fn related(rk: &str) -> crate::metadata::Related {
+    crate::metadata::Related { rk: rk.into(), title: rk.into(), ..Default::default() }
+}
+
+/// Hide Cast & Guest Stars and Hide More Like This take their rows out of the flow: the sections
+/// under them close up (none keeps a per-section offset), and neither row has a stop.
+#[test]
+fn hidden_cast_and_similar_rows_leave_the_flow() {
+    let mut d = detail(ServerId::UNSET, "show");
+    d.cast = vec![cast("A"), cast("B")];
+    d.related = vec![related("r1"), related("r2")];
+    let guard = install(d.clone());
+    let measure = crate::ui::fixture::FixtureMeasure;
+    let mut screen = bare(&guard, ServerId::UNSET, "show");
+    let shown = screen.ensure_layout(&d, &measure).end;
+    let (sections, n) = screen.sections(Some(&d));
+    assert!(sections[..n].contains(&4) && sections[..n].contains(&3), "premise: both rows are in the flow");
+    for (cast_off, similar_off) in [(true, false), (false, true), (true, true)] {
+        screen.prefs.hide_cast = cast_off;
+        screen.prefs.hide_similar = similar_off;
+        screen.layout.set(None);
+        let (sections, n) = screen.sections(Some(&d));
+        assert_eq!(sections[..n].contains(&4), !cast_off);
+        assert_eq!(sections[..n].contains(&3), !similar_off);
+        let end = screen.ensure_layout(&d, &measure).end;
+        assert!(end < shown, "the page is shorter without them: {end} vs {shown}");
+        let meta = test_store().view();
+        assert_eq!(screen.valid(Located::Cast(0), meta, &measure), !cast_off);
+        assert_eq!(screen.valid(Located::Related(0), meta, &measure), !similar_off);
+        let mut groups = Vec::new();
+        Focusable::<TestHost>::groups(&screen, &cx(&measure, None), &mut groups);
+        assert_eq!(groups.iter().any(|g| g.id == cast::CAST_GROUP), !cast_off);
+        assert_eq!(groups.iter().any(|g| g.id == related::RELATED_GROUP), !similar_off);
+    }
+    clear();
+}
+
+/// Overview Max Lines clamps the overview, and the Show more pill is Litefin's detailed-view
+/// button: there for an overview the clamp cut, or always with Always Show Detailed View Button.
+#[test]
+fn the_overview_clamp_decides_the_show_more_pill() {
+    let mut d = detail(ServerId::UNSET, "show");
+    d.summary = "A synopsis long enough to wrap onto many lines of the info column. ".repeat(12);
+    let guard = install(d.clone());
+    let measure = crate::ui::fixture::FixtureMeasure;
+    let mut screen = bare(&guard, ServerId::UNSET, "show");
+    let chain = |s: &DetailScreen| s.compute_hero_chain(Some(&d), &measure);
+    let six = chain(&screen);
+    assert!(six.more, "six lines cut a long overview: the pill is there");
+    screen.prefs.overview_lines = crate::catalog::session::OverviewLines(2);
+    let two = chain(&screen);
+    assert!(two.more && two.more_y < six.more_y, "two lines end higher");
+    screen.prefs.overview_lines = crate::catalog::session::OverviewLines(0);
+    let all = chain(&screen);
+    assert!(!all.more, "the whole overview, nothing to show more of");
+    assert!(all.more_y > six.more_y, "and it runs longer than six lines");
+    screen.prefs.always_show_more = true;
+    assert!(chain(&screen).more, "always shown");
+    let short = Detail { summary: "Short.".into(), ..d.clone() };
+    screen.prefs = Default::default();
+    assert!(!screen.compute_hero_chain(Some(&short), &measure).more, "an overview that fits has no pill by default");
+    crate::metadata::set_current_for_test(test_store().state_mut(), Some(short));
+    screen.layout.set(None);
+    let meta = test_store().view();
+    assert!(!screen.valid(Located::About(0), meta, &measure), "no pill, no stop");
+    screen.prefs.always_show_more = true;
+    screen.layout.set(None);
+    assert!(screen.valid(Located::About(0), meta, &measure));
+    clear();
+    drop(guard);
+}
+
+/// Hide Original Language Title, Show Technical Details and the rich-metadata style change only
+/// the page's own column and table.
+#[test]
+fn the_column_and_table_follow_the_details_tab() {
+    use crate::catalog::session::RichMetadata;
+    let d = Detail {
+        kind: "movie".into(), title: "Tears".into(), original_title: "Lagrimas".into(),
+        genres: vec!["Drama".into()], directors: vec!["Ian".into()], studios: vec!["Blender".into()],
+        part: "/p".into(), video_resolution: "1080".into(),
+        ..Default::default()
+    };
+    let guard = install(d.clone());
+    let mut screen = bare(&guard, ServerId::UNSET, "movie");
+    assert_eq!(hero::original_title(&d, &screen.prefs), Some("Lagrimas"));
+    assert!(!screen.tech_pills(&d).is_empty());
+    screen.prefs.hide_original_title = true;
+    screen.prefs.hide_technical_details = true;
+    assert_eq!(hero::original_title(&d, &screen.prefs), None);
+    assert!(screen.tech_pills(&d).is_empty());
+    let labels = |style| about::rows_of(&d, style).into_iter().map(|r| r.label).collect::<Vec<_>>();
+    use nj_platform::i18n::msg;
+    assert_eq!(labels(RichMetadata::All), [msg::details_genres(), msg::details_directors(), msg::details_studios()]);
+    assert_eq!(labels(RichMetadata::GenresStudiosWriters), labels(RichMetadata::All), "no Tags row to add");
+    assert_eq!(labels(RichMetadata::GenresWriters), [msg::details_genres(), msg::details_directors()]);
+    assert_eq!(labels(RichMetadata::GenresOnly), [msg::details_genres()]);
+    assert!(labels(RichMetadata::None).is_empty());
+    assert_eq!(about::block_h(&d, RichMetadata::None), 0.0, "an empty table takes no room");
+    clear();
+    drop(guard);
 }

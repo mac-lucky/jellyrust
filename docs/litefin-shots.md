@@ -22,12 +22,13 @@ burst of downloads with the odd 404; rerunning picks up where it stopped.
 
 ```sh
 tools/litefin-shot.sh <out.png> [trigger[=value] ...]
-tools/litefin-shot.sh /tmp/shots/home.png heropin=0
+tools/litefin-shot.sh /tmp/shots/home.png heropin=0          # hero slot 0, seated and held
 tools/litefin-shot.sh /tmp/shots/library.png library=0          # 1 = TV Shows
 tools/litefin-shot.sh /tmp/shots/detail.png detail=105          # Tears of Steel
 tools/litefin-shot.sh /tmp/shots/series.png detail=201          # Caminandes
-tools/litefin-shot.sh /tmp/shots/person.png detail=105 detailsec=3 detailok   # Vanja Rukavina
+tools/litefin-shot.sh /tmp/shots/person.png detail=105 detailsec=2 detailok   # Vanja Rukavina
 tools/litefin-shot.sh /tmp/shots/settings.png settings=root
+tools/litefin-shot.sh /tmp/shots/no-hero.png uiprefs=hero_carousel=0   # any UI_PREF_ROWS key=option
 tools/litefin-shot.sh /tmp/shots/player.png play=102 simvideo clocksink autopause=at=446020
 tools/litefin-shot.sh /tmp/shots/menu.png play=102 simvideo clocksink autopause=at=446020 menu=0   # 1 = Subtitles
 tools/litefin-shot.sh /tmp/shots/skip.png play=2011002 simvideo clocksink autopause=at=10000
@@ -61,9 +62,9 @@ Rail triggers:
   what the fps manifest's `"nativejelly-library": true` writes; `library=<n>` opens the `n`th
   library of the popover. Both wait up to 20 s for the directory to list it.
 
-The cast row sits three DOWNs below the hero (the Show more pill and the metadata table come
-first), and the full-width table seats the DOWN on the card under its centre: Vanja Rukavina, the
-fourth. Skip and Up Next ride Caminandes S1E2 (2011002), the one demo episode that plays
+The cast row sits two DOWNs below the hero (the metadata table comes first; the Show more pill,
+there only under a clamped overview or with Always show Show more, would add one), and the
+full-width table seats the DOWN on the card under its centre: Vanja Rukavina, the fourth. Skip and Up Next ride Caminandes S1E2 (2011002), the one demo episode that plays
 from a file and has a successor: its intro is 4-20 s, its credits 150-180 s (`SEGMENTS` in
 `tests/mock_jf.py`). `marker=intro|credits` seeks 5 s before the segment once playback runs;
 `autopause=at=<ms>` then holds the frame inside it, which is what lets the harness call the

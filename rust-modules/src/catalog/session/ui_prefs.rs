@@ -73,6 +73,62 @@ pub(crate) struct UiPrefs {
     #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
     pub(crate) focus_first_item_off: bool,
     // ---- end of the player-settings slice ----
+    // ---- home-details slice: Litefin's Home and Details Page settings (`docs/litefin-settings.md`
+    // 3 and 4). A switch whose Litefin default is on is stored as its opposite, so `false` is the
+    // default like every other field here.
+    /// Where Home seats focus when it opens with the hero carousel on.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) home_initial_focus: HomeInitialFocus,
+    /// Items asked of each Home row's endpoint.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) home_rows_limit: HomeRowsLimit,
+    /// Next Up cards show the episode's own still rather than the series' backdrop.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) prefer_episode_images: bool,
+    /// How long ago a series may have been watched and still be in Next Up.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) next_up_days: NextUpDays,
+    /// My Media tiles draw their picture without the library's name under it.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) hide_library_labels: bool,
+    /// Home without its hero carousel: the page opens on the rows.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) hero_carousel_off: bool,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) hero_interval: HeroInterval,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) hero_count: HeroCount,
+    /// The hero pool leaves out what the user has watched.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) hero_ignore_watched: bool,
+    /// The hero writes its title instead of drawing the clear logo.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) hero_text_titles: bool,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) score_visibility: ScoreVisibility,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) overview_lines: OverviewLines,
+    /// The Show more pill stays under an overview that fits.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) always_show_more: bool,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) hide_original_title: bool,
+    /// The episode line under a detail title in the primary ink rather than the accent.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) episode_info_plain: bool,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) show_dates: ShowDates,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) dates_include_year: bool,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) hide_technical_details: bool,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) rich_metadata: RichMetadata,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) hide_cast: bool,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) hide_similar: bool,
+    // ---- end home-details slice
     #[serde(flatten)]
     pub(crate) extensions: BTreeMap<String, Value>,
 }
@@ -313,6 +369,142 @@ fn is_default<T: Default + PartialEq>(v: &T) -> bool {
     *v == T::default()
 }
 
+// ---- home-details slice: the Home and Details Page choices ----------------------------------
+
+/// A number picked from Litefin's fixed list, stored as the number. A stored number that is not
+/// on the list fails to parse, so [`soft`] reads it as the default.
+macro_rules! numeric_choice {
+    ($(#[$doc:meta])* $name:ident, $default:expr, [$($v:expr),+ $(,)?]) => {
+        $(#[$doc])*
+        #[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+        #[serde(transparent)]
+        pub(crate) struct $name(pub(crate) u16);
+        impl Default for $name {
+            fn default() -> Self { Self($default) }
+        }
+        impl $name {
+            /// Every option, in the order the picker lists them.
+            pub(crate) const LADDER: &'static [u16] = &[$($v),+];
+        }
+        impl<'de> Deserialize<'de> for $name {
+            fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+                let v = u16::deserialize(d)?;
+                Self::LADDER.contains(&v).then_some(Self(v)).ok_or_else(|| serde::de::Error::custom("not an option"))
+            }
+        }
+    };
+}
+
+numeric_choice!(
+    /// Litefin's Home Rows Limit: items per row. 12 is what every build before it asked.
+    HomeRowsLimit, 12, [8, 10, 12, 15, 20, 25, 30, 50, 100, 200]);
+numeric_choice!(
+    /// Litefin's Max days in Next Up; 0 is Unlimited. 365 is what every build before it asked.
+    NextUpDays, 365, [0, 1, 2, 3, 4, 5, 6, 7, 14, 21, 28, 30, 60, 90, 180, 365]);
+numeric_choice!(
+    /// Litefin's Carousel Switch Timer, in seconds.
+    HeroInterval, 8, [2, 4, 5, 8, 10, 15, 20, 25, 30, 40, 60]);
+numeric_choice!(
+    /// Litefin's Carousel Item Count.
+    HeroCount, 5, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 15, 20, 25, 30]);
+numeric_choice!(
+    /// Litefin's Overview Max Lines; 0 is Unlimited (Litefin's `none`, listed last).
+    OverviewLines, 6, [2, 3, 4, 5, 6, 7, 8, 10, 12, 0]);
+
+/// Where Home seats focus when it opens with the hero on. Litefin's default is the first row, but
+/// Litefin keeps the hero on screen above a focused first row and this Home rises to the rows and
+/// folds the hero away, so the default stays the hero every build before the setting opened on.
+#[derive(Serialize, Deserialize, Default, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum HomeInitialFocus {
+    FirstRow,
+    #[default]
+    Carousel,
+}
+
+impl HomeInitialFocus {
+    pub(crate) const LADDER: [Self; 2] = [Self::FirstRow, Self::Carousel];
+}
+
+/// When the detail page shows its community and critic scores.
+#[derive(Serialize, Deserialize, Default, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum ScoreVisibility {
+    #[default]
+    All,
+    /// Litefin's mystery mode: never.
+    Mystery,
+    /// Only once the item is watched.
+    Watched,
+}
+
+impl ScoreVisibility {
+    pub(crate) const LADDER: [Self; 3] = [Self::All, Self::Mystery, Self::Watched];
+
+    pub(crate) fn shows(self, watched: bool) -> bool {
+        match self {
+            Self::All => true,
+            Self::Mystery => false,
+            Self::Watched => watched,
+        }
+    }
+}
+
+/// Which of the added and aired dates the detail page's meta row carries. The household shows
+/// both, which is what every build before the setting drew.
+#[derive(Serialize, Deserialize, Default, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum ShowDates {
+    None,
+    #[default]
+    Both,
+    Added,
+    Aired,
+}
+
+impl ShowDates {
+    pub(crate) const LADDER: [Self; 4] = [Self::None, Self::Both, Self::Added, Self::Aired];
+
+    pub(crate) fn added(self) -> bool {
+        matches!(self, Self::Both | Self::Added)
+    }
+
+    pub(crate) fn aired(self) -> bool {
+        matches!(self, Self::Both | Self::Aired)
+    }
+}
+
+/// Which crew and catalogue rows the detail page's rich-metadata table lists, Litefin's
+/// `richMetadataStyle`. JellyRust has no Tags row, so `All` lists what `GenresStudiosWriters` does.
+#[derive(Serialize, Deserialize, Default, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum RichMetadata {
+    All,
+    #[default]
+    GenresStudiosWriters,
+    GenresWriters,
+    GenresOnly,
+    None,
+}
+
+impl RichMetadata {
+    pub(crate) const LADDER: [Self; 5] =
+        [Self::All, Self::GenresStudiosWriters, Self::GenresWriters, Self::GenresOnly, Self::None];
+
+    pub(crate) fn genres(self) -> bool {
+        self != Self::None
+    }
+
+    /// Directors and writers: every style that keeps more than the genres.
+    pub(crate) fn crew(self) -> bool {
+        matches!(self, Self::All | Self::GenresStudiosWriters | Self::GenresWriters)
+    }
+
+    pub(crate) fn studios(self) -> bool {
+        matches!(self, Self::All | Self::GenresStudiosWriters)
+    }
+}
+
 /// Apply `edit` to the stored preferences through the session's write door. True once the write
 /// is durable; a failed write leaves the stored value (and so every reader) as it was.
 pub(crate) fn save(edit: impl FnOnce(&mut UiPrefs)) -> bool {
@@ -511,5 +703,66 @@ mod tests {
         assert_eq!(p.skip_back_or(S::Seconds30), S::Seconds5);
         assert_eq!(ResumeRewind::S20.ns(), 20_000_000_000);
         assert_eq!(ResumeRewind::None.ns(), 0);
+    }
+
+    // ---- home-details slice
+
+    /// The defaults are what every build before these settings did, or Litefin's default where
+    /// the catalogue lists that as a change; none of them is written.
+    #[test]
+    fn the_home_and_details_defaults() {
+        let p = UiPrefs::default();
+        assert_eq!(p.home_rows_limit.0, 12);
+        assert_eq!(p.next_up_days.0, 365);
+        assert_eq!(p.hero_interval.0, 8);
+        assert_eq!(p.hero_count.0, 5);
+        assert_eq!(p.overview_lines.0, 6);
+        assert_eq!(p.show_dates, ShowDates::Both, "the household's both dates");
+        assert_eq!(p.rich_metadata, RichMetadata::GenresStudiosWriters);
+        assert_eq!(p.home_initial_focus, HomeInitialFocus::Carousel);
+        assert!(!p.hero_carousel_off && !p.hide_technical_details && !p.episode_info_plain, "the on-by-default switches");
+        assert_eq!(serde_json::to_string(&p).unwrap(), "{}");
+    }
+
+    /// A value a picker never offers (an unknown word, a number off the list, a wrong type) reads
+    /// as that one setting's default; the neighbours keep theirs.
+    #[test]
+    fn an_unknown_home_or_details_value_reads_as_the_default() {
+        let raw = r#"{"ui_prefs":{"home_rows_limit":13,"next_up_days":"7","hero_interval":2,"hero_count":-1,
+            "overview_lines":0,"score_visibility":"secret","show_dates":"aired","rich_metadata":"tags",
+            "home_initial_focus":"first-row","hide_cast":"yes","hide_similar":true}}"#;
+        let s: Session = serde_json::from_str(raw).unwrap();
+        let p = &s.ui_prefs;
+        assert_eq!(p.home_rows_limit, HomeRowsLimit::default(), "13 is no option");
+        assert_eq!(p.next_up_days, NextUpDays::default(), "a string is no number");
+        assert_eq!(p.hero_interval.0, 2);
+        assert_eq!(p.hero_count, HeroCount::default());
+        assert_eq!(p.overview_lines.0, 0, "Unlimited");
+        assert_eq!(p.score_visibility, ScoreVisibility::All);
+        assert_eq!(p.show_dates, ShowDates::Aired);
+        assert_eq!(p.rich_metadata, RichMetadata::GenresStudiosWriters);
+        assert_eq!(p.home_initial_focus, HomeInitialFocus::FirstRow);
+        assert!(!p.hide_cast && p.hide_similar);
+        let sizes = [HomeRowsLimit::LADDER, NextUpDays::LADDER, HeroInterval::LADDER, HeroCount::LADDER, OverviewLines::LADDER]
+            .map(<[u16]>::len);
+        assert_eq!(sizes, [10, 16, 11, 15, 10], "Litefin's option counts");
+        let mut p = UiPrefs::default();
+        p.hero_count = HeroCount(30);
+        p.show_dates = ShowDates::None;
+        let back: UiPrefs = serde_json::from_str(&serde_json::to_string(&p).unwrap()).unwrap();
+        assert_eq!(back, p, "a stored choice round-trips");
+    }
+
+    #[test]
+    fn each_style_keeps_litefins_rows() {
+        use RichMetadata as R;
+        let rows = |s: R| (s.genres(), s.crew(), s.studios());
+        assert_eq!(rows(R::All), (true, true, true));
+        assert_eq!(rows(R::GenresStudiosWriters), (true, true, true));
+        assert_eq!(rows(R::GenresWriters), (true, true, false));
+        assert_eq!(rows(R::GenresOnly), (true, false, false));
+        assert_eq!(rows(R::None), (false, false, false));
+        assert_eq!(ShowDates::LADDER.map(|d| (d.added(), d.aired())), [(false, false), (true, true), (true, false), (false, true)]);
+        assert_eq!(ScoreVisibility::LADDER.map(|v| (v.shows(false), v.shows(true))), [(true, true), (false, false), (false, true)]);
     }
 }

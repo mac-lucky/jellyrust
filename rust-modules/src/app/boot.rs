@@ -894,6 +894,8 @@ pub(crate) unsafe fn construct(
     // Unlike every other boot override on this page, this one calls the real persisting setter —
     // see `dev::scenarios::arm_audio_enhancements`'s own doc for why.
     if !controlled { crate::dev::scenarios::arm_audio_enhancements(); }
+    // dev: /tmp/nativejelly-uiprefs=<key>=<n>,... - preset local UI preferences before Home reads them
+    if !controlled { crate::dev::scenarios::arm_ui_prefs(); }
     let primary_binding = initial.as_ref().map(|initial| initial.primary_client);
     let activate_session = |bridge: &mut super::bridge::Bridge,
         pages: &mut crate::ui::dispatch::Dispatcher<super::bridge::AppHost>,

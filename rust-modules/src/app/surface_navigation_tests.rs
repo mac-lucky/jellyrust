@@ -434,8 +434,8 @@ fn the_settings_surface_owns_input_and_walks_its_own_stack() {
     assert_eq!(overlay_word(&d), Some("settings"));
     assert_ne!(d.nav.input_owner(), home_owner, "Settings takes input from its Home host");
     assert!(host_frozen(&d));
-    // DOWN x4 to About (signed out: Display, Playback, Subtitles, Controls, About), then OK and
-    // DOWN to its Legal notices
+    // DOWN x6 to About (signed out: Display, Home, Details, Playback, Subtitles, Controls, About),
+    // then OK and DOWN to its Legal notices
     let mut t = 2;
     let mut press = |d: &mut Dispatcher<AppHost>, rig: &mut Bridge, key: Key| {
         let ev = script_key(key, tick(t));
@@ -444,7 +444,7 @@ fn the_settings_surface_owns_input_and_walks_its_own_stack() {
         frame(d, rig, AppArg::Home, tick(t), vec![]);
         t += 1;
     };
-    for _ in 0..4 {
+    for _ in 0..6 {
         press(&mut d, &mut rig, Key::Down);
     }
     press(&mut d, &mut rig, Key::Ok);
