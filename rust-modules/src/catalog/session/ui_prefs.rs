@@ -129,6 +129,33 @@ pub(crate) struct UiPrefs {
     #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
     pub(crate) hide_similar: bool,
     // ---- end home-details slice
+    // ---- look-settings slice: Litefin's Layout and Sidebar settings (`docs/litefin-settings.md` 2
+    // and 5). A switch whose Litefin default is on is stored as its opposite.
+    /// Default Items Per Row: the Library's poster grid columns.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) grid_columns: GridColumns,
+    /// Swap Episode Title & Subtitle: an episode card names the episode over its show.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) swap_episode_titles: bool,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) card_labels: CardLabels,
+    /// Loop Overflowing Text, switched off: a focused title that overflows elides like a resting one.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) loop_text_off: bool,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) hide_episode_counts: bool,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) hide_progress_bar: bool,
+    /// Show Episode Badges, switched off: an episode's code is written into its label instead.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) episode_badges_off: bool,
+    /// Initial Sidebar Focus: the item the rail is entered on.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) sidebar_focus: SidebarFocus,
+    /// Sidebar Order: the rail's items, top first, and which of them it leaves out.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) sidebar_order: SidebarOrder,
+    // ---- end look-settings slice
     #[serde(flatten)]
     pub(crate) extensions: BTreeMap<String, Value>,
 }
@@ -516,6 +543,168 @@ pub(crate) fn save(edit: impl FnOnce(&mut UiPrefs)) -> bool {
     .is_some_and(|write| matches!(write.classify(), super::async_persistence::CompletionOutcome::Durable(_)))
 }
 
+// ---- look-settings slice: the Layout and Sidebar choices ---------------------------------------
+
+numeric_choice!(
+    /// Litefin's Default Items Per Row in the poster view (its only view here), 4 to 7. 7 is what
+    /// every build before it drew.
+    GridColumns, 7, [4, 5, 6, 7]);
+
+/// Litefin's Card Labels: what a catalog card's label block says.
+#[derive(Serialize, Deserialize, Default, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum CardLabels {
+    #[default]
+    TitleAndSubtitle,
+    TitleOnly,
+    /// The title alone, wrapped onto a second line in the subtitle's place.
+    TitleTwoLines,
+    Hidden,
+}
+
+impl CardLabels {
+    pub(crate) const LADDER: [Self; 4] = [Self::TitleAndSubtitle, Self::TitleOnly, Self::TitleTwoLines, Self::Hidden];
+}
+
+/// One of the rail's nav items, as the sidebar settings name it.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum RailItem {
+    Home,
+    Favorites,
+    Search,
+    Random,
+    Libraries,
+    Settings,
+}
+
+impl RailItem {
+    /// The rail's order every build before Sidebar Order drew, Litefin's modern one.
+    pub(crate) const ALL: [Self; 6] = [Self::Home, Self::Favorites, Self::Search, Self::Random, Self::Libraries, Self::Settings];
+
+    /// Home and Settings cannot be hidden (Litefin's `isItemLocked`, modern layouts).
+    pub(crate) fn locked(self) -> bool {
+        matches!(self, Self::Home | Self::Settings)
+    }
+}
+
+/// Initial Sidebar Focus. Litefin enters its sidebar on Home unless told otherwise; this rail has
+/// always entered on the current page's item, so that stays the default, and the other options
+/// are Litefin's visible items (Libraries is not one, as in Litefin).
+#[derive(Serialize, Deserialize, Default, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum SidebarFocus {
+    #[default]
+    CurrentPage,
+    Home,
+    Favorites,
+    Search,
+    Random,
+    Settings,
+}
+
+impl SidebarFocus {
+    pub(crate) const LADDER: [Self; 6] = [Self::CurrentPage, Self::Home, Self::Favorites, Self::Search, Self::Random, Self::Settings];
+
+    /// The item it names; `None` for the current page's.
+    pub(crate) fn item(self) -> Option<RailItem> {
+        Some(match self {
+            Self::CurrentPage => return None,
+            Self::Home => RailItem::Home,
+            Self::Favorites => RailItem::Favorites,
+            Self::Search => RailItem::Search,
+            Self::Random => RailItem::Random,
+            Self::Settings => RailItem::Settings,
+        })
+    }
+}
+
+/// Sidebar Order: every rail item once, top first, and the ones left out. Stored as written and
+/// mended when it is read (`From<RawSidebarOrder>`), so a list that lost or repeated an item, or
+/// hides a locked one, still names each item once and never hides Home or Settings.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(from = "RawSidebarOrder")]
+pub(crate) struct SidebarOrder {
+    order: Vec<RailItem>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    hidden: Vec<RailItem>,
+}
+
+#[derive(Deserialize)]
+struct RawSidebarOrder {
+    #[serde(default)]
+    order: Vec<RailItem>,
+    #[serde(default)]
+    hidden: Vec<RailItem>,
+}
+
+impl From<RawSidebarOrder> for SidebarOrder {
+    fn from(raw: RawSidebarOrder) -> Self {
+        let mut order = Vec::with_capacity(RailItem::ALL.len());
+        for item in raw.order.into_iter().chain(RailItem::ALL) {
+            if !order.contains(&item) { order.push(item); }
+        }
+        let mut hidden: Vec<RailItem> = Vec::new();
+        for item in raw.hidden.into_iter().filter(|i| !i.locked()) {
+            if !hidden.contains(&item) { hidden.push(item); }
+        }
+        hidden.sort_by_key(|i| RailItem::ALL.iter().position(|a| a == i));
+        Self { order, hidden }
+    }
+}
+
+impl Default for SidebarOrder {
+    fn default() -> Self {
+        Self { order: RailItem::ALL.to_vec(), hidden: Vec::new() }
+    }
+}
+
+impl SidebarOrder {
+    /// The items the rail lists, top first.
+    pub(crate) fn shown(&self) -> impl Iterator<Item = RailItem> + '_ {
+        self.order.iter().copied().filter(|i| !self.hidden.contains(i))
+    }
+
+    pub(crate) fn is_hidden(&self, item: RailItem) -> bool {
+        self.hidden.contains(&item)
+    }
+
+    /// `item`'s Settings choice: its place among the items the rail lists (0 is the top), or one
+    /// past the last place there can be while it is hidden.
+    pub(crate) fn choice(&self, item: RailItem) -> u8 {
+        if self.is_hidden(item) { return RailItem::ALL.len() as u8; }
+        self.shown().position(|i| i == item).unwrap_or(0) as u8
+    }
+
+    /// Choose for `item`: a place among the listed items moves it there, the item standing there
+    /// taking its old place (a hidden item comes back in at that place, the rest moving down; a
+    /// place past the last listed one is the last); one past the last place there can be hides
+    /// it (never Home or Settings).
+    pub(crate) fn choose(&mut self, item: RailItem, v: u8) {
+        let at = v as usize;
+        if at >= RailItem::ALL.len() {
+            if !item.locked() && !self.hidden.contains(&item) {
+                self.hidden.push(item);
+                self.hidden.sort_by_key(|i| RailItem::ALL.iter().position(|a| a == i));
+            }
+            return;
+        }
+        let was_hidden = self.is_hidden(item);
+        self.hidden.retain(|i| *i != item);
+        let mut shown: Vec<RailItem> = self.shown().collect();
+        let (from, at) = (shown.iter().position(|i| *i == item).unwrap_or(0), at.min(shown.len() - 1));
+        if was_hidden {
+            shown.remove(from);
+            shown.insert(at, item);
+        } else {
+            shown.swap(from, at);
+        }
+        // a hidden item keeps no place: the hidden ones follow the listed ones
+        self.order = shown.into_iter().chain(self.hidden.iter().copied()).collect();
+    }
+}
+// ---- end look-settings slice
+
 #[cfg(test)]
 mod tests {
     use super::super::{join_canonical, public_session, split_canonical, Session};
@@ -764,5 +953,91 @@ mod tests {
         assert_eq!(rows(R::None), (false, false, false));
         assert_eq!(ShowDates::LADDER.map(|d| (d.added(), d.aired())), [(false, false), (true, true), (true, false), (false, true)]);
         assert_eq!(ScoreVisibility::LADDER.map(|v| (v.shows(false), v.shows(true))), [(true, true), (false, false), (false, true)]);
+    }
+
+    // ---- look-settings slice
+
+    /// The defaults are what every build before these settings drew, and none of them is written.
+    #[test]
+    fn the_layout_and_sidebar_defaults() {
+        let p = UiPrefs::default();
+        assert_eq!(p.grid_columns.0, 7);
+        assert_eq!(p.card_labels, CardLabels::TitleAndSubtitle);
+        assert_eq!(p.sidebar_focus, SidebarFocus::CurrentPage);
+        assert_eq!(p.sidebar_order.shown().collect::<Vec<_>>(), RailItem::ALL);
+        assert!(!p.loop_text_off && !p.episode_badges_off && !p.hide_episode_counts && !p.hide_progress_bar && !p.swap_episode_titles);
+        assert_eq!(serde_json::to_string(&p).unwrap(), "{}");
+    }
+
+    /// A value a picker never offers reads as that one setting's default; the neighbours keep theirs.
+    #[test]
+    fn an_unknown_layout_or_sidebar_value_reads_as_the_default() {
+        let raw = r#"{"ui_prefs":{"grid_columns":8,"card_labels":"marquee","sidebar_focus":"discover",
+            "sidebar_order":{"order":["syncplay"]},"swap_episode_titles":"yes","hide_progress_bar":true}}"#;
+        let s: Session = serde_json::from_str(raw).unwrap();
+        let p = &s.ui_prefs;
+        assert_eq!(p.grid_columns, GridColumns::default(), "8 is no option");
+        assert_eq!(p.card_labels, CardLabels::TitleAndSubtitle);
+        assert_eq!(p.sidebar_focus, SidebarFocus::CurrentPage);
+        assert_eq!(p.sidebar_order, SidebarOrder::default(), "an item the rail does not have");
+        assert!(!p.swap_episode_titles && p.hide_progress_bar);
+        let s: Session = serde_json::from_str(r#"{"ui_prefs":{"grid_columns":5,"card_labels":"title-two-lines",
+            "sidebar_focus":"search"}}"#).unwrap();
+        assert_eq!((s.ui_prefs.grid_columns.0, s.ui_prefs.card_labels, s.ui_prefs.sidebar_focus),
+            (5, CardLabels::TitleTwoLines, SidebarFocus::Search));
+    }
+
+    /// A stored order that lost or repeated an item, or hides a locked one, still lists every item
+    /// once and never hides Home or Settings; a choice round-trips through the stored form.
+    #[test]
+    fn the_sidebar_order_reads_back_whole() {
+        use RailItem as R;
+        let s: Session = serde_json::from_str(r#"{"ui_prefs":{"sidebar_order":{"order":["search","search","home"],
+            "hidden":["settings","random","random"]}}}"#).unwrap();
+        let o = &s.ui_prefs.sidebar_order;
+        assert_eq!(o.shown().collect::<Vec<_>>(), [R::Search, R::Home, R::Favorites, R::Libraries, R::Settings]);
+        assert!(o.is_hidden(R::Random) && !o.is_hidden(R::Settings));
+        let mut p = UiPrefs::default();
+        p.sidebar_order.choose(R::Settings, 0);
+        p.sidebar_order.choose(R::Favorites, 6);
+        p.sidebar_order.choose(R::Home, 6);
+        let json = serde_json::to_string(&p).unwrap();
+        let back: UiPrefs = serde_json::from_str(&json).unwrap();
+        assert_eq!(back, p, "{json}");
+        assert_eq!(back.sidebar_order.shown().collect::<Vec<_>>(), [R::Settings, R::Search, R::Random, R::Libraries, R::Home]);
+        assert_eq!(back.sidebar_order.choice(R::Favorites), 6, "hidden");
+        assert_eq!(back.sidebar_order.choice(R::Home), 4, "Home cannot be hidden: it keeps the place it was swapped to, the fifth of five");
+        p.sidebar_order.choose(R::Favorites, 1);
+        assert_eq!(p.sidebar_order.choice(R::Favorites), 1, "a place shows it again, there");
+    }
+
+    /// A place is a place on the rail as it is drawn: the hidden items take none, so the read-outs
+    /// count the listed items and a move always moves something the reader can see.
+    #[test]
+    fn sidebar_places_count_the_listed_items_alone() {
+        use RailItem as R;
+        let mut o = SidebarOrder::default();
+        o.choose(R::Favorites, 6);
+        assert_eq!([R::Home, R::Search, R::Settings].map(|i| o.choice(i)), [0, 1, 4], "five places on a five-item rail");
+        o.choose(R::Search, 2);
+        assert_eq!(o.shown().collect::<Vec<_>>(), [R::Home, R::Random, R::Search, R::Libraries, R::Settings],
+            "the third place swaps Search with Random, not with the hidden Favorites");
+        o.choose(R::Settings, 5);
+        assert_eq!(o.choice(R::Settings), 4, "a place past the rail's end is its last");
+        o.choose(R::Favorites, 0);
+        assert_eq!(o.shown().collect::<Vec<_>>(), [R::Favorites, R::Home, R::Random, R::Search, R::Libraries, R::Settings],
+            "a hidden item comes back in at its place, the rest moving down");
+    }
+
+    #[test]
+    fn every_layout_and_sidebar_option_has_its_own_stored_name() {
+        let names = |v: Vec<String>, want: &[&str]| assert_eq!(v, want.iter().map(|n| format!("\"{n}\"")).collect::<Vec<_>>());
+        names(CardLabels::LADDER.iter().map(|v| serde_json::to_string(v).unwrap()).collect(),
+            &["title-and-subtitle", "title-only", "title-two-lines", "hidden"]);
+        names(SidebarFocus::LADDER.iter().map(|v| serde_json::to_string(v).unwrap()).collect(),
+            &["current-page", "home", "favorites", "search", "random", "settings"]);
+        names(RailItem::ALL.iter().map(|v| serde_json::to_string(v).unwrap()).collect(),
+            &["home", "favorites", "search", "random", "libraries", "settings"]);
+        assert_eq!(GridColumns::LADDER, [4, 5, 6, 7], "Litefin's poster columns");
     }
 }

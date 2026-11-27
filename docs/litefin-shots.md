@@ -49,7 +49,8 @@ Rail triggers:
 - `rail=<slot>[,<rest ms>]` waits until 2 s after boot and until the page has been at rest for
   `<rest ms>` (1500 by default), then puts the remote on rail slot `<slot>`. Slots count the items
   shown, in Litefin's order: Home 0, Favorites 1, Search 2, Random 3, Libraries 4 (only while the
-  server lists a library), Settings 5, and the account at the item count (6). `rail=libraries`
+  server lists a library), Settings 5, and the account at the item count (6); a `uiprefs=` that
+  moves or hides items (`sidebar_<item>=<place>`, 6 Hidden) renumbers them in its order. `rail=libraries`
   opens the Libraries popover as its OK does, on the library on screen (else the first). It gives
   up after 20 s.
 - Over Settings: with `settings=<page>` the rail belongs to the Settings page, so the same `rail`

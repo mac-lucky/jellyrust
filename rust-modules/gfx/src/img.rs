@@ -35,7 +35,7 @@ use nj_base::eventlog::log;
 /// | `screens/home` hero backdrop | 1280×720 |
 /// | `app/adapters/poster.rs` clearLogo (PNG) | 600×240 (`app::adapters::poster::LOGO_REQ_W`/`LOGO_REQ_H`) |
 /// | `appkit/info_panel.rs` episode still | 480×270 |
-/// | `ui/widgets.rs` catalog poster | 250×375 |
+/// | `ui/widgets.rs` catalog poster (`poster_res`) | 228x351, up to 403x621 at four posters a row |
 /// | Jellyfin trickplay sheet | up to 4096 per axis and 6,291,456 pixels; typically 3200×1800 |
 ///
 /// — plus the plex.tv sign-in QR PNG, a few hundred pixels square. Ordinary artwork asks at most

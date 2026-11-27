@@ -765,8 +765,12 @@ impl Bridge {
         use crate::ui::containers::tabs::POPOVER;
         // The clock runs on the sign-in pages too, which wear no rail (`draw_page_clock`).
         let (now, local) = RAIL_CLOCK;
-        let format = crate::catalog::session::peek().ui_prefs.time_format;
-        if self.chrome.tick_clock(now(), format, local) {
+        let session = crate::catalog::session::peek();
+        if self.chrome.tick_clock(now(), session.ui_prefs.time_format, local) {
+            nj_machine::idle::invalidate();
+        }
+        // The card settings every card this frame builds wears (`tile_facts::look`).
+        if crate::screens::registry::tile_facts::publish(&session.ui_prefs) {
             nj_machine::idle::invalidate();
         }
         let rail = crate::ui::dispatch::rail_entry(&d.nav).and_then(|id| d.nav.entry(id)).map(|e| e.arg.clone());
@@ -778,6 +782,7 @@ impl Bridge {
             self.rail_state = RailState::default();
             return;
         };
+        self.chrome.set_order(super::chrome::rail_order(&session.ui_prefs));
         if let Some(io) = &self.home_io {
             refresh_chrome(&mut self.chrome, &self.measure, self.directory.view(),
                 Some((&io.profile, &io.preferences)));
@@ -799,7 +804,9 @@ impl Bridge {
             .flatten();
         let active = self.rail_slot_of(&route);
         d.nav.tabs.strip_fallback = Some(super::chrome::item_key(super::chrome::Dest::Home));
-        d.nav.tabs.strip_active = active.and_then(|slot| d.nav.tabs.strip.get(slot)).map(|m| m.elem);
+        // Initial Sidebar Focus names the item the rail is entered on, while it is on the rail
+        let entry = super::chrome::entry_dest(&session.ui_prefs).and_then(|dest| self.chrome.slot_of(dest)).or(active);
+        d.nav.tabs.strip_active = entry.and_then(|slot| d.nav.tabs.strip.get(slot)).map(|m| m.elem);
         self.rail_state = RailState { active, library, open, focus: self.chrome.focus(focus) };
     }
 

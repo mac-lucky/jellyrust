@@ -113,11 +113,13 @@ fn the_root_lists_exactly_the_visible_categories_in_litefins_order() {
     let _g = nj_base::testlock::serial();
     {
         let _sess = scratch_session("nav-structure-categories-out");
-        assert_eq!(listed(), [C::Display, C::Home, C::Details, C::Player, C::Subtitles, C::Controls, C::Plugins, C::About]);
+        assert_eq!(listed(), [C::Display, C::Layout, C::Home, C::Details, C::Sidebar, C::Player, C::Subtitles, C::Controls, C::Plugins,
+            C::About]);
     }
     let _sess = multi_user_session("nav-structure-categories-in");
-    assert_eq!(listed(), [C::Display, C::Home, C::Details, C::Player, C::Subtitles, C::Controls, C::Plugins, C::Account, C::About]);
-    for hidden in [C::Layout, C::Sidebar, C::Osd, C::Performance, C::Libraries] {
+    assert_eq!(listed(), [C::Display, C::Layout, C::Home, C::Details, C::Sidebar, C::Player, C::Subtitles, C::Controls, C::Plugins,
+        C::Account, C::About]);
+    for hidden in [C::Osd, C::Performance, C::Libraries] {
         assert!(!listed().contains(&hidden), "{hidden:?} has no row yet and must not be listed");
     }
     // every listed row carries its category's icon pair
@@ -152,7 +154,11 @@ fn every_moved_row_is_reachable_under_its_category() {
     assert_eq!(rows_of(C::Account), [RowId::AutoSignIn]);
     assert_eq!(rows_of(C::About), [RowId::Privacy, RowId::Legal, RowId::About]);
     assert_eq!(rows_of(C::Plugins), [RowId::Seerr]);
-    for c in [C::Layout, C::Sidebar, C::Osd, C::Performance, C::Libraries] {
+    // look-settings slice: Layout and Sidebar hold their local rows alone
+    assert_eq!(rows_of(C::Layout), ui(C::Layout).collect::<Vec<_>>());
+    assert_eq!(rows_of(C::Sidebar), ui(C::Sidebar).collect::<Vec<_>>());
+    assert!(!rows_of(C::Layout).is_empty() && !rows_of(C::Sidebar).is_empty());
+    for c in [C::Osd, C::Performance, C::Libraries] {
         assert!(rows_of(c).is_empty(), "{c:?}");
     }
     let prefs = AudioPreferences::default();

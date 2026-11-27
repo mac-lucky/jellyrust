@@ -64,7 +64,7 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 | Setting (Litefin label) | Key | Values | Litefin default | Household | JellyRust |
 |---|---|---|---|---|---|
 | App Language | `app_language` | Litefin's UI languages | `en-us` | `pl` | exists: Settings > System > Language (be, en, es, pl, ru) |
-| Favorite Languages (modal) | `pref:favoriteLanguages` | any set of languages | all languages | - | new: S3 (today the language pickers list every server culture, `jf/preferences.rs`) |
+| Favorite Languages (modal) | `pref:favoriteLanguages` | any set of languages | all languages | - | feature: favorite-languages |
 | Display Scale | `pref:displayScale` | auto, 0.67, 0.75, 0.8, 0.85, 0.9, 0.95, 1, 1.05, 1.1, 1.15, 1.2 | auto (1.0 on a TV) | - | none: JellyRust draws a fixed 1920x1080 native surface |
 | Fullscreen Mode (Android only) | - | on, off | - | - | none: Android only |
 | Text scale | `litefin:textScale` | 0.8 to 1.4 in 0.05 steps | 1.0 | - | fixed: 1.0, the `theme::size` ladder (`ui/theme.rs`) |
@@ -113,23 +113,23 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 | Force Expandable Posters (expanding) | `pref:homeForceExpandablePosters` | on, off | off | - | feature: rows-modern |
 | Login Page Layout | `pref:loginPageLayout` | classic, modern | modern | `modern` | fixed: modern (`screens/jf_login.rs`) |
 | Default Library View Mode | `pref:defaultLibraryViewMode` | poster, small-poster, thumb, banner, list | poster | - | feature: library-view-modes |
-| Default Items Per Row | `pref:defaultLibraryGridColumns` (and `:<mode>`) | poster 4-7, small 8/9/10/12, thumb 3-6, banner 2-3, list 1 | poster 7, small 9, thumb 4, banner 3 | - | new: S3 (today 7 posters, `ui/poster_grid.rs` `COLS`) |
+| Default Items Per Row | `pref:defaultLibraryGridColumns` (and `:<mode>`) | poster 4-7, small 8/9/10/12, thumb 3-6, banner 2-3, list 1 | poster 7, small 9, thumb 4, banner 3 | - | exists: Settings > Layout > Items per row (the poster view, JellyRust's only one: 4 to 7 posters a row of a library's grid, read when the page opens, `screens/library/layout.rs` `cols`; a poster wider than the classic card asks the transcoder for its own size, `ui/widgets.rs` `poster_res`) |
 | Alphabet Selector Position | `pref:alphaPickerPosition` | top, right | top | - | fixed: top, one centred A-Z pill (`screens/library/rail.rs`) |
 | Card Size Scale | `pref:classicCardSizeScale` (also `expanded`, `modernPosters`, `modern`, `expanding` variants) | 100% to 150% | 100% classic, 120% others | - | fixed: 100% (`ui/card_row.rs` `RowStyle`) |
 | Card Label Scale | `pref:cardLabelScale` | 80% to 150% | 100% | - | fixed: 100% (`ui/card_row.rs` `TileLabel`) |
-| Swap Episode Title & Subtitle | `pref:swapEpisodeTitles` | on, off | off | - | new: S3 (today off, show name over episode name, `ui/card_row.rs`) |
-| Card Labels | `pref:cardLabelStyle` | default (title and subtitle), titleOnly, titleOnly2Lines, hidden | default | - | new: S3 (today title and subtitle, `ui/card_row.rs` `TileLabel`) |
+| Swap Episode Title & Subtitle | `pref:swapEpisodeTitles` | on, off | off | - | exists: Settings > Layout > Swap episode title and subtitle (`ui/card_row.rs` `tile_label`) |
+| Card Labels | `pref:cardLabelStyle` | default (title and subtitle), titleOnly, titleOnly2Lines, hidden | default | - | exists: Settings > Layout > Card labels (every card: a catalog row's through `ui/card_row.rs` `tile_label`, a person's, a tag's and an extra's through `TileLabel::dressed`; rows keep their pitch, so Hidden leaves the label band empty) |
 | Card Label Alignment | `pref:cardLabelAlign` | center, start, end | start | - | fixed: start (`ui/card_row.rs`) |
-| Loop Overflowing Text | `pref:loopOverflowingText` | on, off | on | - | new: S3 (today a focused title that overflows marquees once, `ui/marquee.rs`) |
+| Loop Overflowing Text | `pref:loopOverflowingText` | on, off | on | - | exists: Settings > Layout > Loop overflowing text (on, a focused title that overflows loops as every build did; off, it elides like a resting one, on every card; `ui/card_row.rs` `TileLabel::dressed`, `draw_label_block`) |
 | Badge Style | `litefin:badgeStyle` | auto, tinted, dark | auto (tinted in classic) | - | fixed: tinted, the accent (`ui/theme.rs` `cards_lf::BADGE_FILL`) |
 | Show Rating Badges on Cards | `pref:cardRatingsEnabled` | on, off | off | - | fixed: off (`ui/widgets.rs` `card_badges`) |
 | Card Rating Source (ratings on) | `pref:cardRatingSource` | community, critic | community | - | fixed: off, no card ratings (`ui/widgets.rs` `card_badges`) |
 | Card Rating Icon (ratings on) | `pref:cardRatingIcon` | star, source, none | star | - | fixed: off, no card ratings (`ui/widgets.rs` `card_badges`) |
-| Hide Episode Counts | `pref:hideEpisodeCounts` | on, off | off | - | new: S3 (today the unplayed count shows, `ui/widgets.rs` `card_badges`) |
-| Hide Progress Bar | `pref:hideProgressBar` | on, off | off | - | new: S3 (today shown, `ui/widgets.rs` `progress_bar`) |
+| Hide Episode Counts | `pref:hideEpisodeCounts` | on, off | off | - | exists: Settings > Layout > Hide episode counts (`ui/widgets.rs` `card_badges`) |
+| Hide Progress Bar | `pref:hideProgressBar` | on, off | off | - | exists: Settings > Layout > Hide progress bar (catalog cards, `ui/card_row.rs` `draw_cell`, and the detail page's episode list) |
 | Show Version Counts | `pref:showMediaSourceCounts` | on, off | on | - | feature: card-badges |
 | Show Quality Badges | `pref:showQualityBadges` | on, off | off | `false` | fixed: off (`ui/widgets.rs` `card_badges`) |
-| Show Episode Badges | `pref:useEpisodeBadges` | on, off | on | - | new: S3 (today on, `ui/widgets.rs` `episode_code`) |
+| Show Episode Badges | `pref:useEpisodeBadges` | on, off | on | - | exists: Settings > Layout > Show episode badges (off, the code joins the label: `S01E05 - name`, or a poster's subtitle; `ui/card_row.rs` `tile_label`) |
 | Show Filler & Canon Badges | `pref:showAnimeContentBadges` | on, off | off | - | out: owner |
 | Show Subbed & Dubbed Badges | `pref:showAudioBadges` | on, off | off | - | out: owner |
 | Show Season Badges | `pref:useSeasonBadges` | on, off | off | - | fixed: off (`ui/widgets.rs` `card_badges`) |
@@ -214,24 +214,24 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 | Setting (Litefin label) | Key | Values | Litefin default | Household | JellyRust |
 |---|---|---|---|---|---|
 | Sidebar Layout | `pref:sidebarLayoutMode` | classic, modern, modern-collapsed, floating-buttons, floating-island | modern-collapsed | - | feature: sidebar-layouts |
-| Sidebar Mode | `pref:sidebarMode` | shown, collapsed, hidden, mixed (hidden in details) | shown | - | new: S3 (today shown on every rail page) |
+| Sidebar Mode | `pref:sidebarMode` | shown, collapsed, hidden, mixed (hidden in details) | shown | - | feature: sidebar-hide |
 | Sidebar Items Alignment | `pref:sidebarItemsAlign` | top, center, bottom | center | - | fixed: center (`ui/theme.rs` `sidebar`) |
-| Initial Sidebar Focus | `pref:sidebarLayout` (`defaultFocus`) | any visible item | home | - | new: S3 |
+| Initial Sidebar Focus | `pref:sidebarLayout` (`defaultFocus`) | any visible item | home | - | exists: Settings > Sidebar > Initial sidebar focus (Current page, Home, Favorites, Search, Random, Settings; defaults to Current page, the current page's own item, which this rail has always entered on, where Litefin enters on Home; an item Sidebar Order hides falls back to it; `app/bridge.rs` `capture_chrome`) |
 | Sidebar Selected Color | `litefin:sidebarSelectedColor` | white, accent, grey, black | white | - | fixed: white (`ui/theme.rs` `sidebar::ICON_ACTIVE`) |
 | Sidebar Unselected Color | `litefin:sidebarUnselectedColor` | grey, white, black, accent | grey | - | fixed: grey `#bcbebf` (`ui/theme.rs` `sidebar::ICON_IDLE`) |
 | Collapsed Sidebar Color | `pref:collapsedSidebarColor` | theme, black, semi, tinted-semi, transparent | transparent | - | fixed: transparent, the rail has no plate (`ui/theme.rs` `sidebar`) |
 | Expanded Sidebar Color | `pref:expandedSidebarColor` | theme, black, semi, tinted-semi, transparent | theme | - | fixed: the rail never expands, focus shows a label pill (`ui/theme.rs` `sidebar::LABEL_FILL`) |
 | Bottom Nav Bar Color (mobile) | `pref:bottomNavBarColor` | same five | theme | - | none: the mobile bottom bar only |
-| Litefin Logo | `pref:logoSettings` | visible, settings, home, hidden | visible | - | new: S3 |
-| Keep Dedicated Sidebar Button (logo mapped) | `pref:keepSidebarNavButton` | on, off | off | - | new: S3 |
+| Litefin Logo | `pref:logoSettings` | visible, settings, home, hidden | visible | - | feature: logo-button |
+| Keep Dedicated Sidebar Button (logo mapped) | `pref:keepSidebarNavButton` | on, off | off | - | feature: logo-button |
 | Sidebar Back Button | `pref:sidebarBackButton` | auto (desktop and web only), all, disabled | auto | - | fixed: none on a TV, BACK is the remote key (`app/chrome.rs`) |
 | Sidebar Icon Shadows | `pref:sidebarIconShadows` | none, shadow | none | - | fixed: none (`ui/widgets.rs` `draw_rail_item`) |
 | Sidebar Logo Color | `litefin:sidebarLogoColor` | icon-colors, follow-theme, white, black | icon-colors | - | fixed: the JellyRust mark as drawn (`ui/widgets.rs`) |
 | Disable Sidebar Animation | `pref:disableSidebarAnimation` | on, off | off | - | fixed: the focused icon pops 1.08 (`ui/theme.rs` `sidebar::FOCUS_SCALE`) |
 | Show Collapsed Library Icons | `pref:showCollapsedLibraryIcons` | on, off | off | - | fixed: off, one Libraries item opens a popover (`app/chrome.rs`) |
 | Hide Sidebar Library Header | `pref:hideSidebarLibraryHeader` | on, off | off | - | fixed: libraries live in the Libraries popover (`app/chrome.rs`) |
-| Sidebar Order | `pref:sidebarLayout` (`items`) | per item: up, down, hide | user, home, discover, favorites, search, random, syncplay, livetv (hidden), settings, libraries | - | new: S3 (today Home, Favorites, Search, Random, Libraries, Settings, `app/chrome.rs`) |
-| My Media Order | `pref:sidebarLayout` (`libraryItems`) | per library: up, down, hide | the server's view order | - | new: S3 (today the server's order) |
+| Sidebar Order | `pref:sidebarLayout` (`items`) | per item: up, down, hide | user, home, discover, favorites, search, random, syncplay, livetv (hidden), settings, libraries | - | exists: Settings > Sidebar > Home position to Settings position (each item's place, 1 at the top, or Hidden; Home and Settings cannot be hidden, Litefin's modern-layout lock; the default is Litefin's modern order, Home, Favorites, Search, Random, Libraries, Settings; `app/chrome.rs` `rail_order`) |
+| My Media Order | `pref:sidebarLayout` (`libraryItems`) | per library: up, down, hide | the server's view order | - | exists: Settings > Home > Library order and Show in My Media (the account's `OrderedViews` and `MyMediaExcludes` order and filter `/UserViews`, which the Libraries popover lists, `jf/api.rs` `sections`; unlike Litefin's local list they also order Home's My Media row) |
 
 ## 6. Player OSD
 
@@ -548,6 +548,15 @@ have (My Media lists only the libraries it opens, `jf/convert.rs` `view_item_typ
 - `card-badges`: Show Version Counts. Needs a media version count badge on cards.
 - `sidebar-layouts`: Sidebar Layout. Needs the classic, modern, floating-buttons and
   floating-island rails.
+- `sidebar-hide`: Sidebar Mode. Always Hidden and Hidden in Details need a rail that stays off
+  screen until focus enters it and pages that widen into its column; Always Shown and Always
+  Collapsed are the one rail JellyRust draws (the modern-collapsed sidebar never expands,
+  `Sidebar.js:_expand`).
+- `logo-button`: Litefin Logo, Keep Dedicated Sidebar Button. Visible as Settings or Home makes the
+  logo a focusable rail control with a focus state and a label pill, and hides the item it
+  stands for; JellyRust's logo is a picture, never focused (Hidden alone would be a switch).
+- `favorite-languages`: Favorite Languages. Needs a many-of-many page over the server's culture
+  list and the audio and subtitle language pickers narrowed to it; a Settings row holds one choice.
 - `screensaver`: Screensaver style, Backdrop dim level, Hide title and catchphrase, Use Logo for
   Title. Needs an idle screensaver page; webOS never blanks a foreground native app.
 - `theme-songs`: Play Theme Songs, Play Theme Songs Once, Theme Song Volume. Needs audio playback
@@ -681,17 +690,16 @@ Rows per status, across all sixteen tables (361 rows):
 
 | Status | Rows |
 |---|---|
-| `exists` | 64 |
+| `exists` | 74 |
 | `fixed` | 111 |
 | `new: S1` | 1 |
-| `new: S3` | 14 |
 | `new: S4` | 28 |
 | `new: S6` | 3 |
 | `new: S7` | 2 |
 | `new: S8` | 3 |
 | `new: S9` | 3 |
 | `new: S10` | 2 |
-| `feature` | 73 |
+| `feature` | 77 |
 | `out` | 15 |
 | `none` | 42 |
 
@@ -699,11 +707,11 @@ Per category:
 
 | Category | Rows | exists | fixed | new | feature | out | none |
 |---|---|---|---|---|---|---|---|
-| 1. Display | 40 | 1 | 14 | 7 | 12 | 0 | 6 |
-| 2. Layout | 26 | 0 | 12 | 7 | 5 | 2 | 0 |
+| 1. Display | 40 | 1 | 14 | 6 | 13 | 0 | 6 |
+| 2. Layout | 26 | 7 | 12 | 0 | 5 | 2 | 0 |
 | 3. Home | 39 | 11 | 7 | 1 | 17 | 2 | 1 |
 | 4. Details Page | 25 | 11 | 0 | 4 | 8 | 2 | 0 |
-| 5. Sidebar | 19 | 0 | 11 | 6 | 1 | 0 | 1 |
+| 5. Sidebar | 19 | 3 | 11 | 0 | 4 | 0 | 1 |
 | 6. Player OSD | 30 | 0 | 18 | 10 | 2 | 0 | 0 |
 | 7. Playback | 62 | 25 | 17 | 0 | 6 | 0 | 14 |
 | 8. Subtitles | 44 | 6 | 12 | 18 | 5 | 0 | 3 |
@@ -732,6 +740,7 @@ Rows per feature group:
 | `details-title-style` | 1 |
 | `device-info` | 1 |
 | `exit-confirm` | 1 |
+| `favorite-languages` | 1 |
 | `ghost-mode` | 1 |
 | `hdr-dimming` | 4 |
 | `hero-variants` | 2 |
@@ -739,6 +748,7 @@ Rows per feature group:
 | `library-tiles` | 2 |
 | `library-view-modes` | 1 |
 | `local-intros` | 1 |
+| `logo-button` | 2 |
 | `playback-prewarm` | 1 |
 | `prefer-playable-audio` | 1 |
 | `profile-pin` | 2 |
@@ -751,6 +761,7 @@ Rows per feature group:
 | `scrub-confirm` | 1 |
 | `scrub-pause` | 1 |
 | `secondary-subtitles` | 2 |
+| `sidebar-hide` | 1 |
 | `sidebar-layouts` | 1 |
 | `theme-songs` | 3 |
 | `wake-on-lan` | 5 |

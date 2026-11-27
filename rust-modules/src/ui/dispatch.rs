@@ -146,8 +146,9 @@ where
         if !(g == STRIP || g == POPOVER) || self.strip.is_none() {
             return self.page.seat(g, from, cx);
         }
-        // The rail is entered on the current page's own item, as Litefin's sidebar is; anything
-        // else (the popover, a rail with no current item) seats the member nearest the reader.
+        // The rail is entered on `strip_active` (the current page's own item, or the one Initial
+        // Sidebar Focus names); anything else (the popover, a rail with no such item) seats the
+        // member nearest the reader.
         let active = (g == STRIP).then(|| self.strip.and_then(|t| t.strip_active))
             .flatten().filter(|key| self.member(key).is_some_and(|m| m.group == g));
         let nearest = || {

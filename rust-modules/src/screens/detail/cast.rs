@@ -80,7 +80,8 @@ pub(crate) fn block_h() -> f32 {
 fn facts(d: &Detail, i: usize) -> Option<TileFacts<'_>> {
     let c = d.credit(i)?;
     let kind = if i < d.cast.len() { TileKind::Person } else { TileKind::Crew };
-    Some(TileFacts { kind, title: &c.tag, role: d.credit_role(i).unwrap_or_default(), ..Default::default() })
+    Some(TileFacts { kind, title: &c.tag, role: d.credit_role(i).unwrap_or_default(),
+        look: crate::screens::registry::tile_facts::look(), ..Default::default() })
 }
 
 pub(crate) fn draw(
@@ -145,6 +146,14 @@ mod tests {
         assert!(facts(&d, 3).is_none());
         let _lang = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::Pl);
         assert_eq!(words(&d, 0).1.as_deref(), Some("jako Thom"));
+        // the card settings word a credit as they word a film beside it
+        use crate::catalog::session::{CardLabels, UiPrefs};
+        use crate::screens::registry::tile_facts::publish;
+        publish(&UiPrefs { card_labels: CardLabels::TitleOnly, ..Default::default() });
+        assert_eq!(words(&d, 0), (Some("Derek de Lint".into()), None), "Title only drops the part");
+        publish(&UiPrefs { card_labels: CardLabels::Hidden, ..Default::default() });
+        assert_eq!(words(&d, 0), (None, None));
+        publish(&UiPrefs::default());
     }
 
     /// The row is the Home poster shelf moved to the detail rows' edge, and its block reserves the

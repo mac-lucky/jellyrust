@@ -461,7 +461,7 @@ impl GridPart {
         let rows = len.div_ceil(cols).min(self.layout.rows);
         for index in super::lookahead::candidates(self.painted(), cols, rows, len, ahead, self.rest.forward()) {
             let Some(item) = view.item(index) else { continue };
-            let Some((srv, path, w, h)) = crate::ui::widgets::card_art_request(&grid_art(item)) else { continue };
+            let Some((srv, path, w, h)) = crate::ui::widgets::card_art_request(&grid_art(item), self.layout.card_w()) else { continue };
             if tex::warm_ahead_on(srv, path, w, h, false) != Warm::Known { return; }
         }
     }

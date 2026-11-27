@@ -315,10 +315,25 @@ impl Art<'_> {
 /// 388 x 221.6 picture, rounded, so the server scales once and the texture is 1:1 on the panel.
 const STILL_RES: (c_int, c_int) = (388, 222);
 /// The box a portrait poster card asks the transcoder for: the classic poster's 228 x 351 picture
-/// (`consts::CARD_W`/`CARD_H`); the Library grid's smaller poster samples it down. The collection
-/// fan baker requests its members at this box too, so a member already fetched for a card is a
-/// disk hit, not a refetch.
+/// (`consts::CARD_W`/`CARD_H`); the Library grid's seven-column poster samples it down, and a
+/// wider poster asks for its own box ([`poster_res`]). The collection fan baker requests its
+/// members at this box too, so a member already fetched for a card is a disk hit, not a refetch.
 pub(crate) const POSTER_RES: (c_int, c_int) = (228, 351);
+
+/// The box a portrait poster whose picture is `w` wide AT REST asks for: [`POSTER_RES`] up to the
+/// classic poster's width, so every such card shares that one key; a wider one (the Library grid
+/// at four to six posters a row, Items per row) its own width at the classic box's aspect, so the
+/// texture is never stretched onto the panel. The resting width, not the popped one, so focusing
+/// a card never asks for another key.
+pub(crate) fn poster_res(w: f32) -> (c_int, c_int) {
+    if w <= POSTER_RES.0 as f32 + 0.5 {
+        return POSTER_RES;
+    }
+    // A card reads its resting width back through `rect.scaled(s).scaled(1/s)` (`draw_cell`), so a
+    // whole-pixel width arrives with f32 noise either side; that noise must not ceil to the next key.
+    let w = (w - 0.01).ceil() as c_int;
+    (w, (w * POSTER_RES.1 + POSTER_RES.0 - 1) / POSTER_RES.0)
+}
 
 /// **Which artwork a landscape tile draws, in order of preference.** The episode's own still, the
 /// show's backdrop, then the show's poster.
@@ -373,11 +388,13 @@ pub(crate) fn art_crop(art: &Art) -> crate::ui::Crop {
 /// The source-facing half of the card primitive, also exercised without a GPU in
 /// host admission tests. The same final rect then goes to the card composite below.
 /// Text-only prewarming neither observes placement nor starts image work.
-pub(crate) fn resolve_card_art(p: Painter, rect: Rect, art: &Art<'_>) -> (u32, f32, f32) {
+///
+/// `rest_w` is the card's picture width at rest ([`card_art_request`]); `rect` is where it is drawn.
+pub(crate) fn resolve_card_art(p: Painter, rect: Rect, rest_w: f32, art: &Art<'_>) -> (u32, f32, f32) {
     if p.is_recording() { return (0, 0.0, 0.0); }
     let _admission = art.motion_identity()
         .map(|id| crate::ui::card_motion::Scope::card(id, p.to_screen(rect).0));
-    let image = card_art_request(art).map_or((0, 0.0, 0.0), |(srv, path, w, h)| resolve_tex_wh_on(srv, path, w, h, 0));
+    let image = card_art_request(art, rest_w).map_or((0, 0.0, 0.0), |(srv, path, w, h)| resolve_tex_wh_on(srv, path, w, h, 0));
     #[cfg(feature = "devtriggers")]
     crate::ui::card_motion_metrics::draw(image.0 != 0);
     image
@@ -386,9 +403,10 @@ pub(crate) fn resolve_card_art(p: Painter, rect: Rect, art: &Art<'_>) -> (u32, f
 /// The `(server, path, width, height)` [`resolve_card_art`] asks the source for, for a screen that
 /// must WARM exactly that key (the Library's at-rest lookahead). [`resolve_card_art`] resolves
 /// through this, so the two cannot name different keys; `screens/library/lookahead_tests.rs::the_lookahead_asks_for_the_key_the_card_draw_resolves` pins it. `None` for an empty slot.
-pub(crate) fn card_art_request<'a>(art: &Art<'a>) -> Option<(u16, &'a str, c_int, c_int)> {
+/// A poster's box follows the card's resting picture width `rest_w` ([`poster_res`]).
+pub(crate) fn card_art_request<'a>(art: &Art<'a>, rest_w: f32) -> Option<(u16, &'a str, c_int, c_int)> {
     Some(match art {
-        Art::Poster(m) => { let m = (*m)?; (m.src, m.thumb, POSTER_RES.0, POSTER_RES.1) }
+        Art::Poster(m) => { let m = (*m)?; let (w, h) = poster_res(rest_w); (m.src, m.thumb, w, h) }
         Art::Still(m) => { let m = (*m)?; (m.src, still_key(&m), STILL_RES.0, STILL_RES.1) }
         Art::Thumb { sid, key, res } | Art::Person { sid, key, res } => (*sid, *key, res.0, res.1),
     })
@@ -431,7 +449,7 @@ pub(crate) fn card_named(p: Painter, frame: Rect, art: Art, fan_name: Option<&st
     let r = if focused { frame.scaled(scale) } else { frame };
     // All card variants resolve inside their final placement scope. Neither the
     // screen nor its springs can forget to report a new positional expression.
-    let (t, tw, th) = resolve_card_art(p, r, &art);
+    let (t, tw, th) = resolve_card_art(p, r, frame.w, &art);
     let picture = |p: Painter| {
         if t != 0 {
             p.tex_uv(t, art_uv(&art, tw, th, r), r, rad, theme::TINT_WHITE);
@@ -682,10 +700,12 @@ fn count_badge_w(text_w: f32) -> f32 {
     (text_w + 2.0 * CARD_BADGE_PAD_X).max(CARD_BADGE_H)
 }
 
-/// A catalog card's badges. The code is measured through the live-font [`LegacyMeasure`]: `card`
-/// has no measure in its draw chain (the collection fan's name is measured the same way).
+/// A catalog card's badges, those the viewer's card settings keep ([`TileFacts::look`]: Show
+/// Episode Badges, Hide Episode Counts). The code is measured through the live-font
+/// [`LegacyMeasure`]: `card` has no measure in its draw chain (the collection fan's name is
+/// measured the same way).
 pub(crate) fn card_badges(p: Painter, card: Rect, m: &TileFacts<'_>) {
-    if let Some(code) = episode_code(m).and_then(|c| CString::new(c).ok()) {
+    if let Some(code) = episode_code(m).filter(|_| m.look.episode_badges).and_then(|c| CString::new(c).ok()) {
         use nj_machine::machine::Measure;
         let w = LegacyMeasure.width(&code, CARD_BADGE_SZ, true) + 2.0 * CARD_BADGE_PAD_X;
         let r = badge_rect(card, w, BadgeCorner::TopLeft);
@@ -693,7 +713,7 @@ pub(crate) fn card_badges(p: Painter, card: Rect, m: &TileFacts<'_>) {
         let y = nj_gfx::text::text_vcenter_y(CARD_BADGE_SZ, 1, r.cy());
         p.text(code.as_ptr(), r.x + CARD_BADGE_PAD_X, y, CARD_BADGE_SZ, theme::cards_lf::BADGE_INK, 0, 1);
     }
-    if let Some(count) = (m.unplayed > 0).then(|| CString::new(m.unplayed.to_string()).ok()).flatten() {
+    if let Some(count) = (m.unplayed > 0 && m.look.episode_counts).then(|| CString::new(m.unplayed.to_string()).ok()).flatten() {
         use nj_machine::machine::Measure;
         let r = badge_rect(card, count_badge_w(LegacyMeasure.width(&count, CARD_BADGE_SZ, true)), BadgeCorner::TopRight);
         p.rrect(r, theme::radius::LG, theme::radius::LG, theme::cards_lf::BADGE_FILL);

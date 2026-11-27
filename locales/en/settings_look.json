@@ -1,0 +1,118 @@
+{
+  "settings.look.grid_columns": {
+    "value": "Items per row",
+    "description": "Settings row title (Layout page): how many posters a row of a library's grid holds."
+  },
+  "settings.look.grid_columns.detail": {
+    "value": "Posters in each row of a library's grid.",
+    "description": "Settings row description under 'Items per row' and its picker's explanation; at most two lines."
+  },
+  "settings.look.swap_episode_titles": {
+    "value": "Swap episode title and subtitle",
+    "description": "Settings row title (Layout page), a switch: episode cards name the episode first."
+  },
+  "settings.look.swap_episode_titles.detail": {
+    "value": "Episode cards name the episode, then the show.",
+    "description": "Settings row description under 'Swap episode title and subtitle'; at most two lines."
+  },
+  "settings.look.card_labels": {
+    "value": "Card labels",
+    "description": "Settings row title (Layout page): what the text under a poster or a still says."
+  },
+  "settings.look.card_labels.detail": {
+    "value": "What the text under each card shows.",
+    "description": "Settings row description under 'Card labels' and its picker's explanation; at most two lines."
+  },
+  "settings.look.card_labels.title_and_subtitle": {
+    "value": "Title and subtitle",
+    "description": "Settings picker option of 'Card labels', also the row's value read-out: the title, and a year or an episode's name under it."
+  },
+  "settings.look.card_labels.title_only": {
+    "value": "Title only",
+    "description": "Settings picker option of 'Card labels', also the row's value read-out."
+  },
+  "settings.look.card_labels.title_two_lines": {
+    "value": "Title, two lines",
+    "description": "Settings picker option of 'Card labels', also the row's value read-out: the title alone, wrapped onto a second line."
+  },
+  "settings.look.card_labels.hidden": {
+    "value": "Hidden",
+    "description": "Settings picker option of 'Card labels', also the row's value read-out: no text under cards."
+  },
+  "settings.look.loop_text": {
+    "value": "Loop overflowing text",
+    "description": "Settings row title (Layout page), a switch."
+  },
+  "settings.look.loop_text.detail": {
+    "value": "A focused title too long for its card scrolls.",
+    "description": "Settings row description under 'Loop overflowing text'; at most two lines. Off, the title is cut with an ellipsis."
+  },
+  "settings.look.hide_episode_counts": {
+    "value": "Hide episode counts",
+    "description": "Settings row title (Layout page), a switch."
+  },
+  "settings.look.hide_episode_counts.detail": {
+    "value": "No unwatched episode count on series cards.",
+    "description": "Settings row description under 'Hide episode counts'; at most two lines."
+  },
+  "settings.look.hide_progress_bar": {
+    "value": "Hide progress bar",
+    "description": "Settings row title (Layout page), a switch."
+  },
+  "settings.look.hide_progress_bar.detail": {
+    "value": "No progress bar on cards of what you started.",
+    "description": "Settings row description under 'Hide progress bar'; at most two lines."
+  },
+  "settings.look.episode_badges": {
+    "value": "Show episode badges",
+    "description": "Settings row title (Layout page), a switch: the S01E05 badge on episode cards."
+  },
+  "settings.look.episode_badges.detail": {
+    "value": "The S01E05 badge; off, the label carries it.",
+    "description": "Settings row description under 'Show episode badges'; at most two lines. Keep S01E05 as it is."
+  },
+  "settings.look.sidebar_focus": {
+    "value": "Initial sidebar focus",
+    "description": "Settings row title (Sidebar page): which sidebar item the remote lands on when it moves into the sidebar."
+  },
+  "settings.look.sidebar_focus.detail": {
+    "value": "Where the remote lands when it enters the sidebar.",
+    "description": "Settings row description under 'Initial sidebar focus' and its picker's explanation; at most two lines."
+  },
+  "settings.look.sidebar_focus.current_page": {
+    "value": "Current page",
+    "description": "Settings picker option of 'Initial sidebar focus', also the row's value read-out: the item of the page on screen."
+  },
+  "settings.look.place.home": {
+    "value": "Home position",
+    "description": "Settings row title (Sidebar page): where the Home item sits in the sidebar."
+  },
+  "settings.look.place.favorites": {
+    "value": "Favorites position",
+    "description": "Settings row title (Sidebar page): where the Favorites item sits in the sidebar."
+  },
+  "settings.look.place.search": {
+    "value": "Search position",
+    "description": "Settings row title (Sidebar page): where the Search item sits in the sidebar."
+  },
+  "settings.look.place.random": {
+    "value": "Random position",
+    "description": "Settings row title (Sidebar page): where the Random item sits in the sidebar."
+  },
+  "settings.look.place.libraries": {
+    "value": "Libraries position",
+    "description": "Settings row title (Sidebar page): where the Libraries item sits in the sidebar."
+  },
+  "settings.look.place.settings": {
+    "value": "Settings position",
+    "description": "Settings row title (Sidebar page): where the Settings item sits in the sidebar."
+  },
+  "settings.look.place.detail": {
+    "value": "Its place in the sidebar, 1 at the top.",
+    "description": "Settings row description under each sidebar item's position, and its picker's explanation; at most two lines."
+  },
+  "settings.look.place.hidden": {
+    "value": "Hidden",
+    "description": "Settings picker option of a sidebar item's position, also the row's value read-out: the item is left out of the sidebar."
+  }
+}

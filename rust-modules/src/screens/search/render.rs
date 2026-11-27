@@ -431,9 +431,7 @@ pub(super) fn tile<H: SearchLike>(
         .iter()
         .find(|source| source.sid == sid && !source.household)
         .map_or("", |source| source.handle.as_str());
-    // Every card wears its label at rest too (spec 7: Home-style rows); a catalog row names
-    // itself in `draw_cell`, so this text is drawn only for a person or a tag.
-    let mut label = TileLabel::titled(item.title(), &subtitle(model.kind, item, handle));
+    let mut label = card_words(model.kind, item, handle);
     if focused {
         label = label.settling(model.motion.settle_lag(model.elems.len(), col, &style));
     }
@@ -607,6 +605,13 @@ fn heading_flow(
     dx += SOURCE_PAD;
     dx += run(source, dx, theme::size::BODY, 0, theme::TEXT_TERTIARY, true);
     dx
+}
+
+/// A result's card words. Every card wears its label at rest too (spec 7: Home-style rows); a
+/// catalog row names itself in `draw_cell`, so these are drawn only for a person or a tag, worded
+/// by the card settings every card wears (`TileLabel::dressed`).
+fn card_words(kind: Kind, item: &Item, handle: &str) -> TileLabel {
+    TileLabel::titled(item.title(), &subtitle(kind, item, handle)).dressed(tile_facts::look())
 }
 
 fn subtitle(kind: Kind, item: &Item, handle: &str) -> String {
@@ -1258,6 +1263,14 @@ mod tests {
             ..Default::default()
         });
         assert_eq!(subtitle(Kind::Person, &person, ""), "");
+        // a person's card wears the card settings a film's does
+        use crate::catalog::session::{CardLabels, UiPrefs};
+        assert!(card_words(Kind::Person, &person, "").marquee, "it loops by default");
+        tile_facts::publish(&UiPrefs { card_labels: CardLabels::Hidden, loop_text_off: true, ..Default::default() });
+        let hidden = card_words(Kind::Person, &person, "friend");
+        assert!(hidden.title.is_none() && hidden.caption.is_none() && !hidden.marquee, "Hidden hides it, the loop off");
+        tile_facts::publish(&UiPrefs::default());
+        assert_eq!(card_words(Kind::Person, &person, "friend").title.unwrap().to_str().unwrap(), "Peter Sallis");
         // a tag-shaped collection lands as a collection hit carrying the tag's count
         let tagged = |count| Item::Collection(crate::search::CollectionHit::from_tag(&TagHit {
             count,

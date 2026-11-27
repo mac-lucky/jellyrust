@@ -122,3 +122,59 @@ fn the_clock_runs_on_the_sign_in_pages_without_the_rail() {
     assert!(d.nav.tabs.strip.is_empty(), "no rail on Who's watching");
     assert_eq!(rig.chrome.clock().to_str().unwrap(), "12:00", "but the clock is read");
 }
+
+/// Initial Sidebar Focus (look-settings slice): LEFT enters the rail on the item it names, not the
+/// current page's; an item Sidebar Order hides falls back to the current page's, as the default
+/// does.
+#[test]
+fn initial_sidebar_focus_enters_the_rail_on_its_item() {
+    use crate::app::chrome::{item_key, Dest};
+    use crate::catalog::session::{ui_prefs, RailItem, SidebarFocus};
+    let _g = nj_base::testlock::serial();
+    let _session = crate::catalog::session::TempSession::new("rail-initial-focus");
+    assert!(ui_prefs::save(|p| p.sidebar_focus = SidebarFocus::Search));
+    let mut d = Dispatcher::<AppHost>::new();
+    let mut rig = Bridge::for_test(|| 0);
+    let mut t = 0;
+    let mut step = |d: &mut Dispatcher<AppHost>, rig: &mut Bridge, key: Option<Key>| {
+        let inputs = key.map(|key| script_key(key, tick(t))).unwrap_or_default();
+        frame(d, rig, AppArg::Home, tick(t), inputs);
+        t += 1;
+    };
+    for _ in 0..4 { step(&mut d, &mut rig, None); }
+    open_settings(&mut d);
+    for _ in 0..30 { step(&mut d, &mut rig, None); }
+    let settings = crate::ui::dispatch::rail_entry(&d.nav).expect("the rail belongs to someone");
+    let row = d.focus().expect("the category list holds focus");
+    step(&mut d, &mut rig, Some(Key::Left));
+    assert_eq!(d.focus(), Some(FocusKey { entry: settings, elem: item_key(Dest::Search) }),
+        "LEFT enters the rail on Search, beside Settings");
+    step(&mut d, &mut rig, Some(Key::Right));
+    assert_eq!(d.focus(), Some(row), "RIGHT still returns to the row it left");
+    assert!(ui_prefs::save(|p| p.sidebar_order.choose(RailItem::Search, 6)));
+    step(&mut d, &mut rig, None);
+    step(&mut d, &mut rig, Some(Key::Left));
+    assert_eq!(d.focus(), Some(FocusKey { entry: settings, elem: item_key(Dest::Settings) }),
+        "Search is off the rail: the current page's item again");
+}
+
+/// The card settings (look-settings slice) reach the cards through the frame: each app frame
+/// publishes the session's to the cards it builds, so a saved change is on the next frame's cards.
+#[test]
+fn a_frame_publishes_the_card_settings_to_its_cards() {
+    use crate::catalog::session::{ui_prefs, CardLabels};
+    use crate::screens::registry::tile_facts;
+    let _g = nj_base::testlock::serial();
+    let _session = crate::catalog::session::TempSession::new("rail-card-look");
+    let mut d = Dispatcher::<AppHost>::new();
+    let mut rig = Bridge::for_test(|| 0);
+    frame(&mut d, &mut rig, AppArg::Home, tick(0), vec![]);
+    assert_eq!(tile_facts::look(), crate::ui::tile::CardLook::default());
+    assert!(ui_prefs::save(|p| { p.card_labels = CardLabels::Hidden; p.loop_text_off = true; }));
+    frame(&mut d, &mut rig, AppArg::Home, tick(1), vec![]);
+    let look = tile_facts::look();
+    assert_eq!((look.labels, look.loop_titles), (crate::ui::tile::CardLabels::Hidden, false));
+    assert!(ui_prefs::save(|p| { p.card_labels = CardLabels::TitleAndSubtitle; p.loop_text_off = false; }));
+    frame(&mut d, &mut rig, AppArg::Home, tick(2), vec![]);
+    assert_eq!(tile_facts::look(), crate::ui::tile::CardLook::default(), "and back");
+}

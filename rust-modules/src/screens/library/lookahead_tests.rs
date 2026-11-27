@@ -201,20 +201,80 @@ fn a_source_with_no_slot_to_give_ends_the_asking_one_ask_per_frame() {
     assert_eq!(LOG.with(|l| l.borrow().claims.len()), 5);
 }
 
-/// The lookahead warms exactly the key the card's draw resolves, or it fills a slot nothing hits.
+/// The lookahead warms exactly the key the card's draw resolves, or it fills a slot nothing hits:
+/// at every Items per row, and with the card popped under focus (both ask by its resting width).
 #[test]
 fn the_lookahead_asks_for_the_key_the_card_draw_resolves() {
     let _guard = nj_base::testlock::serial();
-    for episodes in [false, true] {
+    for (episodes, cols) in [(false, 7), (false, 4), (true, 7)] {
         reset(usize::MAX);
         let fixture = Fixture::art_listing(episodes);
         let view = fixture.listing.view();
+        let style = fixture.screen().layout.with_poster_cols(cols).style();
         for i in [0usize, 7, 431] {
             let art = parts::grid_art(view.item(i).unwrap());
-            crate::ui::widgets::resolve_card_art(crate::ui::Painter::root(), Rect::new(0.0, 0.0, 250.0, 375.0), &art);
-            let (srv, path, w, h) = crate::ui::widgets::card_art_request(&art).unwrap();
+            let popped = Rect::new(0.0, 0.0, style.w, style.h).scaled(style.focus_scale);
+            crate::ui::widgets::resolve_card_art(crate::ui::Painter::root(), popped, style.w, &art);
+            let (srv, path, w, h) = crate::ui::widgets::card_art_request(&art, style.w).unwrap();
             let drawn = LOG.with(|l| l.borrow_mut().probes.pop().unwrap());
-            assert_eq!(drawn, (srv, path.to_string(), w, h), "episodes={episodes} card {i}");
+            assert_eq!(drawn, (srv, path.to_string(), w, h), "episodes={episodes} cols={cols} card {i}");
+        }
+    }
+}
+
+/// Items per row: a poster wider than the classic card asks for a box that covers its picture, so
+/// four or five a row are not a 228-wide transcode stretched across the card; seven a row and the
+/// classic shelves keep the one classic box. The lookahead warms the wide box too.
+#[test]
+fn a_wider_grid_poster_asks_for_a_box_that_covers_it() {
+    use crate::ui::widgets::{poster_res, POSTER_RES};
+    let _guard = nj_base::testlock::serial();
+    assert_eq!(poster_res(crate::ui::consts::CARD_W), POSTER_RES, "the classic poster");
+    assert_eq!(poster_res(crate::ui::poster_grid::CARD_W), POSTER_RES, "seven a row samples it down, as before");
+    for cols in [4, 5, 6] {
+        let style = crate::ui::poster_grid::style_for(cols);
+        let (w, h) = poster_res(style.w);
+        assert!(w as f32 >= style.w && h as f32 >= style.h, "{cols}: {w}x{h} covers {}x{}", style.w, style.h);
+        assert!((w as f32) < style.w + 1.0, "{cols}: and is no wider than it");
+    }
+    reset(usize::MAX);
+    let fixture = Fixture::art_listing(false);
+    let mut page = fixture.screen();
+    let layout = page.layout.with_poster_cols(4);
+    let scroll = layout.row_reveal(20);
+    page.pair.detail.set_geometry(layout, scroll, layout, scroll);
+    frames(&mut page, &fixture, 40, 2);
+    let want = poster_res(layout.card_w());
+    LOG.with(|l| {
+        let l = l.borrow();
+        assert!(!l.claims.is_empty());
+        assert!(l.claims.iter().all(|(_, _, w, h)| (*w, *h) == want), "{:?}", l.claims.first());
+    });
+}
+
+/// A card popping or letting go asks for its resting key on every frame of the move, through the
+/// real card draw: `draw_cell` hands `card` the rect it scaled back by `1/s`, so the width it reads
+/// is the resting one plus f32 noise, and a whole-pixel width (four to six a row) must not ceil
+/// that noise into a key one pixel wider, which would miss the drawn texture mid-pop.
+#[test]
+fn a_popping_grid_poster_asks_for_its_resting_key_on_every_frame() {
+    let _guard = nj_base::testlock::serial();
+    reset(usize::MAX);
+    let fixture = Fixture::art_listing(false);
+    let view = fixture.listing.view();
+    let art = || parts::grid_art(view.item(7).unwrap());
+    let label = crate::ui::card_row::TileLabel { reveal: 0.0, ..Default::default() };
+    // A descriptive draw: the real card path, its primitives declared rather than sent to GL.
+    let _discovery = crate::ui::frame::backdrop::discover(std::rc::Rc::new(RefCell::new(Default::default())));
+    for cols in [4, 5, 6, 7] {
+        let style = crate::ui::poster_grid::style_for(cols);
+        let want = crate::ui::widgets::card_art_request(&art(), style.w).map(|(s, p, w, h)| (s, p.to_string(), w, h)).unwrap();
+        for step in 0..=900 {
+            let s = 1.0 + step as f32 * 1e-4;
+            let rect = Rect::new(150.0, 300.0, style.w, style.h).scaled(s);
+            crate::ui::card_row::draw_cell(crate::ui::Painter::root(), art(), rect, s, &style, None, &label, true, &FixtureMeasure);
+            let drawn = LOG.with(|l| l.borrow_mut().probes.pop().unwrap());
+            assert_eq!(drawn, want, "cols={cols} s={s}");
         }
     }
 }

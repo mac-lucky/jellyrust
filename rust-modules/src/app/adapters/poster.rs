@@ -2818,7 +2818,7 @@ mod tests {
         item.sid = sid;
         item.thumb = "/library/metadata/42/thumb".into();
         item.still = "/library/metadata/42/still".into();
-        crate::ui::widgets::resolve_card_art(crate::ui::Painter::recording(), rect,
+        crate::ui::widgets::resolve_card_art(crate::ui::Painter::recording(), rect, rect.w,
             &crate::ui::widgets::Art::Poster(Some(crate::screens::registry::tile_facts::of(&item))));
         assert!(store().slots.iter().all(|s| s.state == P_EMPTY), "text prewarming must not start poster work");
         for frame in 0..3 {
@@ -2830,7 +2830,7 @@ mod tests {
             for art in [crate::ui::widgets::Art::Poster(Some(facts)), crate::ui::widgets::Art::Still(Some(facts)),
                 crate::ui::widgets::Art::Thumb { sid: sid.raw(), key: "/test-thumb", res: (250, 375) },
                 crate::ui::widgets::Art::Person { sid: sid.raw(), key: "/test-person", res: (250, 250) }] {
-                crate::ui::widgets::resolve_card_art(painter, rect, &art);
+                crate::ui::widgets::resolve_card_art(painter, rect, rect.w, &art);
             }
             // Frame 0 is `Unknown`; frame 1 jumped 80 px in 16 ms (`Moving`, 5000 px/s); frame 2 held.
             if frame == 0 || enforced && frame == 1 {

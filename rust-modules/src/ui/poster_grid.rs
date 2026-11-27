@@ -8,7 +8,8 @@
 //! arithmetic, so draw, focus placement, scrolling and paging all describe the same cells.
 //! [`GridBands`] is the caption band every grid row reads through [`GridBand`]; every card wears its
 //! label, so no band opens or closes and [`growth_before`] is 0. [`neighbour`], [`settled`] and
-//! [`growth_before`] are column-count agnostic, and the Library's rail-aware layout uses them too.
+//! [`growth_before`] are column-count agnostic, and the Library's rail-aware layout uses them too,
+//! with its own column count from Items per row ([`style_for`]); the free functions stay at seven.
 
 use crate::ui::card_row::{self, RowStyle, LABEL_BAND_COLLAPSED, UNDER_LABEL_H};
 use crate::ui::consts::{card_image, CARD_INSET, CONTENT_LEFT, MARGIN_X, MARGIN_Y, SCR_H, SCR_W};
@@ -31,6 +32,14 @@ pub(crate) const GAP: f32 = BOX_GAP + 2.0 * CARD_INSET;
 /// own content edge, [`MARGIN_X`].
 pub(crate) const LEFT: f32 = CONTENT_LEFT + PAGE_PAD_X + CARD_INSET;
 pub(crate) const STYLE: RowStyle = RowStyle { w: CARD_W, h: CARD_H, gap: GAP, margin_x: LEFT, ..RowStyle::HOME };
+
+/// [`STYLE`] at `cols` columns across the same content box and gap (the Library's Items per row):
+/// `(1720 + 20) / cols - 20` boxes, so the last picture's right edge stays where seven put it.
+pub(crate) const fn style_for(cols: usize) -> RowStyle {
+    let box_w = (SCR_W - CONTENT_LEFT - 2.0 * PAGE_PAD_X + BOX_GAP) / cols as f32 - BOX_GAP;
+    let (w, h) = card_image(box_w, 1.5);
+    RowStyle { w, h, ..STYLE }
+}
 /// Label block bottom → the next row's picture: the card's bottom border, the 20 gap, then the
 /// next card's border and ring.
 const ROW_AIR: f32 = BOX_GAP + 2.0 * CARD_INSET - crate::ui::theme::FOCUS_RING_W;

@@ -680,6 +680,7 @@ impl DetailScreen {
                 &self.episode_lift(i),
                 f.measure,
                 meta,
+                !self.prefs.hide_progress_bar,
             ),
             Some(Located::Related(i)) => related::draw_focused(
 
@@ -2192,6 +2193,7 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Screen<H> for Deta
                             |i| self.episode_lift(i),
                             f.measure,
                             meta,
+                            !self.prefs.hide_progress_bar,
                         );
                         if meta.season_loading() {
                             crate::ui::widgets::Spinner::new(

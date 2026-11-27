@@ -16,13 +16,37 @@
 //! - **what kind a row is** is the row's numeric `kind`, named here.
 //!
 //! Cheap by construction: every text field is a borrow of the row, so building one per tile per
-//! frame allocates nothing. Callers build it where they use it (`Art::Poster(Some(of(item)))`)
-//! and keep none.
+//! frame allocates nothing; the card settings are the ones the app last [`publish`]ed on this
+//! thread, once a frame, so a changed setting reaches the next frame's cards. Callers build it where
+//! they use it (`Art::Poster(Some(of(item)))`) and keep none.
 
+use std::cell::Cell;
 use std::os::raw::c_int;
 
 use crate::catalog_fetch::{PmsMovie, KIND_COLLECTION};
-use crate::ui::tile::{Resume, TileFacts, TileKind};
+use crate::ui::tile::{CardLabels, CardLook, Resume, TileFacts, TileKind};
+
+thread_local! {
+    /// The card settings this thread's cards wear ([`publish`]). Per thread rather than a session
+    /// read per card, so [`of`] reads nothing process-wide: a test on another thread never sees
+    /// the settings a test here published.
+    static LOOK: Cell<CardLook> = Cell::new(CardLook::default());
+}
+
+/// The viewer's card settings, as the cards this thread builds wear them: [`TileFacts::look`] for
+/// a row's card, and the dress of the words a screen lends a card with no row
+/// (`card_row::TileLabel::dressed`).
+pub(crate) fn look() -> CardLook {
+    LOOK.with(Cell::get)
+}
+
+/// Publish `p`'s card settings ([`look_of`]) for every card this thread builds after it; `true`
+/// when they changed. The app does it once a frame from the cached session (`app::bridge`
+/// `capture_chrome`).
+pub(crate) fn publish(p: &crate::catalog::session::UiPrefs) -> bool {
+    let look = look_of(p);
+    LOOK.with(|l| l.replace(look)) != look
+}
 
 /// What `ui` reads of `m`. The result borrows from the row for `'a`, and carries the row's address
 /// as [`TileFacts::owner`], which is how a card's placement history stays keyed to the ROW and not
@@ -53,6 +77,25 @@ pub(crate) fn of(m: &PmsMovie) -> TileFacts<'_> {
         // flag, so the path is parsed for those alone rather than for every tile every frame.
         composite_thumb: m.kind == KIND_COLLECTION && is_composite_thumb(&m.thumb),
         blur: m.has_blur.then_some(m.blur),
+        look: look(),
+    }
+}
+
+/// The viewer's Layout settings as a card draws them (`docs/litefin-settings.md` 2).
+pub(crate) fn look_of(p: &crate::catalog::session::UiPrefs) -> CardLook {
+    use crate::catalog::session::CardLabels as Stored;
+    CardLook {
+        labels: match p.card_labels {
+            Stored::TitleAndSubtitle => CardLabels::TitleAndSubtitle,
+            Stored::TitleOnly => CardLabels::TitleOnly,
+            Stored::TitleTwoLines => CardLabels::TitleTwoLines,
+            Stored::Hidden => CardLabels::Hidden,
+        },
+        swap_episode_titles: p.swap_episode_titles,
+        loop_titles: !p.loop_text_off,
+        episode_counts: !p.hide_episode_counts,
+        progress_bar: !p.hide_progress_bar,
+        episode_badges: !p.episode_badges_off,
     }
 }
 
@@ -222,5 +265,36 @@ mod tests {
             let f = of(&m);
             assert_eq!(row_watch_state(&f), poster_mark(&f), "a leaf must not answer twice");
         }
+    }
+
+    /// look-settings slice: each Layout setting reaches the one card field it drives, and a card
+    /// built from a row wears the published settings, on the publishing thread alone.
+    #[test]
+    fn the_layout_settings_dress_every_card() {
+        use crate::catalog::session::{CardLabels as Stored, UiPrefs};
+        assert_eq!(look_of(&UiPrefs::default()), CardLook::default(), "the defaults draw today's card");
+        let one = |edit: fn(&mut UiPrefs)| {
+            let mut p = UiPrefs::default();
+            edit(&mut p);
+            look_of(&p)
+        };
+        let d = CardLook::default();
+        assert_eq!(one(|p| p.swap_episode_titles = true), CardLook { swap_episode_titles: true, ..d });
+        assert_eq!(one(|p| p.loop_text_off = true), CardLook { loop_titles: false, ..d });
+        assert_eq!(one(|p| p.hide_episode_counts = true), CardLook { episode_counts: false, ..d });
+        assert_eq!(one(|p| p.hide_progress_bar = true), CardLook { progress_bar: false, ..d });
+        assert_eq!(one(|p| p.episode_badges_off = true), CardLook { episode_badges: false, ..d });
+        let labels = [Stored::TitleAndSubtitle, Stored::TitleOnly, Stored::TitleTwoLines, Stored::Hidden]
+            .map(|labels| look_of(&UiPrefs { card_labels: labels, ..Default::default() }).labels);
+        assert_eq!(labels, [CardLabels::TitleAndSubtitle, CardLabels::TitleOnly, CardLabels::TitleTwoLines, CardLabels::Hidden]);
+        assert_eq!(of(&PmsMovie::default()).look, CardLook::default(), "nothing published: today's card");
+        assert!(publish(&UiPrefs { card_labels: Stored::Hidden, ..Default::default() }), "a change");
+        assert!(!publish(&UiPrefs { card_labels: Stored::Hidden, ..Default::default() }), "the same settings again");
+        assert_eq!(of(&PmsMovie::default()).look.labels, CardLabels::Hidden, "a published setting reaches the next card built");
+        assert_eq!(look().labels, CardLabels::Hidden, "and the words a screen lends a card");
+        std::thread::spawn(|| assert_eq!(of(&PmsMovie::default()).look, CardLook::default(), "another thread's cards"))
+            .join().unwrap();
+        assert!(publish(&UiPrefs::default()));
+        assert_eq!(of(&PmsMovie::default()).look, CardLook::default());
     }
 }

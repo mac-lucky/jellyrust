@@ -107,18 +107,17 @@ pub(crate) fn draw(
             res: (STYLE.w as i32, STYLE.h as i32),
         }),
         |_| None,
-        |i| {
-            let e = &d.extras[i];
-            let title = if e.title.is_empty() {
-                e.caption()
-            } else {
-                e.title.as_str()
-            };
-            TileLabel::titled(title, e.caption())
-        },
+        |i| label(&d.extras[i]),
         |_, _, _, _| {},
         measure,
     );
+}
+
+/// An extra's card words: its title (its kind when it has none) over its kind, as the viewer's
+/// card settings word every card (`TileLabel::dressed`).
+fn label(e: &Extra) -> TileLabel {
+    let title = if e.title.is_empty() { e.caption() } else { e.title.as_str() };
+    TileLabel::titled(title, e.caption()).dressed(crate::screens::registry::tile_facts::look())
 }
 
 pub(crate) fn draw_focused(
@@ -142,11 +141,6 @@ pub(crate) fn draw_focused(
         (STYLE.w, STYLE.h),
     );
     let scale = row.scale(index) * press;
-    let title = if extra.title.is_empty() {
-        extra.caption()
-    } else {
-        extra.title.as_str()
-    };
     card_row::draw_focused(
         p,
         thumb(d, extra),
@@ -154,8 +148,7 @@ pub(crate) fn draw_focused(
         scale,
         &STYLE,
         None,
-        &TileLabel::titled(title, extra.caption())
-            .settling(row.settle_lag(d.extras.len(), index, &STYLE)),
+        &label(extra).settling(row.settle_lag(d.extras.len(), index, &STYLE)),
         measure,
     );
 }
@@ -169,6 +162,26 @@ mod tests {
         assert_eq!(super::super::about::ABOUT_ELEM_RANGE_END, EXTRAS_ELEM_RANGE_START);
         assert!(EXTRAS_ELEM_RANGE_END <= 2048);
         assert!(EXTRAS_ELEM_RANGE_START < EXTRAS_ELEM_RANGE_END);
+    }
+
+    /// An extra's card wears the card settings every catalog card on the page wears: Card Labels
+    /// trims or hides its words, and with Loop Overflowing Text off its focused title elides.
+    #[test]
+    fn an_extra_is_worded_by_the_card_settings() {
+        use crate::catalog::session::{CardLabels, UiPrefs};
+        use crate::screens::registry::tile_facts::publish;
+        let e = Extra { title: "Making of the Mountain Llama Herd".into(), subtype: "behindTheScenes".into(), ..Default::default() };
+        let text = |l: &TileLabel| (l.title.clone().map(|c| c.into_string().unwrap()), l.caption.is_some());
+        let plain = label(&e);
+        assert_eq!(text(&plain), (Some("Making of the Mountain Llama Herd".into()), true));
+        assert!(plain.marquee, "the default loops");
+        publish(&UiPrefs { card_labels: CardLabels::Hidden, loop_text_off: true, ..Default::default() });
+        let hidden = label(&e);
+        assert_eq!(text(&hidden), (None, false), "Hidden hides an extra's words too");
+        assert!(!hidden.marquee);
+        publish(&UiPrefs { card_labels: CardLabels::TitleOnly, ..Default::default() });
+        assert_eq!(text(&label(&e)), (Some("Making of the Mountain Llama Herd".into()), false));
+        publish(&UiPrefs::default());
     }
 
     #[test]

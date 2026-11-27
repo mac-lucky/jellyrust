@@ -377,7 +377,7 @@ fn left_at_the_surfaces_own_root_dismisses_it() {
 /// leaves a real remembered cursor for `ContainerGroup` to (wrongly) read back.
 ///
 /// Fixture choice: the SIGNED-OUT root, like every other test in this file - its About category
-/// (by identity: its `RowKey`, not an index), the seventh DOWN from Display.
+/// (by identity: its `RowKey`, not an index), the ninth DOWN from Display.
 #[test]
 fn a_real_push_seats_the_new_page_fresh_and_a_pop_restores_the_row_that_opened_it() {
     let _g = nj_base::testlock::serial();
@@ -389,15 +389,15 @@ fn a_real_push_seats_the_new_page_fresh_and_a_pop_restores_the_row_that_opened_i
         path(&d, id)
     );
 
-    // Mounting the surface already seats row 0 (its own `Enter::Fresh`); seven real DOWNs
-    // move focus - and the engine's remembered cursor for `(id, GroupId(0))` - to row 7.
-    for i in 1..=7u32 {
+    // Mounting the surface already seats row 0 (its own `Enter::Fresh`); nine real DOWNs
+    // move focus - and the engine's remembered cursor for `(id, GroupId(0))` - to row 9.
+    for i in 1..=9u32 {
         frame(&mut d, &mut rig, 16 * i, vec![key(Key::Down, tick(16 * i))]);
     }
     let about_row = d.focus().expect("a row is focused after a real DOWN");
-    assert_eq!(about_row.elem, cat_key(SettingsCategory::About), "the seventh DOWN is About in the signed-out fixture");
+    assert_eq!(about_row.elem, cat_key(SettingsCategory::About), "the ninth DOWN is About in the signed-out fixture");
 
-    frame(&mut d, &mut rig, 104, vec![key(Key::Ok, tick(104))]);
+    frame(&mut d, &mut rig, 144, vec![key(Key::Ok, tick(144))]);
     assert!(
         path(&d, id).contains("/category[about]:"),
         "OK on About pushed its page: {}",
@@ -411,14 +411,14 @@ fn a_real_push_seats_the_new_page_fresh_and_a_pop_restores_the_row_that_opened_i
     );
 
     // The leak, when present, survives an idle frame too - the seat is not a one-frame fluke.
-    frame(&mut d, &mut rig, 112, vec![]);
+    frame(&mut d, &mut rig, 152, vec![]);
     assert_eq!(
         d.focus().map(|k| k.elem),
         Some(row_key(RowId::Privacy)),
         "...and the fresh seat holds after an idle frame"
     );
 
-    frame(&mut d, &mut rig, 128, vec![key(Key::Back, tick(128))]);
+    frame(&mut d, &mut rig, 168, vec![key(Key::Back, tick(168))]);
     let p = path(&d, id);
     assert!(!p.contains("/category[about]:"), "BACK popped the page off the surface's stack: {p}");
     assert!(

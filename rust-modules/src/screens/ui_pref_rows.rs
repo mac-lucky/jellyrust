@@ -14,6 +14,8 @@ use crate::catalog::session::{AudioChannels, NextUpTrigger, ResumeRewind, Segmen
 // home-details slice
 use crate::catalog::session::{HeroCount, HeroInterval, HomeInitialFocus, HomeRowsLimit, NextUpDays, OverviewLines, RichMetadata,
     ScoreVisibility, ShowDates};
+// look-settings slice
+use crate::catalog::session::{CardLabels, GridColumns, RailItem, SidebarFocus};
 use crate::ui::form::RowKind;
 use crate::ui::table::Row;
 use nj_platform::i18n::msg;
@@ -68,6 +70,14 @@ macro_rules! number {
         UiPrefRow { key: $key, category: SettingsCategory::$cat, kind: UiPrefKind::Choice(&[$($label),+]), title: $title,
             detail: $detail, get: |p| $ty::LADDER.iter().position(|x| *x == p.$field.0).unwrap_or(0) as u8,
             set: |p, v| p.$field = $ty::LADDER.get(v as usize).map_or_else($ty::default, |&n| $ty(n)) }
+    };
+}
+// look-settings slice: a rail item's place in Sidebar Order, `SidebarOrder::choice`'s numbering.
+macro_rules! rail_place {
+    ($key:literal, $item:ident, $title:path, $options:ident) => {
+        UiPrefRow { key: $key, category: SettingsCategory::Sidebar, kind: UiPrefKind::Choice($options), title: $title,
+            detail: msg::settings_look_place_detail, get: |p| p.sidebar_order.choice(RailItem::$item),
+            set: |p, v| p.sidebar_order.choose(RailItem::$item, v) }
     };
 }
 
@@ -283,6 +293,30 @@ choice!("rich_metadata", Details, msg::settings_details_rich_metadata, msg::sett
 switch!("hide_cast", Details, msg::settings_details_hide_cast, msg::settings_details_hide_cast_detail, hide_cast),
 switch!("hide_similar", Details, msg::settings_details_hide_similar, msg::settings_details_hide_similar_detail, hide_similar),
 // ---- end home-details slice
+// ---- look-settings slice: Litefin's Layout tab, then its Sidebar tab, each in Litefin's order
+number!("grid_columns", Layout, msg::settings_look_grid_columns, msg::settings_look_grid_columns_detail, grid_columns: GridColumns,
+    [|| "4", || "5", || "6", || "7"]),
+switch!("swap_episode_titles", Layout, msg::settings_look_swap_episode_titles, msg::settings_look_swap_episode_titles_detail,
+    swap_episode_titles),
+choice!("card_labels", Layout, msg::settings_look_card_labels, msg::settings_look_card_labels_detail, card_labels: CardLabels, [
+    msg::settings_look_card_labels_title_and_subtitle, msg::settings_look_card_labels_title_only,
+    msg::settings_look_card_labels_title_two_lines, msg::settings_look_card_labels_hidden]),
+switch!("loop_text", Layout, msg::settings_look_loop_text, msg::settings_look_loop_text_detail, !loop_text_off),
+switch!("hide_episode_counts", Layout, msg::settings_look_hide_episode_counts, msg::settings_look_hide_episode_counts_detail,
+    hide_episode_counts),
+switch!("hide_progress_bar", Layout, msg::settings_look_hide_progress_bar, msg::settings_look_hide_progress_bar_detail,
+    hide_progress_bar),
+switch!("episode_badges", Layout, msg::settings_look_episode_badges, msg::settings_look_episode_badges_detail, !episode_badges_off),
+choice!("sidebar_focus", Sidebar, msg::settings_look_sidebar_focus, msg::settings_look_sidebar_focus_detail, sidebar_focus: SidebarFocus, [
+    msg::settings_look_sidebar_focus_current_page, msg::sidebar_home, msg::sidebar_favorites, msg::sidebar_search, msg::sidebar_random,
+    msg::sidebar_settings]),
+rail_place!("sidebar_home", Home, msg::settings_look_place_home, PLACES),
+rail_place!("sidebar_favorites", Favorites, msg::settings_look_place_favorites, PLACES_OR_HIDDEN),
+rail_place!("sidebar_search", Search, msg::settings_look_place_search, PLACES_OR_HIDDEN),
+rail_place!("sidebar_random", Random, msg::settings_look_place_random, PLACES_OR_HIDDEN),
+rail_place!("sidebar_libraries", Libraries, msg::settings_look_place_libraries, PLACES_OR_HIDDEN),
+rail_place!("sidebar_settings", Settings, msg::settings_look_place_settings, PLACES),
+// ---- end look-settings slice
 ];
 
 // ---- player-settings slice: the option lists and ladder helpers its rows share ----
@@ -301,6 +335,10 @@ fn at<T: Copy + Default>(ladder: &[T], i: u8) -> T {
     ladder.get(i as usize).copied().unwrap_or_default()
 }
 // ---- end of the player-settings slice ----
+
+// look-settings slice: Sidebar Order's places, 1 at the top; Home and Settings cannot be hidden.
+const PLACES: &[fn() -> &'static str] = &[|| "1", || "2", || "3", || "4", || "5", || "6"];
+const PLACES_OR_HIDDEN: &[fn() -> &'static str] = &[|| "1", || "2", || "3", || "4", || "5", || "6", msg::settings_look_place_hidden];
 
 /// The production row named `key`.
 pub(crate) fn row(key: &str) -> Option<&'static UiPrefRow> {
@@ -517,5 +555,52 @@ pub(crate) mod tests {
                 assert_eq!(options.len(), ladder, "{}: one label per option", r.key);
             }
         }
+    }
+
+    // ---- look-settings slice
+
+    /// Litefin's Layout and Sidebar tabs, row for row in its order, each editing its own setting.
+    #[test]
+    fn the_layout_and_sidebar_rows_follow_litefins_tabs() {
+        let _language = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
+        let keys = |c| rows_in(UI_PREF_ROWS, c).map(|(_, r)| r.key).collect::<Vec<_>>();
+        assert_eq!(keys(SettingsCategory::Layout), ["grid_columns", "swap_episode_titles", "card_labels", "loop_text",
+            "hide_episode_counts", "hide_progress_bar", "episode_badges"]);
+        assert_eq!(keys(SettingsCategory::Sidebar), ["sidebar_focus", "sidebar_home", "sidebar_favorites", "sidebar_search",
+            "sidebar_random", "sidebar_libraries", "sidebar_settings"]);
+        let read = |p: &UiPrefs, key| {
+            let t = row(key).unwrap().table_row(p);
+            t.value.map(|v| v.to_string()).or(t.toggle.map(|on| on.to_string())).unwrap()
+        };
+        let mut p = UiPrefs::default();
+        assert_eq!(read(&p, "grid_columns"), "7");
+        assert_eq!(read(&p, "card_labels"), "Title and subtitle");
+        assert_eq!(read(&p, "loop_text"), "true", "Litefin loops by default, as this build did");
+        assert_eq!(read(&p, "episode_badges"), "true");
+        assert_eq!(read(&p, "hide_progress_bar"), "false");
+        assert_eq!(read(&p, "sidebar_focus"), "Current page");
+        assert_eq!(["sidebar_home", "sidebar_favorites", "sidebar_libraries", "sidebar_settings"].map(|k| read(&p, k)), ["1", "2", "5", "6"]);
+        (row("grid_columns").unwrap().set)(&mut p, 0);
+        assert_eq!(p.grid_columns.0, 4);
+        (row("loop_text").unwrap().set)(&mut p, 0);
+        assert!(p.loop_text_off, "switching the loop off stores its opposite");
+        (row("episode_badges").unwrap().set)(&mut p, 0);
+        assert!(p.episode_badges_off);
+        (row("card_labels").unwrap().set)(&mut p, 2);
+        assert_eq!(p.card_labels, CardLabels::TitleTwoLines);
+        (row("sidebar_focus").unwrap().set)(&mut p, 3);
+        assert_eq!(p.sidebar_focus, SidebarFocus::Search);
+        (row("sidebar_random").unwrap().set)(&mut p, 6);
+        assert_eq!(read(&p, "sidebar_random"), "Hidden");
+        (row("sidebar_settings").unwrap().set)(&mut p, 0);
+        assert_eq!((read(&p, "sidebar_settings"), read(&p, "sidebar_home")), ("1".into(), "5".into()),
+            "the two swap places, on a rail of five with Random hidden");
+        assert_eq!(row("sidebar_home").unwrap().choice().unwrap().len(), 6, "Home cannot be hidden");
+        assert_eq!(row("sidebar_settings").unwrap().choice().unwrap().len(), 6, "nor can Settings");
+        assert_eq!(row("sidebar_search").unwrap().choice().unwrap().len(), 7);
+        assert_eq!(row("card_labels").unwrap().choice().unwrap().len(), CardLabels::LADDER.len());
+        assert_eq!(row("sidebar_focus").unwrap().choice().unwrap().len(), SidebarFocus::LADDER.len());
+        assert_eq!(row("grid_columns").unwrap().choice().unwrap().len(), GridColumns::LADDER.len());
+        assert_eq!(RailItem::ALL.len(), 6, "one place row per rail item");
     }
 }

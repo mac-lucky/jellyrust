@@ -187,7 +187,7 @@ fn meta_line(ep: &Episode) -> String {
 }
 
 /// Draw the rows whose cards are on screen. `scale(i)` is row `i`'s card pop, `lift(i)` its
-/// button's focus progress.
+/// button's focus progress; `bar` is false under Hide Progress Bar.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn draw(
     p: Painter,
@@ -198,6 +198,7 @@ pub(crate) fn draw(
     lift: impl Fn(usize) -> TextLift,
     measure: &dyn nj_machine::machine::Measure,
     meta: crate::metadata::MetadataView<'_>,
+    bar: bool,
 ) {
     let stale = if meta.season_loading() { STALE_ALPHA } else { 1.0 };
     let p = p.alpha(stale);
@@ -206,7 +207,7 @@ pub(crate) fn draw(
         if y > crate::ui::consts::SCR_H || y + ROW_H < 0.0 {
             continue;
         }
-        draw_row(p, d, i, ep, top, focused, scale(i), &lift(i), measure);
+        draw_row(p, d, i, ep, top, focused, scale(i), &lift(i), measure, bar);
     }
 }
 
@@ -222,10 +223,11 @@ pub(crate) fn draw_focused(
     lift: &TextLift,
     measure: &dyn nj_machine::machine::Measure,
     meta: crate::metadata::MetadataView<'_>,
+    bar: bool,
 ) {
     let Some(episode) = d.episodes.get(index) else { return };
     let stale = if meta.season_loading() { STALE_ALPHA } else { 1.0 };
-    draw_row(p.alpha(stale), d, index, episode, top, Some((index, row)), scale, lift, measure);
+    draw_row(p.alpha(stale), d, index, episode, top, Some((index, row)), scale, lift, measure, bar);
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -239,6 +241,7 @@ fn draw_row(
     scale: f32,
     lift: &TextLift,
     measure: &dyn nj_machine::machine::Measure,
+    bar: bool,
 ) {
     let card_focused = focused == Some((i, Row::Still));
     let pop = ((scale - 1.0) / (FOCUS_SCALE - 1.0)).clamp(0.0, 1.0);
@@ -256,7 +259,7 @@ fn draw_row(
         p.tex_uv(tex, thumb.cover_uv(tw, th, crate::ui::Crop::Centre), thumb, CARD_RADIUS, theme::TINT_WHITE);
     }
     let st = state(ep);
-    if let Some(frac) = st.progress {
+    if let Some(frac) = st.progress.filter(|_| bar) {
         widgets::progress_bar(p, thumb, CARD_RADIUS, 6.0, frac);
     }
     let ring = if card_focused { 1.0 } else { pop };
@@ -340,6 +343,20 @@ mod tests {
         assert_eq!(action(&d, elem(0, Row::Still).unwrap(), false), Action::None);
         assert_eq!(action(&d, elem(1, Row::Still).unwrap(), false), Action::Play(1));
         assert_eq!(action(&d, elem(0, Row::Text).unwrap(), false), Action::OpenDetail(d.sid, "e1".into()));
+    }
+
+    /// Hide Progress Bar (look-settings slice) takes the bar off a started episode's still as it
+    /// does off a card.
+    #[test]
+    fn hide_progress_bar_takes_the_bar_off_the_episode_list() {
+        let _serial = nj_base::testlock::serial();
+        let store = crate::stores::metadata::MetadataStore::default();
+        let d = Detail { episodes: vec![Episode { rk: "e1".into(), dur_ms: 100, resume_ms: 40, ..Default::default() }],
+            ..Default::default() };
+        let measure = &crate::ui::fixture::FixtureMeasure;
+        let cmds = |bar| crate::ui::draw_census::capture(|| draw(Painter::recording(), &d, 200.0, None, |_| 1.0,
+            |_| TextLift::default(), measure, store.view(), bar)).len();
+        assert!(cmds(false) < cmds(true), "the bar's draws are gone: {} against {}", cmds(false), cmds(true));
     }
 
     #[test]

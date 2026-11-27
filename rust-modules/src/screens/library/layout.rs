@@ -17,8 +17,8 @@ pub(super) const LEFT: f32 = CONTENT_LEFT + 50.0;
 pub(super) const RIGHT: f32 = SCR_W - MARGIN_X;
 /// The cards' pictures: the first column's [`CARD_INSET`](crate::ui::consts::CARD_INSET) inside
 /// its box at [`LEFT`] (`poster_grid::LEFT`), the last one's right edge as far from the screen's
-/// edge, so the grid spans Litefin's content box (6 Grid) and its seven columns are the shared
-/// poster grid's.
+/// edge, so the grid spans Litefin's content box (6 Grid) and its columns are the shared poster
+/// grid's: seven, or Items per row's count (`poster_grid::style_for`).
 pub(super) const CARD_LEFT: f32 = crate::ui::poster_grid::LEFT;
 pub(super) const CARD_RIGHT: f32 = SCR_W - (CARD_LEFT - CONTENT_LEFT);
 /// A grid row's air under its label block: the shared poster grid's (the 20 box gap, 6 Grid).
@@ -89,16 +89,19 @@ pub(super) struct Layout {
     episodes: bool,
     /// One genre's grid: the title alone at the head, Litefin's genre columns.
     drill: bool,
+    /// The poster grid's columns (Items per row), read when the page is built.
+    poster_cols: usize,
     pitches: [f32; MAX_SHELVES],
     grid_bands: [GridBand; MAX_GRID_BANDS],
 }
 
 impl Layout {
-    pub(super) const SHAPE: &'static str = "LibraryLayout{shelves:u32,rows:u32,grid_head:bool,status:bool,empty:bool,episodes:bool,drill:bool,pitches:[f32;24],grid_bands:[(row:u32,expansion:f32)]}";
+    pub(super) const SHAPE: &'static str = "LibraryLayout{shelves:u32,rows:u32,grid_head:bool,status:bool,empty:bool,episodes:bool,drill:bool,poster_cols:u32,pitches:[f32;24],grid_bands:[(row:u32,expansion:f32)]}";
 
     pub(super) fn write(&self, c: &mut nj_machine::machine::Canon) {
-        let Self { shelves, rows, grid_head, status, empty, episodes, drill, pitches, grid_bands } = self;
-        c.u32(*shelves as u32).u32(*rows as u32).bool(*grid_head).bool(*status).bool(*empty).bool(*episodes).bool(*drill);
+        let Self { shelves, rows, grid_head, status, empty, episodes, drill, poster_cols, pitches, grid_bands } = self;
+        c.u32(*shelves as u32).u32(*rows as u32).bool(*grid_head).bool(*status).bool(*empty).bool(*episodes).bool(*drill)
+            .u32(*poster_cols as u32);
         for pitch in pitches { c.f32(*pitch); }
         c.seq(grid_bands.iter().filter(|band| band.row != usize::MAX).count());
         for band in grid_bands.iter().filter(|band| band.row != usize::MAX) {
@@ -119,6 +122,7 @@ impl Layout {
             empty: false,
             episodes: false,
             drill: false,
+            poster_cols: crate::ui::poster_grid::COLS,
             pitches,
             grid_bands: [GridBand::CLOSED; MAX_GRID_BANDS],
         }
@@ -131,6 +135,11 @@ impl Layout {
     pub(super) fn with_episodes(self, episodes: bool) -> Self { Self { episodes, ..self } }
 
     pub(super) fn with_drill(self, drill: bool) -> Self { Self { drill, ..self } }
+
+    /// The poster grid at `cols` columns (Items per row, 4 to 7).
+    pub(super) fn with_poster_cols(self, cols: usize) -> Self { Self { poster_cols: cols.clamp(1, crate::ui::poster_grid::COLS), ..self } }
+
+    pub(super) fn poster_cols(&self) -> usize { self.poster_cols }
 
     pub(super) fn with_grid_bands(mut self, bands: [GridBand; MAX_GRID_BANDS]) -> Self {
         self.grid_bands = bands;
@@ -164,10 +173,11 @@ impl Layout {
     pub(super) fn cols(&self) -> usize {
         if self.episodes { EPISODE_COLS }
         else if self.drill { ((CARD_RIGHT - CARD_LEFT + DRILL_PITCH - RowStyle::HOME.w) / DRILL_PITCH) as usize }
-        else { crate::ui::poster_grid::COLS }
+        else { self.poster_cols }
     }
 
-    /// The grid's card: the shared poster grid's (`(1720 + 20) / 7 - 20` boxes); four stills a
+    /// The grid's card: the shared poster grid's (`(1720 + 20) / cols - 20` boxes, seven columns
+    /// unless Items per row says otherwise); four stills a
     /// row across the same band for episodes, at its gap; the Home poster at a 272 pitch inside one
     /// genre. Hit boxes, the scroll window and the draws all read this, so they describe one card.
     pub(super) fn style(&self) -> RowStyle {
@@ -178,7 +188,7 @@ impl Layout {
         } else if self.drill {
             RowStyle { gap: DRILL_PITCH - RowStyle::HOME.w, ..RowStyle::HOME }
         } else {
-            crate::ui::poster_grid::STYLE
+            crate::ui::poster_grid::style_for(self.poster_cols)
         };
         RowStyle { margin_x: CARD_LEFT, ..style }.with_right_reserve(SCR_W - CARD_RIGHT)
     }
@@ -254,11 +264,20 @@ impl Layout {
     }
 
     /// Row 0 keeps the head above it on screen - the whole page head, or the controls and the
-    /// alphabet under a run of shelves; every other row snaps its own top to the content top,
-    /// Litefin's 40 below the panel's edge (2.4 Vertical scroll focus offset).
+    /// alphabet under a run of shelves - while its cards and labels still fit above the frame's
+    /// bottom; every other row, and a row 0 too tall for that (four posters a row under the whole
+    /// head), snaps its own top to the content top, Litefin's 40 below the panel's edge (2.4
+    /// Vertical scroll focus offset), rather than leave the head sliced at the panel's edge.
     pub(super) fn row_reveal(&self, row: usize) -> f32 {
-        let top = if row > 0 { self.row_top(row) } else if self.shelves == 0 { 0.0 } else { self.grid_block_top() };
-        top.clamp(0.0, self.max_scroll())
+        let head = if row > 0 { self.row_top(row) } else { self.head_reveal() };
+        let fits = self.row_top(row) + self.card_h() + crate::ui::card_row::UNDER_LABEL_H <= head + SCR_H - MARGIN_Y - CONTENT_TOP;
+        (if fits { head } else { self.row_top(row) }).clamp(0.0, self.max_scroll())
+    }
+
+    /// The scroll that shows the page's head: all of it, or the controls and the alphabet under a
+    /// run of shelves. A new query's grid opens here, its focus wherever the reader left it.
+    pub(super) fn head_reveal(&self) -> f32 {
+        (if self.shelves == 0 { 0.0 } else { self.grid_block_top() }).clamp(0.0, self.max_scroll())
     }
 
     /// The first shelf keeps the head on screen; later ones snap their heading to the top.
@@ -505,6 +524,50 @@ mod tests {
         assert!((layout.cell_x(1) - layout.cell_x(0) - layout.card_w() - crate::ui::poster_grid::GAP).abs() < 0.01);
         assert_eq!((layout.card_w(), layout.card_h()), (crate::ui::poster_grid::CARD_W, crate::ui::poster_grid::CARD_H));
         assert_eq!(layout.grid_pitch(), crate::ui::poster_grid::ROW_PITCH, "rows stand the shared grid's 20 apart");
+    }
+
+    /// Items per row (look-settings slice): four to seven posters across the same content band at
+    /// Litefin's gap, the cards growing to fill it, every focused row's cards and labels inside the
+    /// frame, and seven exactly the shared grid.
+    #[test]
+    fn items_per_row_fills_the_band_at_every_column_count() {
+        use crate::ui::card_row::UNDER_LABEL_H;
+        let seven = posters(0, 40, true);
+        assert_eq!(seven.with_poster_cols(7), seven, "seven is the default");
+        let mut widths = Vec::new();
+        for cols in [4, 5, 6, 7] {
+            let lay = posters(0, 40, true).with_poster_cols(cols).with_grid_focus(Some(0));
+            assert_eq!(lay.cols(), cols);
+            assert_eq!(lay.cell_x(0), CARD_LEFT);
+            assert!((lay.grid_right() - CARD_RIGHT).abs() < 0.01, "{cols}: the last poster ends where seven put it");
+            assert!((lay.cell_x(1) - lay.cell_x(0) - lay.card_w() - crate::ui::poster_grid::GAP).abs() < 0.01);
+            assert!((lay.grid_pitch() - lay.card_h() - crate::ui::poster_grid::ROW_PITCH + crate::ui::poster_grid::CARD_H).abs() < 0.01,
+                "{cols}: rows stand the same 20 apart");
+            for row in [0, 1, 9] {
+                let scroll = lay.with_grid_focus(Some(row)).row_reveal(row);
+                let at = lay.with_grid_focus(Some(row));
+                assert!(at.row_y(row, scroll) >= CONTENT_TOP - 0.01, "{cols} row {row}: under the frame's top");
+                assert!(at.row_y(row, scroll) + at.card_h() + UNDER_LABEL_H <= SCR_H - MARGIN_Y + 0.01,
+                    "{cols} row {row}: its labels above the frame's bottom");
+            }
+            widths.push(lay.card_w());
+        }
+        assert!(widths.windows(2).all(|w| w[0] > w[1]), "fewer columns, wider posters: {widths:?}");
+        // The head row 0 keeps is whole on screen or wholly scrolled away, never sliced at the
+        // panel's edge: four a row under the whole head is too tall to keep it.
+        for (shelves, cols) in [(0, 4), (0, 5), (0, 7), (2, 4), (2, 7)] {
+            let lay = posters(shelves, 40, true).with_poster_cols(cols).with_grid_focus(Some(0));
+            let scroll = lay.row_reveal(0);
+            let kept = if shelves == 0 { lay.title_y(scroll) } else { lay.controls_y(scroll) };
+            assert!(kept >= CONTENT_TOP - 0.01 || lay.row_y(0, scroll) <= CONTENT_TOP + 0.01,
+                "{shelves} shelves, {cols} a row: the head at {kept}, row 0 at {}", lay.row_y(0, scroll));
+        }
+        assert_eq!(posters(0, 40, true).with_poster_cols(5).row_reveal(0), 0.0, "five a row keep the whole head");
+        let four = posters(0, 40, true).with_poster_cols(4).with_grid_focus(Some(0));
+        assert_eq!(four.row_y(0, four.row_reveal(0)), CONTENT_TOP, "four a row: row 0 at the content top, as every other row");
+        assert_eq!(four.head_reveal(), 0.0, "and a new query's grid still opens on the whole head");
+        assert_eq!(seven.row_reveal(0), 0.0, "seven still opens on the whole head");
+        assert_eq!((seven.card_w(), seven.card_h()), (crate::ui::poster_grid::CARD_W, crate::ui::poster_grid::CARD_H));
     }
 
     #[test]

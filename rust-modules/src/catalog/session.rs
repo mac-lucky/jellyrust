@@ -5844,6 +5844,8 @@ pub(crate) use ui_prefs::{AudioChannels, NextUpTrigger, ResumeRewind, SegmentAct
 // home-details slice
 pub(crate) use ui_prefs::{HeroCount, HeroInterval, HomeInitialFocus, HomeRowsLimit, NextUpDays, OverviewLines, RichMetadata,
     ScoreVisibility, ShowDates};
+// look-settings slice
+pub(crate) use ui_prefs::{CardLabels, GridColumns, RailItem, SidebarFocus};
 
 #[cfg(test)]
 mod direct_play_mode_tests {

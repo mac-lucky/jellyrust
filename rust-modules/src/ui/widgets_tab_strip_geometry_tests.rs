@@ -71,6 +71,24 @@ fn the_rail_sits_where_litefin_puts_it() {
     assert_eq!(rail_popover_rect(rail_item_rect(0, 4), 40).y, 10.0);
 }
 
+/// **Every column Sidebar Order can leave sits on the same centre** (look-settings slice): two
+/// items (Home and Settings, which cannot be hidden) to six, 72 apart, between the header and the
+/// footer, and a popover hung from any of their slots stays on screen.
+#[test]
+fn every_rail_length_sidebar_order_leaves_is_centred_in_the_band() {
+    for n in 2..=6 {
+        let (top, bottom) = (rail_item_rect(0, n).y, rail_item_rect(n - 1, n).y + 72.0);
+        assert_eq!((top + bottom) * 0.5, 544.0, "{n} items: the centre of the 120..968 band");
+        assert!(top >= 120.0 && bottom <= 968.0, "{n} items: {top}..{bottom}");
+        for i in 0..n {
+            let r = rail_item_rect(i, n);
+            assert_eq!((r.x, r.y - top, r.w, r.h), (0.0, 72.0 * i as f32, 100.0, 72.0), "{n} items, slot {i}");
+            let pop = rail_popover_rect(r, 12);
+            assert!(pop.y >= 10.0 && pop.y + pop.h <= crate::ui::consts::SCR_H - 20.0, "{n} items, slot {i}: {pop:?}");
+        }
+    }
+}
+
 /// **The rail animates while focus moves and asks for nothing at rest** (the two tests
 /// `ui/CLAUDE.md` owes anything that animates): the squircle pop, the label pill and the popover's
 /// opening all ride its springs, so they report through `nj_machine::idle` exactly while one is

@@ -492,6 +492,26 @@ fn focus_first_item_off_opens_a_library_on_its_tabs() {
         Some(page.pair.groups_config().detail), "on: the first title, as every build before the setting");
 }
 
+/// **Items per row** (look-settings slice): a Library built after the setting lays its grid out at
+/// that many posters through every relayout; one already built keeps its count until it is built
+/// again.
+#[test]
+fn items_per_row_lays_the_grid_out_when_the_page_is_built() {
+    let _guard = nj_base::testlock::serial();
+    let _session = crate::catalog::session::TempSession::new("library-items-per-row");
+    let (mut fixture, mut before, mut engine) = opened_before_its_shelves(SecKind::Movie, Opened::Unfocused);
+    assert_eq!(before.layout.cols(), crate::ui::poster_grid::COLS, "seven by default");
+    assert!(crate::catalog::session::ui_prefs::save(|p| p.grid_columns = crate::catalog::session::GridColumns(5)));
+    land_shelves(&mut fixture, &mut before, &mut engine);
+    assert_eq!(before.layout.cols(), crate::ui::poster_grid::COLS, "a built page keeps its grid");
+    let (mut fixture, mut page, mut engine) = opened_before_its_shelves(SecKind::Movie, Opened::Unfocused);
+    land_shelves(&mut fixture, &mut page, &mut engine);
+    for layout in [&page.layout, &page.target_layout] {
+        assert_eq!(layout.cols(), 5);
+        assert_eq!(layout.style().w, crate::ui::poster_grid::style_for(5).w, "five posters fill the band");
+    }
+}
+
 /// …and only a seat nobody chose. Once the user has moved, a landing is not allowed to take
 /// focus away from where they put it.
 #[test]

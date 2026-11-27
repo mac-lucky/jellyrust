@@ -15,7 +15,7 @@
 //! `Option<usize>`, the item art is a [`Art`] the caller supplies.
 use crate::ui::consts::*;
 use crate::ui::theme;
-use crate::ui::tile::{TileFacts, TileKind};
+use crate::ui::tile::{CardLabels, CardLook, TileFacts, TileKind};
 use crate::ui::widgets::{card, Art};
 use crate::ui::{Painter, Rect, Spring};
 
@@ -649,13 +649,15 @@ pub(crate) fn draw_cell(
     measure: &dyn nj_machine::machine::Measure,
 ) {
     let rad = sty.tile_radius(rect, s);
+    // Hide Progress Bar dresses a catalog card only; art without a row keeps its caller's bar.
+    let bar = match &art { Art::Poster(Some(m)) | Art::Still(Some(m)) => m.look.progress_bar, _ => true };
     let own = art_label(&art).map(|own| TileLabel { reveal: label.reveal, settle_lag: label.settle_lag, ..own });
     let label = own.as_ref().unwrap_or(label);
     // `card` takes the RESTING rect and the scale, not the popped rect: whatever it sets from the
     // tile's size (a fan's live name) must not re-layout on every frame of a pop. Litefin's ring has
     // no transition, so the focused card wears all of it and every other card none.
     card(p, rect.scaled(1.0 / s), art, rad, true, s, f32::from(focused));
-    if let Some(frac) = resume {
+    if let Some(frac) = resume.filter(|_| bar) {
         resume_bar(p, rect, frac, rad);
     }
     // The label block anchors to the UNSCALED card bottom (rect is scaled about its center, so the
@@ -684,6 +686,11 @@ pub(crate) struct TileLabel {
     /// room the panel leaves the block at the tile's SETTLED position, so a glide does not re-elide
     /// it on every frame.
     pub settle_lag: f32,
+    /// The title wraps onto a second line in the caption's place (Card Labels' two lines); such a
+    /// title never marquees.
+    pub two_lines: bool,
+    /// A focused title that overflows marquees (Loop Overflowing Text); without it it elides.
+    pub marquee: bool,
 }
 
 /// **Hand-written, not derived, for one field**: `reveal` defaults to 1 (fully on screen), where a
@@ -695,6 +702,8 @@ impl Default for TileLabel {
             caption: None,
             reveal: 1.0,
             settle_lag: 0.0,
+            two_lines: false,
+            marquee: true,
         }
     }
 }
@@ -742,7 +751,21 @@ impl TileLabel {
     }
     /// [`TileLabel::height`] for a block that has whatever THIS one has.
     fn own_height(&self) -> f32 {
-        Self::height(self.caption.is_some())
+        Self::height(self.caption.is_some() || self.two_lines)
+    }
+    /// This label as the viewer's card settings word it: Card Labels drops its subtitle, wraps its
+    /// title onto two lines or hides it, and Loop Overflowing Text says whether a focused title
+    /// marquees. [`tile_label`] dresses a catalog card's words with the row's [`TileFacts::look`];
+    /// a screen dresses the words it lends a card with no row (a person, a tag, an extra) with the
+    /// same settings, so every card on a page reads alike.
+    pub(crate) fn dressed(self, look: CardLook) -> Self {
+        let label = TileLabel { marquee: look.loop_titles, ..self };
+        match look.labels {
+            CardLabels::TitleAndSubtitle => label,
+            CardLabels::TitleOnly => TileLabel { caption: None, ..label },
+            CardLabels::TitleTwoLines => TileLabel { caption: None, two_lines: true, ..label },
+            CardLabels::Hidden => TileLabel { title: None, caption: None, ..label },
+        }
     }
 }
 
@@ -847,11 +870,24 @@ pub(crate) fn strip<'a>(
 ///
 /// `landscape` is the card's shape ([`Art::Still`]); Litefin words an episode by it. A field the
 /// server left empty leaves its line out rather than drawing a blank one.
+///
+/// The viewer's card settings ([`TileFacts::look`]) then reword it, as Litefin's `CardRenderer`
+/// does: Swap Episode Title & Subtitle puts an episode's name over its show on either shape; with
+/// the episode badges off the code is written into the label (`S01E05 - name`, or the poster's
+/// subtitle); Card Labels drops the subtitle, wraps the title onto two lines, or hides the block.
 pub(crate) fn tile_label(m: &TileFacts<'_>, landscape: bool) -> TileLabel {
+    tile_words(m, landscape).dressed(m.look)
+}
+
+/// [`tile_label`]'s words before Card Labels trims them.
+fn tile_words(m: &TileFacts<'_>, landscape: bool) -> TileLabel {
     let has_show = !m.show_title.is_empty();
+    let code = if m.look.episode_badges { None } else { crate::ui::widgets::episode_code(m) };
+    let coded = |name: &str| code.as_ref().map_or_else(|| name.to_owned(), |c| format!("{c} - {name}"));
     match m.kind {
-        TileKind::Episode if landscape && has_show => TileLabel::titled(m.show_title, m.title),
-        TileKind::Episode => TileLabel::title(m.title),
+        TileKind::Episode if m.look.swap_episode_titles && has_show => TileLabel::titled(&coded(m.title), m.show_title),
+        TileKind::Episode if landscape && has_show => TileLabel::titled(m.show_title, &coded(m.title)),
+        TileKind::Episode => TileLabel::titled(m.title, code.as_deref().unwrap_or_default()),
         TileKind::Season if has_show => TileLabel::titled(m.show_title, m.title),
         TileKind::Crew => TileLabel::titled(m.title, m.role),
         _ if !m.role.is_empty() => {
@@ -935,7 +971,8 @@ pub(crate) const BAND_OPEN: f32 = UNDER_LABEL_H - LABEL_BAND_COLLAPSED;
 // (`docs/litefin-look.md` 2.5, 4.2): a resting card elides, the focused one falls through to a
 // looping marquee whenever its title does not fit the card: a beat of rest so the couch can start
 // reading, a slow glide left, a gap, then the same run re-entering from the right, forever while
-// this tile holds focus.
+// this tile holds focus. Loop Overflowing Text switched off (`TileLabel::marquee`) leaves the
+// focused title elided like a resting one; a two-line title never marquees.
 
 /// How long the run rests before it starts gliding — long enough to read the opening words of an
 /// ordinary title before it moves.
@@ -1122,7 +1159,16 @@ fn draw_label_block(
     let line = bottom + UNDER_DROP;
     if let Some(t) = &label.title {
         let y = nj_gfx::text::text_vcenter_y(TITLE_SZ, 1, line + UNDER_LINE_H * 0.5);
-        if focused {
+        if label.two_lines {
+            // the second line takes the subtitle's place, a title line further down
+            let (first, second) = two_line_title(&t.to_string_lossy(), w, measure);
+            let run = |text: &str| std::ffi::CString::new(text).unwrap_or_default();
+            p.text(run(&first).as_ptr(), x, y, TITLE_SZ, theme::TEXT_PRIMARY, 0, 1);
+            if let Some(second) = second {
+                let y2 = nj_gfx::text::text_vcenter_y(TITLE_SZ, 1, line + UNDER_LINE_H * 1.5);
+                p.text(run(&second).as_ptr(), x, y2, TITLE_SZ, theme::TEXT_PRIMARY, 0, 1);
+            }
+        } else if focused && label.marquee {
             title_marquee(p, x, w, t, y, measure);
         } else {
             let run = measure.fit_line(&t.to_string_lossy(), w, TITLE_SZ, true);
@@ -1134,6 +1180,21 @@ fn draw_label_block(
         let y = nj_gfx::text::text_vcenter_y(CAPTION_SZ, 0, mid);
         let run = measure.fit_line(&c.to_string_lossy(), w, CAPTION_SZ, false);
         p.text(run.as_ptr(), x, y, CAPTION_SZ, theme::TEXT_SECONDARY, 0, 0);
+    }
+}
+
+/// A title broken for Card Labels' two lines inside `w`: the words that fit the first line, and
+/// the rest elided onto the second. A title that fits is one line; one whose first word does not
+/// fit elides on the first line alone.
+fn two_line_title(title: &str, w: f32, measure: &dyn nj_machine::machine::Measure) -> (String, Option<String>) {
+    let fits = |t: &str| measure.width_str(t, TITLE_SZ, true) <= w;
+    if fits(title) {
+        return (title.to_owned(), None);
+    }
+    let breaks = title.char_indices().filter(|&(_, c)| c == ' ').map(|(i, _)| i);
+    match breaks.take_while(|&i| fits(&title[..i])).last() {
+        Some(i) => (title[..i].to_owned(), Some(measure.fit_line(title[i + 1..].trim_start(), w, TITLE_SZ, true).to_string_lossy().into_owned())),
+        None => (measure.fit_line(title, w, TITLE_SZ, true).to_string_lossy().into_owned(), None),
     }
 }
 
@@ -1806,5 +1867,140 @@ mod exact_rest_regressions {
             for _ in 0..120 { row.update(12, Some(4), &style, dt); }
             assert_eq!(row.scale(3), 1.0, "a released cell must leave the focus shader exactly");
         }
+    }
+}
+
+// ---- look-settings slice: the card settings (`TileFacts::look`) on the label, badges and bar
+#[cfg(test)]
+mod card_look_tests {
+    use super::*;
+    use crate::ui::draw_census::{capture, capture_runs};
+    use crate::ui::tile::{CardLabels, CardLook, Resume};
+    use nj_machine::machine::Measure;
+
+    fn words(m: TileFacts<'_>, landscape: bool) -> (Option<String>, Option<String>) {
+        let l = tile_label(&m, landscape);
+        let s = |c: Option<std::ffi::CString>| c.map(|c| c.into_string().unwrap());
+        (s(l.title), s(l.caption))
+    }
+
+    fn episode(look: CardLook) -> TileFacts<'static> {
+        TileFacts { kind: TileKind::Episode, title: "Llamigos", show_title: "Caminandes", season_index: 1, ep_index: 3, look,
+            ..Default::default() }
+    }
+
+    fn some(s: &str) -> Option<String> {
+        Some(s.to_owned())
+    }
+
+    /// Swap Episode Title & Subtitle and Show Episode Badges reword an episode as Litefin's
+    /// `CardRenderer` does, on both shapes; a film is untouched by either.
+    #[test]
+    fn the_episode_settings_reword_its_label() {
+        let _serial = nj_base::testlock::serial();
+        let _lang = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
+        let swap = CardLook { swap_episode_titles: true, ..Default::default() };
+        assert_eq!(words(episode(swap), true), (some("Llamigos"), some("Caminandes")), "the episode over its show");
+        assert_eq!(words(episode(swap), false), (some("Llamigos"), some("Caminandes")), "on a poster too");
+        let coded = CardLook { episode_badges: false, ..Default::default() };
+        assert_eq!(words(episode(coded), true), (some("Caminandes"), some("S01E03 - Llamigos")), "the code joins the name");
+        assert_eq!(words(episode(coded), false), (some("Llamigos"), some("S01E03")), "a poster's subtitle is the code");
+        assert_eq!(words(episode(CardLook { episode_badges: false, ..swap }), true), (some("S01E03 - Llamigos"), some("Caminandes")));
+        let film = TileFacts { title: "Sintel", year: 2010, look: CardLook { swap_episode_titles: true, episode_badges: false,
+            ..Default::default() }, ..Default::default() };
+        assert_eq!(words(film, false), (some("Sintel"), some("2010")));
+        assert_eq!(words(episode(CardLook::default()), true), (some("Caminandes"), some("Llamigos")), "the default is today's");
+    }
+
+    /// Card Labels: the title alone, the title on two lines, or no label at all; Loop Overflowing
+    /// Text rides along on every label.
+    #[test]
+    fn card_labels_trim_the_block() {
+        let film = |labels| TileFacts { title: "Sintel", year: 2010, look: CardLook { labels, ..Default::default() }, ..Default::default() };
+        assert_eq!(words(film(CardLabels::TitleAndSubtitle), false), (some("Sintel"), some("2010")));
+        assert_eq!(words(film(CardLabels::TitleOnly), false), (some("Sintel"), None));
+        let two = tile_label(&film(CardLabels::TitleTwoLines), false);
+        assert!(two.two_lines && two.caption.is_none());
+        assert_eq!(words(film(CardLabels::Hidden), false), (None, None));
+        assert!(tile_label(&film(CardLabels::TitleAndSubtitle), false).marquee, "the loop is on by default");
+        let still = TileFacts { look: CardLook { loop_titles: false, ..Default::default() }, ..film(CardLabels::TitleOnly) };
+        assert!(!tile_label(&still, false).marquee);
+    }
+
+    /// The two-line title breaks at the last word that fits and elides the rest; a title that
+    /// fits stays one line.
+    #[test]
+    fn a_two_line_title_breaks_between_words() {
+        let measure = &nj_base::fontcov::advances::ShippedMeasure;
+        let w = measure.width_str("Everything Everywhere", TITLE_SZ, true) + 1.0;
+        assert_eq!(two_line_title("Up", w, measure), ("Up".into(), None));
+        let (first, second) = two_line_title("Everything Everywhere All at Once", w, measure);
+        assert_eq!((first.as_str(), second.as_deref()), ("Everything Everywhere", Some("All at Once")));
+        let (first, second) = two_line_title("Everything Everywhere All at Once and Again and Again and Again", w, measure);
+        assert_eq!(first, "Everything Everywhere");
+        let second = second.unwrap();
+        assert!(second.ends_with('\u{2026}') && measure.width_str(&second, TITLE_SZ, true) <= w, "{second}");
+        let (first, second) = two_line_title("Supercalifragilisticexpialidocious", 80.0, measure);
+        assert!(second.is_none() && first.ends_with('\u{2026}'), "one word too long elides on the first line");
+    }
+
+    /// What the label block draws for each setting: two lines in the caption's place, and a focused
+    /// overflowing title that elides instead of marqueeing with the loop off.
+    #[test]
+    fn the_label_block_draws_what_the_settings_ask() {
+        let _serial = nj_base::testlock::serial();
+        let measure = &nj_base::fontcov::advances::ShippedMeasure;
+        let card = Rect::new(CARD_LEFT, 300.0, CARD_W, CARD_H);
+        let long = "Everything Everywhere All at Once";
+        let draw = |label: TileLabel, focused: bool| capture_runs(|| draw_label_block(Painter::recording(), card,
+            &RowStyle::HOME, &label, card.y + card.h, focused, measure));
+        let two = draw(TileLabel { two_lines: true, ..TileLabel::title(long) }, true);
+        assert_eq!(two.len(), 2, "two lines, no marquee follower");
+        assert!(two[1].at.y > two[0].at.y && two[0].size == two[1].size, "the second line at the title's size, below it");
+        assert!(long.starts_with(&format!("{} ", two[0].text)), "the first line is whole words: {:?}", two[0].text);
+        assert!(long[two[0].text.len() + 1..].starts_with(two[1].text.trim_end_matches('\u{2026}')), "the second goes on: {:?}", two[1].text);
+        let still = draw(TileLabel { marquee: false, ..TileLabel::title(long) }, true);
+        assert_eq!(still.len(), 1, "no follower: the loop is off");
+        assert_ne!(still[0].text, long, "it elides like a resting title");
+        assert_eq!(draw(TileLabel::title(long), true).len(), 2, "the default still marquees");
+        // past the rest beat the loop's glide asks for its frames (this thread's own damage count,
+        // which no other test can move); with the loop off, or on two lines, the title asks none
+        let asks = |make: &dyn Fn() -> TileLabel| {
+            MARQUEE_KEY.with(|k| k.borrow_mut().clear());
+            draw(make(), true);
+            nj_machine::idle::frame_begin((MARQUEE_HOLD_MS + 250.0) / 1000.0);
+            nj_machine::idle::take_local_damage();
+            draw(make(), true);
+            nj_machine::idle::take_local_damage() > 0
+        };
+        assert!(asks(&|| TileLabel::title(long)), "a looping title buys its next frame");
+        assert!(!asks(&|| TileLabel { marquee: false, ..TileLabel::title(long) }), "an elided one rests");
+        assert!(!asks(&|| TileLabel { two_lines: true, ..TileLabel::title(long) }), "so does a two-line title");
+    }
+
+    /// Hide Progress Bar takes the resume bar off a catalog card and nothing else; Hide Episode
+    /// Counts and Show Episode Badges take their badge off the picture.
+    #[test]
+    fn the_marks_follow_the_card_settings() {
+        let _serial = nj_base::testlock::serial();
+        let _lang = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
+        let measure = &nj_base::fontcov::advances::ShippedMeasure;
+        let rect = Rect::new(200.0, 200.0, CARD_W, CARD_H);
+        let started = |look| TileFacts { title: "Sintel", resume: Some(Resume { frac: 0.4, left_ms: 60_000 }), look, ..Default::default() };
+        let cmds = |m: TileFacts<'_>| capture(|| draw_cell(Painter::recording(), Art::Poster(Some(m)), rect, 1.0, &RowStyle::HOME,
+            Some(0.4), &TileLabel::default(), false, measure)).len();
+        let with_bar = cmds(started(CardLook::default()));
+        let without = cmds(started(CardLook { progress_bar: false, ..Default::default() }));
+        assert!(without < with_bar, "the bar's draws are gone: {without} against {with_bar}");
+        let thumb = |resume| capture(|| draw_cell(Painter::recording(), Art::Thumb { sid: 0, key: "", res: (1, 1) }, rect, 1.0,
+            &RowStyle::HOME, resume, &TileLabel::default(), false, measure)).len();
+        assert!(thumb(Some(0.4)) > thumb(None), "art without a row keeps its caller's bar");
+        let badges = |m: TileFacts<'_>| capture_runs(|| crate::ui::widgets::card_badges(Painter::recording(), rect, &m))
+            .into_iter().map(|r| r.text).collect::<Vec<_>>();
+        assert_eq!(badges(episode(CardLook::default())), ["S01E03"]);
+        assert!(badges(episode(CardLook { episode_badges: false, ..Default::default() })).is_empty());
+        let show = |look| TileFacts { kind: TileKind::Show, title: "Caminandes", unplayed: 4, look, ..Default::default() };
+        assert_eq!(badges(show(CardLook::default())), ["4"]);
+        assert!(badges(show(CardLook { episode_counts: false, ..Default::default() })).is_empty());
     }
 }

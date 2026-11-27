@@ -43,12 +43,48 @@ pub struct Resume {
     pub left_ms: i64,
 }
 
+/// What a catalog card's label block says (Litefin's Card Labels).
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum CardLabels {
+    #[default]
+    TitleAndSubtitle,
+    TitleOnly,
+    /// The title alone, wrapped onto a second line in the subtitle's place.
+    TitleTwoLines,
+    Hidden,
+}
+
+/// How the viewer's Layout settings dress a catalog card: its label's words, whether a focused
+/// title that overflows marquees, and which marks the picture wears. The application answers it
+/// from its preferences (`screens::registry::tile_facts`); the default is the card every build
+/// before those settings drew.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct CardLook {
+    pub labels: CardLabels,
+    /// An episode names itself first and its show under it.
+    pub swap_episode_titles: bool,
+    pub loop_titles: bool,
+    /// A show's or season's unplayed count badge.
+    pub episode_counts: bool,
+    pub progress_bar: bool,
+    /// The episode code as a badge on the picture; without it the code is written into the label.
+    pub episode_badges: bool,
+}
+
+impl Default for CardLook {
+    fn default() -> Self {
+        Self { labels: CardLabels::TitleAndSubtitle, swap_episode_titles: false, loop_titles: true, episode_counts: true,
+            progress_bar: true, episode_badges: true }
+    }
+}
+
 /// Everything a poster or a still tile reads of one catalog row, as plain values borrowed from it.
 ///
 /// The application fills this (a screen, from its `PmsMovie`); the widgets take it where they used
 /// to take the row, which is what keeps `ui` free of the Plex types. Every field is the row's own
 /// fact copied across, never a decision: the resume rule, the composite-thumb test and the kind
-/// mapping stay with the layer that owns them, and arrive here already answered.
+/// mapping stay with the layer that owns them, and arrive here already answered. The one field
+/// that is not the row's is [`TileFacts::look`], the viewer's card settings, answered the same way.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct TileFacts<'a> {
     /// The identity of the row these facts were read from (its address, in practice). Opaque to
@@ -94,6 +130,8 @@ pub struct TileFacts<'a> {
     /// The four-corner ambient colours the item's artwork lends the page behind it, when it has
     /// any.
     pub blur: Option<[[f32; 3]; 4]>,
+    /// How the viewer's settings dress the card (see [`CardLook`]).
+    pub look: CardLook,
 }
 
 impl Tile for TileFacts<'_> {

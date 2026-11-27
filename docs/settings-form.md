@@ -172,6 +172,11 @@ stays hidden with no edit to the root.
   `PreferenceCmd::Ui`. The first is the time format (Display); Litefin's Home and Details Page
   tabs follow (`docs/litefin-settings.md` 3 and 4). Home reads its settings when it is shown and
   asks for a refetch when one its fetch reads changed; a detail page reads them when it is built.
+  Layout and Sidebar hold only such rows (`docs/litefin-settings.md` 2 and 5): the Library reads
+  Items per row when its page is built, every card reads the card rows each frame (the app
+  publishes them from the session once a frame, `screens::registry::tile_facts::publish`, as a
+  `ui::tile::CardLook`; a card with no row is worded by `card_row::TileLabel::dressed`), and the rail
+  reads Sidebar Order and Initial Sidebar Focus each frame it is captured (`app::chrome`).
 - A page's parent is `SettingsPage::parent` (a picker's, `PickerKind::parent`), which a boot
   target's trail walks: `nativejelly-settings=<value>` (`SettingsPage::boot_target`) takes every
   value a release accepted, `cat-<category>` for each category, `picker-<key>` for a UI

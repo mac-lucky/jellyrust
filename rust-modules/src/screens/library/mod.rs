@@ -264,7 +264,9 @@ impl LibraryScreen {
     /// A page of ONE library: `wanted` is the section it opens on, `None` for whatever the store
     /// has current.
     pub(crate) fn new(entry: EntryId, instance: InstanceId, wanted: Option<LibrarySectionIdentity>) -> Self {
-        let layout = Layout::new(&[], 0, false);
+        // Items per row is read when the page is built, like every setting that shapes a page.
+        let layout = Layout::new(&[], 0, false)
+            .with_poster_cols(usize::from(crate::catalog::session::peek().ui_prefs.grid_columns.0));
         Self {
             entry, instance, wanted, kind: SecKind::Movie, on_library: false, listed: Default::default(), keys: KeyRegistry::default(),
             pair: MasterDetail::new(
@@ -498,14 +500,15 @@ impl LibraryScreen {
             // empty listing (no collections, no episodes) for one that has something in it.
             || (self.section.is_some() && self.on_library && self.readout == Readout::Empty));
         let episodes = self.layout.is_episodes();
+        let poster_cols = self.layout.poster_cols();
         self.layout = if self.readout == Readout::Failed {
             Layout::failed(&pitches)
-        } else { Layout::new(&pitches, rows, grid_head) }.with_episodes(episodes)
+        } else { Layout::new(&pitches, rows, grid_head) }.with_episodes(episodes).with_poster_cols(poster_cols)
             .with_drill(drill).with_grid_bands(self.pair.detail.band_geometry());
-        self.target_layout = Layout::new(&targets, rows, grid_head).with_episodes(episodes)
+        self.target_layout = Layout::new(&targets, rows, grid_head).with_episodes(episodes).with_poster_cols(poster_cols)
             .with_drill(drill).with_grid_focus(grid_focus.map(|index| index / self.layout.cols()));
         if self.grid_reset_pending {
-            self.scroll_target = self.target_layout.row_reveal(0);
+            self.scroll_target = self.target_layout.head_reveal();
             self.scroll.jump(self.scroll_target);
         }
         self.layout.status = self.readout == Readout::Failed;

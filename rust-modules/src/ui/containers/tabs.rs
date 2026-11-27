@@ -63,7 +63,8 @@ pub struct TabContainer<H: Host> {
     /// Preferred surviving destination if the focused member disappears. Independent of visual
     /// order: an avatar may be last without being the application's recovery destination.
     pub strip_fallback: Option<H::Elem>,
-    /// The current page's own item: where focus lands when the rail is entered.
+    /// Where focus lands when the rail is entered: the current page's own item, unless the
+    /// application names another (Litefin's Initial Sidebar Focus).
     pub strip_active: Option<H::Elem>,
     /// The rail item whose popover is open. The application opens it; the dispatcher closes it
     /// (LEFT, BACK, or UP/DOWN past an end) and hands focus back to this item.

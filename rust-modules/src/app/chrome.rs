@@ -43,8 +43,9 @@ struct Item {
 }
 
 /// The nav items, top to bottom: Litefin's `MODERN_STATIC_ITEMS` as the household sees them
-/// (`docs/litefin-look.md` 3). A new destination is one entry here, with a fresh id, and its arm in
-/// `bridge::rail_activate`.
+/// (`docs/litefin-look.md` 3), until Sidebar Order moves them ([`rail_order`]). A new destination
+/// is one entry here, with a fresh id, its arm in `bridge::rail_activate` and its
+/// `ui_prefs::RailItem`.
 const ITEMS: [Item; 6] = [
     Item { dest: Dest::Home, id: 0, icon: Icon::Home, icon_on: Icon::HomeFill, label: nj_platform::i18n::msg::sidebar_home },
     Item { dest: Dest::Favorites, id: 5, icon: Icon::Favorites, icon_on: Icon::FavoritesFill, label: nj_platform::i18n::msg::sidebar_favorites },
@@ -72,6 +73,29 @@ pub(crate) const fn item_key(dest: Dest) -> u32 {
 /// The avatar's rail key.
 pub(crate) const ACCOUNT_KEY: u32 = STRIP_BASE + ACCOUNT_ID;
 
+/// The destination a Sidebar setting names.
+fn dest_of(item: crate::catalog::session::RailItem) -> Dest {
+    use crate::catalog::session::RailItem as R;
+    match item {
+        R::Home => Dest::Home,
+        R::Favorites => Dest::Favorites,
+        R::Search => Dest::Search,
+        R::Random => Dest::Random,
+        R::Libraries => Dest::Libraries,
+        R::Settings => Dest::Settings,
+    }
+}
+
+/// The items Sidebar Order lists, top first (Libraries still only while there is a library).
+pub(crate) fn rail_order(prefs: &crate::catalog::session::UiPrefs) -> Vec<Dest> {
+    prefs.sidebar_order.shown().map(dest_of).collect()
+}
+
+/// The item Initial Sidebar Focus enters the rail on; `None` for the current page's own.
+pub(crate) fn entry_dest(prefs: &crate::catalog::session::UiPrefs) -> Option<Dest> {
+    prefs.sidebar_focus.item().map(dest_of)
+}
+
 /// A rail label measured and elided to `max` at the rung the rail draws it on.
 fn rail_text(label: &str, max: f32, bold: bool, measure: &dyn Measure) -> (std::ffi::CString, f32) {
     let size = widgets::RAIL_TEXT;
@@ -91,6 +115,8 @@ struct Library {
 
 #[derive(Default)]
 pub(crate) struct ChromeSnapshot {
+    /// Sidebar Order's items, top first; empty is [`ITEMS`]' order.
+    order: Vec<Dest>,
     /// The visible nav items' destinations and keys, parallel to `items`.
     dests: Vec<(Dest, u32)>,
     items: Vec<RailEntry>,
@@ -111,6 +137,14 @@ pub(crate) struct ChromeSnapshot {
 impl ChromeSnapshot {
     pub(crate) fn refresh(&mut self, measure: &dyn Measure, directory: DirectoryView<'_>) {
         self.refresh_with_profile(measure, directory, None);
+    }
+
+    /// Take Sidebar Order's items ([`rail_order`]); a change rebuilds the column at the next refresh.
+    pub(crate) fn set_order(&mut self, order: Vec<Dest>) {
+        if order != self.order {
+            self.order = order;
+            self.items.clear();
+        }
     }
 
     pub(crate) fn refresh_with_profile(&mut self, measure: &dyn Measure, directory: DirectoryView<'_>,
@@ -151,7 +185,9 @@ impl ChromeSnapshot {
             };
             RailEntry { icon, icon_on, label, label_w }
         }).collect();
-        let visible = ITEMS.iter().filter(|item| item.dest != Dest::Libraries || !self.libraries.is_empty());
+        let ordered: Vec<&Item> = if self.order.is_empty() { ITEMS.iter().collect() }
+            else { self.order.iter().filter_map(|dest| ITEMS.iter().find(|item| item.dest == *dest)).collect() };
+        let visible = ordered.into_iter().filter(|item| item.dest != Dest::Libraries || !self.libraries.is_empty());
         (self.dests, self.items) = visible.map(|item| {
             let (label, label_w) = rail_text((item.label)(), widgets::RAIL_LABEL_TEXT_MAX, true, measure);
             ((item.dest, STRIP_BASE + item.id), RailEntry { icon: item.icon, icon_on: item.icon_on, label, label_w })
@@ -386,6 +422,50 @@ mod tests {
         snapshot.members(true, &mut members);
         assert!(members.iter().all(|m| m.group == crate::ui::containers::tabs::STRIP), "no popover without a library");
         assert_eq!(members[0].target, widgets::rail_item_rect(0, 5));
+    }
+
+    /// Sidebar Order (look-settings slice): the column lists its items in that order and leaves the
+    /// hidden ones out, re-centred on what it keeps, each key still its destination's; the default
+    /// order is the one every build drew.
+    #[test]
+    fn sidebar_order_moves_and_hides_rail_items() {
+        use crate::catalog::session::{RailItem, UiPrefs};
+        let directory = directory(&[(0, 1, SecKind::Movie, "Filmy")]);
+        let mut snapshot = snapshot(&directory);
+        let default = [Dest::Home, Dest::Favorites, Dest::Search, Dest::Random, Dest::Libraries, Dest::Settings];
+        assert_eq!(rail_order(&UiPrefs::default()), default);
+        let mut prefs = UiPrefs::default();
+        prefs.sidebar_order.choose(RailItem::Settings, 0);
+        prefs.sidebar_order.choose(RailItem::Random, 6);
+        prefs.sidebar_order.choose(RailItem::Favorites, 6);
+        snapshot.set_order(rail_order(&prefs));
+        snapshot.refresh(&crate::ui::fixture::FixtureMeasure, directory.view());
+        let mut members = Vec::new();
+        snapshot.members(false, &mut members);
+        let order = [Dest::Settings, Dest::Search, Dest::Libraries, Dest::Home];
+        assert_eq!(members.iter().map(|m| m.elem).collect::<Vec<_>>(),
+            order.iter().map(|d| item_key(*d)).chain([ACCOUNT_KEY]).collect::<Vec<_>>());
+        for (i, m) in members.iter().take(4).enumerate() {
+            assert_eq!(m.target, widgets::rail_item_rect(i, 4), "four items re-centre in the band");
+        }
+        assert_eq!(snapshot.control(item_key(Dest::Settings)), Some(Control::Item(Dest::Settings)));
+        assert_eq!(snapshot.control(item_key(Dest::Random)), None, "a hidden item is not on the rail");
+        assert_eq!(snapshot.slot_of(Dest::Libraries), Some(2), "the popover hangs from Libraries where it now stands");
+        snapshot.set_order(rail_order(&UiPrefs::default()));
+        snapshot.refresh(&crate::ui::fixture::FixtureMeasure, directory.view());
+        snapshot.members(false, &mut members);
+        assert_eq!(members.iter().map(|m| m.elem).collect::<Vec<_>>(),
+            default.iter().map(|d| item_key(*d)).chain([ACCOUNT_KEY]).collect::<Vec<_>>(), "back to Litefin's order");
+    }
+
+    /// Initial Sidebar Focus names its destination; the current page's item is the default.
+    #[test]
+    fn initial_sidebar_focus_names_a_destination() {
+        use crate::catalog::session::{SidebarFocus, UiPrefs};
+        assert_eq!(entry_dest(&UiPrefs::default()), None);
+        let named = |f| entry_dest(&UiPrefs { sidebar_focus: f, ..Default::default() });
+        assert_eq!(SidebarFocus::LADDER.map(named), [None, Some(Dest::Home), Some(Dest::Favorites), Some(Dest::Search),
+            Some(Dest::Random), Some(Dest::Settings)]);
     }
 
     #[test]

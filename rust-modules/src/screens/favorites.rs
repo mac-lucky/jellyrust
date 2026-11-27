@@ -300,7 +300,7 @@ impl FavoritesScreen {
             Tile::Media(m) if r.kind == Favorite::Episodes => (Art::Still(Some(tile_facts::of(m))), m.resume_frac(), TileLabel::default()),
             Tile::Media(m) => (Art::Poster(Some(tile_facts::of(m))), m.resume_frac(), TileLabel::default()),
             Tile::Person { sid, name, thumb, kind, .. } => (Art::Person { sid: sid.raw(), key: thumb, res: (CARD_W as i32, CARD_H as i32) },
-                None, TileLabel::titled(name, kind)),
+                None, person_words(name, kind)),
         };
         if focused {
             let label = label.revealed(r.motion.band_reveal()).settling(r.motion.settle_lag(r.elems.len(), col, &sty));
@@ -314,6 +314,12 @@ impl FavoritesScreen {
                 clip: Rect::FULL, hover: Hover::Focus, activate: Activate::Press });
         }
     }
+}
+
+/// A favourite person's card words, the name over the kind of credit, worded by the card settings
+/// every card wears (`TileLabel::dressed`); a film's or an episode's card names itself.
+fn person_words(name: &str, kind: &str) -> TileLabel {
+    TileLabel::titled(name, kind).dressed(tile_facts::look())
 }
 
 impl<H: ContentLike> Machine<H> for FavoritesScreen {
@@ -555,6 +561,19 @@ mod tests {
         // Litefin's box runs to 40 from the right edge; its centred text stays inside the safe
         // area (the fit test below holds it there).
         assert!(NOTICE.x >= crate::ui::consts::SAFE.x && NOTICE.y >= crate::ui::consts::SAFE.y);
+    }
+
+    /// A person's card wears the card settings the films above it wear (look-settings slice).
+    #[test]
+    fn a_favourite_persons_card_wears_the_card_settings() {
+        use crate::catalog::session::{CardLabels, UiPrefs};
+        let words = |l: TileLabel| (l.title.map(|c| c.into_string().unwrap()), l.caption.map(|c| c.into_string().unwrap()), l.marquee);
+        assert_eq!(words(person_words("Ian Hubert", "Director")), (Some("Ian Hubert".into()), Some("Director".into()), true));
+        tile_facts::publish(&UiPrefs { card_labels: CardLabels::TitleOnly, loop_text_off: true, ..Default::default() });
+        assert_eq!(words(person_words("Ian Hubert", "Director")), (Some("Ian Hubert".into()), None, false));
+        tile_facts::publish(&UiPrefs { card_labels: CardLabels::Hidden, ..Default::default() });
+        assert_eq!(words(person_words("Ian Hubert", "Director")), (None, None, true));
+        tile_facts::publish(&UiPrefs::default());
     }
 
     /// The focused row rests 40 below the top, the first one at the top of the page, and the page
