@@ -72,6 +72,9 @@ pub(crate) enum AppFx {
     /// (`app::bridge`) and answered on `reply`, which the page polls each tick. The page holds no
     /// key; the worker reads it from `seerr::store`.
     Seerr { reply: std::sync::mpsc::Sender<Result<crate::seerr::Summary, crate::seerr::SeerrError>> },
+    /// mdblist slice: Settings > Plugins > MDBList's Test connection, the same road as Seerr's: the
+    /// kept key checked on a worker (`app::bridge`), answered on `reply`.
+    MdbList { reply: std::sync::mpsc::Sender<Result<crate::mdblist::Account, crate::mdblist::MdbError>> },
 }
 
 /// **What the Jellyfin sign-in screen asks for.** Every network step runs on a worker

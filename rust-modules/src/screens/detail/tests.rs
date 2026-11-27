@@ -140,6 +140,7 @@ fn bare(_guard: &nj_base::testlock::Serial, sid: ServerId, rk: &str) -> DetailSc
         layout_pinned: std::cell::Cell::new(false),
         spot_facts: SpotFacts::default(),
         prefs: Default::default(),
+        mdb_row: std::cell::Cell::new(None),
     };
     screen.sync_keys(test_store().view());
     screen
@@ -3956,6 +3957,75 @@ fn the_column_and_table_follow_the_details_tab() {
     assert_eq!(labels(RichMetadata::GenresOnly), [msg::details_genres()]);
     assert!(labels(RichMetadata::None).is_empty());
     assert_eq!(about::block_h(&d, RichMetadata::None), 0.0, "an empty table takes no room");
+    clear();
+    drop(guard);
+}
+
+// ---- mdblist slice: MDBList's ratings row ----
+
+/// MDBList is asked about a movie or a series as itself and an episode or a season as its
+/// series; a collection or an item without a server asks nothing.
+#[test]
+fn mdblist_asks_a_title_as_itself_and_an_episode_as_its_series() {
+    let sid = ServerId::from_raw(3);
+    let of = |kind: &str| Detail { sid, rk: "500".into(), show_rk: "200".into(), kind: kind.into(), ..Default::default() };
+    let subject = |rk: &str| Some(crate::mdblist::Subject { sid, rk: rk.into() });
+    assert_eq!(mdb_subject(&of("movie")), subject("500"));
+    assert_eq!(mdb_subject(&of("show")), subject("500"));
+    assert_eq!(mdb_subject(&of("episode")), subject("200"));
+    assert_eq!(mdb_subject(&of("season")), subject("200"));
+    assert_eq!(mdb_subject(&of("collection")), None);
+    assert_eq!(mdb_subject(&Detail { sid: ServerId::UNSET, ..of("movie") }), None);
+    assert_eq!(mdb_subject(&Detail { show_rk: String::new(), ..of("episode") }), None);
+}
+
+/// **The room is held from the first layout, so the answer lands without moving anything**:
+/// with MDBList on and the title asked, the hero holds every line the row may take under the tech
+/// pills before the answer exists, and the chain is identical once the ratings land. Off, the
+/// chain is today's exactly; on the next visit the room is the lines the answer takes, a title
+/// MDBList answered with no rating holds none, and Score Visibility hiding the scores holds none.
+#[test]
+fn the_mdblist_row_is_held_ahead_so_its_answer_moves_nothing() {
+    use crate::appkit::mdb_ratings::{block_h, MAX_LINES};
+    use crate::mdblist::{store::{self, Stored}, Mark, Score, Subject};
+    let sid = ServerId::from_raw(3);
+    let d = Detail { sid, rk: "105".into(), kind: "movie".into(), title: "Tears".into(), year: 2012, dur_ms: 734_000,
+        part: "/p".into(), video_resolution: "1080".into(), summary: "Short.".into(), ..Default::default() };
+    let guard = install(d.clone());
+    let measure = crate::ui::fixture::FixtureMeasure;
+    let off = bare(&guard, sid, "105").compute_hero_chain(Some(&d), &measure);
+    assert_eq!(off.ratings_h, 0.0, "MDBList off: no row");
+    store::set(Stored { enabled: true, api_key: "sample-mdblist-key".into(), hero_off: false });
+    let subject = Subject { sid, rk: "105".into() };
+    crate::mdblist::cache::seed_for_test(&subject, None);
+    let screen = bare(&guard, sid, "105");
+    let asked = screen.compute_hero_chain(Some(&d), &measure);
+    assert_eq!(asked.ratings_h, block_h(MAX_LINES), "asked and unanswered: every line is held");
+    assert!(asked.btn_y >= asked.ratings_y + asked.ratings_h && asked.btn_y > off.btn_y,
+        "the actions sit under the held room from the first layout");
+    let one = vec![Mark { source: "imdb".into(), score: Score::Tenths(71) }];
+    crate::mdblist::cache::seed_for_test(&subject, Some(one));
+    assert_eq!(screen.compute_hero_chain(Some(&d), &measure), asked, "the answer landing moves nothing");
+    assert_eq!(bare(&guard, sid, "105").compute_hero_chain(Some(&d), &measure).ratings_h, block_h(1),
+        "the next visit holds the one line the answer takes");
+    let empty = Subject { sid, rk: "106".into() };
+    crate::mdblist::cache::seed_for_test(&empty, Some(Vec::new()));
+    let unrated = Detail { rk: "106".into(), ..d.clone() };
+    assert_eq!(bare(&guard, sid, "106").compute_hero_chain(Some(&unrated), &measure).ratings_h, 0.0, "no rating: no row");
+    let mut mystery = bare(&guard, sid, "105");
+    mystery.prefs.score_visibility = crate::catalog::session::ScoreVisibility::Mystery;
+    assert_eq!(mystery.compute_hero_chain(Some(&d), &measure).ratings_h, 0.0, "scores hidden: no row");
+    // Watched only: marking the title unwatched on the page hides the drawn marks with Jellyfin's own
+    let mut watched_only = bare(&guard, sid, "105");
+    watched_only.prefs.score_visibility = crate::catalog::session::ScoreVisibility::Watched;
+    let seen = Detail { watched: true, ..d.clone() };
+    assert!(watched_only.compute_hero_chain(Some(&seen), &measure).ratings_h > 0.0, "watched: the row is held");
+    assert!(watched_only.mdb_marks_shown(&seen).is_some(), "watched: the marks draw");
+    let unseen = Detail { watched: false, ..seen.clone() };
+    assert!(watched_only.mdb_marks_shown(&unseen).is_none(), "marked unwatched on the page: the marks go");
+    assert_eq!(watched_only.compute_hero_chain(Some(&unseen), &measure).ratings_h, block_h(1), "and the held room stays");
+    store::set(Stored::default());
+    assert_eq!(bare(&guard, sid, "105").compute_hero_chain(Some(&d), &measure), off, "switched off: today's chain");
     clear();
     drop(guard);
 }

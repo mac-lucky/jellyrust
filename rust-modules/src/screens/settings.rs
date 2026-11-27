@@ -474,6 +474,7 @@ fn mount_page(
         SettingsPage::RootBack => Box::new(super::root_back::RootBackPage::new(entry)),
         SettingsPage::Libraries(list) => Box::new(super::preferences::LibraryPage::new(entry, list)),
         SettingsPage::Seerr => Box::new(super::seerr::SeerrPage::new(entry)),
+        SettingsPage::MdbList => Box::new(super::mdblist::MdbListPage::new(entry)),
     }
 }
 
@@ -529,6 +530,9 @@ fn mount_page(
 ///  * `SeerrPage` (Plugins > Seerr) -> its `State`: the selected row's key, the switch, the
 ///    address, the key's LENGTH (never its text), the draft being typed (the key's by length and
 ///    caret) and where the connection check stands.
+///  * `MdbListPage` (Plugins > MDBList) -> its `State`: the selected row's key, the switch, the
+///    key's LENGTH (never its text), the hero switch, the draft's length and caret, and where the
+///    connection check stands.
 ///
 /// The `DocumentPage` bullet is why this doc used to be worth distrusting and is worth reading now. It
 /// said the finer half "rides in through each body's own `state().hash()`" and stopped there,
@@ -1260,6 +1264,8 @@ enum RowId {
     AccountRetry,
     /// Plugins: the Seerr connection's door and status.
     Seerr,
+    /// mdblist slice - Plugins: the MDBList connection's door and status.
+    MdbList,
 }
 
 /// The first key of the per-server switches: past every fixed [`RowId`] key.
@@ -1282,6 +1288,7 @@ impl FormId for RowId {
             RowId::RootBack => 10,
             RowId::AccountRetry => 11,
             RowId::Seerr => 12,
+            RowId::MdbList => 13,
             // the bases; `category_form` adds the position (`item_keyed`)
             RowId::Plaintext(_) => PLAINTEXT_KEY_BASE,
             RowId::Ui(_) => UI_KEY_BASE,
@@ -1330,6 +1337,7 @@ fn opener_key(page: SettingsPage) -> Option<u32> {
         },
         SettingsPage::Libraries(list) => ACCOUNT_KEY_BASE + 100 + list as u32,
         SettingsPage::Seerr => RowId::Seerr.key().0,
+        SettingsPage::MdbList => RowId::MdbList.key().0,
     })
 }
 
@@ -1393,6 +1401,8 @@ struct CategoryInputs {
     account_retry: bool,
     /// Plugins: the Seerr row's switch state and status line.
     seerr: super::seerr::Card,
+    /// mdblist slice - Plugins: the MDBList row's switch state and status line.
+    mdblist: super::mdblist::Card,
 }
 
 /// **Unencrypted connections**: one input per server the signed-in account answered the
@@ -1488,6 +1498,7 @@ fn category_inputs(sess: &crate::catalog::session::Session, directory: crate::st
         account: Vec::new(),
         account_retry: false,
         seerr: super::seerr::Card::live(),
+        mdblist: super::mdblist::Card::live(),
     }
 }
 
@@ -1550,6 +1561,9 @@ fn category_form(category: SettingsCategory, inputs: &CategoryInputs) -> Form<Ro
         C::Plugins => {
             main = main.item(RowId::Seerr, RowKind::Nav(SettingsPage::Seerr), Action::Door,
                 door(msg::settings_seerr_title(), &inputs.seerr.line).toggle(inputs.seerr.on));
+            // mdblist slice: beside Seerr's, Litefin's MDBList Ratings plugin
+            main = main.item(RowId::MdbList, RowKind::Nav(SettingsPage::MdbList), Action::Door,
+                door(msg::settings_mdblist_title(), &inputs.mdblist.line).toggle(inputs.mdblist.on));
         }
         C::Layout | C::Sidebar | C::Osd | C::Player | C::Subtitles | C::Performance | C::Libraries => {}
     }
@@ -1592,6 +1606,8 @@ pub(crate) struct CategoryPage {
     grant_seen: u64,
     /// `seerr::store::revision` as last read - a connection check landing rebuilds the Seerr card.
     seerr_seen: u64,
+    /// `mdblist::store::revision` as last read, for the MDBList card the same way.
+    mdblist_seen: u64,
     /// The rows this page keeps in the Jellyfin account (Home, Details): their load and the
     /// snapshot the pickers they open start from.
     account: super::preferences::AccountRows,
@@ -1668,6 +1684,7 @@ impl CategoryPage {
             alert: PlaintextAlert::new(ALERT_GROUP, super::registry::ALERT, super::registry::ALERT + 1),
             grant_seen: crate::catalog::grant::revision(),
             seerr_seen: crate::seerr::store::revision(),
+            mdblist_seen: crate::mdblist::store::revision(),
             account: super::preferences::AccountRows::new(category),
             state: CategoryState {
                 category,
@@ -1868,6 +1885,11 @@ impl Machine<InnerHost> for CategoryPage {
                 let seerr = crate::seerr::store::revision();
                 if seerr != self.seerr_seen {
                     self.seerr_seen = seerr;
+                    landed |= self.category == SettingsCategory::Plugins;
+                }
+                let mdblist = crate::mdblist::store::revision();
+                if mdblist != self.mdblist_seen {
+                    self.mdblist_seen = mdblist;
                     landed |= self.category == SettingsCategory::Plugins;
                 }
                 if self.alert.is_open() && !self.alert.subject().is_some_and(|m|

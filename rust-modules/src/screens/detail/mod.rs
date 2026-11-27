@@ -221,6 +221,12 @@ pub(crate) struct DetailScreen {
     /// Litefin's Details tab as it stood when this page was built (`catalog::session::UiPrefs`): a
     /// Settings change shows on the next page opened. Configuration, not logical state.
     prefs: crate::catalog::session::UiPrefs,
+    /// mdblist slice: how many lines of MDBList's ratings the hero holds, for the item keyed by
+    /// the hash beside it. Decided once, when that item's detail first lays out (the most lines
+    /// while MDBList is asked and not answered yet, the lines an answer takes once it has), so an
+    /// answer landing later fills the room without moving the actions under it (`screens/CLAUDE.md`,
+    /// a landing must not move ground). Render state, never hashed.
+    mdb_row: Cell<Option<(u64, usize)>>,
 }
 
 /// Snapshot of every metadata-dependent read [`DetailScreen::spot`] needs, taken while a real
@@ -402,7 +408,41 @@ impl DetailScreen {
             layout_pinned: Cell::new(false),
             spot_facts: SpotFacts::default(),
             prefs: crate::catalog::session::peek().ui_prefs.clone(),
+            mdb_row: Cell::new(None),
         }
+    }
+
+    /// mdblist slice: how many lines of MDBList's ratings this item's hero holds
+    /// ([`Self::mdb_row`]): none while MDBList is off, failed or has no rating for it; every line
+    /// the row may take while it is asked; the lines the answer takes once it is in. Score
+    /// Visibility hiding the scores holds none, as Litefin's `shouldShowScore` hides the row.
+    fn mdb_lines(&self, d: &Detail, measure: &dyn nj_machine::machine::Measure) -> usize {
+        use crate::mdblist::cache::Lookup;
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        (d.sid.raw(), d.rk.as_str()).hash(&mut h);
+        let key = h.finish();
+        if let Some((_, lines)) = self.mdb_row.get().filter(|(k, _)| *k == key) {
+            return lines;
+        }
+        let lookup = mdb_subject(d).filter(|_| self.prefs.score_visibility.shows(d.watched))
+            .map_or(Lookup::Off, |s| crate::mdblist::cache::lookup(&s));
+        let lines = match lookup {
+            Lookup::Pending => crate::appkit::mdb_ratings::MAX_LINES,
+            other => crate::appkit::mdb_ratings::lines(other.marks(), crate::ui::detail_layout::INFO_W, measure),
+        };
+        self.mdb_row.set(Some((key, lines)));
+        lines
+    }
+
+    /// mdblist slice: the marks the held row draws on this frame. Score Visibility is read every
+    /// frame, as Jellyfin's own scores read it, so marking the title watched or unwatched on the
+    /// page hides or shows both together; the held room stays, so nothing moves.
+    fn mdb_marks_shown(&self, d: &Detail) -> Option<std::sync::Arc<[crate::mdblist::Mark]>> {
+        if !self.prefs.score_visibility.shows(d.watched) {
+            return None;
+        }
+        mdb_subject(d).and_then(|s| crate::mdblist::cache::marks(&s))
     }
 
     /// The More Like This row's cards; none with Hide More Like This.
@@ -763,6 +803,7 @@ impl DetailScreen {
             tagline: d.is_some_and(|d| !d.tagline.is_empty()),
             overview_h,
             more: d.is_some() && (self.prefs.always_show_more || cut),
+            ratings_h: crate::appkit::mdb_ratings::block_h(d.map_or(0, |d| self.mdb_lines(d, measure))),
             poster_h: shape.h(),
         })
     }
@@ -786,7 +827,9 @@ impl DetailScreen {
                 return c;
             }
         }
-        let stamp = LayoutStamp::of(d);
+        let mut stamp = LayoutStamp::of(d);
+        // mdblist slice: the lines held for MDBList's ratings, 0 to MAX_LINES, in bits 2 and 3
+        stamp.flags |= (self.mdb_lines(d, measure) as u8 & 3) << 2;
         if let Some(c) = self.layout.get() {
             if c.stamp == stamp {
                 return c;
@@ -2502,6 +2545,12 @@ impl DetailScreen {
             let runs = hero::meta_runs(d, ends_at.as_deref(), &SCORE_ART, &self.prefs);
             hero::draw_meta(prose, &runs, lay::INFO_X, chain.meta_cy(), lay::INFO_R, measure);
             hero::draw_pills(prose, &self.tech_pills(d), lay::INFO_X, chain.pills_cy(), lay::INFO_R, measure);
+            // mdblist slice: the row is held from the first layout; it fills when the answer lands
+            if chain.ratings_h > 0.0 {
+                if let Some(marks) = self.mdb_marks_shown(d) {
+                    crate::appkit::mdb_ratings::draw_row(prose, &marks, lay::INFO_X, chain.ratings_y, lay::INFO_R, measure);
+                }
+            }
         }
         // Full-trailer mode takes the action row with the rest of the page: the transport drawn
         // over the top (`trailer::Transport::draw`) is the only control that state has. The row
@@ -2794,6 +2843,18 @@ mod rating_scale_tests {
         assert_eq!(score(RatingArt::Imdb, 7.4), "7.4");
         assert_eq!(score(RatingArt::TomatoFresh, 10.0), "100%");
     }
+}
+
+/// mdblist slice: what MDBList is asked about for `d`: a movie or a series as itself, an episode or
+/// a season as its series (`mdblist::cache`). A collection, or an item no server holds, asks
+/// nothing.
+fn mdb_subject(d: &Detail) -> Option<crate::mdblist::Subject> {
+    let rk = match d.kind.as_str() {
+        "movie" | "show" => d.rk.as_str(),
+        "episode" | "season" => d.show_rk.as_str(),
+        _ => return None,
+    };
+    (d.sid.is_set() && !rk.is_empty()).then(|| crate::mdblist::Subject { sid: d.sid, rk: rk.to_owned() })
 }
 
 /// The detail page's score vocabulary, for the meta row.

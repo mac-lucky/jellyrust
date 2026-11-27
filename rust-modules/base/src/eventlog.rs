@@ -35,9 +35,9 @@ pub mod ring;
 ///
 /// Jellyfin's one query credential, `ApiKey=` (appended last by `jf::url::with_api_key`, the same
 /// shape), is covered the same way, and so is the Seerr key's header line (`X-Api-Key: `), which
-/// no call site logs.
+/// no call site logs, and MDBList's query key (`apikey=`, appended last by `mdblist::client`).
 pub fn redact_tokens(m: &str) -> std::borrow::Cow<'_, str> {
-    const KEYS: [&str; 3] = ["X-Plex-Token=", "ApiKey=", "X-Api-Key: "];
+    const KEYS: [&str; 4] = ["X-Plex-Token=", "ApiKey=", "X-Api-Key: ", "apikey="];
     if !KEYS.iter().any(|k| m.contains(k)) {
         return std::borrow::Cow::Borrowed(m);
     }
@@ -178,6 +178,18 @@ mod redact_tests {
         let out = redact_tokens("seerr: headers Accept: application/json X-Api-Key: SEERRSECRET X-Api-User: 7");
         assert!(!out.contains("SEERRSECRET"), "{out}");
         assert!(out.contains("X-Api-Key: <redacted>") && out.contains("X-Api-User: 7"), "{out}");
+    }
+
+    /// mdblist slice: MDBList's key rides the query as `apikey=`; a URL carrying it, were one ever
+    /// logged, keeps its path and loses the key, through the backstop and the full local pass.
+    #[test]
+    fn an_mdblist_key_in_a_url_does_not_survive() {
+        let url = "GET https://api.mdblist.com/imdb/movie/tt0073195/?apikey=MDBSECRET";
+        for out in [redact_tokens(url).into_owned(), super::scrub::scrub_local_with(url, &[])] {
+            assert!(!out.contains("MDBSECRET"), "{out}");
+            assert!(out.contains("/imdb/movie/tt0073195/") && out.contains("apikey=<redacted>"), "{out}");
+        }
+        assert!(!redact_tokens("/user?apikey=MDBSECRET&x=1").contains("MDBSECRET"));
     }
 
     /// More than one occurrence on one line (two URLs logged together).

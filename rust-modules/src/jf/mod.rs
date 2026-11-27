@@ -37,6 +37,8 @@ pub(crate) mod trickplay;
 pub(crate) mod url;
 
 pub use api::{Jf, JfPage, JfSearch, JfShelf, SEARCH_GROUPS};
+/// mdblist slice: an item's type and provider ids, what MDBList is asked by (`mdblist::cache`).
+pub(crate) use api::ItemIds;
 
 #[cfg(test)]
 pub(crate) mod live_tests;

@@ -132,6 +132,7 @@ fn bare(sid: ServerId, rk: &str) -> DetailScreen {
         layout_pinned: std::cell::Cell::new(false),
         spot_facts: SpotFacts::default(),
         prefs: Default::default(),
+        mdb_row: std::cell::Cell::new(None),
     };
     screen.sync_keys(test_store().view());
     screen

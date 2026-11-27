@@ -458,6 +458,13 @@ impl HomeScreen {
         !self.prefs.hero_carousel_off
     }
 
+    /// mdblist slice: what `tick` asks MDBList about: the slide on screen and never one ahead of it
+    /// (MDBList counts every request against a daily limit), only while the page is uncovered with
+    /// its art in view and only when that slide would draw the answer ([`hero_mdb_shown`]).
+    fn hero_mdb_ask(&self, slide: Option<&PmsMovie>, art_on_screen: bool) -> Option<crate::mdblist::Subject> {
+        slide.filter(|_| art_on_screen && !self.covered).and_then(|item| hero_mdb_shown(item, &self.prefs))
+    }
+
     /// Carousel Switch Timer, in seconds.
     fn auto_s(&self) -> f32 {
         f32::from(self.prefs.hero_interval.0)
@@ -1220,6 +1227,11 @@ impl HomeScreen {
         let art_on_screen = self.page_y() < HERO_ART_END;
         self.backdrop.update(selected, outgoing, self.carousel.as_ref(), art_on_screen, dt);
         self.prefetch(view);
+        // mdblist slice: the slide on screen asks MDBList for its ratings; the answer lands in its
+        // meta line
+        if let Some(subject) = self.hero_mdb_ask(selected.map(|h| h.item), art_on_screen) {
+            let _ = crate::mdblist::cache::lookup(&subject);
+        }
         // Ken Burns: the slide on screen grows for its first `ZOOM_S` seconds, while the page is
         // uncovered and its art in view; never under the screenshot pin, which wants a still frame.
         // With several slides and a switch timer shorter than `ZOOM_S` every flip restarts it
@@ -1526,13 +1538,17 @@ impl HomeScreen {
         let Some(hero) = self.selected_hero(view) else {
             return;
         };
+        // mdblist slice: each slide's MDBList ratings as they stand, asked for in `tick`
+        let mdb = |item: &PmsMovie| hero_mdb_marks(item, &self.prefs);
         match (self.crossfade(), self.outgoing_hero(view)) {
             (Some(t), Some(old)) => {
                 let text = self.prefs.hero_text_titles;
-                hero_content(old.item, display_source(old.source), text, p.alpha(1.0 - t).translate(0.0, HERO_TEXT_RISE * t), measure);
-                hero_content(hero.item, display_source(hero.source), text, p.alpha(t).translate(0.0, HERO_TEXT_RISE * (1.0 - t)), measure);
+                hero_content(old.item, display_source(old.source), text, mdb(old.item).as_deref(),
+                    p.alpha(1.0 - t).translate(0.0, HERO_TEXT_RISE * t), measure);
+                hero_content(hero.item, display_source(hero.source), text, mdb(hero.item).as_deref(),
+                    p.alpha(t).translate(0.0, HERO_TEXT_RISE * (1.0 - t)), measure);
             }
-            _ => hero_content(hero.item, display_source(hero.source), self.prefs.hero_text_titles, p, measure),
+            _ => hero_content(hero.item, display_source(hero.source), self.prefs.hero_text_titles, mdb(hero.item).as_deref(), p, measure),
         }
         if view.hero_count() > 1 {
             PageDots::new(view.hero_count())
@@ -2736,7 +2752,8 @@ fn meta_source_flow(
     dx
 }
 /// The `· shared by` run after the meta line in its line box at `top`, for a borrowed hero.
-fn draw_meta_source(p: Painter, source: &str, x: f32, top: f32, base_w: f32, measure: &dyn Measure) {
+/// Returns where the line ends after it (`base_w` without a source).
+fn draw_meta_source(p: Painter, source: &str, x: f32, top: f32, base_w: f32, measure: &dyn Measure) -> f32 {
     meta_source_flow(base_w, source, |text, dx, budget, size, bold, ink| {
         let elided = nj_gfx::text::elide_by(text, budget, false, |t| {
             measure.width_str(t, size, bold != 0)
@@ -2749,7 +2766,7 @@ fn draw_meta_source(p: Painter, source: &str, x: f32, top: f32, base_w: f32, mea
             label = label.bold();
         }
         label.draw(p, Rect::new(x + dx, top, budget, META_LH))
-    });
+    })
 }
 /// One item of the hero's meta line.
 #[derive(Debug, PartialEq)]
@@ -2788,14 +2805,14 @@ fn meta_runs(hero: &PmsMovie) -> Vec<MetaItem> {
     runs
 }
 
-/// Draw the meta line in its line box at `top`; returns the width it took.
-fn draw_meta(p: Painter, hero: &PmsMovie, x: f32, top: f32, measure: &dyn Measure) -> f32 {
+/// Draw meta items `runs` in their line box at `top`; returns the width they took.
+fn draw_meta(p: Painter, runs: &[MetaItem], x: f32, top: f32, measure: &dyn Measure) -> f32 {
     let (sz, badge_sz) = (theme::size::lf::S21, theme::size::lf::S18);
     let text = |cs: &CString, at: f32| {
         Label::new(cs.as_ptr(), sz, theme::home_lf::META_INK).draw(p, Rect::new(at, top, f32::INFINITY, META_LH))
     };
     let mut dx = 0.0;
-    for (i, run) in meta_runs(hero).iter().enumerate() {
+    for (i, run) in runs.iter().enumerate() {
         if i > 0 {
             dx += META_ITEM_GAP;
         }
@@ -2825,9 +2842,62 @@ fn draw_meta(p: Painter, hero: &PmsMovie, x: f32, top: f32, measure: &dyn Measur
     dx
 }
 
+/// mdblist slice: what MDBList is asked about for a hero slide: a movie or a series as itself, an
+/// episode as its series (the pool holds movies and series, `jf::api` `hero_query`).
+fn hero_mdb_subject(item: &PmsMovie) -> Option<crate::mdblist::Subject> {
+    let rk = match item.kind {
+        0 | 1 => item.rk.as_str(),
+        3 => item.show_rk.as_str(),
+        _ => return None,
+    };
+    (item.sid.is_set() && !rk.is_empty()).then(|| crate::mdblist::Subject { sid: item.sid, rk: rk.to_owned() })
+}
+
+/// mdblist slice: whose MDBList ratings `item`'s slide draws: none while the hero's MDBList is off
+/// (`mdblist::store::on_hero`) or Score Visibility hides the slide's scores (Litefin's hero reads
+/// `shouldShowScore` too), so such a slide asks nothing either.
+fn hero_mdb_shown(item: &PmsMovie, prefs: &crate::catalog::session::UiPrefs) -> Option<crate::mdblist::Subject> {
+    if !crate::mdblist::store::on_hero() || !prefs.score_visibility.shows(item.watched) {
+        return None;
+    }
+    hero_mdb_subject(item)
+}
+
+/// mdblist slice: a slide's MDBList ratings as they stand: `None` when the slide shows none
+/// ([`hero_mdb_shown`]), empty while unanswered or when MDBList has none for it.
+fn hero_mdb_marks(item: &PmsMovie, prefs: &crate::catalog::session::UiPrefs) -> Option<std::sync::Arc<[crate::mdblist::Mark]>> {
+    let subject = hero_mdb_shown(item, prefs)?;
+    Some(crate::mdblist::cache::marks(&subject).unwrap_or_else(|| std::sync::Arc::from([])))
+}
+
+/// The meta line in its line box at `top`: the facts ([`meta_runs`]), then the shared-by run
+/// for a borrowed slide. With MDBList's ratings on the slide (`mdb`, [`hero_mdb_marks`]) the
+/// community score goes last, after the shared-by run, and the ratings take its place once they
+/// are in (Litefin's `HeroCarousel._renderMetaHtml` drops the star for them), so an answer landing
+/// changes that last slot alone. Returns where the shared-by run starts and where the line ends.
+fn draw_meta_line(p: Painter, hero: &PmsMovie, source: &str, mdb: Option<&[crate::mdblist::Mark]>, top: f32, measure: &dyn Measure) -> (f32, f32) {
+    let mut runs = meta_runs(hero);
+    let star = mdb.and_then(|_| runs.pop_if(|run| matches!(run, MetaItem::Star(_))));
+    let facts_w = draw_meta(p, &runs, TEXT_X, top, measure);
+    let mut end = draw_meta_source(p, source, TEXT_X, top, facts_w, measure);
+    if let Some(marks) = mdb {
+        let at = if end > 0.0 { end + META_ITEM_GAP } else { 0.0 };
+        let w = if marks.is_empty() {
+            star.map_or(0.0, |star| draw_meta(p, &[star], TEXT_X + at, top, measure))
+        } else {
+            crate::appkit::mdb_ratings::draw_pills(p, marks, TEXT_X + at, top, META_LH, TEXT_X + SYN_W, measure)
+        };
+        if w > 0.0 {
+            end = at + w;
+        }
+    }
+    (facts_w, end)
+}
+
 /// One slide's content block, bottom-anchored at `landing_hero::TEXT_BOTTOM`: the logo box (the
-/// clearLogo, else the title), the meta line, the synopsis.
-fn hero_content(hero: &PmsMovie, source: &str, text_title: bool, p: Painter, measure: &dyn Measure) {
+/// clearLogo, else the title), the meta line ([`draw_meta_line`], with MDBList's ratings when the
+/// slide shows them), the synopsis.
+fn hero_content(hero: &PmsMovie, source: &str, text_title: bool, mdb: Option<&[crate::mdblist::Mark]>, p: Painter, measure: &dyn Measure) {
     let episode = hero.kind == 3;
     let title = if episode && !hero.show_title.is_empty() {
         &hero.show_title
@@ -2847,10 +2917,7 @@ fn hero_content(hero: &PmsMovie, source: &str, text_title: bool, p: Painter, mea
         .text_only(text_title)
         .draw(p, Rect::new(TEXT_X, top, LOGO_W, LOGO_H), measure);
     let meta_top = top + LOGO_H + LOGO_GAP;
-    let meta_w = draw_meta(p, hero, TEXT_X, meta_top, measure);
-    if !source.is_empty() {
-        draw_meta_source(p, source, TEXT_X, meta_top, meta_w, measure);
-    }
+    draw_meta_line(p, hero, source, mdb, meta_top, measure);
     if lines > 0 {
         let syn_top = meta_top + META_LH + META_GAP;
         synopsis.draw(p, Rect::new(TEXT_X, line_cap_top(syn_top, SYN_LH, theme::size::lf::S20, measure), SYN_W, 0.0));

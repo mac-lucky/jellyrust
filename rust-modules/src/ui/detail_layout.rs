@@ -115,6 +115,8 @@ pub(crate) struct HeroInput {
     pub(crate) overview_h: f32,
     /// Whether the Show more pill is drawn.
     pub(crate) more: bool,
+    /// mdblist slice: the height held for MDBList's ratings under the tech pills, 0 for none.
+    pub(crate) ratings_h: f32,
     pub(crate) poster_h: f32,
 }
 
@@ -125,6 +127,9 @@ pub(crate) struct HeroChain {
     pub(crate) episode_y: f32,
     pub(crate) meta_y: f32,
     pub(crate) pills_y: f32,
+    /// mdblist slice: the ratings block's top and the height held for it (0 for none).
+    pub(crate) ratings_y: f32,
+    pub(crate) ratings_h: f32,
     pub(crate) btn_y: f32,
     pub(crate) tagline_y: f32,
     pub(crate) overview_y: f32,
@@ -169,6 +174,12 @@ pub(crate) fn split_chain(i: HeroInput) -> HeroChain {
     } else if i.meta {
         top -= META_GAP; // the actions row's 44 is the only air under the meta row
     }
+    // mdblist slice: MDBList's ratings under the tech pills (Litefin inserts its row after its
+    // tech row), the meta row's gap above them
+    let ratings_y = if i.ratings_h > 0.0 { top + META_GAP } else { top };
+    if i.ratings_h > 0.0 {
+        top = ratings_y + i.ratings_h;
+    }
     let btn_y = top + ACTIONS_GAP;
     top = btn_y + ACTION_D + ACTION_LABEL_BAND;
     let tagline_y = top;
@@ -182,7 +193,8 @@ pub(crate) fn split_chain(i: HeroInput) -> HeroChain {
         top = more_y + LfPlate::Chip { focused: false }.h();
     }
     let content_top = (SPLIT_TOP + i.poster_h).max(top) + SPLIT_BOTTOM;
-    HeroChain { title_y, original_y, episode_y, meta_y, pills_y, btn_y, tagline_y, overview_y, more_y, content_top, more: i.more }
+    HeroChain { title_y, original_y, episode_y, meta_y, pills_y, ratings_y, ratings_h: i.ratings_h, btn_y, tagline_y, overview_y, more_y,
+        content_top, more: i.more }
 }
 
 #[cfg(test)]
@@ -207,8 +219,24 @@ mod tests {
             tagline: true,
             overview_h: 3.0 * OVERVIEW_LEAD,
             more: true,
+            ratings_h: 0.0,
             poster_h: PosterShape::Portrait.h(),
         }
+    }
+
+    /// mdblist slice: MDBList's ratings sit a meta gap under the tech pills (or the meta row) and
+    /// push the actions down by exactly their height and that gap; without them nothing moves.
+    #[test]
+    fn the_ratings_row_sits_under_the_pills_and_costs_nothing_when_absent() {
+        let c = split_chain(full());
+        let r = split_chain(HeroInput { ratings_h: 40.0, ..full() });
+        assert_eq!((c.ratings_h, r.ratings_h), (0.0, 40.0));
+        assert_eq!(r.pills_y, c.pills_y);
+        assert_eq!(r.ratings_y, c.pills_y + LfPlate::Tech(PillTone::Plain).h() + META_GAP);
+        assert_eq!(r.btn_y - c.btn_y, META_GAP + 40.0);
+        assert_eq!(r.ratings_y + 40.0 + ACTIONS_GAP, r.btn_y);
+        let no_pills = split_chain(HeroInput { pills: false, ratings_h: 40.0, ..full() });
+        assert_eq!(no_pills.ratings_y, no_pills.meta_y + META_H + META_GAP, "under the meta row when there are no pills");
     }
 
     /// The split is Litefin's: poster at (160, 91), the column 40 to its right, and the column's

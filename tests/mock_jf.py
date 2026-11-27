@@ -152,6 +152,7 @@ def json_bytes(obj) -> bytes:
 # answers, so the two mocks cannot drift apart.
 
 DEMO = None  # the DemoJf `--demo` serves; None serves the synthetic library above
+PROVIDER_IDS = False  # `--provider-ids`: demo films and series carry the ids tests/mock_mdblist.py answers for
 TICKS_PER_MS = 10_000
 # Key blocks for what mock_pms keys by tag id, clear of its items (movies 101.., shows 201..,
 # seasons 2011.., episodes 2011001.., collections 50001..).
@@ -336,7 +337,7 @@ class DemoJf:
              "SortName": it.get("titleSort", it["title"]),
              "Type": JF_TYPE[kind], "ServerId": SERVER_ID, "IsFolder": kind in ("show", "season"),
              "Overview": it.get("summary", ""), "DateCreated": iso(it.get("addedAt", self.lib.now)),
-             "Genres": [g["tag"] for g in it.get("Genre", [])], "ProviderIds": {},
+             "Genres": [g["tag"] for g in it.get("Genre", [])], "ProviderIds": demo_provider_ids(rk, kind),
              "Studios": [{"Name": it["studio"]}] if it.get("studio") else [],
              "People": [self.credit(p, t) for t, key in (("Actor", "Role"), ("Director", "Director"),
                                                          ("Writer", "Writer")) for p in it.get(key, [])],
@@ -801,6 +802,20 @@ class Handler(BaseHTTPRequestHandler):
         self._send(204, b"")
 
 
+def demo_provider_ids(rk: int, kind: str) -> dict:
+    """A demo item's `ProviderIds`: none, unless `--provider-ids` asks for the ones
+    tests/mock_mdblist.py answers for. Those sit outside every real title's range (the ratingKey
+    plus 900000000): a film by IMDb's id and a series by TMDB's, so both of MDBList's lookups run;
+    a season or an episode carries none, as it asks as its series."""
+    if not PROVIDER_IDS:
+        return {}
+    if kind == "movie":
+        return {"Imdb": f"tt{900_000_000 + rk}"}
+    if kind == "show":
+        return {"Tmdb": str(900_000_000 + rk)}
+    return {}
+
+
 def serve(host: str, port: int, demo: bool = False):
     global DEMO
     server = ThreadingHTTPServer
@@ -821,10 +836,14 @@ def main():
     p.add_argument("--port", type=int, default=8096, help="0 picks a free one (printed)")
     p.add_argument("--demo", action="store_true",
                    help="serve the demo library with its artwork (make demo-library) instead of the synthetic one")
+    p.add_argument("--provider-ids", action="store_true",
+                   help="with --demo: give films an IMDb id and series a TMDB id that tests/mock_mdblist.py answers for")
     p.add_argument("--config", default="{}",
                    help='a JSON object merged into the user\'s configuration, e.g. \'{"DisplayMissingEpisodes": true}\'')
     args = p.parse_args()
     CONFIG.update(json.loads(args.config))
+    global PROVIDER_IDS
+    PROVIDER_IDS = args.provider_ids
     serve(args.host, args.port, args.demo)
 
 

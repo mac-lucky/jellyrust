@@ -442,6 +442,19 @@ pub(crate) fn arm_seerr() {
     nj_base::eventlog::log("seerr: this run's connection comes from a dev trigger, in memory only");
 }
 
+/// mdblist slice: `/tmp/nativejelly-mdblistkey=<key>`, with `/tmp/nativejelly-mdblist=<origin>` to
+/// dial a mock instead of MDBList: an MDBList connection for this run only, switched on, held in
+/// memory (`mdblist::store::set_memory_only`: nothing this run does writes or erases the kept one),
+/// so a shot can show the ratings against `tests/mock_mdblist.py`. Absent in shipping builds.
+pub(crate) fn arm_mdblist() {
+    let Some(api_key) = nj_base::devtrig::read("mdblistkey") else { return };
+    let origin = nj_base::devtrig::read("mdblist").and_then(|o| crate::catalog::Origin::parse(o.trim()));
+    crate::mdblist::store::set_memory_only(true);
+    crate::mdblist::store::set_dev_origin(origin);
+    crate::mdblist::store::set(crate::mdblist::store::Stored { enabled: true, api_key: api_key.trim().to_owned(), hero_off: false });
+    nj_base::eventlog::log("mdblist: this run's connection comes from a dev trigger, in memory only");
+}
+
 /// `/tmp/nativejelly-nobudget` — the frame budget's A/B CONTROL LEG (spec §8.1, phase 11).
 ///
 /// Present, admission is what it was before phase 11: the `Poster` quota of three per frame and

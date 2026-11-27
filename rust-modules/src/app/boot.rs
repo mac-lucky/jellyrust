@@ -903,6 +903,12 @@ pub(crate) unsafe fn construct(
         crate::seerr::store::load(&session);
         crate::dev::scenarios::arm_seerr();
     }
+    // mdblist slice: the MDBList connection (`mdblist::store`), read once; nothing is dialled here.
+    // dev: /tmp/nativejelly-mdblistkey=<key> (+ mdblist=<origin> for a mock) - this run only
+    if !controlled {
+        crate::mdblist::store::load(&session);
+        crate::dev::scenarios::arm_mdblist();
+    }
     let primary_binding = initial.as_ref().map(|initial| initial.primary_client);
     let activate_session = |bridge: &mut super::bridge::Bridge,
         pages: &mut crate::ui::dispatch::Dispatcher<super::bridge::AppHost>,

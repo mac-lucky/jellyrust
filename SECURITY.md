@@ -39,8 +39,11 @@ looking at:
   stays on. A host with no remembered key never takes this path (`net.rs`,
   `net::keypin`). The product path talks only to the Jellyfin server whose address you enter and,
   once you set it up in Settings > Plugins > Seerr, the Seerr server you enter there (and TMDB's
-  image host when that server does not pass images through, `docs/seerr.md`). The Seerr API key
-  follows the same rule as a Jellyfin token: over `http://` it is sent only where a token could be.
+  image host when that server does not pass images through, `docs/seerr.md`), and once you turn it
+  on in Settings > Plugins > MDBList, MDBList's API at `https://api.mdblist.com` (`docs/mdblist.md`).
+  The Seerr API key follows the same rule as a Jellyfin token: over `http://` it is sent only where
+  a token could be. The MDBList key rides MDBList's query string (`apikey=`) and goes only to that
+  https origin; the event log redacts it on any line that carries it.
   Over `http://`, your password, access token and everything JellyRust exchanges with that
   server travel without encryption, so enter `https://` for a server you reach over the internet.
   A token sent over plaintext to an origin the user did not enter, or to a server other than the
@@ -74,15 +77,15 @@ looking at:
 ## What this app does not have
 
 No account of its own, no server, no payment path, and no user-generated content. It signs in to
-**your** Jellyfin server and talks only to it, and to your Seerr server if you set one up
-(`docs/seerr.md`).
+**your** Jellyfin server and talks only to it, to your Seerr server if you set one up
+(`docs/seerr.md`) and to MDBList if you turn it on (`docs/mdblist.md`).
 
 **It has no telemetry.** JellyRust contains no crash-reporting, analytics or other reporting code:
 the Sentry and PostHog clients, the report queue and the consent screens inherited from Native Jelly
 were removed from this fork, and the package ships no crash-upload helper. A crash is written only
 to the local crash log on the television. The app never contacts plex.tv or Plex's metadata provider
 (`catalog/account.rs`, `catalog/discover.rs`). A build that sends anything to a host other than the
-Jellyfin server you entered, the Seerr server you entered and, for posters that server does not pass
-through, TMDB's image host, is a valid report, and a serious one. So is a Seerr API key reaching a
-log or a plain preference file. [PRIVACY.md](PRIVACY.md) is the
+Jellyfin server you entered, the Seerr server you entered, for posters that server does not pass
+through TMDB's image host, and, with MDBList on, `api.mdblist.com`, is a valid report, and a serious
+one. So is a Seerr or MDBList API key reaching a log or a plain preference file. [PRIVACY.md](PRIVACY.md) is the
 full account of what the app stores.

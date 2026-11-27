@@ -202,6 +202,8 @@ pub(crate) enum SettingsPage {
     Libraries(LibraryList),
     /// The Seerr connection (`screens::seerr`), pushed from the Plugins page.
     Seerr,
+    /// mdblist slice: the MDBList connection (`screens::mdblist`), pushed from the Plugins page.
+    MdbList,
 }
 
 /// Which list a [`SettingsPage::Libraries`] page edits. The number is hashed: append only.
@@ -270,6 +272,7 @@ impl SettingsPage {
             SettingsPage::Picker(kind) => kind.parent(),
             SettingsPage::Libraries(_) => SettingsPage::Category(C::Home),
             SettingsPage::Seerr => SettingsPage::Category(C::Plugins),
+            SettingsPage::MdbList => SettingsPage::Category(C::Plugins),
         })
     }
 
@@ -320,6 +323,7 @@ impl SettingsPage {
             "picker-hide-played-in-latest" => SettingsPage::Picker(PickerKind::HidePlayedInLatest),
             "picker-display-missing-episodes" => SettingsPage::Picker(PickerKind::DisplayMissingEpisodes),
             "seerr" => SettingsPage::Seerr,
+            "mdblist" => SettingsPage::MdbList,
             other => {
                 if let Some(word) = other.strip_prefix("cat-") {
                     return C::ALL.into_iter().find(|c| c.word() == word).map(SettingsPage::Category);
@@ -398,6 +402,7 @@ impl ScreenArg for SettingsPage {
             SettingsPage::Category(_) => 114,
             SettingsPage::Libraries(_) => 115,
             SettingsPage::Seerr => 116,
+            SettingsPage::MdbList => 117,
         })
     }
     fn title(&self) -> Option<&str> {
@@ -433,7 +438,8 @@ impl LogicalState for SettingsPage {
             | SettingsPage::Legal
             | SettingsPage::About
             | SettingsPage::RootBack
-            | SettingsPage::Seerr => 0,
+            | SettingsPage::Seerr
+            | SettingsPage::MdbList => 0,
             SettingsPage::Document(i) => *i,
             SettingsPage::Picker(kind) => kind.code(),
             SettingsPage::Category(c) => *c as u8,
@@ -461,6 +467,7 @@ impl LogicalState for SettingsPage {
             SettingsPage::Category(_) => "category",
             SettingsPage::Libraries(_) => "libraries",
             SettingsPage::Seerr => "seerr",
+            SettingsPage::MdbList => "mdblist",
         });
         if let SettingsPage::Document(i) = self {
             out.push_str(&format!("[{i}]"));
@@ -632,6 +639,7 @@ mod tests {
             SettingsPage::Category(SettingsCategory::Display),
             SettingsPage::Libraries(LibraryList::Order),
             SettingsPage::Seerr,
+            SettingsPage::MdbList,
         ];
         let mut ids: Vec<u32> = pages.iter().map(|p| crate::ui::screen::ScreenArg::id(p).0).collect();
         ids.sort_unstable();
@@ -708,6 +716,9 @@ mod category_tests {
         // seerr-client slice: the Seerr page is under Plugins, and boots by its own name
         assert_eq!(SettingsPage::Seerr.boot_trail(), [SettingsPage::Root, SettingsPage::Category(C::Plugins), SettingsPage::Seerr]);
         assert_eq!(SettingsPage::boot_target("seerr"), Some(SettingsPage::Seerr));
+        // mdblist slice: so is the MDBList page
+        assert_eq!(SettingsPage::MdbList.boot_trail(), [SettingsPage::Root, SettingsPage::Category(C::Plugins), SettingsPage::MdbList]);
+        assert_eq!(SettingsPage::boot_target("mdblist"), Some(SettingsPage::MdbList));
         assert_eq!(SettingsPage::boot_target("cat-plugins"), Some(SettingsPage::Category(C::Plugins)));
     }
 

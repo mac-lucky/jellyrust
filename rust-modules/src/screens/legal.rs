@@ -79,13 +79,16 @@ impl Page {
 }
 
 /// The privacy policy's headings and paragraphs in reading order, in the current language.
-fn privacy_parts() -> [&'static str; 19] { [
+fn privacy_parts() -> [&'static str; 21] { [
     nj_platform::i18n::msg::settings_legal_privacy_responsible(),
     nj_platform::i18n::msg::settings_legal_privacy_responsible_body(),
     nj_platform::i18n::msg::settings_legal_privacy_servers(),
     nj_platform::i18n::msg::settings_legal_privacy_servers_body(),
     nj_platform::i18n::msg::settings_legal_privacy_seerr(),
     nj_platform::i18n::msg::settings_legal_privacy_seerr_body(),
+    // mdblist slice: the third peer, after Seerr
+    nj_platform::i18n::msg::settings_legal_privacy_mdblist(),
+    nj_platform::i18n::msg::settings_legal_privacy_mdblist_body(),
     nj_platform::i18n::msg::settings_legal_privacy_local(),
     nj_platform::i18n::msg::settings_legal_privacy_local_body(),
     nj_platform::i18n::msg::settings_legal_privacy_plaintext_body(),
@@ -568,9 +571,9 @@ mod tests {
     /// * `session.rs` persists `recent_searches` — the exact search terms, per Home profile — plus
     ///   per-server tokens and server addresses.
     /// * This fork has no reporting code at all (`docs/litefin-fork.md`): its network peers are
-    ///   the Jellyfin server and, once someone sets it up, the Seerr server (plus TMDB's image
-    ///   host when Seerr does not proxy images), so the policy names no reporting service, no
-    ///   reporting identifier and no optional report.
+    ///   the Jellyfin server and, once someone sets them up, the Seerr server (plus TMDB's image
+    ///   host when Seerr does not proxy images) and MDBList, so the policy names no reporting
+    ///   service, no reporting identifier and no optional report.
     /// * The sign-in is stored OUTSIDE the app directory on purpose (`paths.rs`), so it survives a
     ///   reinstall. "Uninstall removes everything" would have been false.
     /// * A Jellyfin sign-in keeps an access token and never the password (`jf::store::Stored`).
@@ -640,6 +643,34 @@ mod tests {
             }
         }
         assert!(msg::settings_legal_privacy_servers_body().contains("except to your Jellyfin server and, if you set one up, your Seerr server"));
+    }
+
+    /// mdblist slice: **every privacy surface names MDBList now that it is a peer**, in every
+    /// shipped language: the policy's own MDBList section (which names api.mdblist.com, the key and
+    /// the ids it receives), who JellyRust sends to, what is kept, your choices, where data is
+    /// processed, and the Privacy & data page's copy. `MDBList` is a name no translation changes.
+    #[test]
+    fn every_privacy_surface_names_mdblist_in_every_language() {
+        use nj_platform::i18n::{language_on_this_thread_for_test, msg, SHIPPED};
+        for language in SHIPPED {
+            let _guard = language_on_this_thread_for_test(language);
+            let tag = language.tag();
+            let policy = privacy_parts().join("\n\n");
+            assert!(policy.contains(msg::settings_legal_privacy_mdblist_body()), "{tag}: the policy has no MDBList section");
+            for (what, text) in [
+                ("who it sends to", msg::settings_legal_privacy_servers_body()),
+                ("the MDBList section", msg::settings_legal_privacy_mdblist_body()),
+                ("what is kept", msg::settings_legal_privacy_local_body()),
+                ("your choices", msg::settings_legal_privacy_choices_body()),
+                ("where data is processed", msg::settings_legal_privacy_processing_body()),
+                ("the Privacy & data copy", msg::settings_consent_settings_copy()),
+            ] {
+                assert!(text.contains("MDBList"), "{tag}: {what} never names MDBList");
+            }
+            assert!(msg::settings_legal_privacy_mdblist_body().contains("api.mdblist.com"), "{tag}: MDBList's host is unnamed");
+            assert!(msg::settings_legal_privacy_mdblist_body().contains("IMDb") && msg::settings_legal_privacy_mdblist_body().contains("TMDB"),
+                "{tag}: the section does not say which ids it receives");
+        }
     }
 
     #[test]

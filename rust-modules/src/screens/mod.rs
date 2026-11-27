@@ -43,5 +43,7 @@ pub(crate) mod preferences;
 pub(crate) mod root_back;
 /// Settings > Plugins > Seerr: the connection to the household's Seerr server.
 pub(crate) mod seerr;
+/// mdblist slice: Settings > Plugins > MDBList, the ratings connection.
+pub(crate) mod mdblist;
 /// The local UI preferences as Settings rows (`catalog::session::ui_prefs` has the recipe).
 pub(crate) mod ui_pref_rows;

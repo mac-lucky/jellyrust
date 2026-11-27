@@ -240,7 +240,7 @@
     "description": "Settings, account, onboarding or privacy UI: settings.consent.delete_scope"
   },
   "settings.consent.settings_copy": {
-    "value": "JellyRust has no reporting of its own: it talks to your Jellyfin server and, if you set one up, your Seerr server, and keeps only local data on this television. You can remove that data here.",
+    "value": "JellyRust has no reporting of its own: it talks to your Jellyfin server and, if you set them up, your Seerr server and MDBList, and keeps only local data on this television. You can remove that data here.",
     "description": "Settings, account, onboarding or privacy UI: settings.consent.settings_copy"
   },
   "settings.consent.on_tv": {
@@ -336,7 +336,7 @@
     "description": "Settings, account, onboarding or privacy UI: settings.legal.privacy.servers"
   },
   "settings.legal.privacy.servers_body": {
-    "value": "JellyRust is an independent client for Jellyfin. It has no account, online service or reporting of its own and sends nothing anywhere except to your Jellyfin server and, if you set one up, your Seerr server (below): signing in, browsing and playing media, watch progress and every other server feature go directly to the Jellyfin server whose address you enter, and are handled by that server and whoever operates it. JellyRust’s developer does not receive any of it.",
+    "value": "JellyRust is an independent client for Jellyfin. It has no account, online service or reporting of its own and sends nothing anywhere except to your Jellyfin server and, if you set one up, your Seerr server and, if you turn it on, MDBList (both below): signing in, browsing and playing media, watch progress and every other server feature go directly to the Jellyfin server whose address you enter, and are handled by that server and whoever operates it. JellyRust’s developer does not receive any of it.",
     "description": "Settings, account, onboarding or privacy UI: settings.legal.privacy.servers_body"
   },
   "settings.legal.privacy.local": {
@@ -344,7 +344,7 @@
     "description": "Settings, account, onboarding or privacy UI: settings.legal.privacy.local"
   },
   "settings.legal.privacy.local_body": {
-    "value": "JellyRust stores the address, name, identifier and version of the Jellyfin server you signed in to, and for each person signed in on this television (up to twelve, listed on the Who's watching? screen) their user name and user identifier there, the access token that server issued to this television and the device identifier it was issued under. It never stores your password. If you set up Seerr, its switch, server address and API key are kept with the sign-in. It also keeps downloaded artwork (posters, backdrops and cast images, cached as bounded files for reuse across restarts), each person's Home library choices and recent searches, kept apart from everyone else's, your playback quality, Direct Play and app language preferences, and local technical logs: a small rotating event log and a bounded storage status snapshot. It keeps no bookmark of its own for where you stopped watching: playback position is held by your Jellyfin server. Delete all local data in Settings signs out and removes JellyRust data from this television.",
+    "value": "JellyRust stores the address, name, identifier and version of the Jellyfin server you signed in to, and for each person signed in on this television (up to twelve, listed on the Who's watching? screen) their user name and user identifier there, the access token that server issued to this television and the device identifier it was issued under. It never stores your password. If you set up Seerr, its switch, server address and API key are kept with the sign-in. If you set up MDBList, its switches and API key are kept there too; the ratings it answers are held in memory only. It also keeps downloaded artwork (posters, backdrops and cast images, cached as bounded files for reuse across restarts), each person's Home library choices and recent searches, kept apart from everyone else's, your playback quality, Direct Play and app language preferences, and local technical logs: a small rotating event log and a bounded storage status snapshot. It keeps no bookmark of its own for where you stopped watching: playback position is held by your Jellyfin server. Delete all local data in Settings signs out and removes JellyRust data from this television.",
     "description": "Settings, account, onboarding or privacy UI: settings.legal.privacy.local_body"
   },
   "settings.legal.privacy.retention": {
@@ -360,7 +360,7 @@
     "description": "Settings, account, onboarding or privacy UI: settings.legal.privacy.choices"
   },
   "settings.legal.privacy.choices_body": {
-    "value": "There is no reporting to turn on or off. Seerr is off until you turn it on in Settings › Plugins › Seerr. Delete all local data in Settings removes everything JellyRust stored on this television. What your Jellyfin server keeps, such as watch progress and favourites, is managed on that server.",
+    "value": "There is no reporting to turn on or off. Seerr and MDBList are off until you turn them on in Settings › Plugins. Delete all local data in Settings removes everything JellyRust stored on this television. What your Jellyfin server keeps, such as watch progress and favourites, is managed on that server.",
     "description": "Settings, account, onboarding or privacy UI: settings.legal.privacy.choices_body"
   },
   "settings.legal.privacy.processing": {
@@ -368,7 +368,7 @@
     "description": "Settings, account, onboarding or privacy UI: settings.legal.privacy.processing"
   },
   "settings.legal.privacy.processing_body": {
-    "value": "JellyRust’s developer processes nothing JellyRust does, and no third party does either, except TMDB’s image host, which serves posters (and sees this television’s address) when your Seerr server does not pass them through. A Jellyfin or Seerr server you connect to may be located anywhere and is operated by whoever runs it, not by JellyRust’s developer.",
+    "value": "JellyRust’s developer processes nothing JellyRust does, and no third party does either, except TMDB’s image host, which serves posters (and sees this television’s address) when your Seerr server does not pass them through, and MDBList, which receives your API key and the identifiers of the titles you open and of those Home's hero carousel shows, if you turn it on. A Jellyfin or Seerr server you connect to may be located anywhere and is operated by whoever runs it, not by JellyRust’s developer.",
     "description": "Settings, account, onboarding or privacy UI: settings.legal.privacy.processing_body"
   },
   "settings.legal.privacy.uninstall": {

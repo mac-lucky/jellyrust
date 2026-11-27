@@ -1,0 +1,158 @@
+{
+  "settings.mdblist.title": {
+    "value": "MDBList",
+    "description": "Settings > Plugins: the row that opens the MDBList connection, and that page's title. MDBList is a product name; do not translate it."
+  },
+  "settings.mdblist.copy": {
+    "value": "Ratings from IMDb, Rotten Tomatoes, Metacritic and more, from MDBList.",
+    "description": "Settings > Plugins > MDBList: the page's subtitle under its title; at most two lines. Keep the product names."
+  },
+  "settings.mdblist.enabled": {
+    "value": "MDBList Ratings",
+    "description": "Settings > Plugins > MDBList: the switch that turns the MDBList ratings on (Litefin's plugin name)."
+  },
+  "settings.mdblist.enabled.detail": {
+    "value": "While this is off, JellyRust never contacts MDBList.",
+    "description": "Settings > Plugins > MDBList: the description under MDBList Ratings; one line."
+  },
+  "settings.mdblist.key": {
+    "value": "API key",
+    "description": "Settings > Plugins > MDBList: the row whose OK raises the keyboard to type the MDBList API key."
+  },
+  "settings.mdblist.key.detail": {
+    "value": "Type your API key from mdblist.com.",
+    "description": "Settings > Plugins > MDBList: under API key while none is set; one line. Keep mdblist.com."
+  },
+  "settings.mdblist.key.saved": {
+    "value": "Saved. A new entry replaces it.",
+    "description": "Settings > Plugins > MDBList: under API key once one is saved. The key itself is never shown; one line."
+  },
+  "settings.mdblist.test": {
+    "value": "Test connection",
+    "description": "Settings > Plugins > MDBList: the button that checks the API key."
+  },
+  "settings.mdblist.test.detail": {
+    "value": "Checks the API key and your daily request limit.",
+    "description": "Settings > Plugins > MDBList: the description under Test connection; one line."
+  },
+  "settings.mdblist.status.off": {
+    "value": "MDBList is off.",
+    "description": "Settings > Plugins > MDBList: the status line under Test connection while the switch is off."
+  },
+  "settings.mdblist.status.idle": {
+    "value": "Not tested yet.",
+    "description": "Settings > Plugins > MDBList: the status line before the connection was tested."
+  },
+  "settings.mdblist.status.testing": {
+    "value": "Testing the connection...",
+    "description": "Settings > Plugins > MDBList: the status line while the test runs."
+  },
+  "settings.mdblist.status.connected": {
+    "value": "Connected to MDBList.",
+    "description": "Settings > Plugins > MDBList: the status line after a good test when MDBList reports no request counts."
+  },
+  "settings.mdblist.status.usage": {
+    "value": "Connected to MDBList: {used} of {limit} requests used today.",
+    "description": "Settings > Plugins > MDBList: the status line after a good test; used and limit are the account's request counts for today.",
+    "args": {
+      "used": "i64",
+      "limit": "i64"
+    }
+  },
+  "settings.mdblist.error.not_configured": {
+    "value": "Turn MDBList on and enter an API key.",
+    "description": "Settings > Plugins > MDBList: the status line while the switch is on but no key is set."
+  },
+  "settings.mdblist.error.plaintext": {
+    "value": "The API key is never sent without encryption.",
+    "description": "Settings > Plugins > MDBList: the status line when the key would travel over plain http."
+  },
+  "settings.mdblist.error.unreachable": {
+    "value": "MDBList did not answer, or its certificate could not be verified.",
+    "description": "Settings > Plugins > MDBList: the status line when nothing answered or TLS failed."
+  },
+  "settings.mdblist.error.bad_key": {
+    "value": "MDBList refused this API key.",
+    "description": "Settings > Plugins > MDBList: the status line when MDBList rejects the key or the account."
+  },
+  "settings.mdblist.error.rate_limited": {
+    "value": "This account's MDBList request limit is used up. Try again later.",
+    "description": "Settings > Plugins > MDBList: the status line when MDBList's daily or short-term request limit is spent."
+  },
+  "settings.mdblist.error.not_mdblist": {
+    "value": "Something answered, but not as MDBList does.",
+    "description": "Settings > Plugins > MDBList: the status line when the answer could not be read."
+  },
+  "settings.mdblist.card.detail": {
+    "value": "Ratings from many sources on the details page",
+    "description": "Settings > Plugins: the description under MDBList while it is off or has no key; one line."
+  },
+  "settings.mdblist.card.untested": {
+    "value": "On, not tested yet",
+    "description": "Settings > Plugins: the description under MDBList before a test; one line."
+  },
+  "settings.mdblist.card.connected": {
+    "value": "Connected to MDBList",
+    "description": "Settings > Plugins: the description under MDBList after a good test; one line."
+  },
+  "settings.mdblist.card.failed": {
+    "value": "Not connected: open to see why",
+    "description": "Settings > Plugins: the description under MDBList after a failed test; one line."
+  },
+  "settings.mdblist.display_section": {
+    "value": "Display",
+    "description": "Settings > Plugins > MDBList: the header over the switches that choose where the ratings show."
+  },
+  "settings.mdblist.hero": {
+    "value": "Show MDB ratings in the hero",
+    "description": "Settings > Plugins > MDBList: the switch that shows MDBList's ratings in Home's hero carousel (Litefin's Show MDB Ratings)."
+  },
+  "settings.mdblist.hero.detail": {
+    "value": "The carousel on Home shows each title's ratings too.",
+    "description": "Settings > Plugins > MDBList: the description under the hero switch; one line."
+  },
+  "mdblist.mark.imdb": {
+    "value": "IMDb",
+    "description": "Details page and Home hero: the mark before an IMDb rating. A product name; keep it."
+  },
+  "mdblist.mark.tmdb": {
+    "value": "TMDb",
+    "description": "Details page and Home hero: the mark before a TMDb rating. A product name; keep it."
+  },
+  "mdblist.mark.metacritic": {
+    "value": "Metacritic",
+    "description": "Details page and Home hero: the mark before a Metacritic critics' score. A product name; keep it."
+  },
+  "mdblist.mark.metacriticuser": {
+    "value": "Metacritic users",
+    "description": "Details page and Home hero: the mark before Metacritic's user score. Keep Metacritic; keep it short."
+  },
+  "mdblist.mark.trakt": {
+    "value": "Trakt",
+    "description": "Details page and Home hero: the mark before a Trakt rating. A product name; keep it."
+  },
+  "mdblist.mark.letterboxd": {
+    "value": "Letterboxd",
+    "description": "Details page and Home hero: the mark before a Letterboxd rating. A product name; keep it."
+  },
+  "mdblist.mark.rogerebert": {
+    "value": "RogerEbert.com",
+    "description": "Details page and Home hero: the mark before a RogerEbert.com rating. A product name; keep it."
+  },
+  "mdblist.mark.myanimelist": {
+    "value": "MyAnimeList",
+    "description": "Details page and Home hero: the mark before a MyAnimeList rating. A product name; keep it."
+  },
+  "mdblist.mark.mdblist": {
+    "value": "MDBList",
+    "description": "Details page and Home hero: the mark before MDBList's own score. A product name; keep it."
+  },
+  "settings.legal.privacy.mdblist": {
+    "value": "MDBLIST",
+    "description": "In-app privacy policy (Settings > About > Legal notices > Privacy policy): the heading of the MDBList section, upper case like the other headings. MDBList is a product name; do not translate it."
+  },
+  "settings.legal.privacy.mdblist_body": {
+    "value": "If you turn on MDBList in Settings \u203a Plugins \u203a MDBList and enter your MDBList API key, JellyRust asks MDBList (api.mdblist.com) for the ratings of each film or series whose details page you open, and of the titles Home's hero carousel shows unless you turn that off. Each request carries your API key and the title's IMDb or TMDB identifier, which JellyRust reads from your Jellyfin server; MDBList, run by its own operator, receives them and sees this television's address. Test connection asks MDBList for your account's daily request limit and use. The ratings are kept in memory only, until JellyRust closes; the key is kept with the sign-in and sent only over an encrypted connection. MDBList is off until you turn it on, and while it is off, or has no key, JellyRust contacts it for nothing.",
+    "description": "In-app privacy disclosure, aligned with PRIVACY.md's 'MDBList'. Keep api.mdblist.com as it is."
+  }
+}

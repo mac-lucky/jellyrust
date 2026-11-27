@@ -162,8 +162,8 @@ fn every_category_detail_line_fits_a_known_good_width() {
                 row.label, row.detail);
         }
     }
-    assert_eq!(checked, 9 + UI_PREF_ROWS.iter().filter(|r| super::super::preferences::Kind::of(r.category).is_none()).count(),
-        "expected a detail line on Language, Favorite libraries, Play trailers automatically, Back on Home, Seerr, \
+    assert_eq!(checked, 10 + UI_PREF_ROWS.iter().filter(|r| super::super::preferences::Kind::of(r.category).is_none()).count(),
+        "expected a detail line on Language, Favorite libraries, Play trailers automatically, Back on Home, Seerr, MDBList, \
          Automatically Sign In, Privacy & data, Legal notices, About JellyRust and every UI preference row on a \
          category page - got {checked}");
 }

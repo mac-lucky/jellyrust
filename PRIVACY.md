@@ -11,7 +11,7 @@ macluckylab is responsible only for the data JellyRust stores locally on the tel
 
 JellyRust is an independent client for Jellyfin. It has no account, online service or reporting of
 its own and sends nothing anywhere except to your Jellyfin server and, if you set one up, your
-Seerr server (below): signing in, browsing and playing
+Seerr server, and to MDBList if you turn it on (both below): signing in, browsing and playing
 media, watch progress and every other server feature go directly to the Jellyfin server whose
 address you enter, and are handled by that server and whoever operates it. JellyRust's developer
 does not receive any of it.
@@ -26,6 +26,21 @@ through itself, posters are loaded from TMDB's image host (image.tmdb.org), whic
 television's address; Settings > Plugins > Seerr says which. Seerr is off until you turn it on, and
 while it is off, or has no address or key, JellyRust contacts nothing for it. Over plain http the
 key is sent only to an address you allowed unencrypted connections to, as for Jellyfin.
+
+## MDBList
+
+If you turn on MDBList in Settings > Plugins > MDBList and enter your MDBList API key, JellyRust
+asks MDBList (api.mdblist.com) for the ratings of each film or series whose details page you open,
+and of the titles Home's hero carousel shows unless you turn that off there. An episode or a
+season is asked about as its series. Each request carries your API key and the title's IMDb or TMDB
+identifier, which JellyRust reads from your Jellyfin server; MDBList, run by its own operator,
+receives them and sees the television's address. Test connection asks MDBList for your account's
+daily request limit and how much of it is used. The ratings are kept in memory only, for at most
+256 titles, until JellyRust closes, MDBList is turned off or the key changes; a title whose answer
+is still kept is not asked about again. The key is kept with
+the sign-in and sent only over an encrypted connection, never over plain http. MDBList is off
+until you turn it on, and while it is off, or has no key, JellyRust contacts it for nothing.
+[docs/mdblist.md](docs/mdblist.md) has the details.
 
 JellyRust contains no crash-reporting or analytics code. The optional crash reports and product
 analytics that Native Jelly offers were removed from this fork, together with the question that
@@ -52,7 +67,8 @@ and for each person signed in on this television (up to twelve, listed on the Wh
 screen) their user name and user identifier there, the access token that server issued to this
 television and the device identifier it was issued under, in one file created with mode 0600. It
 never stores your password. If you set up Seerr, the Seerr switch, the server address and the API
-key are kept with the sign-in, in the same place.
+key are kept with the sign-in, in the same place, and so are MDBList's switches and API key if you
+set it up. The ratings MDBList answers are held in memory only.
 
 It also keeps downloaded artwork (posters, backdrops and cast images, cached as bounded files for
 reuse across restarts), each person's Home library choices, recent searches and subtitle timing
@@ -77,12 +93,13 @@ the signed-out person's library choices, searches and subtitle adjustments: use 
 data to remove those. The event log rotates continuously and the storage snapshot is replaced when
 its bounded status changes. The app language preference belongs to this television and is kept
 when you sign out. Delete all local data signs everyone out, asks the server to revoke every token,
-and removes all of it, including the server under Recent, the Seerr address and key, and the
-language preference.
+and removes all of it, including the server under Recent, the Seerr address and key, the MDBList key,
+and the language preference.
 
 ## Your choices
 
-There is no reporting to turn on or off. Delete all local data in Settings removes everything
+There is no reporting to turn on or off. Seerr and MDBList are off until you turn them on in
+Settings > Plugins. Delete all local data in Settings removes everything
 JellyRust stored on this television. What your Jellyfin server keeps, such as watch progress and
 favourites, is managed on that server.
 
@@ -90,7 +107,9 @@ favourites, is managed on that server.
 
 JellyRust's developer processes nothing JellyRust does, and no third party does either, except
 TMDB's image host, which serves posters (and sees this television's address) when your Seerr
-server does not pass them through. A Jellyfin or Seerr server you connect to may be located
+server does not pass them through, and MDBList, which receives your API key and the identifiers of
+the titles you open and of those Home's hero carousel shows, if you turn it on. A Jellyfin or Seerr
+server you connect to may be located
 anywhere and is operated by whoever runs it, not by JellyRust's developer.
 
 ## Uninstalling

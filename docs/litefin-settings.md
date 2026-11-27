@@ -168,7 +168,7 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 | Hero Background Quality | `pref:heroImageQuality` | default, then the eight image presets | default | - | fixed: sized to the box it fills (`jf/images.rs`) |
 | Carousel Switch Timer | `pref:heroCarouselInterval` | 2, 4, 5, 8, 10, 15, 20, 25, 30, 40, 60 s | 8 s | - | exists: Settings > Home > Carousel switch timer (`screens/home/mod.rs` `auto_s`) |
 | Carousel Item Count | `pref:heroCarouselCount` | 1-10, 12, 15, 20, 25, 30 | 5 | - | exists: Settings > Home > Carousel item count (`catalog_fetch.rs` `HomeFetch`, `OWN_HERO_MAX`; the whole carousel, however many servers feed it) |
-| Show MDB Ratings & Awards (MDBList plugin on) | `pref:heroCarouselMdbList` | on, off | on | - | new: S6 |
+| Show MDB Ratings & Awards (MDBList plugin on) | `pref:heroCarouselMdbList` | on, off | on | - | exists: Settings > Plugins > MDBList > Show MDB ratings in the hero (`screens/home/mod.rs` `hero_mdb_marks`; the ratings only, as MDBList's API reports no awards: see Show Awards Badges) |
 | Ignore Watched Content | `pref:heroCarouselIgnoreWatched` | on, off | off | - | exists: Settings > Home > Ignore watched content (`jf/api.rs` `hero_query`, `Filters=IsUnplayed`) |
 | Use Text Titles | `pref:heroCarouselTextTitle` | on, off | off | - | exists: Settings > Home > Use text titles (`ui/hero_logo.rs` `text_only`) |
 | Text Vignette Contrast | `pref:heroCarouselVignette` | transparent, 10% to 90% | 70% | - | fixed: one backdrop mask (`ui/landing_hero.rs` `MASK_X`, `MASK_Y`) |
@@ -194,7 +194,7 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 | Show Button Names Tooltip | `pref:showActionTooltips` | hidden, floating, cards | floating | - | feature: action-tooltips |
 | Hide Original Language Title | `pref:hideOriginalTitle` | on, off | off | - | exists: Settings > Details page > Hide original language title (`screens/detail/hero.rs` `original_title`) |
 | Use Secondary Color for Episode Info | `pref:secondaryTitleSecondaryColor` | on, off | on | - | exists: Settings > Details page > Use secondary color for episode info (`screens/detail/hero.rs` `episode_ink`; on is the accent JellyRust drew) |
-| Show Awards Badges (MDBList plugin on) | `pref:showMdbAwards` | on, off | on | - | new: S6 |
+| Show Awards Badges (MDBList plugin on) | `pref:showMdbAwards` | on, off | on | - | feature: mdblist-awards |
 | Show Dates | `pref:showDates` (older `pref:showAddedDate`, `pref:showDateAired`) | none, both, added, aired | none | both (`pref:showAddedDate=true`, `pref:showDateAired=true`) | exists: Settings > Details page > Show dates (`screens/detail/hero.rs` `meta_runs`) |
 | Include Year in Dates | `pref:showDatesIncludeYear` | on, off | off | - | exists: Settings > Details page > Include year in dates (`ui/fmt.rs` `short_date`; off by default, so the dates lose the year they had) |
 | Show Technical Details | `pref:showTechnicalDetails` | on, off | on | - | exists: Settings > Details page > Show technical details (`screens/detail/mod.rs` `tech_pills`) |
@@ -432,7 +432,7 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 | Litefin Plugin & Seerr State | - (status card) | - | - | - | exists: Settings > Plugins > Seerr (`screens/seerr.rs` `Card`: on or off and the last Test connection; Seerr is reached directly, so there is no Litefin plugin state) |
 | Home Screen Sections | `plugin:enabled:home-screen-sections` | on, off | off | - | out: owner |
 | Local Intros | `plugin:enabled:local-intros` | on, off | off | - | feature: local-intros |
-| MDBList Ratings | `plugin:enabled:mdblist-ratings` | on, off | off | - | new: S6 |
+| MDBList Ratings | `plugin:enabled:mdblist-ratings` | on, off | off | - | exists: Settings > Plugins > MDBList (`screens/mdblist.rs`; MDBList's API with the person's own key, `docs/mdblist.md`) |
 | Skip Intro & Outro | `plugin:enabled:skip-intro` | on, off | on | - | fixed: on (`appkit/skip_pill.rs`) |
 | SyncPlay | `plugin:enabled:syncplay` | on, off | off | - | none: needs the server WebSocket; the TVs' libcurl 7.61 has none (`stores/library_poll.rs`) |
 
@@ -600,6 +600,11 @@ have (My Media lists only the libraries it opens, `jf/convert.rs` `view_item_typ
   (`screens/root_back.rs` picks what BACK does; nothing asks).
 - `wheel-navigation`: Scroll Navigation (wheel). Needs the wheel mapped to focus steps; every page
   scrolls itself on `InputKind::Wheel` today (`ui/screen.rs` `Screen::glides`).
+- `mdblist-awards`: Show Awards Badges. Needs a source of awards: MDBList's API reports none
+  (api.mdblist.com docs); Litefin's badges come from the MDBList Ratings Jellyfin server plugin's
+  own award datasets (`/Plugins/MdbListRatings/AwardsByImdb`) and its icons, which JellyRust,
+  asking MDBList directly (`docs/mdblist.md`), does not read. An owner decision: read that plugin
+  when the server has it, or another awards source.
 
 ## Accent swatches (ThemeColorModal)
 
@@ -690,15 +695,14 @@ Rows per status, across all sixteen tables (361 rows):
 
 | Status | Rows |
 |---|---|
-| `exists` | 102 |
+| `exists` | 104 |
 | `fixed` | 111 |
 | `new: S1` | 1 |
-| `new: S6` | 3 |
 | `new: S7` | 2 |
 | `new: S8` | 3 |
 | `new: S9` | 3 |
 | `new: S10` | 2 |
-| `feature` | 77 |
+| `feature` | 78 |
 | `out` | 15 |
 | `none` | 42 |
 
@@ -708,15 +712,15 @@ Per category:
 |---|---|---|---|---|---|---|---|
 | 1. Display | 40 | 1 | 14 | 6 | 13 | 0 | 6 |
 | 2. Layout | 26 | 7 | 12 | 0 | 5 | 2 | 0 |
-| 3. Home | 39 | 11 | 7 | 1 | 17 | 2 | 1 |
-| 4. Details Page | 25 | 11 | 0 | 4 | 8 | 2 | 0 |
+| 3. Home | 39 | 12 | 7 | 0 | 17 | 2 | 1 |
+| 4. Details Page | 25 | 11 | 0 | 3 | 9 | 2 | 0 |
 | 5. Sidebar | 19 | 3 | 11 | 0 | 4 | 0 | 1 |
 | 6. Player OSD | 30 | 10 | 18 | 0 | 2 | 0 | 0 |
 | 7. Playback | 62 | 25 | 17 | 0 | 6 | 0 | 14 |
 | 8. Subtitles | 44 | 24 | 12 | 0 | 5 | 0 | 3 |
 | 9. Performance | 22 | 0 | 15 | 0 | 2 | 0 | 5 |
 | 10. Controls | 8 | 1 | 1 | 0 | 6 | 0 | 0 |
-| 11. Plugins | 7 | 1 | 1 | 1 | 1 | 1 | 2 |
+| 11. Plugins | 7 | 2 | 1 | 0 | 1 | 1 | 2 |
 | 12. Account | 6 | 3 | 0 | 0 | 3 | 0 | 0 |
 | 13. Libraries (administrators only, placed before Backup) | 2 | 0 | 0 | 2 | 0 | 0 | 0 |
 | 14. Backup & Restore | 8 | 0 | 0 | 0 | 0 | 8 | 0 |
@@ -748,6 +752,7 @@ Rows per feature group:
 | `library-view-modes` | 1 |
 | `local-intros` | 1 |
 | `logo-button` | 2 |
+| `mdblist-awards` | 1 |
 | `playback-prewarm` | 1 |
 | `prefer-playable-audio` | 1 |
 | `profile-pin` | 2 |

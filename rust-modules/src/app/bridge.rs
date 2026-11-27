@@ -1549,6 +1549,7 @@ impl Bridge {
             AppFx::JfAuth(command) => super::jf_login::execute(self, command),
             AppFx::Favorites { reply } => fetch_favorites(reply),
             AppFx::Seerr { reply } => check_seerr(reply),
+            AppFx::MdbList { reply } => check_mdblist(reply),
         }
     }
 
@@ -2769,6 +2770,33 @@ fn check_seerr(reply: std::sync::mpsc::Sender<Result<crate::seerr::Summary, crat
     });
 }
 
+/// mdblist slice: Settings > Plugins > MDBList's Test connection (`AppFx::MdbList`): the kept
+/// key checked on a worker (`GET /user`). Off or without a key answers at once and dials nothing;
+/// a refused spawn drops the sender. A good answer lifts the hold a refused key set on ratings
+/// lookups (`mdblist::cache::unblock`). The log line names the outcome only: no key, no account.
+fn check_mdblist(reply: std::sync::mpsc::Sender<Result<crate::mdblist::Account, crate::mdblist::MdbError>>) {
+    let conn = match crate::mdblist::store::connection() {
+        Ok(conn) => conn,
+        Err(e) => {
+            let _ = reply.send(Err(e));
+            return;
+        }
+    };
+    nj_base::task::spawn_small("mdblist check", move || {
+        let outcome = crate::mdblist::Client::new(&conn).account();
+        nj_base::eventlog::log(&match &outcome {
+            Ok(_) => "mdblist: connected".to_owned(),
+            Err(e) => format!("mdblist: check failed: {}", e.code()),
+        });
+        if outcome.is_ok() {
+            crate::mdblist::cache::unblock();
+        }
+        crate::mdblist::store::record(&conn, outcome);
+        let _ = reply.send(outcome);
+        nj_machine::idle::invalidate();
+    });
+}
+
 /// Open the Libraries popover from rail item `opener`, focus on the library on screen (or the
 /// first), as Litefin's floating list does.
 fn open_rail_popover(d: &mut Dispatcher<AppHost>, rig: &mut Bridge, entry: EntryId, opener: u32) {
@@ -3198,11 +3226,13 @@ pub(crate) fn text_field_owns_input(d: &Dispatcher<AppHost>) -> bool {
         || secret_text_entry(d)
 }
 
-/// **Text typed now is secret**: the Seerr page, whose API key must reach no log. The loop then
-/// leaves the typed bytes out of the event log's raw event line and out of the recorder. Every
-/// field of that page counts, so the answer needs no view of which one is being typed into.
+/// **Text typed now is secret**: the Seerr page and the MDBList page, whose API keys must reach no
+/// log. The loop then leaves the typed bytes out of the event log's raw event line and out of the
+/// recorder. Every field of those pages counts, so the answer needs no view of which one is being
+/// typed into.
 pub(crate) fn secret_text_entry(d: &Dispatcher<AppHost>) -> bool {
-    d.top_surface_name() == Some(crate::screens::seerr::NAME)
+    let top = d.top_surface_name();
+    top == Some(crate::screens::seerr::NAME) || top == Some(crate::screens::mdblist::NAME)
 }
 
 /// **Does the page under the pointer glide at the screen's edges?** No surface is up and the top

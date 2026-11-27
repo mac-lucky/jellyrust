@@ -353,7 +353,7 @@ pub(super) fn inputs_for(signed_in: bool) -> CategoryInputs {
         signed_in, multi_user: true, library_count: 3, auto_sign_in: false, trailer_autoplay: true,
         language: nj_platform::i18n::Preference::System, plaintext: Vec::new(),
         ui_rows: UI_PREF_ROWS, ui: vec![Default::default(); UI_PREF_ROWS.len()],
-        account: Vec::new(), account_retry: false, seerr: Default::default(),
+        account: Vec::new(), account_retry: false, seerr: Default::default(), mdblist: Default::default(),
     }
 }
 
@@ -413,6 +413,7 @@ fn back_from_each_door_reseats_focus_on_the_same_row() {
         (C::Home, RowId::Favourites, SettingsPage::Favourites),
         (C::Controls, RowId::RootBack, SettingsPage::RootBack),
         (C::Plugins, RowId::Seerr, SettingsPage::Seerr),
+        (C::Plugins, RowId::MdbList, SettingsPage::MdbList),
         (C::About, RowId::Privacy, SettingsPage::Privacy),
         (C::About, RowId::Legal, SettingsPage::Legal),
         (C::About, RowId::About, SettingsPage::About),

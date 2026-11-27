@@ -1347,6 +1347,23 @@ mod delete_all_tests {
         nj_base::storage_worker::drain_for_test();
         assert!(crate::catalog::session::seerr_connection(&crate::catalog::session::load()).is_none(), "and the kept one");
     }
+
+    /// mdblist slice: Delete all local data takes the MDBList key with it, the live copy at once
+    /// and the kept record once the storage worker has run.
+    #[test]
+    fn delete_all_local_data_removes_the_mdblist_connection() {
+        use crate::mdblist::store::{self, Stored};
+        let _serial = nj_base::testlock::serial();
+        let _session = crate::catalog::session::TempSession::new("delete-all-mdblist");
+        let kept = Stored { enabled: true, api_key: "sample-mdblist-key".into(), hero_off: true };
+        store::set(kept.clone());
+        assert!(store::persist(&kept));
+        assert!(crate::catalog::session::mdblist_connection(&crate::catalog::session::load()).is_some(), "premise: kept");
+        super::delete_all_local_data_and_sign_out(&mut crate::ui::dispatch::Dispatcher::new());
+        assert_eq!(store::current(), Stored::default(), "the live copy goes at once");
+        nj_base::storage_worker::drain_for_test();
+        assert!(crate::catalog::session::mdblist_connection(&crate::catalog::session::load()).is_none(), "and the kept one");
+    }
 }
 
 // (`key_item_menu` stood here — the item menu's own arm of the loop's key ladder: OK committed
@@ -1516,6 +1533,8 @@ pub(crate) fn delete_all_local_data_and_sign_out(pages: &mut crate::ui::dispatch
     super::jf_login::sign_out_and_forget_server();
     // the Seerr address and key, queued ahead of the session erase like the Jellyfin record's
     let _ = crate::seerr::store::delete_all();
+    // mdblist slice: the MDBList key and the ratings held in memory, the same way
+    let _ = crate::mdblist::store::delete_all();
     super::bridge::execute_session_command(pages, crate::auth::SessionCmd::EraseLocal);
 }
 

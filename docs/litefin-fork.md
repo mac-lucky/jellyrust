@@ -50,7 +50,9 @@ filled by rank) give way where Litefin's look says otherwise.
   metadata provider are never dialled (`catalog/account.rs` loopback guard, `catalog/discover.rs`).
   The network peers are the household's Jellyfin server and, once someone sets it up in Settings >
   Plugins > Seerr, their Seerr server, plus TMDB's image host when that server does not proxy
-  images (`docs/seerr.md`). Seerr is reached directly, not through Litefin's server plugin.
+  images (`docs/seerr.md`), and, once someone turns it on in Settings > Plugins > MDBList,
+  MDBList's API (`api.mdblist.com`, `docs/mdblist.md`). Seerr and MDBList are reached directly, not
+  through Litefin's or the MDBList Ratings Jellyfin server plugin.
 - Gate: `make check` (machine-wide lock, ~10 min cold). Inner loop: `make test-fast T=<filter>`.
   ARM build: `make`.
 - Parallel work runs in lanes, i.e. git worktrees under `~/.cache/nativejelly/lanes/<slice>`, one

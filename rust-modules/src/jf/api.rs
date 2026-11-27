@@ -622,6 +622,17 @@ impl<'a> Jf<'a> {
         by_ids(&held.join(","))
     }
 
+    /// mdblist slice: item `rk`'s type, `ProviderIds` and, for an episode or a season, its series'
+    /// key: one `/Items/{id}` read, what MDBList's lookup asks by (`mdblist::cache`). Only asked
+    /// while MDBList is set up, for a page that shows its ratings.
+    pub(crate) fn provider_ids(&self, rk: &str) -> Option<ItemIds> {
+        let guid = self.guid(rk)?;
+        let uid = self.user_id()?;
+        let row: ItemIdsRow = self.get(&Q::new(format!("/Items/{guid}")).s("userId", &uid).build())?;
+        let series_rk = row.series_id.filter(|s| !s.is_empty()).map(|s| ids::rating_key(&s));
+        Some(ItemIds { kind: row.kind, ids: row.provider_ids, series_rk })
+    }
+
     // ---- user data ------------------------------------------------------------------------
 
     pub fn scrobble(&self, rk: &str) -> bool {
@@ -1003,6 +1014,24 @@ fn iso_utc(secs: u64) -> String {
 struct ProviderIdsRow {
     id: String,
     provider_ids: std::collections::HashMap<String, String>,
+}
+
+/// mdblist slice: what [`Jf::provider_ids`] reads of one item.
+#[derive(Default, serde::Deserialize)]
+#[serde(default, rename_all = "PascalCase")]
+struct ItemIdsRow {
+    #[serde(rename = "Type")]
+    kind: String,
+    provider_ids: std::collections::HashMap<String, String>,
+    series_id: Option<String>,
+}
+
+/// An item's type (`Movie`, `Series`, `Episode`, ...), its provider ids and its series' key.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct ItemIds {
+    pub(crate) kind: String,
+    pub(crate) ids: std::collections::HashMap<String, String>,
+    pub(crate) series_rk: Option<String>,
 }
 
 fn provider_key(scheme: &str) -> &'static str {
@@ -1455,6 +1484,25 @@ mod tests {
         assert_eq!(found.metadata.iter().map(|m| m.rating_key.clone()).collect::<Vec<_>>(),
             [ids::intern(&genre_guid(111)).to_string()]);
         assert!(!fake.paths().iter().any(|p| p.contains("AnyProviderIdEquals")), "{:?}", fake.paths());
+    }
+
+    /// mdblist slice: one item's type, provider ids and series key, from `/Items/{id}` as the user.
+    #[test]
+    fn an_items_provider_ids_and_series_are_read_from_one_item() {
+        let _g = nj_base::testlock::serial();
+        let fake = Fake::new("provider-ids", |path| {
+            if path.starts_with(&format!("/Items/{}", genre_guid(131))) {
+                return (200, serde_json::json!({"Id": genre_guid(131), "Type": "Episode", "SeriesId": genre_guid(130),
+                    "ProviderIds": {"Tvdb": "1"}}));
+            }
+            (200, serde_json::json!({"Id": genre_guid(130), "Type": "Series", "ProviderIds": {"Imdb": "tt0000130", "Tmdb": "130"}}))
+        });
+        let episode = fake.jf().provider_ids(&ids::intern(&genre_guid(131)).to_string()).expect("the episode");
+        assert_eq!((episode.kind.as_str(), episode.series_rk.clone()), ("Episode", Some(ids::intern(&genre_guid(130)).to_string())));
+        let series = fake.jf().provider_ids(episode.series_rk.as_deref().unwrap()).expect("its series");
+        assert_eq!(series.kind, "Series");
+        assert_eq!(series.ids.get("Imdb").map(String::as_str), Some("tt0000130"));
+        assert!(fake.paths().iter().all(|p| p.starts_with("/Items/") && p.contains("userId=")), "{:?}", fake.paths());
     }
 
     /// **A provider id names a title only within its type.** TMDb numbers films, shows and episodes

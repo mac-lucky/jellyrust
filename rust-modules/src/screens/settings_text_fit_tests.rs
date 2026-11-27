@@ -43,7 +43,7 @@ fn base_inputs() -> CategoryInputs {
         auto_sign_in: false, trailer_autoplay: true,
         language: nj_platform::i18n::Preference::System, plaintext: Vec::new(),
         ui_rows: UI_PREF_ROWS, ui: vec![Default::default(); UI_PREF_ROWS.len()],
-        account: Vec::new(), account_retry: false, seerr: Default::default(),
+        account: Vec::new(), account_retry: false, seerr: Default::default(), mdblist: Default::default(),
     }
 }
 
@@ -149,6 +149,15 @@ fn every_settings_row_fits_its_column_in_every_language() {
             ("connected", super::super::seerr::Card::of(&set_up, Some(Ok(connected)))),
             ("failed", super::super::seerr::Card::of(&set_up, Some(Err(crate::seerr::SeerrError::Unreachable))))] {
             overflowing_pages(&format!("{tag} seerr {state}"), &CategoryInputs { seerr, ..base_inputs() }, &mut out);
+        }
+        // mdblist slice: the Plugins page's MDBList row in each state it reports
+        let keyed = crate::mdblist::store::Stored { enabled: true, api_key: "k".into(), hero_off: false };
+        let account = crate::mdblist::Account { limit: Some(1000), used: Some(3) };
+        for (state, mdblist) in [("off", super::super::mdblist::Card::default()),
+            ("untested", super::super::mdblist::Card::of(&keyed, None)),
+            ("connected", super::super::mdblist::Card::of(&keyed, Some(Ok(account)))),
+            ("failed", super::super::mdblist::Card::of(&keyed, Some(Err(crate::mdblist::MdbError::BadKey))))] {
+            overflowing_pages(&format!("{tag} mdblist {state}"), &CategoryInputs { mdblist, ..base_inputs() }, &mut out);
         }
     }
     crate::ui::table::assert_no_fit_failures(&out);

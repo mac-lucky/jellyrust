@@ -14,7 +14,8 @@
 # Each trigger becomes $SIM_DIR/nativejelly-<name> holding <value> (empty for a bare flag); the
 # trigger list is docs/agent-reference.md's. ratingKeys and the reference shots: docs/litefin-shots.md.
 # Environment: SHOT_QUIET_S (2, mock and screen both still), SHOT_AFTER_S (4, earliest capture),
-# SHOT_TIMEOUT_S (180) bounds the run, KEEP=1 keeps the instance root. Needs `make demo-library`.
+# SHOT_TIMEOUT_S (180) bounds the run, KEEP=1 keeps the instance root, MOCK_JF_ARGS adds arguments to
+# the mock (`--provider-ids` for MDBList shots). Needs `make demo-library`.
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -37,7 +38,8 @@ cleanup() {
 }
 trap cleanup EXIT
 
-python3 "$root/tests/mock_jf.py" --demo --port 0 > "$sim/mock.log" 2>&1 &
+# shellcheck disable=SC2086 # MOCK_JF_ARGS is a list of words
+python3 "$root/tests/mock_jf.py" --demo --port 0 ${MOCK_JF_ARGS:-} > "$sim/mock.log" 2>&1 &
 mock=$!
 port=
 for _ in $(seq 900); do  # the demo catalogue takes a few seconds to build

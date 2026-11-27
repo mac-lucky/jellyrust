@@ -105,6 +105,20 @@ tools/litefin-shot.sh /tmp/shots/seerr.png settings=seerr seerr=http://127.0.0.1
 
 `seerr=` and `seerrkey=` hold the connection in memory for that run only (`dev::scenarios::arm_seerr`).
 
+MDBList: Settings > Plugins > MDBList (`settings=mdblist`), the detail page's ratings row and the
+Home hero's pills talk to `tests/mock_mdblist.py`, which the harness does not start either, and
+need the demo library's provider ids, which `tests/mock_jf.py` hands out only with
+`--provider-ids` (`MOCK_JF_ARGS`):
+
+```sh
+python3 tests/mock_mdblist.py --port 0 &   # prints its port; --bad-key or --rate-limit for the failures
+MOCK_JF_ARGS=--provider-ids tools/litefin-shot.sh /tmp/shots/mdb-detail.png detail=105 \
+  mdblist=http://127.0.0.1:<port> mdblistkey=mock-mdblist-key
+```
+
+`mdblist=` and `mdblistkey=` hold the connection in memory for that run only
+(`dev::scenarios::arm_mdblist`); without `mdblist=` the run would dial MDBList itself.
+
 Knobs: `SHOT_QUIET_S` (2), `SHOT_AFTER_S` (4, earliest capture), `SHOT_TIMEOUT_S` (180),
 `KEEP=1` keeps the instance root (events log, `mock.log`, `sim.out`). `NJ_LOCALE` passes through.
 

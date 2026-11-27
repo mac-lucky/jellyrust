@@ -3442,3 +3442,101 @@ fn with_the_carousel_off_back_climbs_to_the_first_row_first() {
     let (_, out, _) = step(s, view, Some(first_card(s)), &back);
     assert!(root(&out), "BACK on the first row leaves");
 }
+
+/// mdblist slice: a hero slide asks MDBList as itself (an episode as its series), and shows its
+/// ratings only while MDBList is set up with the hero switch on and Score Visibility shows the
+/// scores: empty until answered, the answer once it is in.
+#[test]
+fn the_hero_shows_mdblist_ratings_only_when_on_and_answered() {
+    use crate::mdblist::{store::{self, Stored}, Mark, Score, Subject};
+    let _g = nj_base::testlock::serial();
+    let sid = crate::catalog::ServerId::from_raw(3);
+    let item = PmsMovie { sid, rk: "102".into(), kind: 0, ..Default::default() };
+    let subject = Subject { sid, rk: "102".into() };
+    assert_eq!(hero_mdb_subject(&item), Some(subject.clone()));
+    assert_eq!(hero_mdb_subject(&PmsMovie { kind: 3, show_rk: "201".into(), ..item.clone() }),
+        Some(Subject { sid, rk: "201".into() }));
+    assert_eq!(hero_mdb_subject(&PmsMovie { kind: 4, ..item.clone() }), None, "a collection asks nothing");
+    let prefs = crate::catalog::session::UiPrefs::default();
+    store::set(Stored::default());
+    assert!(!store::on_hero());
+    assert!(hero_mdb_marks(&item, &prefs).is_none(), "off: nothing");
+    store::set(Stored { enabled: true, api_key: "sample-mdblist-key".into(), hero_off: false });
+    assert!(store::on_hero());
+    crate::mdblist::cache::clear();
+    assert_eq!(hero_mdb_marks(&item, &prefs).as_deref(), Some(&[][..]), "not answered yet: none yet");
+    let marks = vec![Mark { source: "imdb".into(), score: Score::Tenths(79) }];
+    crate::mdblist::cache::seed_for_test(&subject, Some(marks.clone()));
+    assert_eq!(hero_mdb_marks(&item, &prefs).as_deref(), Some(marks.as_slice()));
+    let mystery = crate::catalog::session::UiPrefs {
+        score_visibility: crate::catalog::session::ScoreVisibility::Mystery, ..Default::default() };
+    assert!(hero_mdb_marks(&item, &mystery).is_none(), "scores hidden");
+    store::set(Stored { hero_off: true, ..store::current() });
+    assert!(!store::on_hero(), "the hero switch off");
+    assert!(hero_mdb_marks(&item, &prefs).is_none(), "the hero switch off: nothing");
+    store::set(Stored::default());
+}
+
+/// mdblist slice: **the hero asks MDBList only for the slide on screen, and only when that slide
+/// draws the answer**: not while the page is covered or its art is scrolled away, not with MDBList
+/// or the hero switch off, and not while Score Visibility hides the slide's scores (Mystery, or
+/// Watched for an unwatched slide), so a row nobody sees spends nothing of MDBList's daily limit.
+#[test]
+fn the_hero_asks_mdblist_only_for_a_slide_that_draws_the_answer() {
+    use crate::catalog::session::ScoreVisibility;
+    use crate::mdblist::{store::{self, Stored}, Subject};
+    let _g = nj_base::testlock::serial();
+    let sid = crate::catalog::ServerId::from_raw(3);
+    let item = PmsMovie { sid, rk: "102".into(), kind: 0, ..Default::default() };
+    let asked = Some(Subject { sid, rk: "102".into() });
+    let mut s = HomeScreen::new(EntryId(7), InstanceId(9));
+    store::set(Stored { enabled: true, api_key: "sample-mdblist-key".into(), hero_off: false });
+    assert_eq!(s.hero_mdb_ask(Some(&item), true), asked, "on, uncovered, its art in view");
+    assert_eq!(s.hero_mdb_ask(None, true), None, "no slide");
+    assert_eq!(s.hero_mdb_ask(Some(&item), false), None, "the art scrolled away");
+    s.covered = true;
+    assert_eq!(s.hero_mdb_ask(Some(&item), true), None, "covered");
+    s.covered = false;
+    s.prefs.score_visibility = ScoreVisibility::Mystery;
+    assert_eq!(s.hero_mdb_ask(Some(&item), true), None, "scores hidden");
+    s.prefs.score_visibility = ScoreVisibility::Watched;
+    assert_eq!(s.hero_mdb_ask(Some(&item), true), None, "an unwatched slide under Watched");
+    assert_eq!(s.hero_mdb_ask(Some(&PmsMovie { watched: true, ..item.clone() }), true), asked, "a watched one");
+    s.prefs.score_visibility = ScoreVisibility::All;
+    store::set(Stored { hero_off: true, ..store::current() });
+    assert_eq!(s.hero_mdb_ask(Some(&item), true), None, "the hero switch off");
+    store::set(Stored::default());
+    assert_eq!(s.hero_mdb_ask(Some(&item), true), None, "MDBList off");
+}
+
+/// mdblist slice: **MDBList's answer landing changes only the meta line's last slot.** With the
+/// ratings on the slide the community score goes after the shared-by run, so that run stays put
+/// when the pills take the star's place (Litefin drops the star for them); with MDBList off, or
+/// for a slide of our own server while unanswered, the line is today's.
+#[test]
+fn the_hero_meta_line_keeps_its_shared_by_run_still_when_mdblist_lands() {
+    use crate::mdblist::{Mark, Score};
+    let _lang = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
+    let film = PmsMovie { year: 2010, dur_ns: 112 * 60 * 1_000_000_000, rating: "PG-13".into(), score: 7.14,
+        ..Default::default() };
+    let (p, measure) = (Painter::recording(), FixtureMeasure);
+    let runs = meta_runs(&film);
+    let (facts, star) = runs.split_at(3);
+    assert!(matches!(star, [MetaItem::Star(_)]));
+    let facts_w = draw_meta(p, facts, TEXT_X, 0.0, &measure);
+    let star_w = draw_meta(p, star, TEXT_X, 0.0, &measure);
+    let marks = [Mark { source: "imdb".into(), score: Score::Tenths(71) },
+        Mark { source: "tomatoes".into(), score: Score::Percent(91) }];
+    let line = |source: &str, mdb: Option<&[Mark]>| draw_meta_line(p, &film, source, mdb, 0.0, &measure);
+
+    assert_eq!(line("Alex", None).0, draw_meta(p, &runs, TEXT_X, 0.0, &measure), "off: the star before the shared-by run");
+    let (pending, landed) = (line("Alex", Some(&[])), line("Alex", Some(&marks)));
+    assert_eq!(pending.0, facts_w, "on: the shared-by run right after the facts");
+    assert_eq!(landed.0, pending.0, "the answer landing leaves the shared-by run where it was");
+    let at = draw_meta_source(p, "Alex", TEXT_X, 0.0, facts_w, &measure) + META_ITEM_GAP;
+    assert_eq!(pending.1, at + star_w, "until the answer, the star after the shared-by run");
+    let pills = crate::appkit::mdb_ratings::draw_pills(p, &marks, TEXT_X + at, 0.0, META_LH, TEXT_X + SYN_W, &measure);
+    assert!(pills > 0.0);
+    assert_eq!(landed.1, at + pills, "then the pills in its place, and no star");
+    assert_eq!(line("", Some(&[])).1, line("", None).1, "our own server's slide, unanswered: today's line");
+}

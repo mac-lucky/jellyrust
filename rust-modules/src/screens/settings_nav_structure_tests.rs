@@ -153,7 +153,8 @@ fn every_moved_row_is_reachable_under_its_category() {
     assert_eq!(rows_of(C::Controls), [RowId::RootBack].into_iter().chain(ui(C::Controls)).collect::<Vec<_>>());
     assert_eq!(rows_of(C::Account), [RowId::AutoSignIn]);
     assert_eq!(rows_of(C::About), [RowId::Privacy, RowId::Legal, RowId::About]);
-    assert_eq!(rows_of(C::Plugins), [RowId::Seerr]);
+    // mdblist slice: MDBList's door beside Seerr's
+    assert_eq!(rows_of(C::Plugins), [RowId::Seerr, RowId::MdbList]);
     // look-settings slice: Layout and Sidebar hold their local rows alone
     assert_eq!(rows_of(C::Layout), ui(C::Layout).collect::<Vec<_>>());
     assert_eq!(rows_of(C::Sidebar), ui(C::Sidebar).collect::<Vec<_>>());

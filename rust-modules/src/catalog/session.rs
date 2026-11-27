@@ -1166,6 +1166,20 @@ pub(crate) fn set_seerr_connection(value: Option<Value>) -> bool {
     set_protected_extension(SEERR_EXTENSION, value, SaveAuthority::Routine)
 }
 
+/// mdblist slice: the extension key the MDBList connection (`mdblist::store::Stored`: the switch,
+/// the API key and the hero switch) is kept under, beside the Seerr one and for its reason.
+const MDBLIST_EXTENSION: &str = "mdblist";
+
+pub(crate) fn mdblist_connection(s: &Session) -> Option<&Value> {
+    s.extensions.0.get(MDBLIST_EXTENSION)
+}
+
+/// Keep (`Some`) or forget (`None`) the MDBList connection: a ROUTINE write, as
+/// [`set_seerr_connection`]'s.
+pub(crate) fn set_mdblist_connection(value: Option<Value>) -> bool {
+    set_protected_extension(MDBLIST_EXTENSION, value, SaveAuthority::Routine)
+}
+
 /// [`set_jellyfin_sign_in`]'s body, for any extension of the protected half: keeping one writes
 /// with `keep` authority, forgetting one is routine.
 fn set_protected_extension(name: &str, value: Option<Value>, keep: SaveAuthority) -> bool {

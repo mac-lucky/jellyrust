@@ -45,9 +45,11 @@ The screenshots show openly licensed films from the Blender Foundation and other
 - English, Polish, Spanish, Russian and Belarusian
 - Seerr for Discover and requests, if you connect your own Seerr server in Settings > Plugins
   ([docs/seerr.md](docs/seerr.md))
-- No crash reporting or analytics: the only servers the app talks to are yours, your Jellyfin
-  server and, if you set one up, your Seerr server (and TMDB's image host when that server does
-  not pass images through) ([PRIVACY.md](PRIVACY.md))
+- Ratings from IMDb, Rotten Tomatoes, Metacritic and more on the details page and the Home hero,
+  from MDBList, if you enter your MDBList API key in Settings > Plugins ([docs/mdblist.md](docs/mdblist.md))
+- No crash reporting or analytics: the app talks to your Jellyfin server and, if you set one up,
+  your Seerr server (and TMDB's image host when that server does not pass images through), and to
+  MDBList only if you turn it on ([PRIVACY.md](PRIVACY.md))
 
 Movies and TV shows only: no music, photos or live TV.
 
