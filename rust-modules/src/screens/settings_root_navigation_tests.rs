@@ -353,6 +353,7 @@ pub(super) fn inputs_for(signed_in: bool) -> CategoryInputs {
         signed_in, multi_user: true, library_count: 3, auto_sign_in: false, trailer_autoplay: true,
         language: nj_platform::i18n::Preference::System, plaintext: Vec::new(),
         ui_rows: UI_PREF_ROWS, ui: vec![Default::default(); UI_PREF_ROWS.len()],
+        account: Vec::new(), account_retry: false,
     }
 }
 

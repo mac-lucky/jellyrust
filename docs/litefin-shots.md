@@ -3,7 +3,7 @@
 Read this before comparing a screen slice against `docs/litefin-ref/`. `tools/litefin-shot.sh`
 takes one 1920x1080 simulator screenshot against `tests/mock_jf.py --demo`, a Jellyfin mock that
 serves the openly licensed demo library behind `make screenshots`, with its posters, backdrops,
-logos, episode stills and the Sintel film. No household server, no sign-in, no watch state
+logos, episode stills and the Sintel film. No household server, no real sign-in, no watch state
 written anywhere, no television.
 
 ## Once per machine
@@ -29,6 +29,9 @@ tools/litefin-shot.sh /tmp/shots/series.png detail=201          # Caminandes
 tools/litefin-shot.sh /tmp/shots/person.png detail=105 detailsec=2 detailok   # Vanja Rukavina
 tools/litefin-shot.sh /tmp/shots/settings.png settings=root
 tools/litefin-shot.sh /tmp/shots/no-hero.png uiprefs=hero_carousel=0   # any UI_PREF_ROWS key=option
+tools/litefin-shot.sh /tmp/shots/home-settings.png settings=cat-home      # the account rows, from the mock
+tools/litefin-shot.sh /tmp/shots/order.png settings=libraries-order       # my-media, latest, grouped
+tools/litefin-shot.sh /tmp/shots/place.png settings=picker-library-position   # the first view's place
 tools/litefin-shot.sh /tmp/shots/player.png play=102 simvideo clocksink autopause=at=446020
 tools/litefin-shot.sh /tmp/shots/menu.png play=102 simvideo clocksink autopause=at=446020 menu=0   # 1 = Subtitles
 tools/litefin-shot.sh /tmp/shots/skip.png play=2011002 simvideo clocksink autopause=at=10000
@@ -72,13 +75,22 @@ screen still.
 
 It builds `make sim-macos` in the worktree it lives in (so every lane uses its own build tree),
 starts the mock on a free port, makes a fresh instance root, arms `jf`, `token` (the mock's
-placeholder `mock-jf-token`), `pms-origin`, `plextv` (loopback) and `stillclock=4000`, then the
-triggers given (each `name=value` becomes `nativejelly-<name>`; the list is in
+placeholder `mock-jf-token`), `jfaccount`, `pms-origin`, `plextv` (loopback) and
+`stillclock=4000`, then the triggers given (each `name=value` becomes `nativejelly-<name>`; the list is in
 `docs/agent-reference.md`). It runs `make sim-macos-shot SIM_W=1920 SIM_H=1080` and, once the mock
 has answered no new GET for 2 s and the heartbeat shows a still screen (1 fps keepalive at most, or
 a paused player), sends `shot` down the remote FIFO, writes the PNG and stops the simulator and the
 mock. It prints the mock's 404s (an image an item lacks is a 404 on Jellyfin too, e.g. the logo of
 a film without one) and any refused trigger. A cold lane builds for ~15 min first.
+
+Signed in: `jfaccount` makes the injected token the signed-in Jellyfin account the way a real
+sign-in records it (`dev::scenarios::record_jf_account`: the seat and the active roster entry,
+for the user the mock's `/Users/Me` names, in memory only: that run writes no roster, so the
+sign-ins kept on the machine stay as they were), so Settings shows the signed-in rows
+(Favorite libraries, the trailer switch) and the rows saved to the
+account, loaded from and written to the mock's configuration. A shot that writes one (a picker's
+OK) changes the mock's `CONFIG` for that run only. Without `jfaccount` (a hand-armed instance
+root) the session reads as signed out to Settings.
 
 Knobs: `SHOT_QUIET_S` (2), `SHOT_AFTER_S` (4, earliest capture), `SHOT_TIMEOUT_S` (180),
 `KEEP=1` keeps the instance root (events log, `mock.log`, `sim.out`). `NJ_LOCALE` passes through.
@@ -118,13 +130,21 @@ their poster's BlurHash for the ambient wash.
 `/UserViews`, `/Items` (ParentId of a view, series, season or BoxSet; Ids, PersonIds, searchTerm,
 GenreIds/Genres, NameStartsWith, Filters, SortBy/SortOrder, StartIndex/Limit), `/Items/{id}`,
 `/Items/Latest`, `/Items/Filters2`, `/Items/{id}/Similar`, `/UserItems/Resume`, `/Shows/NextUp`,
-`/Shows/{id}/Seasons|Episodes`, `/Persons`, `/Genres` (ParentId), `/MediaSegments` (intro and
+`/Shows/{id}/Seasons|Episodes` (a missing Caminandes S1E4, `LocationType: Virtual`, while
+`DisplayMissingEpisodes` is on), `/Persons`, `/Genres` (ParentId), `/MediaSegments` (intro and
 credits for 2011002 only), PlaybackInfo, and `/Items/{id}/Images/{Primary|Backdrop|Logo|Thumb}[/{index}]`
 fitted inside `maxWidth`/`maxHeight` (never upscaled; `format=Png` honoured), person portraits,
 BoxSet composites, and library and genre tiles (a library's newest arrival's backdrop, a genre's
 first film's). `/Videos/{id}/stream`
 serves the Sintel file and the stand-in episodes with Range support. Sign-in, `/Users/Me` (user
-"Demo"), configuration, cultures and playback reports are the synthetic mock's. Writes (watched,
+"Demo"), configuration, cultures and playback reports are the synthetic mock's. The configuration
+applies as the server applies it: `/UserViews` follows `OrderedViews` and leaves out
+`MyMediaExcludes` (unless `includeHidden=true`), `/UserViews/GroupingOptions` lists the groupable
+libraries (grouping itself is not emulated), `/Items/Latest` follows `IsPlayed`, else
+`HidePlayedInLatest`, and an unscoped one leaves out `LatestItemsExcludes`; every POSTed
+configuration is kept in order (`POSTED`) beside the live one, and the log names the keys each one
+changed (`mock_jf: configuration changed: ...`). `--config '<json>'` starts the mock from another
+configuration (`'{"DisplayMissingEpisodes": true}'` lists the missing episode). Writes (watched,
 resume point, favourite) are acknowledged and forgotten, so every run starts from the catalog's
 pinned state. The app requests no user image, so none is served. Without `--demo` the synthetic
 library is unchanged.

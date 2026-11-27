@@ -308,9 +308,9 @@ fn each_remember_picker_writes_its_own_field() {
             Fx::App(AppFx::Preferences(PreferenceCmd::Save { update, .. })) => Some(update),
             _ => None,
         }).expect("a save");
-        let want = |kind| (kind == field).then_some(false);
-        assert_eq!(update.remember_audio_selections, want(PickerKind::RememberAudio), "{field:?}");
-        assert_eq!(update.remember_subtitle_selections, want(PickerKind::RememberSubtitles), "{field:?}");
+        let want = |kind| (kind == field).then_some(FieldValue::Bool(false));
+        assert_eq!(update.value(AccountField::RememberAudioSelections).cloned(), want(PickerKind::RememberAudio), "{field:?}");
+        assert_eq!(update.value(AccountField::RememberSubtitleSelections).cloned(), want(PickerKind::RememberSubtitles), "{field:?}");
     }
 }
 
@@ -370,4 +370,259 @@ fn the_time_format_picker_writes_its_ui_preference() {
     assert!(popped(&drive(&mut page, tick(), 1)), "the durable receipt pops the picker");
     let page = PickerPage::new(EntryId(0), field);
     assert_eq!(page.state.checked, 1, "it reopens on the stored 12-hour clock");
+}
+
+// ---- account slice: the Home and Details pickers, Next episode signed in -------------------
+
+const FILMS: &str = "aaaa0000aaaa0000aaaa0000aaaa0000";
+const SHOWS: &str = "bbbb0000bbbb0000bbbb0000bbbb0000";
+const KIDS: &str = "cccc0000cccc0000cccc0000cccc0000";
+const LIVE: &str = "dddd0000dddd0000dddd0000dddd0000";
+
+/// Four views as the server lists them, the account ordering Shows first.
+fn views_prefs() -> AudioPreferences {
+    let library = |id: &str, name: &str| crate::jf::preferences::Library { id: id.into(), name: name.into(), kind: Some("movies".into()) };
+    AudioPreferences {
+        libraries: std::sync::Arc::new(vec![library(FILMS, "Films"), library(SHOWS, "Shows"), library(KIDS, "Kids"), library(LIVE, "Live TV")]),
+        ordered_views: vec![SHOWS.into()],
+        ..Default::default()
+    }
+}
+
+fn account_save(emitted: Vec<Stamped<InnerHost>>) -> (PreferenceUpdate, mpsc::Sender<AccountPreferenceReply>) {
+    emitted.into_iter().find_map(|e| match e.fx {
+        Fx::App(AppFx::Preferences(PreferenceCmd::Save { update, reply, .. })) => Some((update, reply)),
+        _ => None,
+    }).expect("an account save")
+}
+
+fn refetches_home(emitted: &[Stamped<InnerHost>]) -> bool {
+    emitted.iter().any(|e| matches!(&e.fx, Fx::App(AppFx::Store(crate::stores::StoreId::Hubs,
+        crate::stores::StoreCmd::Hubs(crate::stores::hubs::HubsCmd::RefetchHubs)))))
+}
+
+/// **The place picker moves one view and writes the whole order**: the first to the end, the last
+/// to the front, one in the middle up one; OK on its own place writes nothing.
+#[test]
+fn the_place_picker_moves_first_last_and_middle_and_writes_the_full_order() {
+    let _serial = nj_base::testlock::serial();
+    let _session = crate::catalog::session::TempSession::new("picker-library-place");
+    // Home's order is Shows, Films, Kids, Live TV
+    for (from, to, want) in [
+        (0u8, 3u8, [FILMS, KIDS, LIVE, SHOWS]),
+        (3, 0, [LIVE, SHOWS, FILMS, KIDS]),
+        (2, 1, [SHOWS, KIDS, FILMS, LIVE]),
+    ] {
+        let account = Account::new("libraries-place", 2, views_prefs());
+        let _home = super::super::tests::loaded_page(&account, Kind::Player);
+        let mut picker = PickerPage::new(EntryId(0), PickerKind::LibraryPosition(from));
+        assert_eq!(picker.state.checked, u32::from(from), "its own place is checked");
+        assert_eq!(picker.title, ["Shows", "Films", "Kids", "Live TV"][usize::from(from)], "titled with the view's name");
+        assert_eq!(picker.view().header.crumb, Some(nj_platform::i18n::msg::settings_account_library_order()));
+        let emitted = drive(&mut picker, ScreenEvent::Activate(u32::from(to)), u32::from(to));
+        let (update, reply) = account_save(emitted);
+        assert_eq!(update.value(AccountField::OrderedViews), Some(&FieldValue::List(want.map(String::from).to_vec())),
+            "{from} -> {to}");
+        let mut next = views_prefs();
+        next.ordered_views = want.map(String::from).to_vec();
+        reply.send(account.reply(next)).unwrap();
+        let emitted = drive(&mut picker, tick(), u32::from(to));
+        assert!(popped(&emitted), "a durable save pops the picker");
+        assert!(refetches_home(&emitted), "Home fetches its rows again");
+    }
+    let account = Account::new("libraries-place", 3, views_prefs());
+    let _home = super::super::tests::loaded_page(&account, Kind::Player);
+    let mut picker = PickerPage::new(EntryId(0), PickerKind::LibraryPosition(1));
+    let emitted = drive(&mut picker, ScreenEvent::Activate(1), 1);
+    assert!(popped(&emitted) && super::super::tests::preference_commands(&emitted) == 0, "no move, no write");
+}
+
+
+/// The two account switches of Home and Details: each writes its own field alone; only the Home
+/// one fetches Home again once it is saved.
+#[test]
+fn the_home_and_details_switches_write_their_own_fields() {
+    let _serial = nj_base::testlock::serial();
+    let _session = crate::catalog::session::TempSession::new("picker-account-switches");
+    for (field, key, home) in [(PickerKind::HidePlayedInLatest, AccountField::HidePlayedInLatest, true),
+        (PickerKind::DisplayMissingEpisodes, AccountField::DisplayMissingEpisodes, false)] {
+        let prefs = AudioPreferences { hide_played_in_latest: true, display_missing_episodes: false, ..Default::default() };
+        let account = Account::new("picker-account-switches", 26, prefs.clone());
+        let mut page = audio_picker(&account, field);
+        let on = matches!(field, PickerKind::HidePlayedInLatest);
+        assert_eq!(page.state.checked, key_of(&page, &Value::Remember(on)), "{field:?}: the server's value is checked");
+        assert_eq!(page.copy, field.copy(), "{field:?}: its own description, not the shared note");
+        let other = key_of(&page, &Value::Remember(!on));
+        let (update, reply) = account_save(drive(&mut page, ScreenEvent::Activate(other), other));
+        assert_eq!(update.value(key), Some(&FieldValue::Bool(!on)), "{field:?}");
+        for f in [AccountField::HidePlayedInLatest, AccountField::DisplayMissingEpisodes, AccountField::OrderedViews] {
+            if f != key { assert_eq!(update.value(f), None, "{field:?} leaves {f:?}"); }
+        }
+        reply.send(account.reply(prefs)).unwrap();
+        let emitted = drive(&mut page, tick(), other);
+        assert!(popped(&emitted));
+        assert_eq!(refetches_home(&emitted), home, "{field:?}");
+    }
+}
+
+fn next_episode_command(emitted: &[Stamped<InnerHost>]) -> Option<NextEpisodeMode> {
+    emitted.iter().find_map(|e| match &e.fx {
+        Fx::App(AppFx::Preferences(PreferenceCmd::NextEpisode { mode, .. })) => Some(*mode),
+        _ => None,
+    })
+}
+
+/// **Signed in, Next episode's Off is the account's autoplay switch**: it writes
+/// `EnableNextEpisodeAutoPlay` false and leaves the local style; the server's false then reads as
+/// Off.
+#[test]
+fn next_episode_off_is_the_accounts_autoplay_switch() {
+    let _serial = nj_base::testlock::serial();
+    let _session = crate::catalog::session::TempSession::new("picker-next-off");
+    let previous = crate::route::next_episode_mode();
+    crate::route::restore_next_episode_mode(NextEpisodeMode::Countdown);
+    let on = AudioPreferences { enable_next_episode_auto_play: true, ..Default::default() };
+    let account = Account::new("picker-next-off", 27, on);
+    let _parent = super::super::tests::loaded_page(&account, Kind::Player);
+    let mut page = PickerPage::new(EntryId(0), PickerKind::NextEpisode);
+    assert_eq!(page.state.checked, key_of(&page, &Value::NextEpisode(NextEpisodeMode::Countdown)));
+    let off = key_of(&page, &Value::NextEpisode(NextEpisodeMode::Off));
+    let emitted = drive(&mut page, ScreenEvent::Activate(off), off);
+    assert_eq!(next_episode_command(&emitted), None, "the local style is left as it is");
+    let (update, reply) = account_save(emitted);
+    assert_eq!(update.value(AccountField::EnableNextEpisodeAutoPlay), Some(&FieldValue::Bool(false)));
+    reply.send(account.reply(AudioPreferences { enable_next_episode_auto_play: false, ..Default::default() })).unwrap();
+    assert!(popped(&drive(&mut page, tick(), off)), "one durable write");
+    assert_eq!(crate::route::next_episode_mode(), NextEpisodeMode::Countdown);
+    let page = PickerPage::new(EntryId(0), PickerKind::NextEpisode);
+    assert_eq!(page.state.checked, key_of(&page, &Value::NextEpisode(NextEpisodeMode::Off)), "the server's false reads as Off");
+    crate::route::restore_next_episode_mode(previous);
+}
+
+/// With the account switch off, another option turns it on first, then saves the style when the
+/// style changes, popping on the second receipt; the style already saved pops on the first.
+#[test]
+fn another_next_episode_option_turns_the_account_switch_on_then_saves_the_style() {
+    let _serial = nj_base::testlock::serial();
+    let _session = crate::catalog::session::TempSession::new("picker-next-on");
+    let previous = crate::route::next_episode_mode();
+    for (pick, writes_style) in [(NextEpisodeMode::AfterCredits, true), (NextEpisodeMode::Countdown, false)] {
+        crate::route::restore_next_episode_mode(NextEpisodeMode::Countdown);
+        let account = Account::new("picker-next-on", 28, AudioPreferences { enable_next_episode_auto_play: false, ..Default::default() });
+        let _parent = super::super::tests::loaded_page(&account, Kind::Player);
+        let mut page = PickerPage::new(EntryId(0), PickerKind::NextEpisode);
+        assert_eq!(page.state.checked, key_of(&page, &Value::NextEpisode(NextEpisodeMode::Off)));
+        let key = key_of(&page, &Value::NextEpisode(pick));
+        let emitted = drive(&mut page, ScreenEvent::Activate(key), key);
+        assert_eq!(next_episode_command(&emitted), None, "{pick:?}: the account first");
+        let (update, reply) = account_save(emitted);
+        assert_eq!(update.value(AccountField::EnableNextEpisodeAutoPlay), Some(&FieldValue::Bool(true)));
+        reply.send(account.reply(AudioPreferences { enable_next_episode_auto_play: true, ..Default::default() })).unwrap();
+        let emitted = drive(&mut page, tick(), key);
+        if writes_style {
+            assert!(!popped(&emitted), "{pick:?}: the style is still to save");
+            assert_eq!(next_episode_command(&emitted), Some(pick));
+            let reply = emitted.into_iter().find_map(|e| match e.fx {
+                Fx::App(AppFx::Preferences(PreferenceCmd::NextEpisode { reply, .. })) => Some(reply),
+                _ => None,
+            }).unwrap();
+            reply.send(true).unwrap();
+            assert!(popped(&drive(&mut page, tick(), key)), "{pick:?}: the second receipt pops");
+        } else {
+            assert!(popped(&emitted), "{pick:?}: the style was already saved");
+            assert_eq!(next_episode_command(&emitted), None);
+        }
+    }
+    crate::route::restore_next_episode_mode(previous);
+}
+
+fn style_reply(emitted: Vec<Stamped<InnerHost>>) -> mpsc::Sender<bool> {
+    emitted.into_iter().find_map(|e| match e.fx {
+        Fx::App(AppFx::Preferences(PreferenceCmd::NextEpisode { reply, .. })) => Some(reply),
+        _ => None,
+    }).expect("a style save")
+}
+
+/// Signed in, Retry redoes the step that failed: a failed account write is sent again and the
+/// picked style still follows it; a failed style save is saved again, never swapped for a reload.
+#[test]
+fn next_episode_retry_redoes_the_step_that_failed() {
+    let _serial = nj_base::testlock::serial();
+    let _session = crate::catalog::session::TempSession::new("picker-next-retry");
+    let previous = crate::route::next_episode_mode();
+    crate::route::restore_next_episode_mode(NextEpisodeMode::Countdown);
+    let after = Value::NextEpisode(NextEpisodeMode::AfterCredits);
+    for autoplay in [false, true] {
+        let account = Account::new("picker-next-retry", 30 + u32::from(autoplay), AudioPreferences { enable_next_episode_auto_play: autoplay, ..Default::default() });
+        let _parent = super::super::tests::loaded_page(&account, Kind::Player);
+        let mut page = PickerPage::new(EntryId(0), PickerKind::NextEpisode);
+        let key = key_of(&page, &after);
+        let mut emitted = drive(&mut page, ScreenEvent::Activate(key), key);
+        if !autoplay {
+            // The account write fails: Retry sends it again, and the style follows its receipt.
+            let (_, reply) = account_save(emitted);
+            reply.send(AccountPreferenceReply { request: Some(account.request.clone()), outcome: Err(PreferenceError::Unavailable) }).unwrap();
+            drive(&mut page, tick(), key);
+            let (update, reply) = account_save(drive(&mut page, ScreenEvent::Activate(RETRY_KEY), RETRY_KEY));
+            assert_eq!(update.value(AccountField::EnableNextEpisodeAutoPlay), Some(&FieldValue::Bool(true)));
+            reply.send(account.reply(AudioPreferences { enable_next_episode_auto_play: true, ..Default::default() })).unwrap();
+            emitted = drive(&mut page, tick(), RETRY_KEY);
+            assert!(!popped(&emitted));
+        }
+        assert_eq!(next_episode_command(&emitted), Some(NextEpisodeMode::AfterCredits), "autoplay={autoplay}: the pick is saved");
+        // The style's save fails: Retry saves the style again rather than loading the account.
+        style_reply(emitted).send(false).unwrap();
+        drive(&mut page, tick(), RETRY_KEY);
+        let emitted = drive(&mut page, ScreenEvent::Activate(RETRY_KEY), RETRY_KEY);
+        assert_eq!((next_episode_command(&emitted), preference_commands(&emitted)), (Some(NextEpisodeMode::AfterCredits), 1),
+            "autoplay={autoplay}: Retry is the style's save");
+        style_reply(emitted).send(true).unwrap();
+        assert!(popped(&drive(&mut page, tick(), RETRY_KEY)), "autoplay={autoplay}: its receipt pops");
+    }
+    crate::route::restore_next_episode_mode(previous);
+}
+
+/// Signed out, Next episode is the local style alone: no account load, no account write.
+#[test]
+fn signed_out_next_episode_stays_local() {
+    let _serial = nj_base::testlock::serial();
+    let _session = crate::catalog::session::TempSession::new("picker-next-local");
+    let previous = crate::route::next_episode_mode();
+    crate::route::restore_next_episode_mode(NextEpisodeMode::Countdown);
+    let mut page = PickerPage::new(EntryId(0), PickerKind::NextEpisode);
+    let mut emitted = drive(&mut page, ScreenEvent::Enter(Enter::Fresh { focus: FocusTarget::ContainerGroup(GroupId(0)) }), 0);
+    emitted.extend(drive(&mut page, tick(), 0));
+    assert_eq!(super::super::tests::preference_commands(&emitted), 0, "no account load");
+    let off = key_of(&page, &Value::NextEpisode(NextEpisodeMode::Off));
+    let emitted = drive(&mut page, ScreenEvent::Activate(off), off);
+    assert_eq!(next_episode_command(&emitted), Some(NextEpisodeMode::Off));
+    assert!(!emitted.iter().any(|e| matches!(&e.fx, Fx::App(AppFx::Preferences(PreferenceCmd::Save { .. } | PreferenceCmd::Load { .. })))));
+    crate::route::restore_next_episode_mode(previous);
+}
+
+/// Signed in, Next episode answers before the account has loaded: it asks for no load of its own
+/// and a pick is the local style, and the Playback page's snapshot is taken when it lands.
+#[test]
+fn signed_in_next_episode_answers_before_the_account_loads() {
+    let _serial = nj_base::testlock::serial();
+    let _session = crate::catalog::session::TempSession::new("picker-next-early");
+    let previous = crate::route::next_episode_mode();
+    crate::route::restore_next_episode_mode(NextEpisodeMode::Countdown);
+    let account = Account::new("picker-next-early", 29, AudioPreferences { enable_next_episode_auto_play: false, ..Default::default() });
+    let enter = || ScreenEvent::Enter(Enter::Fresh { focus: FocusTarget::ContainerGroup(GroupId(0)) });
+    let mut early = PickerPage::new(EntryId(0), PickerKind::NextEpisode);
+    let mut emitted = drive(&mut early, enter(), 0);
+    emitted.extend(drive(&mut early, tick(), 0));
+    assert_eq!(super::super::tests::preference_commands(&emitted), 0, "no load of its own");
+    let after = key_of(&early, &Value::NextEpisode(NextEpisodeMode::AfterCredits));
+    let emitted = drive(&mut early, ScreenEvent::Activate(after), after);
+    assert_eq!(next_episode_command(&emitted), Some(NextEpisodeMode::AfterCredits), "a pick is not held for the account");
+
+    let mut page = PickerPage::new(EntryId(0), PickerKind::NextEpisode);
+    drive(&mut page, enter(), 0);
+    assert_eq!(page.state.checked, key_of(&page, &Value::NextEpisode(NextEpisodeMode::Countdown)), "the local style until it lands");
+    let _parent = super::super::tests::loaded_page(&account, Kind::Player);
+    drive(&mut page, tick(), 0);
+    assert_eq!(page.state.checked, key_of(&page, &Value::NextEpisode(NextEpisodeMode::Off)), "then the account's switch");
+    crate::route::restore_next_episode_mode(previous);
 }

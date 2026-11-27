@@ -19,7 +19,7 @@
 use std::borrow::Cow;
 use std::cell::RefCell;
 use std::sync::mpsc::{self, Receiver};
-use crate::jf::preferences::{AudioPreferences, PreferenceError, PreferenceRequest, PreferenceSnapshot, PreferenceUpdate, SubtitleMode};
+use crate::jf::preferences::{AccountField, AudioPreferences, FieldValue, PreferenceError, PreferenceRequest, PreferenceSnapshot, PreferenceUpdate, SubtitleMode};
 use crate::route::{DirectPlayMode, NextEpisodeMode, Quality, SkipInterval, InstantDpadSeeking, EpisodeNavigation, SubtitlePosition, SubtitleSize, VoicePreference};
 use crate::ui::form::{Form, FormId, FormSection, FormTable, RowKey, RowKind};
 use crate::ui::frame::Budget;
@@ -31,12 +31,16 @@ use crate::ui::table::Row;
 use crate::ui::table_screen::{Header, TableScreen};
 use crate::ui::route_screen::RouteLayout;
 use crate::ui::Rect;
-use super::family::{form_activate, form_focus, form_right_target, InnerHost, PickerKind, SettingsCategory, SettingsPage};
+use super::family::{form_activate, form_focus, form_right_target, InnerHost, LibraryList, PickerKind, SettingsCategory, SettingsPage};
 use super::ui_pref_rows::{UiPrefRow, UiWrite, UI_PREF_ROWS};
 use super::registry::{word, AccountPreferenceReply, AppFx, PreferenceCmd, BAND};
 
 mod picker;
 pub(crate) use picker::{PickerPage, SHAPE as PICKER_SHAPE};
+mod libraries;
+pub(crate) use libraries::{library_row_key, LibraryPage, SHAPE as LIBRARIES_SHAPE};
+#[cfg(test)]
+pub(crate) use libraries::library_nav_items_for_test;
 
 pub(crate) const SHAPE: &str = "PreferencesV4{kind:u8,selection:u32,busy:bool,status:str,quality:u8,direct_play:u8,values:[str],ui_pending:Option<(str,u8)>,ui:[u8]}";
 
@@ -57,6 +61,9 @@ impl PickerKind {
         Self::RememberAudio => nj_platform::i18n::msg::settings_audio_remember_audio(),
         Self::RememberSubtitles => nj_platform::i18n::msg::settings_audio_remember_subtitles(),
         Self::Voice => nj_platform::i18n::msg::settings_audio_voice(),
+        Self::HidePlayedInLatest => nj_platform::i18n::msg::settings_account_hide_played(),
+        Self::DisplayMissingEpisodes => nj_platform::i18n::msg::settings_account_missing_episodes(),
+        Self::LibraryPosition(_) => nj_platform::i18n::msg::settings_account_library_order(),
     }}
     /// What this field's picker says about it under its title. The six account fields share the
     /// account note (it is about where those values are saved); each local one has its own.
@@ -71,18 +78,34 @@ impl PickerKind {
         Self::EpisodeNavigation => nj_platform::i18n::msg::settings_playback_episode_navigation_copy(),
         Self::SkipInterval => nj_platform::i18n::msg::settings_playback_skip_interval_copy(),
         Self::Voice => nj_platform::i18n::msg::settings_audio_voice_copy(),
+        Self::HidePlayedInLatest => nj_platform::i18n::msg::settings_account_hide_played_detail(),
+        Self::DisplayMissingEpisodes => nj_platform::i18n::msg::settings_account_missing_episodes_detail(),
+        Self::LibraryPosition(_) => nj_platform::i18n::msg::settings_account_library_position_copy(),
         Self::AudioLanguage | Self::SubtitleMode | Self::SubtitleLanguage | Self::DefaultAudioTrack
             | Self::RememberAudio | Self::RememberSubtitles => nj_platform::i18n::msg::settings_audio_account_note(),
     }}
-    /// The category page that lists this field: its picker's crumb names it.
+    /// The category page that lists this field.
     fn category(self) -> SettingsCategory {
         SettingsPage::Picker(self).category().unwrap_or(SettingsCategory::Display)
+    }
+    /// What its picker's crumb names: the page it opened from.
+    fn crumb(self) -> &'static str {
+        match self {
+            Self::LibraryPosition(_) => nj_platform::i18n::msg::settings_account_library_order(),
+            field => field.category().title(),
+        }
     }
     /// Saved in the Jellyfin user's configuration (its picker loads and writes the account), rather
     /// than on this television.
     fn account(self) -> bool {
         matches!(self, Self::AudioLanguage | Self::SubtitleMode | Self::SubtitleLanguage | Self::DefaultAudioTrack
-            | Self::RememberAudio | Self::RememberSubtitles)
+            | Self::RememberAudio | Self::RememberSubtitles
+            | Self::HidePlayedInLatest | Self::DisplayMissingEpisodes | Self::LibraryPosition(_))
+    }
+    /// Its picker reads the account: an account field, and Next episode while signed in (its Off is
+    /// the account's `EnableNextEpisodeAutoPlay`).
+    fn uses_account(self) -> bool {
+        self.account() || (self == Self::NextEpisode && account_live())
     }
 }
 impl Kind {
@@ -111,7 +134,9 @@ fn account_live() -> bool {
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Value { Quality(Quality), DirectPlay(DirectPlayMode), SubtitleSize(SubtitleSize), SubtitlePosition(SubtitlePosition), NextEpisode(NextEpisodeMode), SkipInterval(SkipInterval), EpisodeNavigation(EpisodeNavigation), InstantDpadSeeking(InstantDpadSeeking), Language(String), Mode(SubtitleMode), DefaultTrack(bool), Remember(bool), Voice(VoicePreference),
     /// A UI preference's option: its row key and the option's position.
-    Ui(&'static str, u8) }
+    Ui(&'static str, u8),
+    /// A view's place in the Library order, from 0 (account slice).
+    Position(u8) }
 
 /// The hashed half of a transaction: what the page shows while a load or save is in flight.
 struct Io { busy: bool, status: String }
@@ -169,15 +194,17 @@ struct Txn {
     saving: bool,
     /// The [`CONFIRMED`] generation this transaction has already taken.
     seen: u64,
+    /// Its loads list the user's views too: the Home rows' (the others need no library list).
+    libraries: bool,
 }
 /// What one [`Txn::poll`] found.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Landed { Nothing, Changed, Saved }
 
 impl Txn {
-    fn new(adopt_existing: bool) -> Self {
+    fn new(adopt_existing: bool, libraries: bool) -> Self {
         let mut txn = Self { request: None, snapshot: None, pending: None, retry: None, saving: false,
-            seen: if adopt_existing { 0 } else { CONFIRMED.with(|c| c.borrow().0) } };
+            seen: if adopt_existing { 0 } else { CONFIRMED.with(|c| c.borrow().0) }, libraries };
         txn.adopt_shared();
         txn
     }
@@ -220,7 +247,7 @@ impl Txn {
         let (reply, rx) = mpsc::channel();
         let command = match (update, self.request.clone(), self.snapshot.clone()) {
             (Some(update), Some(request), Some(base)) => PreferenceCmd::Save { request, base, update, reply },
-            _ => PreferenceCmd::Load { reply },
+            _ => PreferenceCmd::Load { libraries: self.libraries, reply },
         };
         self.saving = matches!(&command, PreferenceCmd::Save { .. });
         io.status = if self.saving {
@@ -279,6 +306,17 @@ impl Txn {
                     self.request = Some(request);
                     match reply.outcome {
                         Ok(snapshot) => {
+                            // Home shows these: it fetches its rows again, so Settings closes onto them.
+                            if was_write && self.retry.as_ref().is_some_and(PreferenceUpdate::shows_on_home) {
+                                fx.push(Fx::App(AppFx::Store(crate::stores::StoreId::Hubs,
+                                    crate::stores::StoreCmd::Hubs(crate::stores::hubs::HubsCmd::RefetchHubs))));
+                            }
+                            // A view Home now lists must be one a library page can open.
+                            if was_write && self.retry.as_ref().is_some_and(PreferenceUpdate::changes_views) {
+                                fx.push(Fx::App(AppFx::Store(crate::stores::StoreId::Browse,
+                                    crate::stores::StoreCmd::Browse(crate::stores::browse::BrowseCmd::ViewsChanged {
+                                        sid: crate::catalog::current_server() }))));
+                            }
                             self.snapshot = Some(snapshot); self.retry = None; io.status.clear();
                             self.publish();
                             if was_write { landed = Landed::Saved; }
@@ -297,6 +335,107 @@ impl Txn {
             Receipt::Local(false) | Receipt::Failed => io.status = nj_platform::i18n::msg::settings_playback_save_failed().into(),
         }
         landed
+    }
+}
+
+/// **A category page's account rows** (Home, Details - account slice): the field list's own
+/// transaction, so a picker or library page they open starts from the same confirmed snapshot, and
+/// the rows it lists. Signed out, or on a category with no account rows, it loads nothing and
+/// lists nothing.
+pub(crate) struct AccountRows { category: SettingsCategory, txn: Txn, io: Io }
+
+/// One account row of a category page: its focus key (unique among these rows), where it leads,
+/// and what it draws.
+pub(crate) struct AccountRow {
+    pub(crate) key: u32,
+    pub(crate) dest: SettingsPage,
+    title: &'static str,
+    detail: &'static str,
+    /// The trailing read-out, for a switch's picker.
+    pub(crate) value: Option<String>,
+    dim: bool,
+}
+
+impl AccountRow {
+    /// The row as the page draws it: a door onto its picker or list.
+    pub(crate) fn row(&self) -> Row {
+        let row = Row::new(self.title).detail(self.detail).chevron(true).dim(self.dim);
+        match &self.value {
+            Some(value) => row.value(value),
+            None => row,
+        }
+    }
+}
+
+impl AccountRows {
+    pub(crate) fn new(category: SettingsCategory) -> Self {
+        Self { category, txn: Txn::new(false, category == SettingsCategory::Home), io: Io { busy: false, status: String::new() } }
+    }
+    fn start_initial_load(&mut self, fx: &mut Effects<'_, InnerHost>) -> bool {
+        let lists = !account_rows(self.category, Some(&AudioPreferences::default()), false).is_empty();
+        let idle = self.txn.request.is_none() && self.txn.snapshot.is_none() && self.txn.pending.is_none();
+        if lists && account_live() && idle && self.io.status.is_empty() {
+            self.txn.load(&mut self.io, fx);
+            true
+        } else { false }
+    }
+    /// A return from a page these rows opened, whose save may have confirmed a newer snapshot.
+    /// True when the rows changed.
+    pub(crate) fn enter(&mut self, fx: &mut Effects<'_, InnerHost>) -> bool {
+        let adopted = self.txn.adopt_shared();
+        self.start_initial_load(fx) || adopted
+    }
+    /// One tick: the first load, a stale request reloaded, a newer snapshot adopted, a receipt
+    /// polled. True when the rows changed.
+    pub(crate) fn tick(&mut self, fx: &mut Effects<'_, InnerHost>) -> bool {
+        let started = self.start_initial_load(fx);
+        let stale = self.txn.stale();
+        if stale { self.txn.recover_stale(&mut self.io, fx); }
+        let adopted = self.txn.adopt_shared();
+        let landed = self.txn.poll(&mut self.io, fx) != Landed::Nothing;
+        started || stale || adopted || landed
+    }
+    /// The Retry row: the failed load again.
+    pub(crate) fn retry(&mut self, fx: &mut Effects<'_, InnerHost>) {
+        if !self.io.busy { self.txn.load(&mut self.io, fx); }
+    }
+    /// The loading or failure message, empty at rest.
+    pub(crate) fn status(&self) -> &str { &self.io.status }
+    pub(crate) fn busy(&self) -> bool { self.io.busy }
+    /// The Retry row is shown: a load failed and nothing is in flight.
+    pub(crate) fn show_retry(&self) -> bool { !self.io.busy && !self.io.status.is_empty() }
+    /// The rows the category lists now.
+    pub(crate) fn rows(&self) -> Vec<AccountRow> {
+        account_rows(self.category, self.txn.prefs(), self.io.busy)
+    }
+}
+
+/// The account rows `category` lists for `prefs`, none until they have loaded: Home's
+/// hide-watched switch and its library lists (a list only while the server named its libraries),
+/// Details' missing-episodes switch. Built from plain inputs, so a test drives it directly.
+pub(crate) fn account_rows(category: SettingsCategory, prefs: Option<&AudioPreferences>, busy: bool) -> Vec<AccountRow> {
+    let Some(p) = prefs else { return Vec::new() };
+    let pick = |kind: PickerKind| AccountRow {
+        key: u32::from(kind.code()), dest: SettingsPage::Picker(kind), title: kind.title(), detail: kind.copy(),
+        value: Some(field_readout(kind, Quality::Original, DirectPlayMode::Auto, prefs)), dim: busy,
+    };
+    let list = |list: LibraryList| AccountRow {
+        key: 100 + list as u32, dest: SettingsPage::Libraries(list), title: list.title(), detail: list.detail(),
+        value: None, dim: busy,
+    };
+    match category {
+        SettingsCategory::Home => {
+            let mut rows = vec![pick(PickerKind::HidePlayedInLatest)];
+            if !p.libraries.is_empty() {
+                rows.extend([LibraryList::Order, LibraryList::MyMedia, LibraryList::Latest].map(list));
+            }
+            if !p.groupable.is_empty() {
+                rows.push(list(LibraryList::Grouped));
+            }
+            rows
+        }
+        SettingsCategory::Details => vec![pick(PickerKind::DisplayMissingEpisodes)],
+        _ => Vec::new(),
     }
 }
 
@@ -380,7 +519,7 @@ impl PreferencesPage {
             state: State { kind, selected: 0, io: Io { busy: false, status: String::new() },
                 quality: crate::route::quality(), direct_play: crate::route::direct_play_mode(), values: Vec::new(),
                 ui_pending: None, ui: Vec::new() },
-            copy: String::new(), txn: Txn::new(false),
+            copy: String::new(), txn: Txn::new(false, false),
             look: (crate::route::subtitle_size(), crate::route::subtitle_position()),
             next_episode: crate::route::next_episode_mode(), skip_interval: crate::route::skip_interval(), instant_dpad_seeking: crate::route::instant_dpad_seeking(), episode_navigation: crate::route::episode_navigation(),
             voice: crate::route::voice_preference(), ui: Default::default(), ui_rows, ui_write: UiWrite::default() };
@@ -489,7 +628,7 @@ fn resolve_value(field: PickerKind, quality: Quality, direct_play: DirectPlayMod
         PickerKind::DirectPlay => Value::DirectPlay(direct_play),
         PickerKind::SubtitleSize => Value::SubtitleSize(crate::route::subtitle_size()),
         PickerKind::SubtitlePosition => Value::SubtitlePosition(crate::route::subtitle_position()),
-        PickerKind::NextEpisode => Value::NextEpisode(crate::route::next_episode_mode()),
+        PickerKind::NextEpisode => Value::NextEpisode(next_episode_value(crate::route::next_episode_mode(), prefs)),
         PickerKind::InstantDpadSeeking => Value::InstantDpadSeeking(crate::route::instant_dpad_seeking()),
         PickerKind::EpisodeNavigation => Value::EpisodeNavigation(crate::route::episode_navigation()),
         PickerKind::SkipInterval => Value::SkipInterval(crate::route::skip_interval()),
@@ -503,7 +642,28 @@ fn resolve_value(field: PickerKind, quality: Quality, direct_play: DirectPlayMod
         PickerKind::Voice => Value::Voice(crate::route::voice_preference()),
         PickerKind::Ui(key) => Value::Ui(key, super::ui_pref_rows::row(key)
             .map_or(0, |r| (r.get)(&crate::catalog::session::peek().ui_prefs))),
+        // The server's own defaults (hide watched on, missing episodes off) for an unread account;
+        // an On/Off switch, like the two Remember fields.
+        PickerKind::HidePlayedInLatest => Value::Remember(prefs.is_none_or(|p| p.hide_played_in_latest)),
+        PickerKind::DisplayMissingEpisodes => Value::Remember(prefs.is_some_and(|p| p.display_missing_episodes)),
+        PickerKind::LibraryPosition(i) => Value::Position(i),
     }
+}
+/// The Next episode value Settings shows: the local style, or Off while the signed-in account has
+/// next-episode autoplay off (`EnableNextEpisodeAutoPlay`). Signed out (`prefs` unread), the local
+/// style alone.
+fn next_episode_value(local: NextEpisodeMode, prefs: Option<&AudioPreferences>) -> NextEpisodeMode {
+    if prefs.is_some_and(|p| !p.enable_next_episode_auto_play) { NextEpisodeMode::Off } else { local }
+}
+/// A view's new place in the Library order: the whole order as Home lists it, with the view at
+/// `from` moved to `to` (both positions in that order; `to` past the end is the end).
+fn moved_order(prefs: &AudioPreferences, from: usize, to: usize) -> Vec<String> {
+    let mut order: Vec<String> = prefs.ordered_libraries().into_iter().map(|l| l.id).collect();
+    if from < order.len() {
+        let id = order.remove(from);
+        order.insert(to.min(order.len()), id);
+    }
+    order
 }
 /// `PickerKind`'s picker options.
 fn field_options(field: PickerKind, quality: Quality, direct_play: DirectPlayMode, prefs: Option<&AudioPreferences>) -> Vec<(String, Value)> {
@@ -530,9 +690,14 @@ fn field_options(field: PickerKind, quality: Quality, direct_play: DirectPlayMod
             .map(|mode| (subtitle_mode_label(mode).into(), Value::Mode(mode))).collect(),
         PickerKind::DefaultAudioTrack => [true, false].into_iter()
             .map(|on| (default_track_label(on).into(), Value::DefaultTrack(on))).collect(),
-        PickerKind::RememberAudio | PickerKind::RememberSubtitles => [true, false].into_iter()
+        PickerKind::RememberAudio | PickerKind::RememberSubtitles
+            | PickerKind::HidePlayedInLatest | PickerKind::DisplayMissingEpisodes => [true, false].into_iter()
             .map(|on| ((if on { nj_platform::i18n::msg::settings_playback_instant_dpad_seeking_on() }
                 else { nj_platform::i18n::msg::settings_playback_instant_dpad_seeking_off() }).into(), Value::Remember(on))).collect(),
+        // One place per view, each read out with the view that holds it now (the server's name).
+        PickerKind::LibraryPosition(_) => prefs.map(AudioPreferences::ordered_libraries).unwrap_or_default().iter()
+            .enumerate().map(|(i, l)| (nj_platform::i18n::msg::settings_account_library_place(i as i64 + 1, &l.name), Value::Position(i as u8)))
+            .collect(),
         PickerKind::Voice => VoicePreference::LADDER.into_iter()
             .map(|v| (voice_label(v).into(), Value::Voice(v))).collect(),
         PickerKind::Ui(key) => super::ui_pref_rows::row(key).and_then(|r| r.choice()).unwrap_or_default().iter()
@@ -585,8 +750,8 @@ struct FieldListInputs<'a> {
     ui_values: &'a [u8],
 }
 /// The page's field list as a [`Form`]: each field a `Nav` item onto its picker page, the
-/// category's UI preference rows after the local fields (or beside one, [`listed_after`]), then the
-/// account fields and the Retry
+/// category's UI preference rows after the local fields (or beside one, [`listed_after`]), then -
+/// under the header that says they are the Jellyfin account's - the account fields and the Retry
 /// button, built from [`FieldListInputs`] alone.
 fn field_form(inputs: &FieldListInputs<'_>) -> Form<RowId, Action, SettingsPage> {
     let mut section = FormSection::new("");
@@ -602,11 +767,19 @@ fn field_form(inputs: &FieldListInputs<'_>) -> Form<RowId, Action, SettingsPage>
     for (i, row) in super::ui_pref_rows::rows_in(inputs.ui_rows, inputs.kind.category()).filter(|(_, r)| beside(r).is_none()) {
         section = ui_pref_item(section, inputs, i, row);
     }
-    section = field_rows(section, inputs, account);
-    section = section.item_if(!inputs.busy && inputs.show_retry,
-        RowId::Retry, RowKind::Button, Action::Retry,
-        Row::new(nj_platform::i18n::msg::settings_audio_retry()).detail(nj_platform::i18n::msg::settings_audio_retry_detail()));
-    Form::new().section(section)
+    let retry = !inputs.busy && inputs.show_retry;
+    let saved = field_rows(account_section(!account.is_empty() || retry), inputs, account)
+        .item_if(retry, RowId::Retry, RowKind::Button, Action::Retry, retry_row());
+    Form::new().section(section).section(saved)
+}
+/// The section the account rows sit in, headed by where they are saved; dropped (header and all)
+/// while it has nothing to list.
+fn account_section<Id, A>(shown: bool) -> FormSection<Id, A, SettingsPage> {
+    FormSection::new(nj_platform::i18n::msg::settings_account_section()).visible(shown)
+}
+/// The Retry button of a failed account load or save.
+pub(super) fn retry_row() -> Row {
+    Row::new(nj_platform::i18n::msg::settings_audio_retry()).detail(nj_platform::i18n::msg::settings_audio_retry_detail())
 }
 /// The local field a UI preference row is listed right after, rather than after the whole local
 /// block: Litefin lists Skip back length beside Skip forward length.

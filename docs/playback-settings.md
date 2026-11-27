@@ -7,8 +7,17 @@ D-pad seeking, Episode navigation and Dubbing and voice-over, then Litefin's oth
 account's audio rows; Subtitles lists Subtitle
 size and position, then the account's subtitle rows. The local rows are saved on this
 television; the account rows are saved to the signed-in Jellyfin user on the server and are
-shared with that user's other Jellyfin clients. The account rows appear once the account loads;
-while it loads or saves only they wait, and the local rows stay usable.
+shared with that user's other Jellyfin clients, under a header that says so (Home and the Details
+page list theirs the same way: `jf/preferences.rs`'s module doc). The account rows appear once the
+account loads; while it loads or saves only they wait, and the local rows stay usable.
+
+**Next episode** is one row with both halves while signed in: its Off is the account's
+`EnableNextEpisodeAutoPlay` false (and an account with it off reads as Off), and the other options
+are that switch on plus the local Up Next style; picking one while the switch is off writes the
+switch, then the style. Up Next follows the same (`route::playing_next_episode_mode`, with the
+switch read from `/Users/Me` at every play start). Signed out the row is the local style alone. The
+picker loads nothing itself: it takes the account the Playback page loaded once that lands, and
+until then answers as the local style.
 
 ## Quality and Direct Play
 
@@ -57,7 +66,7 @@ tabs instead of its first title (`screens/library/mod.rs` `focus_first_item`).
 
 ## Jellyfin user preferences
 
-The account rows edit the six playback fields of the signed-in user's Jellyfin
+The account rows here edit the six playback fields of the signed-in user's Jellyfin
 `UserConfiguration` (`jf/preferences.rs`, issue #41): the three audio rows on **Playback**, the
 three subtitle rows on **Subtitles**. Each page lists them under its local rows once the account
 answers, and only while a Jellyfin user is signed in:
@@ -117,9 +126,12 @@ and the list jellyfin-web's settings page offers. A stored code the server no lo
 visible and selected.
 
 `POST /Users/Configuration?userId=` replaces the WHOLE configuration, so a save reads
-`/Users/Me` again, changes only the field picked, and sends every other field back as the server
-gave it. If the six fields no longer match what the page showed (another client changed them),
-the save is refused as stale and the page reloads instead of overwriting a change nobody saw. A
+`/Users/Me` again, writes only the field picked, and sends every other field back as the server
+gave it. If a field the save writes no longer matches what the page showed (another client changed
+it), the save is refused as stale and the page reloads instead of overwriting a change nobody saw;
+the six playback fields count as one there, so a change to any of them refuses a save of any of
+them, while a Home field changed elsewhere refuses only a save of that field and is otherwise kept.
+These two pages load the configuration and the languages alone: the library lists are Home's. A
 pick of the value already checked sends nothing. Confirmed values stay authoritative if a save
 fails; the page offers Retry. A request captured under one sign-in cannot be saved under another.
 

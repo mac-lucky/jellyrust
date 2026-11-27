@@ -98,6 +98,8 @@ pub(crate) fn action(d: &Detail, key: u32, loading: bool) -> Action {
         return Action::None;
     };
     match row {
+        // A missing episode has nothing to play: its card answers nothing.
+        Row::Still if ep.missing => Action::None,
         Row::Still => Action::Play(i),
         Row::Text => Action::OpenDetail(d.sid, ep.rk.clone()),
     }
@@ -171,10 +173,13 @@ pub(crate) fn watch_state(ep: &Episode) -> PosterMark {
     }
 }
 
-/// The meta line: the runtime (or time left), the air date and the content rating.
+/// The meta line: the runtime (or time left), the air date and the content rating, led by the
+/// Missing mark for an episode the library lacks (Unaired when it has not aired yet).
 fn meta_line(ep: &Episode) -> String {
     let date = crate::ui::fmt::pretty_date(&ep.aired, 0);
-    [state(ep).label, date, ep.rating.clone()]
+    let missing = if ep.unaired { nj_platform::i18n::msg::details_episode_unaired() }
+        else if ep.missing { nj_platform::i18n::msg::details_episode_missing() } else { "" }.to_string();
+    [missing, state(ep).label, date, ep.rating.clone()]
         .into_iter()
         .filter(|s| !s.is_empty())
         .collect::<Vec<_>>()
@@ -318,6 +323,23 @@ mod tests {
             assert_eq!(locate(still), Some((i, Row::Still)));
             assert_eq!(locate(text), Some((i, Row::Text)));
         }
+    }
+
+    /// An episode the library lacks says so first on its meta line (Unaired when it has not aired
+    /// yet, as jellyfin-web marks it), and its card plays nothing; its round button still opens its
+    /// page.
+    #[test]
+    fn a_missing_episode_is_marked_and_not_playable() {
+        let _language = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
+        let ep = Episode { missing: true, rk: "e1".into(), aired: "2024-03-14".into(), ..Default::default() };
+        assert!(meta_line(&ep).starts_with("Missing"), "{}", meta_line(&ep));
+        assert!(!meta_line(&Episode { missing: false, ..ep.clone() }).contains("Missing"));
+        let unaired = Episode { unaired: true, ..ep.clone() };
+        assert!(meta_line(&unaired).starts_with("Unaired") && !meta_line(&unaired).contains("Missing"), "{}", meta_line(&unaired));
+        let d = Detail { episodes: vec![ep, Episode { rk: "e2".into(), ..Default::default() }], ..Default::default() };
+        assert_eq!(action(&d, elem(0, Row::Still).unwrap(), false), Action::None);
+        assert_eq!(action(&d, elem(1, Row::Still).unwrap(), false), Action::Play(1));
+        assert_eq!(action(&d, elem(0, Row::Text).unwrap(), false), Action::OpenDetail(d.sid, "e1".into()));
     }
 
     #[test]

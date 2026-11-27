@@ -172,6 +172,37 @@ fn every_moved_row_is_reachable_under_its_category() {
         p(K::SubtitleLanguage), p(K::RememberSubtitles)]);
     assert_eq!(pickers(Kind::Player, None), [&local[..], &ui].concat(), "the account rows wait for the account");
     assert_eq!(pickers(Kind::Subtitles, None), [p(K::SubtitleSize), p(K::SubtitlePosition)]);
+
+    // account slice: once the account loads, Home and the Details page list its rows under theirs
+    let with_account = |c: C| -> Vec<RowId> {
+        let inputs = CategoryInputs { account: account_rows_for(c), ..super::root_navigation_tests::inputs_for(true) };
+        let mut t = FormTable::<RowId, Action, SettingsPage>::new(registry::BAND);
+        t.set(category_form(c, &inputs), None);
+        (0..t.table.n_rows() as usize).filter_map(|i| t.id_at(i).cloned()).collect()
+    };
+    let then = |head: RowId, c: C, account: &[RowId]| -> Vec<RowId> {
+        [head].into_iter().chain(super::super::ui_pref_rows::rows_in(UI_PREF_ROWS, c).map(|(_, r)| RowId::Ui(r.key)))
+            .chain(account.iter().cloned()).collect()
+    };
+    assert_eq!(with_account(C::Home), then(RowId::Favourites, C::Home, &[RowId::Account(16), RowId::Account(100),
+        RowId::Account(101), RowId::Account(102), RowId::Account(103)]));
+    assert_eq!(with_account(C::Details), then(RowId::TrailerAutoplay, C::Details, &[RowId::Account(17)]));
+}
+
+/// Every view and library of the account the structure tests load, and the Home/Details rows it
+/// gives `c`.
+fn account_prefs() -> AudioPreferences {
+    let library = |id: &str, name: &str| crate::jf::preferences::Library { id: id.into(), name: name.into(), kind: Some("movies".into()) };
+    AudioPreferences {
+        libraries: std::sync::Arc::new(vec![library("aaaa0000aaaa0000aaaa0000aaaa0000", "Films"),
+            library("bbbb0000bbbb0000bbbb0000bbbb0000", "Shows")]),
+        groupable: std::sync::Arc::new(vec![library("aaaa0000aaaa0000aaaa0000aaaa0000", "Films")]),
+        ..Default::default()
+    }
+}
+
+fn account_rows_for(c: SettingsCategory) -> Vec<super::super::preferences::AccountRow> {
+    super::super::preferences::account_rows(c, Some(&account_prefs()), false)
 }
 
 /// **Every picker's parent is the page that lists it**: a picker is pushed from exactly the
@@ -192,21 +223,34 @@ fn every_pickers_parent_is_the_page_that_lists_it() {
             seen.push(field);
         }
     }
-    let inputs = super::root_navigation_tests::inputs_for(true);
     // Playback and Subtitles mount their preference page (above), never a category page.
     for c in SettingsCategory::ALL.into_iter().filter(|c| Kind::of(*c).is_none()) {
+        let inputs = CategoryInputs { account: account_rows_for(c), ..super::root_navigation_tests::inputs_for(true) };
         let mut t = FormTable::<RowId, Action, SettingsPage>::new(registry::BAND);
         t.set(category_form(c, &inputs), None);
         for (_, dest) in nav_items(&t) {
-            if let SettingsPage::Picker(field) = dest {
-                assert_eq!(field.parent(), SettingsPage::Category(c), "{field:?}");
-                seen.push(field);
+            match dest {
+                SettingsPage::Picker(field) => {
+                    assert_eq!(field.parent(), SettingsPage::Category(c), "{field:?}");
+                    seen.push(field);
+                }
+                SettingsPage::Libraries(list) => {
+                    assert_eq!(dest.parent(), Some(SettingsPage::Category(c)), "{list:?}");
+                    // a Library order row opens the place picker of its own position
+                    for (key, place) in super::super::preferences::library_nav_items_for_test(list, &account_prefs()) {
+                        let SettingsPage::Picker(field @ K::LibraryPosition(i)) = place else { panic!("{place:?}") };
+                        assert_eq!((key, field.parent()), (u32::from(i), dest), "{field:?}");
+                        seen.push(field);
+                    }
+                }
+                _ => {}
             }
         }
     }
     let mut all = vec![K::Quality, K::DirectPlay, K::SubtitleSize, K::SubtitlePosition, K::NextEpisode, K::SkipInterval,
         K::AudioLanguage, K::SubtitleMode, K::SubtitleLanguage, K::DefaultAudioTrack, K::RememberAudio,
-        K::RememberSubtitles, K::InstantDpadSeeking, K::EpisodeNavigation, K::Voice];
+        K::RememberSubtitles, K::InstantDpadSeeking, K::EpisodeNavigation, K::Voice,
+        K::HidePlayedInLatest, K::DisplayMissingEpisodes, K::LibraryPosition(0), K::LibraryPosition(1)];
     // every Choice UI preference row opens its picker from its own category's page
     all.extend(UI_PREF_ROWS.iter().filter(|r| r.choice().is_some()).map(|r| K::Ui(r.key)));
     for &field in &all {
@@ -267,13 +311,51 @@ fn every_subtitles_field_pushes_its_picker() {
     assert_every_nav_item_pushes_exactly_its_dest("subtitles", &items, &|| {
         let (mut d, mut rig, id) = surface_opened(SettingsPage::Category(SettingsCategory::Subtitles));
         frame(&mut d, &mut rig, 32, vec![]);
-        let Some(registry::PreferenceCmd::Load { reply }) = rig.preference_commands.pop() else {
+        let Some(registry::PreferenceCmd::Load { reply, .. }) = rig.preference_commands.pop() else {
             panic!("the page asks its host for the load");
         };
         reply.send(registry::AccountPreferenceReply { request: Some(request.clone()), outcome: Ok(snapshot.clone()) }).unwrap();
         frame(&mut d, &mut rig, 48, vec![]);
         (d, rig, id)
     });
+}
+
+/// `page` opened through the real surface for a signed-in user whose account loads `prefs`: every
+/// account load the pages of its trail ask for is answered.
+fn signed_in_opened(page: SettingsPage, user: &str, prefs: &AudioPreferences) -> (Dispatcher<InnerHost>, SurfaceRig, EntryId) {
+    let (request, snapshot) = PreferenceRequest::fixture_for_test("http://10.0.0.2:8096", user, prefs.clone());
+    let (mut d, mut rig, id) = surface_opened(page);
+    frame(&mut d, &mut rig, 32, vec![]);
+    let loads = std::mem::take(&mut rig.preference_commands);
+    assert!(!loads.is_empty(), "{page:?}: the account loads");
+    for command in loads {
+        let registry::PreferenceCmd::Load { reply, .. } = command else { panic!("{page:?}: only loads") };
+        reply.send(registry::AccountPreferenceReply { request: Some(request.clone()), outcome: Ok(snapshot.clone()) }).unwrap();
+    }
+    frame(&mut d, &mut rig, 48, vec![]);
+    (d, rig, id)
+}
+
+/// **The rows saved to the account push exactly their page** (account slice): Home's hide-watched
+/// picker and its four library lists, the Details page's missing-episodes picker, and each
+/// Library order row's place picker.
+#[test]
+fn every_account_row_pushes_exactly_its_dest() {
+    let _g = nj_base::testlock::serial();
+    let _sess = scratch_session("nav-structure-account");
+    let user = "eeee0000eeee0000eeee0000eeee0000";
+    let _signed_in = crate::jf::preferences::LiveSignInForTest::new("http://10.0.0.2:8096", user);
+    let prefs = account_prefs();
+    for c in [SettingsCategory::Home, SettingsCategory::Details] {
+        let items: Vec<(u32, SettingsPage)> = account_rows_for(c).iter().map(|r| (ACCOUNT_KEY_BASE + r.key, r.dest)).collect();
+        assert_eq!(items.len(), if c == SettingsCategory::Home { 5 } else { 1 }, "{c:?}");
+        assert_every_nav_item_pushes_exactly_its_dest(&format!("{c:?} account"), &items,
+            &|| signed_in_opened(SettingsPage::Category(c), user, &prefs));
+    }
+    let order = SettingsPage::Libraries(super::super::family::LibraryList::Order);
+    let items = super::super::preferences::library_nav_items_for_test(super::super::family::LibraryList::Order, &prefs);
+    assert_eq!(items.len(), 2);
+    assert_every_nav_item_pushes_exactly_its_dest("library order", &items, &|| signed_in_opened(order, user, &prefs));
 }
 
 /// The Language page's Nav rows, driven through the real `RouteSurface` by OK (`Activate`) and

@@ -27,6 +27,7 @@ use crate::catalog::session::Session;
 use crate::catalog::Origin;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Mutex;
 
 /// The record shape this build writes: version 2 is version 1's fields for the ACTIVE user plus
@@ -279,6 +280,33 @@ impl Roster {
 
 static ROSTER: Mutex<Roster> = Mutex::new(Roster { users: Vec::new(), active: None, recent: None, plaintext: Vec::new() });
 
+/// Moves on every write to the live roster ([`changed`]), so a reader that keeps an answer about
+/// the active user can tell, from one atomic load, that it has to ask again.
+static GENERATION: AtomicU32 = AtomicU32::new(0);
+
+/// The live roster's [`GENERATION`].
+pub fn generation() -> u32 {
+    GENERATION.load(Ordering::Acquire)
+}
+
+/// Set for a run whose live roster is not the one kept on this television (the `jfaccount` dev
+/// trigger's injected account): [`persist`] and [`erase`] then write nothing, so that run can
+/// neither replace the kept sign-ins nor keep its own.
+static MEMORY_ONLY: AtomicBool = AtomicBool::new(false);
+
+/// Keep this run's roster in memory only ([`MEMORY_ONLY`]); `false` writes again.
+pub fn set_memory_only(on: bool) {
+    MEMORY_ONLY.store(on, Ordering::Release);
+}
+
+fn memory_only() -> bool {
+    let on = MEMORY_ONLY.load(Ordering::Acquire);
+    if on {
+        nj_base::eventlog::log("jf: this run's sign-in is held in memory only - nothing is written");
+    }
+    on
+}
+
 /// Every change to the live roster goes through here, so the profile key the rest of the app
 /// files history under (`session::current_profile_key`) always names the active user.
 fn with_roster<T>(f: impl FnOnce(&mut Roster) -> T) -> T {
@@ -289,10 +317,17 @@ fn with_roster<T>(f: impl FnOnce(&mut Roster) -> T) -> T {
     out
 }
 
+/// [`with_roster`] for a write: moves [`GENERATION`] once the change is in place.
+fn changed<T>(f: impl FnOnce(&mut Roster) -> T) -> T {
+    let out = with_roster(f);
+    GENERATION.fetch_add(1, Ordering::AcqRel);
+    out
+}
+
 /// Make `s` the sign-in this process runs on, keeping it in the roster (`None`: nobody is signed
 /// in and no user is kept; the server signed in to last stays, for *Recent*). Memory only.
 pub fn set_live(s: Option<Stored>) {
-    with_roster(|r| match s {
+    changed(|r| match s {
         Some(s) => {
             r.remember(s);
         }
@@ -303,7 +338,7 @@ pub fn set_live(s: Option<Stored>) {
 /// Forget every user AND the server signed in to last — Delete all local data. Memory only; the
 /// caller removes the stored copies ([`erase`]).
 pub fn forget_everything() {
-    with_roster(|r| *r = Roster::default());
+    changed(|r| *r = Roster::default());
 }
 
 /// The server signed in to last, kept through a sign-out for the sign-in screen's *Recent* row.
@@ -334,17 +369,17 @@ pub fn plaintext_answers() -> Vec<PlaintextAllow> {
 /// Keep `s` beside the users already kept and make it the active one, answering the sign-ins it
 /// pushed out ([`Roster::remember`]). Memory only.
 pub fn remember(s: Stored) -> Vec<Stored> {
-    with_roster(|r| r.remember(s))
+    changed(|r| r.remember(s))
 }
 
 /// Make the kept user `user_id` on `server` the active one. Memory only.
 pub fn activate(server: &str, user_id: &str) -> bool {
-    with_roster(|r| r.activate(server, user_id))
+    changed(|r| r.activate(server, user_id))
 }
 
 /// Stop keeping the user `user_id` on `server`. Memory only; [`persist`] writes the result.
 pub fn forget_user(server: &str, user_id: &str) -> bool {
-    with_roster(|r| r.forget(server, user_id))
+    changed(|r| r.forget(server, user_id))
 }
 
 /// Every user kept, most recently signed in first, and which one is active.
@@ -371,7 +406,7 @@ fn candidates() -> Vec<PathBuf> {
 pub fn load(session: &Session) -> Option<Stored> {
     let roster = from_session(session).or_else(|| load_from(&candidates())).unwrap_or_default();
     let active = roster.current().cloned();
-    with_roster(|r| *r = roster);
+    changed(|r| *r = roster);
     active
 }
 
@@ -379,6 +414,9 @@ pub fn load(session: &Session) -> Option<Stored> {
 /// with nothing to keep, not even a recent server, removes every copy ([`erase`]). `false` when neither held it: the sign-ins still hold
 /// for this run, they just will not survive a restart.
 pub fn persist(roster: &Roster) -> bool {
+    if memory_only() {
+        return true;
+    }
     let Some(value) = roster.to_value() else {
         erase();
         return true;
@@ -400,6 +438,9 @@ pub fn persist(roster: &Roster) -> bool {
 
 /// Remove every stored copy.
 pub fn erase() {
+    if memory_only() {
+        return;
+    }
     let _ = crate::catalog::session::set_jellyfin_sign_in(None);
     forget_at(&candidates());
 }
@@ -522,6 +563,32 @@ mod tests {
         let s = Stored::new(&Origin::parse("http://10.0.0.2:8096").unwrap(), &signed_in());
         assert!(!session::set_jellyfin_sign_in(Some(serde_json::to_value(&s).unwrap())),
             "without a client_id the record may be a session that failed to read");
+    }
+
+    /// A run whose roster is held in memory only (the `jfaccount` dev trigger's injected account)
+    /// neither replaces the sign-ins kept in the record nor erases them: a sign-out or a plaintext
+    /// answer made in it persists nothing.
+    #[test]
+    fn a_memory_only_run_leaves_the_kept_sign_ins_alone() {
+        use crate::catalog::session;
+        let _g = nj_base::testlock::serial();
+        let t = session::TempSession::new("jf-store-memory-only");
+        let kept = Stored::new(&Origin::parse("http://10.0.0.2:8096").unwrap(), &signed_in());
+        assert!(session::set_jellyfin_sign_in(Some(serde_json::to_value(&kept).unwrap())));
+        let before = std::fs::read(t.path()).unwrap();
+        struct Off;
+        impl Drop for Off { fn drop(&mut self) { set_memory_only(false); } }
+        let _off = Off;
+        set_memory_only(true);
+        let mut dev = Roster::default();
+        dev.remember(user("dev", "t-dev"));
+        assert!(persist(&dev), "the run goes on as if it were kept");
+        assert!(persist(&Roster::default()));
+        erase();
+        assert_eq!(std::fs::read(t.path()).unwrap(), before, "the record is untouched");
+        set_memory_only(false);
+        assert!(persist(&dev));
+        assert_ne!(std::fs::read(t.path()).unwrap(), before, "a run that keeps its roster writes it");
     }
 
     fn user(id: &str, token: &str) -> Stored {

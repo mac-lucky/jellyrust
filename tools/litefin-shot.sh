@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # One simulator screenshot of the Jellyfin path against the offline demo library: no server, no
-# sign-in, no watch state written anywhere. Boots tests/mock_jf.py --demo on a free port, arms the
-# jf triggers with the mock's own placeholder token in a fresh instance root, adds the screen
+# real sign-in, no watch state written anywhere. Boots tests/mock_jf.py --demo on a free port, arms
+# the jf triggers with the mock's own placeholder token, signed in as the mock's user (jfaccount),
+# in a fresh instance root, adds the screen
 # triggers given, runs `make sim-macos-shot` at 1920x1080, and once the mock has answered its last
 # request (the posters in) and the heartbeat shows a still screen (the 1 fps keepalive at most, or
 # a paused player), asks for the frame through the remote FIFO, then stops the simulator and mock.
@@ -50,6 +51,7 @@ done
 arm() { printf '%s' "$2" > "$sim/nativejelly-$1"; }
 arm jf ''
 arm token mock-jf-token  # mock_jf's placeholder: the mock checks no token, so this is no credential
+arm jfaccount ''  # ...and the signed-in account, so Settings lists and loads the account rows
 arm pms-origin "http://127.0.0.1:$port"
 arm plextv "http://127.0.0.1:$port"  # nothing leaves the machine
 arm stillclock 4000  # free-running animation held still, as make screenshots does

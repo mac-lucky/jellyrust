@@ -529,6 +529,7 @@ pub fn item(it: &BaseItemDto, section_id: i64) -> Metadata {
         ratings: ratings(it),
         rating: it.critic_rating.map(|c| c / 10.0).unwrap_or(0.0),
         audience_rating: it.community_rating.unwrap_or(0.0),
+        missing: k == "episode" && it.location_type.as_deref() == Some("Virtual"),
         collection_sort: match it.display_order.as_deref() {
             Some("PremiereDate") => Some(0),
             Some("SortName") => Some(1),
@@ -613,6 +614,18 @@ pub fn hub(identifier: &str, title: &str, kind: &str, key: &str, items: Vec<Meta
 mod tests {
     use super::*;
     use crate::jf::images::{jf_image_path, split_art_tag};
+
+    /// A virtual episode (the server lists it for a user who shows missing episodes) is a missing
+    /// row; a film or a present episode never is.
+    #[test]
+    fn a_virtual_episode_is_missing() {
+        let of = |kind: &str, location: &str| item(&serde_json::from_value::<BaseItemDto>(serde_json::json!({
+            "Id": "36edf81507b5c8eda566778b2a316c29", "Name": "n", "Type": kind, "LocationType": location,
+        })).unwrap(), 0).missing;
+        assert!(of("Episode", "Virtual"));
+        assert!(!of("Episode", "FileSystem"));
+        assert!(!of("Movie", "Virtual"));
+    }
 
     #[test]
     fn av1_dolby_ranges_infer_profile10_without_overwriting_explicit_facts() {

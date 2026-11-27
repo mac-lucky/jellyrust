@@ -923,6 +923,13 @@ pub(crate) struct Episode {
     pub(crate) rating: String,
     pub(crate) vcodec: String, // Media[0].videoCodec (for the direct-play/transcode decision)
     pub(crate) acodec: String, // Media[0].audioCodec
+    /// The library lacks it (listed for a user who shows missing episodes): marked, never played.
+    /// Both flags stay off the wire when false, so a recording from before them still round-trips.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub(crate) missing: bool,
+    /// Missing because it has not aired yet: its air date is after today (jellyfin-web's Unaired).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub(crate) unaired: bool,
 }
 
 /// One slot per [`Spot`] section id. Section 6 is extras, 7 the collection shelf. Do not shrink
@@ -1675,6 +1682,18 @@ pub(crate) struct Detail {
     /// The viewer marked the item a favourite (5 Actions row: Favorite).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(crate) favorite: bool,
+    /// An episode the library lacks ([`Episode::missing`]): its page plays nothing. Kept off the
+    /// wire when false, like `favorite`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) missing: bool,
+    /// Missing because it has not aired yet ([`Episode::unaired`]). Off the wire when false.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) unaired: bool,
+    /// SHOWS: the first episode the library has, when the season loaded into `episodes` has none
+    /// (an all-missing first season under Show missing episodes, such as a virtual Specials
+    /// season), so Play on an unstarted show still starts something. Off the wire when unset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) first_playable_elsewhere: Option<Episode>,
 }
 
 /// **The audio and subtitle a viewer chose on the Detail page before pressing Play.** Each half is
@@ -1770,6 +1789,12 @@ fn version_facts(m: &crate::catalog::Media) -> VersionFacts {
 }
 
 impl Detail {
+    /// The first episode of the loaded season the library has: what a show that was never started
+    /// plays. A missing one ([`Episode::missing`]) is passed over.
+    pub(crate) fn first_playable_episode(&self) -> Option<&Episode> {
+        self.episodes.iter().find(|e| !e.missing).or(self.first_playable_elsewhere.as_ref())
+    }
+
     /// Describe the version `f` everywhere but `part`/`vcodec`/`acodec` — the half a SHOW borrows
     /// from its first episode without claiming a file of its own.
     fn apply_technicals(&mut self, f: &VersionFacts) {
@@ -2325,6 +2350,10 @@ fn fetch_detail(sid: crate::catalog::ServerId, rk: &str) -> Option<(Detail, Stri
             it.studios.clone()
         },
         favorite: it.favorite,
+        missing: it.missing,
+        unaired: it.missing && airs_after_today(&it.originally_available_at),
+        // filled by `fetch_full` once it knows the loaded season has nothing to play
+        first_playable_elsewhere: None,
     };
     // audio/subtitle streams (movies carry Media/Part/Stream; a show does not — its
     // episodes do, so load_detail backfills a show's streams from its first episode).
@@ -2392,6 +2421,30 @@ mod utc_date_tests {
         assert_eq!(at(1_751_326_200, 3_600), "2025-07-01");
         assert_eq!(at(0, 3_600), "", "never stays empty");
         assert_eq!(super::local_date(0), "", "never stays empty");
+    }
+
+    /// An episode the library has keeps its recorded wire form (no `missing` / `unaired` keys), so
+    /// a recording from before the flags re-serializes byte for byte; set flags round-trip.
+    #[test]
+    fn an_episode_keeps_false_missing_flags_off_the_wire() {
+        let wire = serde_json::to_value(super::Episode::default()).unwrap();
+        assert!(wire.get("missing").is_none() && wire.get("unaired").is_none(), "{wire}");
+        let flagged = super::Episode { missing: true, unaired: true, ..Default::default() };
+        let back: super::Episode = serde_json::from_value(serde_json::to_value(&flagged).unwrap()).unwrap();
+        assert!(back.missing && back.unaired);
+    }
+
+    /// A missing episode is Unaired while its air date is a later day than today, and a full
+    /// timestamp counts by its day; no date, or today's, is not later.
+    #[test]
+    fn an_air_date_after_today_is_unaired() {
+        use super::after_day;
+        assert!(after_day("2026-12-04", "2026-11-27"));
+        assert!(after_day("2027-01-01T00:00:00.0000000Z", "2026-12-31"));
+        assert!(!after_day("2026-11-27", "2026-11-27"));
+        assert!(!after_day("2026-11-01", "2026-11-27"));
+        assert!(!after_day("", "2026-11-27"));
+        assert!(!after_day("2026-12-04", ""));
     }
 
     #[test]
@@ -3247,7 +3300,21 @@ fn convert_episode(x: &crate::catalog::Metadata) -> Episode {
         rating: x.content_rating.clone(),
         vcodec: media0.map(|m| m.video_codec.clone()).unwrap_or_default(),
         acodec: media0.map(|m| m.audio_codec.clone()).unwrap_or_default(),
+        missing: x.missing,
+        unaired: x.missing && airs_after_today(&x.originally_available_at),
     }
+}
+
+/// Whether `aired` (`YYYY-MM-DD`) is a later day than today here.
+fn airs_after_today(aired: &str) -> bool {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
+    after_day(aired, &local_date(now))
+}
+
+/// Whether `aired` is a later calendar day than `today` (both `YYYY-MM-DD`; empty is never later).
+fn after_day(aired: &str, today: &str) -> bool {
+    let day = aired.get(..10).unwrap_or(aired);
+    !day.is_empty() && !today.is_empty() && day > today
 }
 
 /// The 16:9 picture an episode wears: its own still, else its show's backdrop, else its show's
@@ -3568,6 +3635,12 @@ fn collection_shelf(
 /// (phase 12/D7 deleted the last one, `load_detail_now`; see that deletion's note below). Keep it
 /// that way: installing the result is the caller's job, and on the async path that must happen on
 /// the main thread (see the `DETAIL_LANDING`/`land_detail` note).
+/// The first episode the library has in `seasons`, in order, reading one season at a time and
+/// stopping at the first that has one. A season that does not answer is passed over.
+fn first_playable_in(seasons: &[String], mut episodes_of: impl FnMut(&str) -> Option<Vec<Episode>>) -> Option<Episode> {
+    seasons.iter().find_map(|season| episodes_of(season)?.into_iter().find(|e| !e.missing))
+}
+
 fn fetch_full(sid: crate::catalog::ServerId, rk: &str) -> Option<Detail> {
     // `ms=` is the whole chain's wall clock. It is the exact cost `request_detail` moves off the
     // SDL loop, so it is the number to read when judging whether a call site can afford to block
@@ -3616,12 +3689,16 @@ fn fetch_full(sid: crate::catalog::ServerId, rk: &str) -> Option<Detail> {
                     Vec::new()
                 });
             }
+            if hero_ep.is_none() && d.first_playable_episode().is_none() {
+                let later: Vec<String> = d.seasons.iter().skip(1).map(|s| s.rk.clone()).collect();
+                d.first_playable_elsewhere = first_playable_in(&later, |season| fetch_episodes(sid, season));
+            }
             // A show carries no streams itself — backfill from ONE episode: the one the hero is
             // about, which is the one Play starts (`on_deck` when the show has been started, else
             // its first). Everything downstream reads this as "the show's" media, so borrowing from
             // a different episode than the button plays would have the chips, the About footer and
             // "how this plays" describing a file the user is not about to watch.
-            if let Some(ep_rk) = d.episodes.first().map(|e| e.rk.clone()).filter(|_| hero_ep.is_none()) {
+            if let Some(ep_rk) = d.first_playable_episode().map(|e| e.rk.clone()).filter(|_| hero_ep.is_none()) {
                 fetch_item_streams(sid, &ep_rk, &mut d);
                 // NB `part`/`vcodec`/`acodec` are deliberately NOT backfilled. They are the item's OWN
                 // playable file, and "a show has an empty part" is load-bearing elsewhere — `app.rs`'s
@@ -5532,6 +5609,37 @@ mod watch_state_tests;
 #[cfg(test)]
 #[path = "metadata_credits_tests.rs"]
 mod credits_tests;
+
+#[cfg(test)]
+mod first_playable_tests {
+    use super::{first_playable_in, Detail, Episode};
+
+    fn ep(rk: &str, missing: bool) -> Episode {
+        Episode { rk: rk.into(), missing, ..Default::default() }
+    }
+
+    /// An all-missing first season (a virtual Specials season under Show missing episodes) hands
+    /// Play the first episode the library has in a later season, reading no season past it.
+    #[test]
+    fn play_looks_past_an_all_missing_season() {
+        let mut asked = Vec::new();
+        let found = first_playable_in(&["s1".into(), "s2".into(), "s3".into()], |s| {
+            asked.push(s.to_string());
+            Some(match s {
+                "s1" => vec![], // did not answer usefully: nothing there
+                "s2" => vec![ep("s2e1", true), ep("s2e2", false)],
+                _ => vec![ep("s3e1", false)],
+            })
+        });
+        assert_eq!(found.map(|e| e.rk), Some("s2e2".into()));
+        assert_eq!(asked, ["s1", "s2"], "stops at the first season with a playable episode");
+        assert!(first_playable_in(&["s1".into()], |_| None).is_none(), "a season that does not answer is passed over");
+        let d = Detail { episodes: vec![ep("sp1", true)], first_playable_elsewhere: Some(ep("e1", false)), ..Default::default() };
+        assert_eq!(d.first_playable_episode().map(|e| e.rk.as_str()), Some("e1"));
+        let d = Detail { episodes: vec![ep("sp1", false)], first_playable_elsewhere: Some(ep("e1", false)), ..Default::default() };
+        assert_eq!(d.first_playable_episode().map(|e| e.rk.as_str()), Some("sp1"), "the loaded season first");
+    }
+}
 
 #[cfg(test)]
 #[cfg(feature = "devtriggers")]

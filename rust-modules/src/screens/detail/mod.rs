@@ -3777,12 +3777,15 @@ impl DetailScreen {
             match i {
                 Some(i) => self.play_episode_at(i, from_start, fx, meta),
                 None => self.play_episode_value(
-                    hero::hero_episode(d).or_else(|| d.episodes.first()),
+                    hero::hero_episode(d).or_else(|| d.first_playable_episode()),
                     d,
                     from_start,
                     fx,
                 ),
             }
+        } else if d.missing {
+            // An episode the library lacks: its page has nothing to play.
+            false
         } else {
             let play = self.selected().map_or_else(
                 || PlayIntent::Item {
@@ -3835,7 +3838,8 @@ impl DetailScreen {
         from_start: bool,
         fx: &mut Effects<'_, H>,
     ) -> bool {
-        let Some(ep) = episode else { return false };
+        // An episode the library lacks has nothing to play.
+        let Some(ep) = episode.filter(|ep| !ep.missing) else { return false };
         // Clone the complete command/request payload before the store write. `Detail` and
         // `Episode` live in the metadata store's replaceable slot; no borrow of either may cross a
         // mutation, even when this particular command currently replaces only NowPlaying.

@@ -49,7 +49,7 @@ pub struct UserDto {
     pub policy: UserPolicy,
 }
 
-#[derive(Debug, Default, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(default, rename_all = "PascalCase")]
 pub struct UserConfiguration {
     pub audio_language_preference: Option<String>,
@@ -62,6 +62,24 @@ pub struct UserConfiguration {
     pub my_media_excludes: Vec<String>,
     pub latest_items_excludes: Vec<String>,
     pub hide_played_in_latest: bool,
+}
+
+/// What a configuration without a key holds: the server's own defaults for the autoplay switch
+/// (on), so a server that leaves it out never stops Up Next.
+impl Default for UserConfiguration {
+    fn default() -> Self {
+        Self {
+            audio_language_preference: None,
+            subtitle_language_preference: None,
+            subtitle_mode: String::new(),
+            play_default_audio_track: false,
+            enable_next_episode_auto_play: true,
+            ordered_views: Vec::new(),
+            my_media_excludes: Vec::new(),
+            latest_items_excludes: Vec::new(),
+            hide_played_in_latest: false,
+        }
+    }
 }
 
 #[derive(Debug, Default, Clone, Deserialize)]
@@ -281,6 +299,9 @@ pub struct BaseItemDto {
     pub display_order: Option<String>,
     pub width: Option<i64>,
     pub height: Option<i64>,
+    /// `FileSystem | Remote | Virtual | Offline`: `Virtual` is an episode the library lacks (it
+    /// is listed only while the user's `DisplayMissingEpisodes` is on).
+    pub location_type: Option<String>,
 }
 
 /// `GET /Items/Filters2`.

@@ -127,7 +127,8 @@ pub(crate) struct AccountPreferenceReply {
 
 pub(crate) enum PreferenceCmd {
     /// Capture the live profile only after admission: even session::peek can schedule storage IO.
-    Load { reply: std::sync::mpsc::Sender<AccountPreferenceReply> },
+    /// `libraries`: list the user's views too (`PreferenceRequest::load`).
+    Load { libraries: bool, reply: std::sync::mpsc::Sender<AccountPreferenceReply> },
     Save {
         request: crate::jf::preferences::PreferenceRequest,
         base: crate::jf::preferences::PreferenceSnapshot,
@@ -1259,6 +1260,8 @@ pub(crate) mod word {
     pub(crate) const SUBTITLES: &str = "subtitles";
     pub(crate) const PICKER: &str = "picker";
     pub(crate) const CATEGORY: &str = "category";
+    /// A Home library list saved to the account (`screens::preferences::LibraryPage`).
+    pub(crate) const LIBRARY_LIST: &str = "librarylist";
     pub(crate) const ONBOARD: &str = "onboard";
     /// The QR sign-in (`screens::login::LoginScreen`). Same spelling as `app::words::route_word`'s
     /// `AppArg::Login` arm — see this module's doc for why that equality is load-bearing.
@@ -2107,6 +2110,7 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
     crate::screens::track_choice::SHAPE[1],
     crate::screens::jf_users::SHAPE,
     crate::screens::favorites::SHAPE,
+    crate::screens::preferences::LIBRARIES_SHAPE,
 ];
 
 /// The pin over [`SCREEN_SHAPES`] — bump it in the same edit that adds an entry, and say why.
@@ -2237,7 +2241,9 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
 // Previous pin: 0x115b_7bf2_27a6_b368. Settings categories: `SettingsPage` loses Playback and
 // AudioSubtitles and gains `Category`, the preference pages' shape (`PreferencesV4`) and the
 // picker's (`PickerV2`, a UI preference's key) move.
-const SCREEN_SHAPES_PIN: u64 = 0xa956_b59b_d7b5_6789;
+// Previous pin: 0xa956_b59b_d7b5_6789. Account settings: the Home library list page
+// (`LibrariesV1`) joins and the picker records a Library order place (`PickerV3`).
+const SCREEN_SHAPES_PIN: u64 = 0x645a_bd38_2e4e_ce99;
 
 #[cfg(test)]
 mod arg_tests {

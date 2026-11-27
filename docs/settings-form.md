@@ -159,7 +159,11 @@ stays hidden with no edit to the root.
   category mounts `screens::settings::CategoryPage`, whose rows `category_form` declares per
   category: Display (Language), Home (Favourite libraries), Details (trailer autoplay),
   Controls (Back on Home), Account (Automatically Sign In, the unencrypted-connection switches)
-  and About (Privacy & data, Legal notices, About JellyRust).
+  and About (Privacy & data, Legal notices, About JellyRust). Home and Details also list rows
+  saved to the Jellyfin account (`screens::preferences::AccountRows`, the same transaction as
+  Playback's), under the section header every page gives its account rows: Home's hide-watched
+  picker and its library lists (`SettingsPage::Libraries(LibraryList)`, whose Library order rows
+  open `PickerKind::LibraryPosition`), Details' missing-episodes picker.
 - Local look-and-feel settings live in ONE session field, `UiPrefs`
   (`catalog/session/ui_prefs.rs`, whose module doc is the recipe for a new one), and reach every
   category page through one table, `screens::ui_pref_rows::UI_PREF_ROWS`: a Choice row opens the
@@ -169,6 +173,8 @@ stays hidden with no edit to the root.
   asks for a refetch when one its fetch reads changed; a detail page reads them when it is built.
 - A page's parent is `SettingsPage::parent` (a picker's, `PickerKind::parent`), which a boot
   target's trail walks: `nativejelly-settings=<value>` (`SettingsPage::boot_target`) takes every
-  value a release accepted, `cat-<category>` for each category and `picker-<key>` for a UI
-  preference's picker, and BACK from it returns along that chain to the row each page was opened
-  from.
+  value a release accepted, `cat-<category>` for each category, `picker-<key>` for a UI
+  preference's picker, `libraries-order|my-media|latest|grouped` for Home's library lists and
+  `picker-library-position` (the first view's place), `picker-hide-played-in-latest` and
+  `picker-display-missing-episodes` for the account pickers, and BACK from it returns along that
+  chain to the row each page was opened from.

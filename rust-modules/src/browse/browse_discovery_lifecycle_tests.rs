@@ -669,3 +669,26 @@ fn an_assorted_library_counts_items_not_films() {
     assert_eq!(count_line(12, SecKind::Movie, true), "12 items");
     assert_eq!(count_line(12, SecKind::Movie, false), "12 films");
 }
+
+/// A changed list of views (a library shown on Home again) re-reads that source's sections, and
+/// the library the new answer adds joins the table, so its Home tile opens a page.
+#[test]
+fn changed_views_read_the_sources_sections_again() {
+    let _g = nj_base::testlock::serial();
+    let (_cleanup, mut browse, sid, client) = registered_page_source();
+    assert!(browse.state.run_owned(&browse.adapter, crate::stores::browse::BrowseCmd::ViewsChanged { sid }));
+    let mut jobs = Vec::new();
+    browse.state.controlled_discover_owned(&browse.adapter, &mut |request: DiscoveryRequest| {
+        jobs.push((request.si, matches!(request.job, SrcJob::Sections)));
+        true
+    });
+    assert_eq!(jobs, [(0, true)], "the source's sections are asked for again");
+    *browse.adapter.src_result.lock().unwrap_or_else(|e| e.into_inner()) = Some((browse.state.table_epoch(), 0,
+        SrcLanding { client, token_gen: client.token_gen(), name: String::new(),
+            what: SrcWhat::Sections(Some(vec![(1, "Movies".into(), SecKind::Movie, false),
+                (2, "Kids".into(), SecKind::Movie, false)])) }));
+    let _ = browse.state.land_discovery_owned(&browse.adapter);
+    assert_eq!((browse.section_count(), browse.section_title(1)), (2, "Kids"));
+    assert!(!browse.state.run_owned(&browse.adapter, crate::stores::browse::BrowseCmd::ViewsChanged {
+        sid: ServerId::from_raw(99) }), "another server's views change nothing here");
+}

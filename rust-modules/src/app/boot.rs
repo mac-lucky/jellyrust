@@ -847,6 +847,7 @@ pub(crate) unsafe fn construct(
         if crate::dev::scenarios::jf_armed() {
             crate::jf::seat::register(&origin);
             nj_base::eventlog::log("jf: the injected primary is a Jellyfin server");
+            crate::dev::scenarios::record_jf_account(&origin, &dev_token, &session.client_id);
         }
         crate::catalog::session::ServerRef {
             address: origin.host().to_owned(), port: i64::from(origin.port()),

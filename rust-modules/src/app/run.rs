@@ -4861,6 +4861,35 @@ mod lifecycle_regression_tests {
         );
         assert_eq!(rig.app.pages.nav.top_page().map(|e| e.id), Some(origin));
     }
+
+    /// The signed-in Jellyfin user's account switch (`EnableNextEpisodeAutoPlay` off) stops the
+    /// successor exactly as the local Off does, whatever the local style says.
+    #[test]
+    fn account_autoplay_off_returns_to_the_detail_page_whatever_the_local_style() {
+        let _serial = nj_base::testlock::serial();
+        let Some(mut rig) = Rig::serving(true) else {
+            eprintln!("SKIPPED account_autoplay_off_returns_to_the_detail_page_whatever_the_local_style: \
+                lifecycle fixture worker thread could not be spawned");
+            return;
+        };
+        let _mode = NextEpisodeGuard::set(crate::route::NextEpisodeMode::Countdown);
+        let user = "eeee0000eeee0000eeee0000eeee0000";
+        let _signed_in = crate::jf::preferences::LiveSignInForTest::new("http://10.0.0.2:8096", user);
+        crate::jf::preferences::note_server_autoplay("http://10.0.0.2:8096", user, false);
+        assert_eq!(crate::route::playing_next_episode_mode(), crate::route::NextEpisodeMode::Off);
+        let mut t = product_transition(&mut rig.app);
+        settle(&mut rig.app, &mut t);
+        super::super::bridge::open_detail(&mut rig.app.pages, &mut rig.app.bridge, rig.sid, "1", None, None);
+        settle(&mut rig.app, &mut t);
+        let origin = play_with_a_landing_inside_the_dip(&mut rig, &mut t);
+        assert!(crate::route::up_next(&rig.app.player.session).is_some(), "premise: a successor is queued");
+        crate::player::SHARED.ended.store(true, std::sync::atomic::Ordering::Relaxed);
+        settle(&mut rig.app, &mut t);
+        crate::jf::preferences::forget_autoplay_for_test();
+        assert!(!crate::route::play_pending(), "autoplay off must not request the successor");
+        assert!(rig.app.route().same_instance(&detail_arg(rig.sid)), "end of stream landed on {:?}", rig.app.route().id());
+        assert_eq!(rig.app.pages.nav.top_page().map(|e| e.id), Some(origin));
+    }
 }
 
 #[cfg(test)]

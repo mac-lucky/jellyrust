@@ -343,3 +343,37 @@ fn the_local_rows_never_wait_for_the_account() {
         assert_eq!(pushed(&drive(&mut page, ScreenEvent::Activate(quality), quality)).len(), 1);
     }
 }
+
+/// Signed in, an account with next-episode autoplay off reads as Off on the Playback page,
+/// whatever the local style; on, or signed out, the local style.
+#[test]
+fn the_next_episode_row_reads_the_accounts_autoplay_switch() {
+    let _serial = nj_base::testlock::serial();
+    let previous = crate::route::next_episode_mode();
+    crate::route::restore_next_episode_mode(NextEpisodeMode::AfterCredits);
+    let readout = |prefs: Option<&AudioPreferences>| field_readout(PickerKind::NextEpisode, Quality::Original, DirectPlayMode::Auto, prefs);
+    let off = AudioPreferences { enable_next_episode_auto_play: false, ..Default::default() };
+    let on = AudioPreferences { enable_next_episode_auto_play: true, ..Default::default() };
+    assert_eq!(readout(Some(&off)), next_episode_label(NextEpisodeMode::Off));
+    assert_eq!(readout(Some(&on)), next_episode_label(NextEpisodeMode::AfterCredits));
+    assert_eq!(readout(None), next_episode_label(NextEpisodeMode::AfterCredits));
+    crate::route::restore_next_episode_mode(previous);
+}
+
+/// The account rows sit in their own section, headed by where they are saved; with none loaded the
+/// header is not drawn.
+#[test]
+fn the_account_rows_are_headed_by_where_they_are_saved() {
+    let prefs = AudioPreferences::default();
+    for kind in [Kind::Player, Kind::Subtitles] {
+        let inputs = |prefs| FieldListInputs { kind, quality: Quality::Original, direct_play: DirectPlayMode::Auto,
+            prefs, busy: false, show_retry: false, ui_rows: UI_PREF_ROWS, ui_values: &[] };
+        let mut form: FormTable<RowId, Action, SettingsPage> = FormTable::new(BAND);
+        form.set(field_form(&inputs(Some(&prefs))), None);
+        let headers: Vec<&str> = form.table.sections.iter().map(|s| s.header.as_str()).collect();
+        assert_eq!(headers, ["", nj_platform::i18n::msg::settings_account_section()], "{kind:?}");
+        assert_eq!(form.table.sections[1].rows.len(), account_fields(kind).len(), "{kind:?}");
+        form.set(field_form(&inputs(None)), None);
+        assert_eq!(form.table.sections.len(), 1, "{kind:?}: no account, no header");
+    }
+}

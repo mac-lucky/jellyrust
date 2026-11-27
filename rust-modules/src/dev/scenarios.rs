@@ -228,6 +228,35 @@ nj_base::devtrig::latched_flag! {
     pub(crate) fn imagecache_bypass_armed = "imagecache-bypass";
 }
 
+/// `/tmp/nativejelly-jfaccount`: with `jf`, the injected token is also the SIGNED-IN Jellyfin
+/// account, recorded the way a real sign-in records it (`app::jf_login::adopt`: the seat, and the
+/// active roster entry), so Settings shows the rows a signed-in user has and loads them from the
+/// server (`tools/litefin-shot.sh` arms it against `tests/mock_jf.py`). The user is whoever the
+/// server's `/Users/Me` names for the token, asked once here; nothing is recorded when it does not
+/// answer. Memory only: the live roster then holds this account alone, so nothing this run does
+/// writes a roster (`jf::store::set_memory_only`; a sign-out or a plaintext answer would otherwise
+/// replace the kept sign-ins with it), and a boot without the trigger is as before. Absent in
+/// shipping builds.
+pub(crate) fn record_jf_account(origin: &crate::catalog::Origin, token: &str, client_id: &str) {
+    if token.is_empty() || !nj_base::devtrig::flag("jfaccount") {
+        return;
+    }
+    let client = crate::catalog::unregistered_client(origin.clone(), token, client_id);
+    let Some(me) = crate::jf::Jf::for_sign_in(&client, "").get::<crate::jf::models::UserDto>("/Users/Me")
+        .filter(|me| !me.id.is_empty()) else {
+        nj_base::eventlog::log("jfaccount: the server did not name the token's user; signed out as before");
+        return;
+    };
+    let signed_in = crate::jf::auth::SignedIn {
+        token: token.to_string(), user_id: me.id, user_name: me.name, server_id: me.server_id,
+        server_name: String::new(), server_version: String::new(), device_user: String::new(),
+    };
+    crate::jf::store::set_memory_only(true);
+    crate::jf::seat::register_with(origin, signed_in.seat());
+    crate::jf::store::set_live(Some(crate::jf::store::Stored::new(origin, &signed_in)));
+    nj_base::eventlog::log("jfaccount: the injected Jellyfin token is the signed-in account");
+}
+
 /// `/tmp/nativejelly-pickuser=<index>` — force the boot picker and auto-select that roster tile.
 pub(crate) fn pickuser_index() -> Option<usize> {
     nj_base::devtrig::read("pickuser").and_then(|s| s.parse().ok())

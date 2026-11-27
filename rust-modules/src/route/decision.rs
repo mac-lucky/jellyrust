@@ -5492,12 +5492,19 @@ pub(crate) fn set_direct_play_mode(mode: DirectPlayMode) -> bool {
 }
 
 /// What the player does at an episode's credits when a successor is queued — install-wide, like
-/// [`DIRECT_PLAY_MODE`]. Read by `appkit::player_hud::slot` every frame and by `finish_playback` at
-/// the end of the stream.
+/// [`DIRECT_PLAY_MODE`]. The player reads it through [`playing_next_episode_mode`].
 static NEXT_EPISODE_MODE: AtomicU8 = AtomicU8::new(0); // NextEpisodeMode::Countdown's index
 
+/// The Next episode style saved on this television (what Settings shows signed out).
 pub(crate) fn next_episode_mode() -> NextEpisodeMode {
     NextEpisodeMode::from_index(NEXT_EPISODE_MODE.load(Ordering::Relaxed))
+}
+
+/// What the player follows at an episode's credits: the local style, or `Off` while the signed-in
+/// Jellyfin user has next-episode autoplay off on their account (`EnableNextEpisodeAutoPlay`).
+/// Read by `appkit::player_hud::slot` every frame and by `finish_playback` at the end of the stream.
+pub(crate) fn playing_next_episode_mode() -> NextEpisodeMode {
+    if crate::jf::preferences::autoplay_off() { NextEpisodeMode::Off } else { next_episode_mode() }
 }
 
 pub(crate) fn restore_next_episode_mode(mode: NextEpisodeMode) {

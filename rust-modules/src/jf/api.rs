@@ -1294,6 +1294,73 @@ mod tests {
         assert!(!fake.paths().iter().any(|p| p.starts_with("/Items/Latest") && p.contains(&shows)), "{:?}", fake.paths());
     }
 
+    /// **Library order and Show in My Media reach Home through the server.** `/UserViews` (asked
+    /// without `includeHidden`) answers in the account's `OrderedViews` order and leaves out
+    /// `MyMediaExcludes`, so My Media and the Recently Added rows follow that order and a hidden
+    /// library has neither. Latest is asked without `IsPlayed`, so the server's `HidePlayedInLatest`
+    /// applies.
+    #[test]
+    fn home_follows_the_servers_view_order_and_leaves_hidden_libraries_out() {
+        let _g = nj_base::testlock::serial();
+        let (films, shows, kids) = (genre_guid(1), genre_guid(2), genre_guid(3));
+        let fake = Fake::new("view-order", move |path| {
+            if path.starts_with("/UserViews") {
+                // the account's order is Shows, Films; Kids is in MyMediaExcludes, so only a read
+                // that asks for the hidden views gets it, as from the server
+                let mut views = vec![
+                    serde_json::json!({"Id": genre_guid(2), "Name": "Shows", "Type": "CollectionFolder", "CollectionType": "tvshows"}),
+                    serde_json::json!({"Id": genre_guid(1), "Name": "Films", "Type": "CollectionFolder", "CollectionType": "movies"}),
+                ];
+                if path.contains("includeHidden=true") {
+                    views.push(serde_json::json!({"Id": genre_guid(3), "Name": "Kids", "Type": "CollectionFolder", "CollectionType": "movies"}));
+                }
+                page(views)
+            } else if path.starts_with("/Users/Me") {
+                (200, serde_json::json!({"Id": genre_guid(99), "Configuration": {}}))
+            } else if path.starts_with("/Items/Latest") {
+                (200, serde_json::json!([{"Id": genre_guid(20), "Name": "Synthetic", "Type": "Movie"}]))
+            } else {
+                (404, serde_json::json!({}))
+            }
+        });
+        let shelves = fake.jf().home_shelves(12).expect("shelves");
+        let ids: Vec<_> = shelves.iter().map(|s| s.identifier.clone()).collect();
+        assert_eq!(ids, [Jf::HOME_MY_MEDIA.to_string(), format!("tv.recentlyadded.{}", ids::intern(&shows)),
+            format!("movie.recentlyadded.{}", ids::intern(&films))]);
+        let tiles: Vec<_> = shelves[0].items.iter().map(|v| v.name.as_str()).collect();
+        assert_eq!(tiles, ["Shows", "Films"]);
+        let paths = fake.paths();
+        assert!(!paths.iter().any(|p| p.contains(&kids)), "{paths:?}");
+        assert!(paths.iter().filter(|p| p.starts_with("/UserViews")).all(|p| !p.contains("includeHidden")), "{paths:?}");
+        assert!(paths.iter().filter(|p| p.starts_with("/Items/Latest")).all(|p| !p.contains("IsPlayed")), "{paths:?}");
+        // The registry has sixteen slots for the whole suite: leave it empty for the next test.
+        drop(fake);
+        crate::catalog::reset_servers_for_test();
+    }
+
+    /// The `/Users/Me` read every play makes for the track preferences also records the account's
+    /// autoplay switch, which Up Next follows, for the signed-in user it names.
+    #[test]
+    fn a_plays_preference_read_records_the_accounts_autoplay_switch() {
+        let _g = nj_base::testlock::serial();
+        crate::jf::preferences::forget_autoplay_for_test();
+        let fake = Fake::new("autoplay-read", |path| {
+            if path.starts_with("/Users/Me") {
+                (200, serde_json::json!({"Id": genre_guid(99), "Configuration": {"EnableNextEpisodeAutoPlay": false}}))
+            } else {
+                (404, serde_json::json!({}))
+            }
+        });
+        let _signed_in = crate::jf::preferences::LiveSignInForTest::new(&fake.client.origin().base(), &genre_guid(99));
+        assert!(!crate::jf::preferences::autoplay_off(), "nothing read yet");
+        assert!(fake.jf().language_prefs().is_some());
+        assert!(crate::jf::preferences::autoplay_off(), "the read found it off");
+        crate::jf::preferences::forget_autoplay_for_test();
+        drop(_signed_in);
+        drop(fake);
+        crate::catalog::reset_servers_for_test();
+    }
+
     /// Each search group asks for its own rows: one `/Items` per type, `limit` each, so a word
     /// that matches many episodes cannot crowd the films and shows out of one shared window.
     #[test]

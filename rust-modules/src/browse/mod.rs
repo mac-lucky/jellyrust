@@ -989,6 +989,16 @@ impl BrowseState {
         }
         hit
     }
+    /// See [`BrowseCmd::ViewsChanged`]: the source's discovery runs again (sections, then counts).
+    /// A section the new list lacks stays (`append_sections_with` only adds): it still opens.
+    fn views_changed(&mut self, sid: ServerId) -> bool {
+        let Some(source) = self.sources.iter_mut().find(|source| source.sid == sid) else { return false };
+        source.sections_done = false;
+        source.counts_done = false;
+        source.retry_cd = 0;
+        nj_machine::idle::invalidate();
+        true
+    }
     fn requery(&mut self) {
         self.bump_gen();
         let current = self.cur();
@@ -2170,6 +2180,7 @@ impl BrowseState {
                 true
             }
             BrowseCmd::ListingsChanged { sid, library_on_stack } => self.listings_changed(sid, library_on_stack),
+            BrowseCmd::ViewsChanged { sid } => self.views_changed(sid),
             BrowseCmd::HubsInvalidateAll => {
                 self.hubs_invalidate_all(adapter);
                 true

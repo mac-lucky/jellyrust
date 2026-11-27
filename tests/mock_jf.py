@@ -74,16 +74,59 @@ CONTENTS = {
 
 
 # The user's configuration: GET /Users/Me serves it and POST /Users/Configuration replaces it
-# whole, as the real server does (Settings > Audio & subtitles, jf/preferences.rs).
+# whole, as the real server does (Settings' account rows, jf/preferences.rs). /UserViews and
+# /Items/Latest apply it as the server does (`user_views`, `latest_filter`); GroupedFolders is
+# kept but not emulated (the demo's one library per type groups to itself on the server too).
 CONFIG = {
     "AudioLanguagePreference": "eng",
     "PlayDefaultAudioTrack": True,
     "SubtitleLanguagePreference": "",
     "SubtitleMode": "Default",
+    "RememberAudioSelections": True,
+    "RememberSubtitleSelections": True,
     "OrderedViews": [],
-    "HidePlayedInLatest": True,
+    "MyMediaExcludes": [],
+    "LatestItemsExcludes": [],
+    "GroupedFolders": [],
+    # The server's default is on; off here keeps the demo's Recently Added rows as they always were.
+    "HidePlayedInLatest": False,
     "EnableNextEpisodeAutoPlay": True,
+    "DisplayMissingEpisodes": False,
+    "DisplayCollectionsView": False,
+    "EnableLocalPassword": False,
 }
+# Every configuration POST /Users/Configuration sent, oldest first, so a test can check that a save
+# changed only the field it was about (compare one with the CONFIG before it).
+POSTED = []
+
+
+def user_views(views, q):
+    """`/UserViews` as `UserViewManager` answers it: MyMediaExcludes left out unless includeHidden,
+    then OrderedViews first and the rest in their own order."""
+    hidden = set(CONFIG.get("MyMediaExcludes") or [])
+    rows = [v for v in views if q.get("includeHidden", "").lower() == "true" or v["Id"] not in hidden]
+    order = list(CONFIG.get("OrderedViews") or [])
+    return sorted(rows, key=lambda v: order.index(v["Id"]) if v["Id"] in order else len(order))
+
+
+def grouping_options(views):
+    """`/UserViews/GroupingOptions`: the movie, TV and mixed libraries, by name."""
+    return sorted(({"Id": v["Id"], "Name": v["Name"]} for v in views
+                   if v.get("CollectionType") in (None, "movies", "tvshows")), key=lambda o: o["Name"])
+
+
+def latest_filter(rows, q, library_of):
+    """`/Items/Latest`'s filters (`UserLibraryController`, `UserViewManager`): an unscoped request
+    leaves out LatestItemsExcludes' libraries; IsPlayed, else HidePlayedInLatest, filters watched."""
+    if not q.get("ParentId"):
+        hidden = set(CONFIG.get("LatestItemsExcludes") or [])
+        rows = [r for r in rows if library_of(r) not in hidden]
+    played = {"true": True, "false": False}.get(q.get("IsPlayed", "").lower())
+    if played is None and CONFIG.get("HidePlayedInLatest"):
+        played = False
+    if played is not None:
+        rows = [r for r in rows if r.get("UserData", {}).get("Played", False) == played]
+    return rows
 
 CULTURES = [
     {"Name": "English", "DisplayName": "English", "TwoLetterISOLanguageName": "en",
@@ -123,6 +166,9 @@ ORIGINAL_TITLES = {"Nosferatu": "Nosferatu, eine Symphonie des Grauens",
                    "The Cabinet of Dr. Caligari": "Das Cabinet des Dr. Caligari"}
 # Birth dates (public record) for the two people docs/litefin-shots.md names; nobody else gets one.
 BORN = {"Derek de Lint": "1950-07-16", "Buster Keaton": "1895-10-04"}
+# Episodes the demo library lacks, as a server lists them for a user who shows missing episodes
+# (DisplayMissingEpisodes): `(season rk, episode number, name)`, a virtual row with no file.
+MISSING = [(2011, 4, "Episode 4")]
 # Intro and credits segments, `(start ms, end ms)`, for the one demo episode that plays from a file
 # and has a successor (Caminandes S1E2, 180 s): the Skip button and the Up Next card's trigger.
 SEGMENTS = {2011002: {"Intro": (4_000, 20_000), "Outro": (150_000, 180_000)}}
@@ -253,6 +299,17 @@ class DemoJf:
         self.boxsets = {gid(c["ratingKey"]): c for c in lib.collections.values()}
         self.dto = {g: self.item(it) for g, it in self.rows.items()}
         self.dto.update({g: self.boxset(c) for g, c in self.boxsets.items()})
+        self.missing = {}
+        for season, n, name in MISSING:
+            known = self.dto[gid(season)]
+            row = {k: known[k] for k in ("ServerId", "SeriesId", "SeriesName", "ProviderIds", "SeriesPrimaryImageTag",
+                                         "ParentBackdropItemId", "ParentBackdropImageTags", "ImageBlurHashes") if k in known}
+            row.update(Id=gid(season * 1000 + n), Name=name, Type="Episode", IsFolder=False, IndexNumber=n,
+                       ParentIndexNumber=known.get("IndexNumber", 1), SeasonId=gid(season), ParentId=gid(season),
+                       SeasonName=known["Name"], LocationType="Virtual", ImageTags={}, BackdropImageTags=[],
+                       UserData={"PlaybackPositionTicks": 0, "PlayCount": 0, "Played": False})
+            self.missing.setdefault(gid(season), []).append(row)
+            self.dto[row["Id"]] = row
         self.persons = {gid(PERSON_RK + pid): self.person(pid, p) for pid, p in lib.people.items()}
 
     # ---- shapes -------------------------------------------------------------------------------
@@ -465,10 +522,12 @@ class DemoJf:
         return [d for d in rows if d["Id"] in pinned]
 
     def latest(self, q):
-        """`/Items/Latest` with GroupItems: newest films, and series by their newest arrival."""
+        """`/Items/Latest` with GroupItems: newest films, and series by their newest arrival, after
+        the account's filters (`latest_filter`)."""
         rows = sorted((it for it in self.rows.values() if it["type"] in ("movie", "show") and self.in_view(it, q)),
                       key=lambda it: -it.get("addedAt", 0))
-        return self.dtos(rows)[:int(q.get("Limit") or 20)]
+        library = {gid(int(it["ratingKey"])): gid(it["librarySectionID"]) for it in rows}
+        return latest_filter(self.dtos(rows), q, lambda d: library.get(d["Id"]))[:int(q.get("Limit") or 20)]
 
     def next_up(self, q):
         """`/Shows/NextUp`: per series with a watched episode, the first unwatched one after the
@@ -515,10 +574,20 @@ class DemoJf:
                           for n, (kind, (a, b)) in enumerate(segs.items())], "TotalRecordCount": len(segs)}
 
     def episodes(self, series, q):
+        """`/Shows/{id}/Episodes`: a season's (or the series') episodes, the missing ones among
+        them while the user shows missing episodes; `IsMissing` filters either way."""
         rows = self.lib.leaves(rk_of(series))
         if q.get("SeasonId"):
             rows = [e for e in rows if gid(int(e["parentRatingKey"])) == q["SeasonId"]]
-        return self.page(self.dtos(rows), q)
+        dtos = self.dtos(rows)
+        if CONFIG.get("DisplayMissingEpisodes"):
+            seasons = {d.get("SeasonId") for d in dtos}
+            dtos += [m for season, ms in self.missing.items() if season in seasons for m in ms]
+            dtos.sort(key=lambda d: (d.get("ParentIndexNumber", 0), d.get("IndexNumber", 0)))
+        missing = {"true": True, "false": False}.get(q.get("IsMissing", "").lower())
+        if missing is not None:
+            dtos = [d for d in dtos if (d.get("LocationType") == "Virtual") == missing]
+        return self.page(dtos, q)
 
     def image(self, guid, kind, q):
         """`(content type, bytes)` for `/Items/{guid}/Images/{kind}`, fitted inside maxWidth x
@@ -564,7 +633,10 @@ class DemoJf:
             return j({"Id": SERVER_ID, "ServerName": self.lib.friendly, "Version": "10.11.0",
                       "StartupWizardCompleted": True})
         if segs == ["UserViews"]:
-            return j({"Items": self.views, "TotalRecordCount": len(self.views)})
+            views = user_views(self.views, q)
+            return j({"Items": views, "TotalRecordCount": len(views)})
+        if segs == ["UserViews", "GroupingOptions"]:
+            return j(grouping_options(self.views))
         if segs == ["Items"]:
             return j(self.query(q))
         if segs == ["Items", "Latest"]:
@@ -653,7 +725,10 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/Localization/Cultures":
             return self._send(200, json_bytes(CULTURES))
         if path == "/UserViews":
-            return self._send(200, json_bytes({"Items": VIEWS, "TotalRecordCount": len(VIEWS)}))
+            views = user_views(VIEWS, {k: v[-1] for k, v in parse_qs(urlparse(self.path).query).items()})
+            return self._send(200, json_bytes({"Items": views, "TotalRecordCount": len(views)}))
+        if path == "/UserViews/GroupingOptions":
+            return self._send(200, json_bytes(grouping_options(VIEWS)))
         if path == "/Items":
             q = parse_qs(urlparse(self.path).query)
             rows = CONTENTS.get(q.get("ParentId", [LIBRARY_ID])[0], [])
@@ -661,15 +736,17 @@ class Handler(BaseHTTPRequestHandler):
             if types:
                 rows = [r for r in rows if r["Type"] in types.split(",")]
             return self._send(200, json_bytes({"Items": rows, "TotalRecordCount": len(rows)}))
+        if path == "/Items/Latest":
+            q = {k: v[-1] for k, v in parse_qs(urlparse(self.path).query).items()}
+            return self._send(200, json_bytes(latest_filter([CATALOG[1]], q, lambda r: LIBRARY_ID)))
         if path.startswith("/Items/") and path.endswith("/SpecialFeatures"):
             return self._send(200, json_bytes([]))
         if path.startswith("/Items/") and "/Images/" not in path:
             iid = path.split("/")[2]
             found = next((x for x in CATALOG if x["Id"] == iid), CATALOG[1])
             return self._send(200, json_bytes(found))
-        if path in ("/UserItems/Resume", "/Shows/NextUp", "/Items/Latest"):
-            return self._send(200, json_bytes({"Items": [CATALOG[1]], "TotalRecordCount": 1}
-                                             if path != "/Items/Latest" else json_bytes([CATALOG[1]])))
+        if path in ("/UserItems/Resume", "/Shows/NextUp"):
+            return self._send(200, json_bytes({"Items": [CATALOG[1]], "TotalRecordCount": 1}))
         if path == "/Items/Filters2":
             return self._send(200, json_bytes({"Genres": []}))
         if path == "/QuickConnect/Enabled":
@@ -688,8 +765,12 @@ class Handler(BaseHTTPRequestHandler):
         if self._demo("POST", path):
             return
         if path == "/Users/Configuration":
+            posted = json.loads(body or b"{}")
+            POSTED.append(posted)
+            changed = sorted(k for k in set(posted) | set(CONFIG) if posted.get(k) != CONFIG.get(k))
+            print(f"mock_jf: configuration changed: {', '.join(changed) or 'nothing'}", flush=True)
             CONFIG.clear()
-            CONFIG.update(json.loads(body or b"{}"))
+            CONFIG.update(posted)
             return self._send(204, b"")
         if path == "/Users/AuthenticateByName":
             return self._send(200, json_bytes({
@@ -740,7 +821,10 @@ def main():
     p.add_argument("--port", type=int, default=8096, help="0 picks a free one (printed)")
     p.add_argument("--demo", action="store_true",
                    help="serve the demo library with its artwork (make demo-library) instead of the synthetic one")
+    p.add_argument("--config", default="{}",
+                   help='a JSON object merged into the user\'s configuration, e.g. \'{"DisplayMissingEpisodes": true}\'')
     args = p.parse_args()
+    CONFIG.update(json.loads(args.config))
     serve(args.host, args.port, args.demo)
 
 

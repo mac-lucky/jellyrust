@@ -2449,6 +2449,41 @@ fn a_show_trailer_disc_plays_the_extra_not_the_on_deck_episode() {
     clear();
 }
 
+/// A show nobody has started plays its first episode the library HAS: with missing episodes
+/// listed, the season can open on one that has no file, which Play passes over.
+#[test]
+fn an_unstarted_shows_play_passes_over_a_missing_first_episode() {
+    let mut d = detail(ServerId::UNSET, "show");
+    d.episodes[0].missing = true;
+    d.episodes[1].part = "/library/parts/e2".into();
+    assert_eq!(d.first_playable_episode().map(|ep| ep.rk.as_str()), Some("e2"));
+    let _guard = install(d);
+    let mut screen = bare(&_guard, ServerId::UNSET, "show");
+    let (_, effects) = step(&mut screen, &ScreenEvent::Activate(hero::ELEM_PLAY), Some(hero::ELEM_PLAY));
+    match play_item(&effects) {
+        Some((PlayIntent::Item { rk, .. }, _)) => assert_eq!(rk, "e2"),
+        _ => panic!("expected the second episode to play"),
+    }
+    clear();
+}
+
+/// A missing episode's own page offers nothing to play: its Play answers nothing.
+#[test]
+fn a_missing_episodes_page_plays_nothing() {
+    let _guard = install(Detail {
+        sid: ServerId::UNSET,
+        rk: "gone".into(),
+        kind: "episode".into(),
+        title: "Gone".into(),
+        missing: true,
+        ..Default::default()
+    });
+    let mut screen = bare(&_guard, ServerId::UNSET, "gone");
+    let (_, effects) = step(&mut screen, &ScreenEvent::Activate(hero::ELEM_PLAY), Some(hero::ELEM_PLAY));
+    assert!(play_item(&effects).is_none(), "nothing to play");
+    clear();
+}
+
 #[test]
 fn a_movie_without_extras_does_not_offer_a_trailer_disc() {
     let _guard = install(Detail {

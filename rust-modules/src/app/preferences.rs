@@ -6,7 +6,7 @@ use crate::screens::registry::{AccountPreferenceReply, PreferenceCmd};
 
 pub(super) fn execute(command: PreferenceCmd) {
     match command {
-        PreferenceCmd::Load { reply } => {
+        PreferenceCmd::Load { libraries, reply } => {
             let Some(request) = PreferenceRequest::capture() else {
                 let _ = reply.send(AccountPreferenceReply {
                     request: None, outcome: Err(PreferenceError::Unavailable),
@@ -17,7 +17,7 @@ pub(super) fn execute(command: PreferenceCmd) {
             // A refused spawn drops the reply sender. The screen reports its disconnected
             // receipt as retryable without claiming that an account call ran.
             nj_base::task::spawn_small("account preferences", move || {
-                let outcome = request.load();
+                let outcome = request.load(libraries);
                 let _ = reply.send(AccountPreferenceReply { request: Some(request), outcome });
                 nj_machine::idle::invalidate();
             });

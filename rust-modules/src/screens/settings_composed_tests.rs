@@ -485,7 +485,7 @@ fn account_preference_landing_seats_the_first_rows_and_retry_landing() {
         let (mut d, mut rig, id) = surface_opened(SettingsPage::Category(SettingsCategory::Subtitles));
         frame(&mut d, &mut rig, 32, vec![]);
         assert_eq!(d.focus(), Some(FocusKey { entry: id, elem: size }), "loading lists and seats the local rows");
-        let Some(PreferenceCmd::Load { reply }) = rig.preference_commands.pop() else {
+        let Some(PreferenceCmd::Load { reply, .. }) = rig.preference_commands.pop() else {
             panic!("the screen must ask its host for the initial load");
         };
         reply.send(AccountPreferenceReply { request: Some(request.clone()), outcome: if fail_first {
@@ -499,7 +499,7 @@ fn account_preference_landing_seats_the_first_rows_and_retry_landing() {
             ms = walk_to(&mut d, &mut rig, ms, retry);
             ms += 16;
             frame(&mut d, &mut rig, ms, vec![key(Key::Ok, tick(ms))]);
-            let Some(PreferenceCmd::Load { reply }) = rig.preference_commands.pop() else {
+            let Some(PreferenceCmd::Load { reply, .. }) = rig.preference_commands.pop() else {
                 panic!("OK must immediately activate Retry");
             };
             ms += 16;
@@ -664,7 +664,7 @@ fn subtitles_pushed_from_the_root_seats_its_first_row_when_rows_land() {
     frame(&mut d, &mut rig, ms + 16, vec![key(Key::Ok, tick(ms + 16))]);
     assert!(path(&d, id).contains("/category[subtitles]:"), "OK pushed Subtitles: {}", path(&d, id));
     frame(&mut d, &mut rig, ms + 32, vec![]);
-    let Some(PreferenceCmd::Load { reply }) = rig.preference_commands.pop() else {
+    let Some(PreferenceCmd::Load { reply, .. }) = rig.preference_commands.pop() else {
         panic!("the pushed page must ask its host for the initial load");
     };
     reply.send(AccountPreferenceReply { request: Some(request), outcome: Ok(snapshot) }).unwrap();

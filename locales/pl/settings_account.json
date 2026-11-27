@@ -1,0 +1,19 @@
+{
+  "settings.account.section": "Zapisane na Twoim koncie Jellyfin",
+  "settings.account.hide_played": "Ukryj obejrzane w Ostatnio dodanych",
+  "settings.account.hide_played.detail": "Ostatnio dodane pomija to, co ju\u017c obejrzano.",
+  "settings.account.library_order": "Kolejno\u015b\u0107 bibliotek",
+  "settings.account.library_order.detail": "Kolejno\u015b\u0107 w Moich multimediach i wierszy Ostatnio dodane.",
+  "settings.account.library_position_copy": "Wybierz miejsce tej biblioteki w kolejno\u015bci.",
+  "settings.account.library_place": "{place}. {view}",
+  "settings.account.my_media": "Poka\u017c w Moich multimediach",
+  "settings.account.my_media.detail": "Wy\u0142\u0105czona biblioteka znika z Moich multimedi\u00f3w i Ostatnio dodanych na G\u0142\u00f3wnej.",
+  "settings.account.latest": "Poka\u017c w Ostatnio dodanych",
+  "settings.account.latest.detail": "Biblioteki z wierszem Ostatnio dodane na G\u0142\u00f3wnej.",
+  "settings.account.grouped": "Zgrupowane foldery",
+  "settings.account.grouped.detail": "W\u0142\u0105czone biblioteki s\u0105 pokazywane razem jako jedna biblioteka Filmy lub Seriale.",
+  "settings.account.missing_episodes": "Poka\u017c brakuj\u0105ce odcinki",
+  "settings.account.missing_episodes.detail": "Sezony pokazuj\u0105 te\u017c odcinki, kt\u00f3rych brakuje w bibliotece.",
+  "details.episode.missing": "Brakuj\u0105cy",
+  "details.episode.unaired": "Niewyemitowany"
+}

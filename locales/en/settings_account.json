@@ -1,0 +1,74 @@
+{
+  "settings.account.section": {
+    "value": "Saved to your Jellyfin account",
+    "description": "Settings: the header over the rows saved in the signed-in user's Jellyfin account rather than on this TV (Home, Details page, Playback, Subtitles)."
+  },
+  "settings.account.hide_played": {
+    "value": "Hide watched in Recently Added",
+    "description": "Settings > Home, a Jellyfin account switch (HidePlayedInLatest): the Recently Added rows leave out watched titles. Row title and its picker's title."
+  },
+  "settings.account.hide_played.detail": {
+    "value": "Recently Added leaves out what you have watched.",
+    "description": "Settings > Home: the description under Hide watched in Recently Added, and its picker's subtitle; at most two lines."
+  },
+  "settings.account.library_order": {
+    "value": "Library order",
+    "description": "Settings > Home, a Jellyfin account list (OrderedViews): the order of the user's libraries. Row title, page title and the crumb of a library's place picker."
+  },
+  "settings.account.library_order.detail": {
+    "value": "The order of My Media and the Recently Added rows.",
+    "description": "Settings > Home: the description under Library order, and the page's subtitle; at most two lines."
+  },
+  "settings.account.library_position_copy": {
+    "value": "Pick the place this library takes in the order.",
+    "description": "Settings > Home > Library order > a library: the subtitle of the picker that moves the library to another place."
+  },
+  "settings.account.library_place": {
+    "value": "{place}. {view}",
+    "description": "Settings > Home > Library order > a library: one place in the picker, the place number and the library that holds it now (the server's name).",
+    "args": {
+      "place": "i64",
+      "view": "str"
+    }
+  },
+  "settings.account.my_media": {
+    "value": "Show in My Media",
+    "description": "Settings > Home, a Jellyfin account list (MyMediaExcludes): one switch per library. Row title and page title."
+  },
+  "settings.account.my_media.detail": {
+    "value": "A library turned off leaves My Media and Recently Added on Home.",
+    "description": "Settings > Home: the description under Show in My Media, and the page's subtitle; at most two lines."
+  },
+  "settings.account.latest": {
+    "value": "Show in Recently Added",
+    "description": "Settings > Home, a Jellyfin account list (LatestItemsExcludes): one switch per library. Row title and page title."
+  },
+  "settings.account.latest.detail": {
+    "value": "The libraries with a Recently Added row on Home.",
+    "description": "Settings > Home: the description under Show in Recently Added, and the page's subtitle; at most two lines."
+  },
+  "settings.account.grouped": {
+    "value": "Grouped folders",
+    "description": "Settings > Home, a Jellyfin account list (GroupedFolders): one switch per movie or TV library. Row title and page title."
+  },
+  "settings.account.grouped.detail": {
+    "value": "Libraries turned on show together as one Movies or TV Shows library.",
+    "description": "Settings > Home: the description under Grouped folders, and the page's subtitle; at most two lines."
+  },
+  "settings.account.missing_episodes": {
+    "value": "Show missing episodes",
+    "description": "Settings > Details page, a Jellyfin account switch (DisplayMissingEpisodes). Row title and its picker's title."
+  },
+  "settings.account.missing_episodes.detail": {
+    "value": "Seasons also list the episodes your library lacks.",
+    "description": "Settings > Details page: the description under Show missing episodes, and its picker's subtitle; at most two lines."
+  },
+  "details.episode.missing": {
+    "value": "Missing",
+    "description": "Details page: the mark that leads the meta line of an episode the library does not have, in a season's episode list and on the episode's own page."
+  },
+  "details.episode.unaired": {
+    "value": "Unaired",
+    "description": "Details page: the mark that leads the meta line of an episode the library does not have because it has not aired yet, in a season's episode list and on the episode's own page."
+  }
+}

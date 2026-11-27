@@ -197,6 +197,22 @@ pub(crate) enum SettingsPage {
     RootBack,
     /// One category's page, pushed from the root's list.
     Category(SettingsCategory),
+    /// One of the Home page's library lists, saved to the Jellyfin account (`screens::preferences`'
+    /// `LibraryPage`).
+    Libraries(LibraryList),
+}
+
+/// Which list a [`SettingsPage::Libraries`] page edits. The number is hashed: append only.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum LibraryList {
+    /// `OrderedViews`: each view opens a picker of its place.
+    Order = 0,
+    /// `MyMediaExcludes`: one switch per view.
+    MyMedia = 1,
+    /// `LatestItemsExcludes`: one switch per library that can have a Latest row.
+    Latest = 2,
+    /// `GroupedFolders`: one switch per library the server can group.
+    Grouped = 3,
 }
 
 /// Which preference a [`SettingsPage::Picker`] edits. The parent page ([`PickerKind::parent`]) and
@@ -226,6 +242,13 @@ pub(crate) enum PickerKind {
     /// A Choice row of the local UI preferences, by its stable key in
     /// `screens::ui_pref_rows::UI_PREF_ROWS`.
     Ui(&'static str),
+    // account slice: the Home and Details pickers saved to the Jellyfin account
+    /// Jellyfin's `HidePlayedInLatest`.
+    HidePlayedInLatest,
+    /// Jellyfin's `DisplayMissingEpisodes`.
+    DisplayMissingEpisodes,
+    /// The place of the view at this position of the Library order list (`OrderedViews`).
+    LibraryPosition(u8),
 }
 
 impl SettingsPage {
@@ -243,6 +266,7 @@ impl SettingsPage {
             SettingsPage::Privacy | SettingsPage::Legal | SettingsPage::About => SettingsPage::Category(C::About),
             SettingsPage::Document(_) => SettingsPage::Legal,
             SettingsPage::Picker(kind) => kind.parent(),
+            SettingsPage::Libraries(_) => SettingsPage::Category(C::Home),
         })
     }
 
@@ -285,6 +309,13 @@ impl SettingsPage {
             "picker-skip-interval" => SettingsPage::Picker(PickerKind::SkipInterval),
             "picker-instant-dpad-seeking" => SettingsPage::Picker(PickerKind::InstantDpadSeeking),
             "picker-episode-navigation" => SettingsPage::Picker(PickerKind::EpisodeNavigation),
+            "libraries-order" => SettingsPage::Libraries(LibraryList::Order),
+            "libraries-my-media" => SettingsPage::Libraries(LibraryList::MyMedia),
+            "libraries-latest" => SettingsPage::Libraries(LibraryList::Latest),
+            "libraries-grouped" => SettingsPage::Libraries(LibraryList::Grouped),
+            "picker-library-position" => SettingsPage::Picker(PickerKind::LibraryPosition(0)),
+            "picker-hide-played-in-latest" => SettingsPage::Picker(PickerKind::HidePlayedInLatest),
+            "picker-display-missing-episodes" => SettingsPage::Picker(PickerKind::DisplayMissingEpisodes),
             other => {
                 if let Some(word) = other.strip_prefix("cat-") {
                     return C::ALL.into_iter().find(|c| c.word() == word).map(SettingsPage::Category);
@@ -304,6 +335,9 @@ impl PickerKind {
     pub(crate) fn parent(self) -> SettingsPage {
         use SettingsCategory as C;
         SettingsPage::Category(match self {
+            PickerKind::LibraryPosition(_) => return SettingsPage::Libraries(LibraryList::Order),
+            PickerKind::HidePlayedInLatest => C::Home,
+            PickerKind::DisplayMissingEpisodes => C::Details,
             PickerKind::Quality | PickerKind::DirectPlay | PickerKind::NextEpisode | PickerKind::SkipInterval
                 | PickerKind::InstantDpadSeeking | PickerKind::EpisodeNavigation | PickerKind::AudioLanguage
                 | PickerKind::DefaultAudioTrack | PickerKind::RememberAudio | PickerKind::Voice => C::Player,
@@ -333,6 +367,9 @@ impl PickerKind {
             PickerKind::EpisodeNavigation => 13,
             PickerKind::Voice => 14,
             PickerKind::Ui(_) => 15,
+            PickerKind::HidePlayedInLatest => 16,
+            PickerKind::DisplayMissingEpisodes => 17,
+            PickerKind::LibraryPosition(_) => 18,
         }
     }
 }
@@ -355,6 +392,7 @@ impl ScreenArg for SettingsPage {
             SettingsPage::Picker(_) => 112,
             SettingsPage::RootBack => 113,
             SettingsPage::Category(_) => 114,
+            SettingsPage::Libraries(_) => 115,
         })
     }
     fn title(&self) -> Option<&str> {
@@ -393,9 +431,13 @@ impl LogicalState for SettingsPage {
             SettingsPage::Document(i) => *i,
             SettingsPage::Picker(kind) => kind.code(),
             SettingsPage::Category(c) => *c as u8,
+            SettingsPage::Libraries(list) => *list as u8,
         });
         if let SettingsPage::Picker(PickerKind::Ui(key)) = self {
             w.str(key);
+        }
+        if let SettingsPage::Picker(PickerKind::LibraryPosition(i)) = self {
+            w.u8(*i);
         }
     }
     fn probe(&self, out: &mut String) {
@@ -411,14 +453,17 @@ impl LogicalState for SettingsPage {
             SettingsPage::Picker(_) => "picker",
             SettingsPage::RootBack => "root-back",
             SettingsPage::Category(_) => "category",
+            SettingsPage::Libraries(_) => "libraries",
         });
         if let SettingsPage::Document(i) = self {
             out.push_str(&format!("[{i}]"));
         }
         match self {
             SettingsPage::Picker(PickerKind::Ui(key)) => out.push_str(&format!("[{}:{key}]", PickerKind::Ui(key).code())),
+            SettingsPage::Picker(PickerKind::LibraryPosition(i)) => out.push_str(&format!("[{}:{i}]", PickerKind::LibraryPosition(*i).code())),
             SettingsPage::Picker(kind) => out.push_str(&format!("[{}]", kind.code())),
             SettingsPage::Category(c) => out.push_str(&format!("[{}]", c.word())),
+            SettingsPage::Libraries(list) => out.push_str(&format!("[{}]", *list as u8)),
             _ => {}
         }
     }
@@ -578,6 +623,7 @@ mod tests {
             SettingsPage::Picker(PickerKind::Quality),
             SettingsPage::RootBack,
             SettingsPage::Category(SettingsCategory::Display),
+            SettingsPage::Libraries(LibraryList::Order),
         ];
         let mut ids: Vec<u32> = pages.iter().map(|p| crate::ui::screen::ScreenArg::id(p).0).collect();
         ids.sort_unstable();
@@ -646,6 +692,28 @@ mod category_tests {
         assert_eq!(SettingsPage::RootBack.category(), Some(C::Controls));
         assert_eq!(SettingsPage::Picker(PickerKind::Ui("time_format")).category(), Some(C::Display));
         assert_eq!(SettingsPage::Root.category(), None);
+        // account slice: a library place is under Library order, under Home
+        assert_eq!(SettingsPage::Picker(PickerKind::LibraryPosition(2)).boot_trail(), [SettingsPage::Root,
+            SettingsPage::Category(C::Home), SettingsPage::Libraries(LibraryList::Order), SettingsPage::Picker(PickerKind::LibraryPosition(2))]);
+        assert_eq!(SettingsPage::Picker(PickerKind::DisplayMissingEpisodes).category(), Some(C::Details));
+        assert_eq!(SettingsPage::Picker(PickerKind::HidePlayedInLatest).category(), Some(C::Home));
+    }
+
+    /// The account pages' boot names land on them; two places of the order hash apart.
+    #[test]
+    fn the_account_pages_have_boot_names() {
+        for (name, page) in [("libraries-order", SettingsPage::Libraries(LibraryList::Order)),
+            ("libraries-my-media", SettingsPage::Libraries(LibraryList::MyMedia)),
+            ("libraries-latest", SettingsPage::Libraries(LibraryList::Latest)),
+            ("libraries-grouped", SettingsPage::Libraries(LibraryList::Grouped)),
+            ("picker-library-position", SettingsPage::Picker(PickerKind::LibraryPosition(0))),
+            ("picker-hide-played-in-latest", SettingsPage::Picker(PickerKind::HidePlayedInLatest)),
+            ("picker-display-missing-episodes", SettingsPage::Picker(PickerKind::DisplayMissingEpisodes))] {
+            assert_eq!(SettingsPage::boot_target(name), Some(page), "{name}");
+        }
+        let hash = |p: SettingsPage| nj_machine::machine::LogicalState::hash(&p);
+        assert_ne!(hash(SettingsPage::Picker(PickerKind::LibraryPosition(0))), hash(SettingsPage::Picker(PickerKind::LibraryPosition(1))));
+        assert_ne!(hash(SettingsPage::Libraries(LibraryList::MyMedia)), hash(SettingsPage::Libraries(LibraryList::Latest)));
     }
 }
 

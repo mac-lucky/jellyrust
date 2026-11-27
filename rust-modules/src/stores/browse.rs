@@ -80,6 +80,9 @@ pub(crate) enum BrowseCmd {
     /// sections forget their pages and fetch afresh on their next visit, except a grid a reader is on
     /// (`library_on_stack`): that is left alone until they leave it, so nothing moves under them.
     ListingsChanged { sid: ServerId, library_on_stack: bool },
+    /// The server's list of libraries changed (an account save that shows or groups views): read
+    /// that server's sections again, so a library that just appeared on Home opens a page.
+    ViewsChanged { sid: ServerId },
     /// The optimistic half of a view-state write, on the grid and the shelves.
     SetWatchedLocal {
         sid: ServerId,

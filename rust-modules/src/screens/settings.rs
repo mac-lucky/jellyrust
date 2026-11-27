@@ -472,6 +472,7 @@ fn mount_page(
         SettingsPage::Favourites => Box::new(super::onboard::OnboardScreen::settings(entry, cx.views)),
         SettingsPage::Picker(kind) => Box::new(super::preferences::PickerPage::new(entry, kind)),
         SettingsPage::RootBack => Box::new(super::root_back::RootBackPage::new(entry)),
+        SettingsPage::Libraries(list) => Box::new(super::preferences::LibraryPage::new(entry, list)),
     }
 }
 
@@ -506,8 +507,11 @@ fn mount_page(
 ///  * `RootPage` -> `RootState`: the selected category's `RowKey` (identity, not position;
 ///    `remembered` holds the same keys for the root) and which categories are listed.
 ///  * `CategoryPage` -> `CategoryState`: which category, the selected row's `RowKey`, Automatically
-///    Sign In, trailer autoplay, the language, the unencrypted-connection switches and the UI
-///    preference rows' values.
+///    Sign In, trailer autoplay, the language, the unencrypted-connection switches, the UI
+///    preference rows' values and the account rows' read-outs with their load presentation.
+///  * `LibraryPage` (a Home library list, `SettingsPage::Libraries`): which list, the selected
+///    row's key, pending/error presentation and each view's switch. See
+///    `screens::preferences::LIBRARIES_SHAPE`.
 ///  * `PreferencesPage` (Playback, Subtitles): the selected field's `RowKey`, confirmed
 ///    values and pending/error presentation. See `screens::preferences::SHAPE`.
 ///  * `PickerPage` (one preference's choice list, `SettingsPage::Picker`): which field, the
@@ -1245,12 +1249,19 @@ enum RowId {
     /// A local UI preference's row, by its key; its focus key is [`UI_KEY_BASE`] plus its position
     /// in the row table.
     Ui(&'static str),
+    /// A row saved to the Jellyfin account (`screens::preferences::AccountRow`), by its key; its
+    /// focus key is [`ACCOUNT_KEY_BASE`] plus that key.
+    Account(u32),
+    /// The account rows' Retry, after their load failed.
+    AccountRetry,
 }
 
 /// The first key of the per-server switches: past every fixed [`RowId`] key.
 const PLAINTEXT_KEY_BASE: u32 = 1000;
 /// The first key of the UI preference rows: past the per-server switches.
 const UI_KEY_BASE: u32 = 2000;
+/// The first key of the account rows: past the UI preference rows.
+const ACCOUNT_KEY_BASE: u32 = 3000;
 
 impl FormId for RowId {
     fn key(&self) -> RowKey {
@@ -1263,9 +1274,11 @@ impl FormId for RowId {
             RowId::Legal => 8,
             RowId::About => 9,
             RowId::RootBack => 10,
+            RowId::AccountRetry => 11,
             // the bases; `category_form` adds the position (`item_keyed`)
             RowId::Plaintext(_) => PLAINTEXT_KEY_BASE,
             RowId::Ui(_) => UI_KEY_BASE,
+            RowId::Account(_) => ACCOUNT_KEY_BASE,
         })
     }
 }
@@ -1282,6 +1295,8 @@ enum Action {
     Plaintext(ServerMachineId),
     /// A UI preference Toggle, by its key.
     UiToggle(&'static str),
+    /// Load the account rows again.
+    AccountRetry,
 }
 
 /// The focus key of the row that opens `page` on the page beneath it, for a boot trail's seats:
@@ -1301,8 +1316,12 @@ fn opener_key(page: SettingsPage) -> Option<u32> {
         SettingsPage::Picker(kind) => match (kind, kind.parent()) {
             (_, SettingsPage::Category(c)) if super::preferences::Kind::of(c).is_some() => super::preferences::field_key(kind),
             (PickerKind::Ui(key), _) => UI_KEY_BASE + UI_PREF_ROWS.iter().position(|r| r.key == key)? as u32,
+            (PickerKind::LibraryPosition(i), _) => super::preferences::library_row_key(i),
+            // an account picker of a category page (Home, Details)
+            (_, SettingsPage::Category(_)) => ACCOUNT_KEY_BASE + u32::from(kind.code()),
             _ => return None,
         },
+        SettingsPage::Libraries(list) => ACCOUNT_KEY_BASE + 100 + list as u32,
     })
 }
 
@@ -1360,6 +1379,10 @@ struct CategoryInputs {
     /// The UI preference rows' table and the preferences they show (a pending Toggle applied).
     ui_rows: &'static [UiPrefRow],
     ui: Vec<crate::catalog::session::UiPrefs>,
+    /// The rows saved to the Jellyfin account, once they have loaded (a category page's own; the
+    /// root lists none), and whether their failed load offers Retry.
+    account: Vec<super::preferences::AccountRow>,
+    account_retry: bool,
 }
 
 /// **Unencrypted connections**: one input per server the signed-in account answered the
@@ -1452,6 +1475,8 @@ fn category_inputs(sess: &crate::catalog::session::Session, directory: crate::st
         plaintext: if signed_in { plaintext_inputs(sess, &mut pending.plaintext) } else { Vec::new() },
         ui_rows,
         ui: ui_rows.iter().map(|r| pending.ui.shown(&sess.ui_prefs, r)).collect(),
+        account: Vec::new(),
+        account_retry: false,
     }
 }
 
@@ -1517,7 +1542,16 @@ fn category_form(category: SettingsCategory, inputs: &CategoryInputs) -> Form<Ro
         main = main.item_keyed(RowId::Ui(row.key), RowKey(UI_KEY_BASE + i as u32), row.activation(), action,
             row.table_row(&inputs.ui[i]));
     }
-    Form::new().section(main).section(plaintext)
+    // account slice: the rows saved to the Jellyfin account, under the header that says so
+    let mut saved = FormSection::new(msg::settings_account_section())
+        .visible(signed_in && (!inputs.account.is_empty() || inputs.account_retry));
+    for row in inputs.account.iter().filter(|_| signed_in) {
+        saved = saved.item_keyed(RowId::Account(row.key), RowKey(ACCOUNT_KEY_BASE + row.key), RowKind::Nav(row.dest),
+            Action::Door, row.row());
+    }
+    saved = saved.item_if(signed_in && inputs.account_retry, RowId::AccountRetry, RowKind::Button, Action::AccountRetry,
+        super::preferences::retry_row());
+    Form::new().section(main).section(saved).section(plaintext)
 }
 
 /// One category's page: its rows in the content panel, the Account page's unencrypted-connection
@@ -1540,6 +1574,9 @@ pub(crate) struct CategoryPage {
     alert: PlaintextAlert,
     /// `plex::grant::revision` as last read - an offer or an answer landing rebuilds the rows.
     grant_seen: u64,
+    /// The rows this page keeps in the Jellyfin account (Home, Details): their load and the
+    /// snapshot the pickers they open start from.
+    account: super::preferences::AccountRows,
 }
 
 struct CategoryState {
@@ -1553,6 +1590,11 @@ struct CategoryState {
     plaintext: Vec<bool>,
     /// Each UI preference row's shown value, in row order.
     ui: Vec<u8>,
+    /// Each account row's key and read-out, in row order, and whether their load is in flight or
+    /// failed (its message).
+    account: Vec<(u32, String)>,
+    account_busy: bool,
+    account_status: String,
 }
 
 impl LogicalState for CategoryState {
@@ -1566,6 +1608,11 @@ impl LogicalState for CategoryState {
         for &v in &self.ui {
             w.u8(v);
         }
+        w.seq(self.account.len());
+        for (key, value) in &self.account {
+            w.u32(*key).str(value);
+        }
+        w.bool(self.account_busy).str(&self.account_status);
     }
     fn probe(&self, out: &mut String) {
         out.push_str(&format!(
@@ -1577,6 +1624,9 @@ impl LogicalState for CategoryState {
         }
         if !self.ui.is_empty() {
             out.push_str(&format!(" ui={:?}", self.ui));
+        }
+        if !self.account.is_empty() || self.account_busy {
+            out.push_str(&format!(" account={:?} busy={}", self.account, self.account_busy));
         }
     }
 }
@@ -1599,6 +1649,7 @@ impl CategoryPage {
             plaintext_rows: Vec::new(),
             alert: PlaintextAlert::new(ALERT_GROUP, super::registry::ALERT, super::registry::ALERT + 1),
             grant_seen: crate::catalog::grant::revision(),
+            account: super::preferences::AccountRows::new(category),
             state: CategoryState {
                 category,
                 sel: RowKey(0),
@@ -1607,6 +1658,9 @@ impl CategoryPage {
                 language: nj_platform::i18n::Preference::System,
                 plaintext: Vec::new(),
                 ui: Vec::new(),
+                account: Vec::new(),
+                account_busy: false,
+                account_status: String::new(),
             },
         };
         s.rebuild(directory);
@@ -1619,7 +1673,12 @@ impl CategoryPage {
         if let Some(snapshot) = crate::catalog::session::peek_settled() {
             self.session_snapshot = snapshot;
         }
-        let inputs = category_inputs(&self.session_snapshot, directory, &mut self.pending, self.ui_rows);
+        let mut inputs = category_inputs(&self.session_snapshot, directory, &mut self.pending, self.ui_rows);
+        inputs.account = self.account.rows();
+        inputs.account_retry = self.account.show_retry();
+        self.state.account = inputs.account.iter().map(|r| (r.key, r.value.clone().unwrap_or_default())).collect();
+        self.state.account_busy = self.account.busy();
+        self.state.account_status = self.account.status().to_string();
         self.plaintext_rows = inputs.plaintext.iter().map(|r| (r.machine.0.clone(), r.on)).collect();
         self.state.plaintext = inputs.plaintext.iter().map(|r| r.on).collect();
         self.state.auto_sign_in = inputs.auto_sign_in;
@@ -1637,8 +1696,10 @@ impl CategoryPage {
     }
 
     fn view(&self) -> TableScreen<'_> {
+        // the account rows' loading or failure message, as the Playback page says it
+        let copy = match self.account.status() { "" => self.category.detail(), status => status };
         TableScreen::new(Header::new(RouteLayout::panel(), Some(nj_platform::i18n::msg::settings_title()),
-            self.category.title(), self.category.detail()), &self.form.table, GroupId(0), self.entry).keyed(&self.form)
+            self.category.title(), copy), &self.form.table, GroupId(0), self.entry).keyed(&self.form)
     }
 
     /// Activate the row whose focus key is `key` (an `Activate` element or the RIGHT rule's).
@@ -1669,6 +1730,11 @@ impl CategoryPage {
                 let Some(row) = self.ui_rows.iter().find(|r| r.key == key) else { return };
                 let command = self.pending.ui.toggle(row, &self.session_snapshot.ui_prefs);
                 fx.push(Fx::App(AppFx::Preferences(command)));
+                self.rebuild(directory);
+                fx.invalidate(Provenance::Input);
+            }
+            Action::AccountRetry => {
+                self.account.retry(fx);
                 self.rebuild(directory);
                 fx.invalidate(Provenance::Input);
             }
@@ -1751,12 +1817,15 @@ impl Machine<InnerHost> for CategoryPage {
         }
         match ev {
             ScreenEvent::Enter(_) => {
-                // a return from a child: the favourite count may have changed
+                // a return from a child: the favourite count may have changed, and an account
+                // picker's save confirmed a new snapshot
+                self.account.enter(fx);
                 self.rebuild(cx.views);
                 Handled::Yes
             }
             ScreenEvent::Tick(t) => {
-                let mut landed = self.session_watch.changed() | self.pending.ui.poll();
+                // the account rows land under the page's own, so the seat a fresh page took stays put
+                let mut landed = self.session_watch.changed() | self.pending.ui.poll() | self.account.tick(fx);
                 for pending in [&mut self.pending.auto_sign_in, &mut self.pending.trailer] {
                     if pending.as_ref().is_some_and(|(_, ticket)| !matches!(ticket.try_recv(),
                         Err(std::sync::mpsc::TryRecvError::Empty))) {

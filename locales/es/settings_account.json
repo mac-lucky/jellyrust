@@ -1,0 +1,19 @@
+{
+  "settings.account.section": "Saved to your Jellyfin account",
+  "settings.account.hide_played": "Hide watched in Recently Added",
+  "settings.account.hide_played.detail": "Recently Added leaves out what you have watched.",
+  "settings.account.library_order": "Library order",
+  "settings.account.library_order.detail": "The order of My Media and the Recently Added rows.",
+  "settings.account.library_position_copy": "Pick the place this library takes in the order.",
+  "settings.account.library_place": "{place}. {view}",
+  "settings.account.my_media": "Show in My Media",
+  "settings.account.my_media.detail": "A library turned off leaves My Media and Recently Added on Home.",
+  "settings.account.latest": "Show in Recently Added",
+  "settings.account.latest.detail": "The libraries with a Recently Added row on Home.",
+  "settings.account.grouped": "Grouped folders",
+  "settings.account.grouped.detail": "Libraries turned on show together as one Movies or TV Shows library.",
+  "settings.account.missing_episodes": "Show missing episodes",
+  "settings.account.missing_episodes.detail": "Seasons also list the episodes your library lacks.",
+  "details.episode.missing": "Missing",
+  "details.episode.unaired": "Unaired"
+}

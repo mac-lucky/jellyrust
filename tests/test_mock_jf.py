@@ -60,6 +60,58 @@ class Synthetic(unittest.TestCase):
             self.assertEqual(get(f"/Items/{mock_jf.MOVIE_ID}/Images/Primary")[0], 404)
 
 
+class Account(unittest.TestCase):
+    """The account configuration as the server applies it (jf/preferences.rs's module doc): a POST
+    replaces it and is kept, `/UserViews` and `/Items/Latest` follow it."""
+
+    def setUp(self):
+        self.config, self.posted = dict(mock_jf.CONFIG), list(mock_jf.POSTED)
+
+    def tearDown(self):
+        mock_jf.CONFIG.clear()
+        mock_jf.CONFIG.update(self.config)
+        mock_jf.POSTED[:] = self.posted
+
+    def test_a_post_replaces_the_configuration_and_is_kept(self):
+        with Served(None) as get:
+            me = json.loads(get("/Users/Me")[2])["Configuration"]
+            for key in ("OrderedViews", "MyMediaExcludes", "LatestItemsExcludes", "GroupedFolders", "HidePlayedInLatest",
+                        "EnableNextEpisodeAutoPlay", "DisplayMissingEpisodes", "DisplayCollectionsView",
+                        "RememberAudioSelections", "RememberSubtitleSelections"):
+                self.assertIn(key, me)
+            changed = dict(me, MyMediaExcludes=[mock_jf.MIXED_ID])
+            self.assertEqual(get(f"/Users/Configuration?userId={mock_jf.USER_ID}", data=json.dumps(changed).encode(),
+                                 headers={"Content-Type": "application/json"})[0], 204)
+            self.assertEqual(mock_jf.POSTED[-1], changed)
+            diff = {k for k in changed if changed[k] != me.get(k)}
+            self.assertEqual(diff, {"MyMediaExcludes"})
+            self.assertEqual(json.loads(get("/Users/Me")[2])["Configuration"], changed)
+
+    def test_user_views_follow_order_and_excludes(self):
+        mock_jf.CONFIG.update(OrderedViews=[mock_jf.HOME_VIDEOS_ID, mock_jf.LIBRARY_ID], MyMediaExcludes=[mock_jf.MIXED_ID])
+        with Served(None) as get:
+            names = lambda path: [v["Name"] for v in json.loads(get(path)[2])["Items"]]
+            self.assertEqual(names("/UserViews"), ["s33333333", "s11111111"])
+            self.assertEqual(names("/UserViews?includeHidden=true"), ["s33333333", "s11111111", "s22222222"])
+            groups = json.loads(get("/UserViews/GroupingOptions")[2])
+            self.assertEqual([g["Id"] for g in groups], [mock_jf.LIBRARY_ID, mock_jf.MIXED_ID], "home videos cannot group")
+
+    def test_latest_follows_hide_watched_and_its_excludes(self):
+        with Served(None) as get:
+            latest = lambda path: [i["Id"] for i in json.loads(get(path)[2])]
+            self.assertEqual(latest("/Items/Latest"), [mock_jf.MOVIE_ID])
+            mock_jf.CONFIG["LatestItemsExcludes"] = [mock_jf.LIBRARY_ID]
+            self.assertEqual(latest("/Items/Latest"), [], "an unscoped request leaves the library out")
+            self.assertEqual(latest(f"/Items/Latest?ParentId={mock_jf.LIBRARY_ID}"), [mock_jf.MOVIE_ID], "a scoped one does not")
+            mock_jf.CONFIG.update(LatestItemsExcludes=[], HidePlayedInLatest=True)
+            mock_jf.CATALOG[1]["UserData"]["Played"] = True
+            try:
+                self.assertEqual(latest("/Items/Latest"), [])
+                self.assertEqual(latest("/Items/Latest?IsPlayed=true"), [mock_jf.MOVIE_ID], "IsPlayed wins over the switch")
+            finally:
+                mock_jf.CATALOG[1]["UserData"]["Played"] = False
+
+
 class Quiet(mock_jf.Handler):
     def log_message(self, fmt, *args):
         pass
@@ -160,6 +212,24 @@ class Demo(unittest.TestCase):
             self.assertEqual(get(f"/Items/{actor['Id']}/Images/Primary?maxWidth=200&maxHeight=300")[0], 200)
             films = self.jget(get, f"/Items?PersonIds={actor['Id']}&Recursive=true&IncludeItemTypes=Movie,Series")
             self.assertIn("Tears of Steel", [f["Name"] for f in films["Items"]])
+
+    def test_missing_episodes_show_only_while_the_account_asks(self):
+        saved = dict(mock_jf.CONFIG)
+        try:
+            with Served(self.demo) as get:
+                show = mock_jf.gid(201)
+                season = self.jget(get, f"/Shows/{show}/Seasons")["Items"][0]["Id"]
+                numbers = lambda q="": [(e["IndexNumber"], e.get("LocationType")) for e in
+                                        self.jget(get, f"/Shows/{show}/Episodes?SeasonId={season}{q}")["Items"]]
+                self.assertEqual(numbers(), [(1, None), (2, None), (3, None)])
+                mock_jf.CONFIG["DisplayMissingEpisodes"] = True
+                self.assertEqual(numbers(), [(1, None), (2, None), (3, None), (4, "Virtual")])
+                self.assertEqual(numbers("&IsMissing=false"), [(1, None), (2, None), (3, None)])
+                missing = self.jget(get, f"/Items/{mock_jf.gid(2011004)}")
+                self.assertEqual((missing["Type"], missing.get("MediaSources")), ("Episode", None))
+        finally:
+            mock_jf.CONFIG.clear()
+            mock_jf.CONFIG.update(saved)
 
     def test_what_the_litefin_shots_need(self):
         """The person page's biography, the Skip and Up Next segments, a Next Up episode with no

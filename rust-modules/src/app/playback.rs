@@ -424,10 +424,12 @@ pub(crate) fn request_loaded_hero(ps: &mut crate::route::PlaybackSession, meta: 
         let started = d.on_deck.as_ref().is_some_and(|e| e.resume_ms > 0)
             || d.seasons.iter().any(|s| s.viewed_leaf_count > 0);
         let ep = (if started { d.on_deck.as_ref() } else { None })
-            .or_else(|| d.episodes.first())?
+            .or_else(|| d.first_playable_episode())?
             .clone();
         let resume = crate::metadata::resume_ns(ep.resume_ms, ep.dur_ms);
         request_episode(ps, meta, &d, &ep, resume).then_some(resume)
+    } else if d.missing {
+        None // an episode the library lacks: the caller opens its page instead
     } else {
         let resume = crate::metadata::resume_ns(d.resume_ms, d.dur_ms);
         crate::route::request_play(ps, meta, crate::route::item_sid(d.sid), &d.rk, &d.part,
@@ -438,7 +440,8 @@ pub(crate) fn request_loaded_hero(ps: &mut crate::route::PlaybackSession, meta: 
 
 pub(crate) fn request_loaded_episode(ps: &mut crate::route::PlaybackSession, meta: &mut crate::stores::metadata::MetadataStore, rk: &str, resume_ns: i64) -> bool {
     let Some(d) = meta.view().current().cloned() else { return false };
-    let Some(ep) = d.episodes.iter().find(|e| e.rk == rk).cloned() else { return false };
+    // A missing episode has no file to resolve (its card's OK answers nothing for the same reason).
+    let Some(ep) = d.episodes.iter().find(|e| e.rk == rk && !e.missing).cloned() else { return false };
     request_episode(ps, meta, &d, &ep, resume_ns)
 }
 
@@ -724,7 +727,7 @@ pub(crate) fn finish_playback(
     pages: &mut crate::ui::dispatch::Dispatcher<super::bridge::AppHost>,
     bridge: &mut super::bridge::Bridge,
 ) -> bool {
-    if crate::route::next_episode_mode() != crate::route::NextEpisodeMode::Off
+    if crate::route::playing_next_episode_mode() != crate::route::NextEpisodeMode::Off
         && play_up_next(ps, pa, HUD_LINGER_MS, pages, bridge)
     {
         return true;
@@ -1190,6 +1193,26 @@ pub(crate) unsafe fn key_play(
 /// grades what the arm then does, which is the half no screen test can reach — `repause_at` is an
 /// `App` field, `resume_pend` and the seek-preroll override are the pipeline's, and none of the
 /// three is nameable from `screens/` (`ci/check-deps.sh`'s `layer` gate).
+#[cfg(test)]
+mod missing_episode_tests {
+    /// A season's missing episode has no file: playing it by key, as its card menu's Play from
+    /// Start does, starts nothing (its card's OK answers nothing either).
+    #[test]
+    fn a_missing_episode_of_the_loaded_season_is_not_played() {
+        let _g = nj_base::testlock::serial();
+        let mut bridge = super::super::bridge::Bridge::for_test(|| 0);
+        let mut ps = crate::route::PlaybackSession::default();
+        let ep = |rk: &str, missing| crate::metadata::Episode { rk: rk.into(), missing, ..Default::default() };
+        let d = crate::metadata::Detail { kind: "show".into(), episodes: vec![ep("e3", false), ep("e4", true)], ..Default::default() };
+        crate::metadata::set_current_for_test(bridge.metadata_mut().state_mut(), Some(d));
+        let played = super::request_loaded_episode(&mut ps, bridge.metadata_mut(), "e4", 0);
+        let now_playing = bridge.metadata_mut().view().now_playing().is_some();
+        crate::metadata::set_current_for_test(bridge.metadata_mut().state_mut(), None);
+        assert!(!played, "a missing episode must not start playback");
+        assert!(!now_playing, "nor be published as now playing");
+    }
+}
+
 #[cfg(test)]
 mod paused_seek_tests {
     use super::*;

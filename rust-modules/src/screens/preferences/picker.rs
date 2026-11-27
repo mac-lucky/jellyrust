@@ -15,6 +15,15 @@
 //! STORED value, so OK on it after a failed write retries instead of popping over an unsaved pick. A failed write keeps the
 //! page, shows the status and — for the account fields — a Retry row. BACK is held while an account
 //! write is in flight, so the receipt always lands on a page that can publish it to its parent.
+//!
+//! **Next episode, signed in, is two settings in one list.** Off is the account's
+//! `EnableNextEpisodeAutoPlay` false (the local style stays as it was); the other options are that
+//! switch on plus the local style, so a pick that has to turn the account switch back on writes it
+//! first and then the style (`then`), popping on the second receipt. Retry redoes the step that
+//! failed: the account write (the style still follows it) or the style's own save. Signed out it
+//! is the local style alone. It never loads the account itself: it starts from the snapshot the Playback page
+//! loaded, takes it when it lands, and until then is the local style alone, so it answers at once
+//! however slow the server is.
 use super::*;
 use crate::ui::decision_prompt::{DecisionPrompt, PromptStep};
 use crate::ui::screen::{At, Dir, Focusable, GroupSpec, Placed, Step};
@@ -40,21 +49,27 @@ impl LogicalState for PickerState {
             .u8(self.quality as u8).u8(self.direct_play as u8).u32(self.checked)
             .bool(self.confirming).bool(self.affirmative).u32(self.alert_scroll);
         if let PickerKind::Ui(key) = self.field { c.str(key); }
+        if let PickerKind::LibraryPosition(i) = self.field { c.u8(i); }
     }
     fn probe(&self, out: &mut String) {
         out.push_str(&format!("picker {:?} sel={} busy={} confirm={}", self.field, self.selected, self.io.busy, self.confirming));
     }
 }
 
-pub(crate) const SHAPE: &str = "PickerV2{field:u8,selection:u32,busy:bool,status:str,quality:u8,direct_play:u8,checked:u32,confirm:bool,affirm:bool,alert_scroll:u32,ui_key:str?}";
+pub(crate) const SHAPE: &str = "PickerV3{field:u8,selection:u32,busy:bool,status:str,quality:u8,direct_play:u8,checked:u32,confirm:bool,affirm:bool,alert_scroll:u32,ui_key:str?,place:u8?}";
 
 pub(crate) struct PickerPage {
     entry: EntryId,
     form: FormTable<OptionId, PickAction, SettingsPage>,
     state: PickerState,
+    /// The title: the field's, or the view's own name for a Library order place.
+    title: String,
     copy: String,
     txn: Txn,
     alert: DecisionPrompt,
+    /// The style this pick still has to save (Next episode, signed in): after the account write in
+    /// flight, or again from Retry when its own save failed.
+    then: Option<Value>,
 }
 
 /// The picker's rows as a [`Form`], from plain inputs: one `Choice` per option (checked when it is
@@ -63,8 +78,8 @@ fn option_form(options: Vec<(String, Value)>, current: &Value, busy: bool, retry
     let mut choices = FormSection::new("");
     for (i, (label, value)) in options.into_iter().enumerate() {
         let mut row = Row::new(&label).checked(value == *current).dim(busy);
-        // A language's name is the server's text, not the app's.
-        if matches!(&value, Value::Language(code) if !code.is_empty()) { row = row.server_label(); }
+        // A language's name, and a place read out with its view's name, are the server's text.
+        if matches!(&value, Value::Language(code) if !code.is_empty()) || matches!(value, Value::Position(_)) { row = row.server_label(); }
         choices = choices.item_keyed(OptionId::Choice(value.clone()), RowKey(i as u32), RowKind::Choice, PickAction::Pick(value), row);
     }
     let retry = FormSection::new("").visible(retry).item_keyed(OptionId::Retry, RowKey(RETRY_KEY), RowKind::Button, PickAction::Retry,
@@ -78,8 +93,10 @@ impl PickerPage {
             state: PickerState { field, selected: 0, io: Io { busy: false, status: String::new() },
                 quality: crate::route::quality(), direct_play: crate::route::direct_play_mode(),
                 checked: u32::MAX, confirming: false, affirmative: false, alert_scroll: 0 },
-            copy: String::new(), txn: Txn::new(true),
-            alert: DecisionPrompt::new(ALERT_GROUP, ALERT, ALERT + 1, nj_platform::i18n::msg::settings_cancel_c(), nj_platform::i18n::msg::settings_playback_enable_force_c()) };
+            title: String::new(), copy: String::new(),
+            txn: Txn::new(true, matches!(field, PickerKind::HidePlayedInLatest | PickerKind::LibraryPosition(_))),
+            alert: DecisionPrompt::new(ALERT_GROUP, ALERT, ALERT + 1, nj_platform::i18n::msg::settings_cancel_c(), nj_platform::i18n::msg::settings_playback_enable_force_c()),
+            then: None };
         s.rebuild(true);
         s
     }
@@ -104,8 +121,8 @@ impl PickerPage {
             .iter().position(|(_, v)| *v == current).map_or(u32::MAX, |i| i as u32)
     }
     fn view(&self) -> TableScreen<'_> {
-        TableScreen::new(Header::new(RouteLayout::panel(), Some(self.state.field.category().title()),
-            self.state.field.title(), &self.copy), &self.form.table, GroupId(0), self.entry).keyed(&self.form)
+        TableScreen::new(Header::new(RouteLayout::panel(), Some(self.state.field.crumb()),
+            &self.title, &self.copy), &self.form.table, GroupId(0), self.entry).keyed(&self.form)
     }
     fn focus(&self, fx: &mut Effects<'_, InnerHost>, group: GroupId) {
         fx.push(Fx::Deliver(MachineId::Instance(InstanceId(0)),
@@ -113,9 +130,9 @@ impl PickerPage {
                 FocusTarget::Elem(FocusKey { entry: self.entry, elem: self.state.selected })
             } else { FocusTarget::ContainerGroup(group) } }))));
     }
-    fn account(&self) -> bool { self.state.field.account() }
+    fn account(&self) -> bool { self.state.field.uses_account() }
     fn start_initial_load(&mut self, fx: &mut Effects<'_, InnerHost>) -> bool {
-        if self.account() && self.txn.request.is_none() && self.txn.snapshot.is_none()
+        if self.state.field.account() && self.txn.request.is_none() && self.txn.snapshot.is_none()
             && self.txn.pending.is_none() && self.state.io.status.is_empty() {
             self.txn.load(&mut self.state.io, fx);
             true
@@ -127,6 +144,11 @@ impl PickerPage {
         self.state.quality = crate::route::quality();
         self.state.direct_play = crate::route::direct_play_mode();
         self.copy = copy_text(Subject::Picker(self.state.field), &self.state.io.status, self.state.direct_play).into_owned();
+        self.title = match (self.state.field, self.txn.prefs()) {
+            (PickerKind::LibraryPosition(i), Some(p)) => p.ordered_libraries().get(usize::from(i))
+                .map_or_else(|| self.state.field.title().to_string(), |l| l.name.clone()),
+            (field, _) => field.title().to_string(),
+        };
         self.state.confirming = self.alert.is_open(); self.state.affirmative = self.alert.choice();
         self.state.alert_scroll = self.alert.scroll_target_bits();
         let current = self.current();
@@ -149,6 +171,7 @@ impl PickerPage {
             Some(PickAction::Pick(value)) => self.pick(value, fx),
             Some(PickAction::Retry) => {
                 if let Some(update) = self.txn.retry.clone() { self.txn.start_account(&mut self.state.io, Some(update), fx); }
+                else if let Some(value) = self.then.clone() { self.txn.save_local(&mut self.state.io, value, fx); }
                 else { self.txn.load(&mut self.state.io, fx); }
                 self.rebuild(false);
                 fx.invalidate(nj_machine::present::Provenance::Input);
@@ -171,19 +194,44 @@ impl PickerPage {
         fx.invalidate(nj_machine::present::Provenance::Input);
     }
     fn commit(&mut self, value: Value, fx: &mut Effects<'_, InnerHost>) {
-        match value {
-            Value::Quality(_) | Value::DirectPlay(_) | Value::NextEpisode(_) | Value::SkipInterval(_) | Value::InstantDpadSeeking(_) | Value::EpisodeNavigation(_) | Value::SubtitleSize(_) | Value::SubtitlePosition(_) | Value::Voice(_) | Value::Ui(..) => self.txn.save_local(&mut self.state.io, value, fx),
-            value => {
-                let mut update = PreferenceUpdate::default();
-                match (self.state.field, value) {
-                    (PickerKind::AudioLanguage, Value::Language(v)) => update.audio_language = Some(v),
-                    (PickerKind::SubtitleLanguage, Value::Language(v)) => update.subtitle_language = Some(v),
-                    (_, Value::Mode(v)) => update.subtitle_mode = Some(v),
-                    (_, Value::DefaultTrack(v)) => update.play_default_audio_track = Some(v),
-                    (PickerKind::RememberAudio, Value::Remember(v)) => update.remember_audio_selections = Some(v),
-                    (PickerKind::RememberSubtitles, Value::Remember(v)) => update.remember_subtitle_selections = Some(v),
+        use AccountField as F;
+        // A new pick owes nothing an earlier one did: Retry redoes this pick's writes only.
+        self.then = None; self.txn.retry = None;
+        match (value, self.txn.prefs()) {
+            // Signed in, Next episode's Off is the account switch; another option turns it back on
+            // first when it is off, then saves the style.
+            (Value::NextEpisode(NextEpisodeMode::Off), Some(_)) => {
+                let update = PreferenceUpdate::of(F::EnableNextEpisodeAutoPlay, FieldValue::Bool(false));
+                self.txn.start_account(&mut self.state.io, Some(update), fx);
+            }
+            (Value::NextEpisode(mode), Some(p)) if !p.enable_next_episode_auto_play => {
+                self.then = Some(Value::NextEpisode(mode));
+                let update = PreferenceUpdate::of(F::EnableNextEpisodeAutoPlay, FieldValue::Bool(true));
+                self.txn.start_account(&mut self.state.io, Some(update), fx);
+            }
+            (value @ (Value::Quality(_) | Value::DirectPlay(_) | Value::NextEpisode(_) | Value::SkipInterval(_) | Value::InstantDpadSeeking(_) | Value::EpisodeNavigation(_) | Value::SubtitleSize(_) | Value::SubtitlePosition(_) | Value::Voice(_) | Value::Ui(..)), _) => {
+                // Next episode signed in shows Retry, which must save this style again.
+                if self.account() { self.then = Some(value.clone()); }
+                self.txn.save_local(&mut self.state.io, value, fx);
+            }
+            (value, prefs) => {
+                let update = match (self.state.field, value) {
+                    (PickerKind::AudioLanguage, Value::Language(v)) => PreferenceUpdate::of(F::AudioLanguage, FieldValue::Language(Some(v))),
+                    (PickerKind::SubtitleLanguage, Value::Language(v)) => PreferenceUpdate::of(F::SubtitleLanguage, FieldValue::Language(Some(v))),
+                    (_, Value::Mode(v)) => PreferenceUpdate::of(F::SubtitleMode, FieldValue::Mode(v)),
+                    (_, Value::DefaultTrack(v)) => PreferenceUpdate::of(F::PlayDefaultAudioTrack, FieldValue::Bool(v)),
+                    (PickerKind::RememberAudio, Value::Remember(v)) => PreferenceUpdate::of(F::RememberAudioSelections, FieldValue::Bool(v)),
+                    (PickerKind::RememberSubtitles, Value::Remember(v)) => PreferenceUpdate::of(F::RememberSubtitleSelections, FieldValue::Bool(v)),
+                    (PickerKind::HidePlayedInLatest, Value::Remember(v)) => PreferenceUpdate::of(F::HidePlayedInLatest, FieldValue::Bool(v)),
+                    (PickerKind::DisplayMissingEpisodes, Value::Remember(v)) => PreferenceUpdate::of(F::DisplayMissingEpisodes, FieldValue::Bool(v)),
+                    // The whole order is written, as jellyfin-web does: every view keeps its place.
+                    (PickerKind::LibraryPosition(from), Value::Position(to)) => match prefs {
+                        Some(p) => PreferenceUpdate::of(F::OrderedViews,
+                            FieldValue::List(moved_order(p, usize::from(from), usize::from(to)))),
+                        None => return,
+                    },
                     _ => return,
-                }
+                };
                 self.txn.start_account(&mut self.state.io, Some(update), fx);
             }
         }
@@ -222,6 +270,11 @@ impl Machine<InnerHost> for PickerPage {
             ScreenEvent::Tick(t) => {
                 self.alert.update(t.dt());
                 let started = self.start_initial_load(fx);
+                // Next episode waits on no load of its own: the Playback page's lands here.
+                if self.txn.snapshot.is_none() && self.txn.adopt_shared() {
+                    self.rebuild(false);
+                    fx.invalidate(nj_machine::present::Provenance::Landing(MachineId::Session));
+                }
                 if self.txn.stale() {
                     // The profile changed under the list: nothing here can be saved any more. Leave;
                     // the field list beneath sees the same staleness and reloads.
@@ -230,11 +283,22 @@ impl Machine<InnerHost> for PickerPage {
                     return Handled::Yes;
                 }
                 let had_rows = self.form.table.n_rows() > 0;
+                let account_reply = matches!(self.txn.pending, Some(Pending::Account(_)));
                 let landed = self.txn.poll(&mut self.state.io, fx);
                 match landed {
-                    Landed::Saved => { self.pop(fx); }
+                    // The account switch is on again: now the style it plays with (kept until its
+                    // own save lands, so Retry can send it again).
+                    Landed::Saved if account_reply && self.then.as_ref().is_some_and(|v| *v != Value::NextEpisode(crate::route::next_episode_mode())) => {
+                        if let Some(value) = self.then.clone() { self.txn.save_local(&mut self.state.io, value, fx); }
+                        self.rebuild(false);
+                        fx.invalidate(nj_machine::present::Provenance::Input);
+                    }
+                    Landed::Saved => { self.then = None; self.pop(fx); }
                     Landed::Changed => {
                         let failed = !self.state.io.status.is_empty();
+                        // An account refusal with nothing to resend (stale, signed out) drops the
+                        // pick; any other failure keeps the style owed for Retry.
+                        if failed && account_reply && self.txn.retry.is_none() { self.then = None; }
                         self.rebuild(self.txn.snapshot.is_some() && !failed);
                         // A failed account write offers Retry: put the cursor on it.
                         if failed && self.form.index_of_key(RowKey(RETRY_KEY)).is_some() {
@@ -317,7 +381,7 @@ impl Screen<InnerHost> for PickerPage {
     fn name(&self) -> &'static str { word::PICKER }
     fn state(&self) -> &dyn LogicalState { &self.state }
     fn crumb(&self, _cx: &Cx<'_, InnerHost>) -> Option<Cow<'_, str>> {
-        Some(Cow::Borrowed(self.state.field.category().title()))
+        Some(Cow::Borrowed(self.state.field.crumb()))
     }
     fn prepare(&mut self, _b: &mut Budget, _cx: &Cx<'_, InnerHost>) {}
     fn draw(&mut self, f: &mut DrawFrame<'_, '_, InnerHost>) {
@@ -327,6 +391,15 @@ impl Screen<InnerHost> for PickerPage {
     fn render(&self) -> RenderStrategy { RenderStrategy::Page }
     fn focus_source(&self) -> FocusSource { FocusSource::Engine }
     fn hit_source(&self) -> HitSource { HitSource::Engine }
+}
+
+/// The app-owned fit findings of `options` as the picker lists them, for a sibling's fit test.
+#[cfg(test)]
+pub(super) fn option_fit_failures_for_test(options: Vec<(String, Value)>, current: &Value, tag: &str) -> Vec<String> {
+    let mut form: FormTable<OptionId, PickAction, SettingsPage> = FormTable::new(BAND);
+    super::super::family::style_page_table(&mut form.table);
+    form.set(option_form(options, current, false, true), None);
+    form.table.app_fit_failures(RouteLayout::panel().sectioned_table().w, tag)
 }
 
 #[cfg(test)]

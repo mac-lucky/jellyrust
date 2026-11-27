@@ -536,6 +536,11 @@ pub(crate) struct ScoreArt {
 /// is watched), Show Dates keeps either date or neither, Include Year in Dates spells them.
 pub(crate) fn meta_runs(d: &Detail, ends_at: Option<&str>, art: &ScoreArt, prefs: &UiPrefs) -> Vec<MetaRun> {
     let mut out = Vec::new();
+    // An episode the library lacks says so first, as its season card does: Play has nothing to start.
+    if d.missing {
+        let mark = if d.unaired { nj_platform::i18n::msg::details_episode_unaired() } else { nj_platform::i18n::msg::details_episode_missing() };
+        out.push(MetaRun::Text(mark.to_string(), theme::TEXT_PRIMARY));
+    }
     if d.year > 0 {
         out.push(MetaRun::Text(d.year.to_string(), theme::TEXT_PRIMARY));
     }
@@ -1282,6 +1287,18 @@ mod tests {
         assert_eq!(short("2012-13-40"), "", "an impossible date draws nothing");
         assert_eq!(episode_ink(&UiPrefs::default()), theme::BRAND_FILL, "the accent by default");
         assert_eq!(episode_ink(&UiPrefs { episode_info_plain: true, ..Default::default() }), theme::TEXT_PRIMARY);
+    }
+
+    /// A missing episode's page leads its meta row with the season card's mark (Unaired when it
+    /// has not aired yet), which says why its Play starts nothing; an episode the library has has none.
+    #[test]
+    fn a_missing_episodes_meta_row_says_so_first() {
+        let _locale = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
+        let art = ScoreArt { scale: |_| crate::ui::fmt::RatingScale::Percent, mark: |_| &[] };
+        let d = Detail { kind: "episode".into(), year: 2024, missing: true, ..Default::default() };
+        assert_eq!(meta_runs(&d, None, &art, &UiPrefs::default())[0], MetaRun::Text("Missing".into(), theme::TEXT_PRIMARY));
+        assert_eq!(meta_runs(&Detail { unaired: true, ..d.clone() }, None, &art, &UiPrefs::default())[0], MetaRun::Text("Unaired".into(), theme::TEXT_PRIMARY));
+        assert_eq!(meta_runs(&Detail { missing: false, ..d }, None, &art, &UiPrefs::default())[0], MetaRun::Text("2024".into(), theme::TEXT_PRIMARY));
     }
 
     /// A show's Play runs out on the on-deck episode, so its end is that episode's; an untouched

@@ -302,6 +302,10 @@ pub struct Metadata {
     /// other row, and on a collection whose server did not send it.
     #[serde(rename = "collectionSort", default, deserialize_with = "de_opt_i64")]
     pub collection_sort: Option<i64>,
+    /// An episode the library lacks, listed for a user who shows missing episodes (a Jellyfin
+    /// `LocationType: Virtual`). Plex has no such row.
+    #[serde(skip)]
+    pub missing: bool,
     #[serde(default)]
     pub tagline: String,
     #[serde(default)]

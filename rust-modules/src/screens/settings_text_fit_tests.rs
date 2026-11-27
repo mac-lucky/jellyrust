@@ -43,7 +43,16 @@ fn base_inputs() -> CategoryInputs {
         auto_sign_in: false, trailer_autoplay: true,
         language: nj_platform::i18n::Preference::System, plaintext: Vec::new(),
         ui_rows: UI_PREF_ROWS, ui: vec![Default::default(); UI_PREF_ROWS.len()],
+        account: Vec::new(), account_retry: false,
     }
+}
+
+/// Home's and Details' account rows for `prefs`: every row either page lists, at once (their keys
+/// are distinct), so one sweep reads all of them.
+fn account_rows(prefs: &crate::jf::preferences::AudioPreferences, busy: bool) -> Vec<super::super::preferences::AccountRow> {
+    let mut rows = super::super::preferences::account_rows(SettingsCategory::Home, Some(prefs), busy);
+    rows.extend(super::super::preferences::account_rows(SettingsCategory::Details, Some(prefs), busy));
+    rows
 }
 
 /// Every category page `inputs` builds, through the real [`category_form`] in the page's own
@@ -106,6 +115,18 @@ fn every_settings_row_fits_its_column_in_every_language() {
                 overflowing_pages(&format!("{tag} {}={v}", row.key), &CategoryInputs { ui, ..base_inputs() }, &mut out);
             }
         }
+        // The rows saved to the Jellyfin account (account slice), each switch both ways, with and
+        // without the library lists, and the Retry of a failed load.
+        let library = |id: &str| crate::jf::preferences::Library { id: id.into(), name: "Films".into(), kind: Some("movies".into()) };
+        for on in [true, false] {
+            let prefs = crate::jf::preferences::AudioPreferences { hide_played_in_latest: on, display_missing_episodes: on,
+                libraries: std::sync::Arc::new(vec![library("aaaa")]), groupable: std::sync::Arc::new(vec![library("aaaa")]),
+                ..Default::default() };
+            overflowing_pages(&format!("{tag} account on={on}"), &CategoryInputs { account: account_rows(&prefs, false), ..base_inputs() }, &mut out);
+        }
+        overflowing_pages(&format!("{tag} account busy"),
+            &CategoryInputs { account: account_rows(&Default::default(), true), ..base_inputs() }, &mut out);
+        overflowing_pages(&format!("{tag} account retry"), &CategoryInputs { account_retry: true, ..base_inputs() }, &mut out);
         // A machine name is server text (exempt); the fallback "Server" and the detail and
         // toggle word beside either are app text.
         for named in [true, false] {

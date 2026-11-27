@@ -155,7 +155,7 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 | Additional Collections on Home Screen (modal) | `pref:customCollectionRows` | collections and playlists | none | - | feature: collection-rows |
 | Prefer Episode Images | `pref:preferEpisodeImagesLocal` | on, off | off | - | exists: Settings > Home > Prefer episode images (`catalog_fetch.rs` `project_jf`; off, Continue Watching and Next Up episodes wear the series backdrop, as Litefin's spoiler-free cards do) |
 | Max days in Next Up | `pref:nextUpMaxDays` | unlimited, 1-7, 14, 21, 28, 30, 60, 90, 180, 365 days | 365 | - | exists: Settings > Home > Max days in Next Up (`jf/api.rs` `next_up_query`) |
-| Hide played from Recently Added | `pref:hidePlayedInLatest` (writes the server's `HidePlayedInLatest`) | on, off | the server value | - | new: S2 |
+| Hide played from Recently Added | `pref:hidePlayedInLatest` (writes the server's `HidePlayedInLatest`) | on, off | the server value | - | exists: Settings > Home > Hide watched in Recently Added (server `HidePlayedInLatest`, `jf/preferences.rs`) |
 | Library Thumbnails | `pref:libraryThumbMode` | off (from Jellyfin), static, dynamic (random backdrop) | off | - | feature: library-tiles |
 | Regenerate Thumbnails (static only) | - (action) | - | - | - | feature: library-tiles |
 | Hide Library Labels | `pref:hideLibraryLabels` | on, off | off | - | exists: Settings > Home > Hide library labels (`screens/home/mod.rs` `label_h`) |
@@ -289,7 +289,7 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 | Skip forward length | `player:skipForwardLength` | 5, 10, 15, 20, 30, 60 s | 10 s | - | exists: Playback > Skip forward length (`catalog/session.rs` `SkipInterval`) |
 | Skip back length | `player:skipBackLength` | 5, 10, 15, 20, 30, 60 s | 10 s | - | exists: Playback > Skip back length (`UiPrefs::skip_back`, the forward length until either is moved) |
 | Resume rewind | `player:resumeRewindLength` | none, 5, 10, 15, 20, 30 s | none | - | exists: Playback > Resume rewind (`metadata.rs` `resume_ns`; the 5 s after an OS suspend stays, `player/lifecycle.rs` `RESUME_REWIND_NS`) |
-| Play next episode automatically | `player:enableNextEpisodeAutoPlay` | on, off | on | - | exists: Video & playback > Next episode (Up Next countdown, After credits, Off) |
+| Play next episode automatically | `player:enableNextEpisodeAutoPlay` | on, off | on | - | exists: Settings > Playback > Next episode (Up Next countdown, After credits, Off; signed in, Off is the server's `EnableNextEpisodeAutoPlay`) |
 | Mark as Watched Threshold | `player:watchedThreshold` | server (MaxResumePct), 80, 85, 90, 95, 100 | 80 | - | exists: Playback > Mark as watched threshold (`route/decision.rs` `scrobble_stop`) |
 | Show Up Next dialog | `player:enableNextUpDialog` | on, off | on | - | exists: Video & playback > Next episode (Up Next countdown or After credits) |
 | Up Next Trigger Point | `player:nextUpTriggerMode` | default (chapters, else time), time_fallback, seconds_20, seconds_30 | default | - | exists: Playback > Up Next trigger point (`appkit/player_hud.rs` `row_slot`) |
@@ -499,10 +499,20 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 | Clear All Caches | - (action) | - | - | - | exists: Settings > Privacy & data > Delete all local data |
 | Module Filters, Enable All Filters, Disable All Filters | `debug_filter_*` | per Litefin module | all on | - | none: filters for Litefin's JS modules |
 
-Server-side `UserConfiguration` fields with no Litefin row: `OrderedViews`, `MyMediaExcludes`,
-`DisplayMissingEpisodes`, `DisplayCollectionsView`, `GroupedFolders`, `EnableNextEpisodeAutoPlay`
-(Litefin keeps its own `player:enableNextEpisodeAutoPlay`) and `LatestItemsExcludes` (JellyRust
-already honours it read-only in `jf/api.rs` `home_shelves`).
+Server-side `UserConfiguration` fields with no Litefin row, and where JellyRust edits them (all
+saved to the account, `jf/preferences.rs`): `OrderedViews` (exists: Settings > Home > Library
+order), `MyMediaExcludes` (exists: Settings > Home > Show in My Media), `LatestItemsExcludes`
+(exists: Settings > Home > Show in Recently Added; `jf/api.rs` `home_shelves` skips the hidden
+libraries, since the server applies it only to an unscoped Latest), `GroupedFolders` (exists:
+Settings > Home > Grouped folders), `DisplayMissingEpisodes` (exists: Settings > Details page >
+Show missing episodes; a missing episode is marked Missing, or Unaired while its air date is still
+to come, on its season card and its own page, and does not play: its card, its menu's Play from Start, its own page and a
+show's first-episode Play pass it over) and
+`EnableNextEpisodeAutoPlay` (exists: Settings > Playback > Next episode's Off, while signed in;
+Litefin keeps its own `player:enableNextEpisodeAutoPlay`). `DisplayCollectionsView` has no row:
+the server stores it and reads it nowhere, jellyfin-web dropped its switch, and the only meaning
+it could take, a Collections library in My Media, needs a box-set library page JellyRust does not
+have (My Media lists only the libraries it opens, `jf/convert.rs` `view_item_types`).
 
 ## Feature groups
 
@@ -670,16 +680,16 @@ Rows per status, across all sixteen tables (361 rows):
 
 | Status | Rows |
 |---|---|
-| `exists` | 62 |
+| `exists` | 63 |
 | `fixed` | 111 |
-| `new: S1` | 3 |
-| `new: S2` | 1 |
+| `new: S1` | 1 |
 | `new: S3` | 14 |
 | `new: S4` | 28 |
 | `new: S5` | 4 |
 | `new: S6` | 3 |
 | `new: S7` | 2 |
 | `new: S9` | 3 |
+| `new: S10` | 2 |
 | `feature` | 73 |
 | `out` | 15 |
 | `none` | 42 |
@@ -690,7 +700,7 @@ Per category:
 |---|---|---|---|---|---|---|---|
 | 1. Display | 40 | 1 | 14 | 7 | 12 | 0 | 6 |
 | 2. Layout | 26 | 0 | 12 | 7 | 5 | 2 | 0 |
-| 3. Home | 39 | 10 | 7 | 2 | 17 | 2 | 1 |
+| 3. Home | 39 | 11 | 7 | 1 | 17 | 2 | 1 |
 | 4. Details Page | 25 | 11 | 0 | 4 | 8 | 2 | 0 |
 | 5. Sidebar | 19 | 0 | 11 | 6 | 1 | 0 | 1 |
 | 6. Player OSD | 30 | 0 | 18 | 10 | 2 | 0 | 0 |
