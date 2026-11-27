@@ -348,8 +348,9 @@ fn request_with(
 }
 
 /// Is there a credential in this request? `X-Plex-Token=` (PMS) and `ApiKey=` (Jellyfin) in the
-/// query, or an `X-Plex-Token` / `Authorization` header. The Jellyfin query parameter is matched
-/// as a whole parameter NAME, so a path segment that merely contains the letters cannot trip it.
+/// query, or an `X-Plex-Token` / `Authorization` / `X-Api-Key` (Seerr) header. The Jellyfin query
+/// parameter is matched as a whole parameter NAME, so a path segment that merely contains the
+/// letters cannot trip it.
 fn carries_credential(path: &str, headers: &[&str]) -> bool {
     crate::jf::url::has_api_key(path)
         // A Jellyfin sign-in carries the password (or the Quick Connect secret) in its BODY: it is
@@ -360,6 +361,7 @@ fn carries_credential(path: &str, headers: &[&str]) -> bool {
             header.split_once(':').is_some_and(|(name, _)| {
                 name.trim().eq_ignore_ascii_case("x-plex-token")
                     || name.trim().eq_ignore_ascii_case("authorization")
+                    || name.trim().eq_ignore_ascii_case("x-api-key")
             })
         })
 }

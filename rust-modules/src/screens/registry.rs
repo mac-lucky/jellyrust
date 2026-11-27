@@ -68,6 +68,10 @@ pub(crate) enum AppFx {
     /// answered on `reply`, which the page polls each tick; a refused spawn drops the sender.
     Favorites { reply: std::sync::mpsc::Sender<Option<(crate::catalog::ServerId,
         Vec<(crate::jf::favorites::Favorite, Vec<crate::jf::models::BaseItemDto>)>)>> },
+    /// Settings > Plugins > Seerr's Test connection: the kept connection checked on a worker
+    /// (`app::bridge`) and answered on `reply`, which the page polls each tick. The page holds no
+    /// key; the worker reads it from `seerr::store`.
+    Seerr { reply: std::sync::mpsc::Sender<Result<crate::seerr::Summary, crate::seerr::SeerrError>> },
 }
 
 /// **What the Jellyfin sign-in screen asks for.** Every network step runs on a worker

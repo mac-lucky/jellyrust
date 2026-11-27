@@ -44,6 +44,7 @@ mod release_line;
 mod remote; // dev/testing remote-control channel: a FIFO the loop drains into synthetic SDL keys
 mod screens; // the application's OWNED screens (restructure phase 5b): the Settings family on the dispatcher
 mod route; // play_movie route selection (direct-play vs transcode) — step 3
+mod seerr; // the Seerr client (Discover and requests): typed calls, DTOs and the kept connection
 mod search; // Search data layer: /hubs/search fanned out across every source, merged into typed shelves
 #[cfg(feature = "hostsim")]
 mod shot; // simulator screenshots: read the frame back and write a PNG (see the module doc)

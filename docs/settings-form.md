@@ -158,8 +158,9 @@ stays hidden with no edit to the root.
   then the Jellyfin user's once the account answers, only while one is signed in); every other
   category mounts `screens::settings::CategoryPage`, whose rows `category_form` declares per
   category: Display (Language), Home (Favourite libraries), Details (trailer autoplay),
-  Controls (Back on Home), Account (Automatically Sign In, the unencrypted-connection switches)
-  and About (Privacy & data, Legal notices, About JellyRust). Home and Details also list rows
+  Controls (Back on Home), Plugins (Seerr: its switch and last check, a door onto
+  `SettingsPage::Seerr`, `screens/seerr.rs`), Account (Automatically Sign In, the
+  unencrypted-connection switches) and About (Privacy & data, Legal notices, About JellyRust). Home and Details also list rows
   saved to the Jellyfin account (`screens::preferences::AccountRows`, the same transaction as
   Playback's), under the section header every page gives its account rows: Home's hide-watched
   picker and its library lists (`SettingsPage::Libraries(LibraryList)`, whose Library order rows

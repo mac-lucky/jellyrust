@@ -473,6 +473,7 @@ fn mount_page(
         SettingsPage::Picker(kind) => Box::new(super::preferences::PickerPage::new(entry, kind)),
         SettingsPage::RootBack => Box::new(super::root_back::RootBackPage::new(entry)),
         SettingsPage::Libraries(list) => Box::new(super::preferences::LibraryPage::new(entry, list)),
+        SettingsPage::Seerr => Box::new(super::seerr::SeerrPage::new(entry)),
     }
 }
 
@@ -525,8 +526,11 @@ fn mount_page(
 ///    whole draft pin list.
 ///  * `DocumentPage` (the six Legal documents and About) → `DocState`: WHICH document, and its
 ///    reading position in whole `document_reader::STEP`s.
+///  * `SeerrPage` (Plugins > Seerr) -> its `State`: the selected row's key, the switch, the
+///    address, the key's LENGTH (never its text), the draft being typed (the key's by length and
+///    caret) and where the connection check stands.
 ///
-/// That last bullet is why this doc used to be worth distrusting and is worth reading now. It
+/// The `DocumentPage` bullet is why this doc used to be worth distrusting and is worth reading now. It
 /// said the finer half "rides in through each body's own `state().hash()`" and stopped there,
 /// which reads as a guarantee when it is only a mechanism. The mechanism was always in place,
 /// and TWELVE of the family's roughly sixteen pages — the six Legal documents, About and the five
@@ -1254,6 +1258,8 @@ enum RowId {
     Account(u32),
     /// The account rows' Retry, after their load failed.
     AccountRetry,
+    /// Plugins: the Seerr connection's door and status.
+    Seerr,
 }
 
 /// The first key of the per-server switches: past every fixed [`RowId`] key.
@@ -1275,6 +1281,7 @@ impl FormId for RowId {
             RowId::About => 9,
             RowId::RootBack => 10,
             RowId::AccountRetry => 11,
+            RowId::Seerr => 12,
             // the bases; `category_form` adds the position (`item_keyed`)
             RowId::Plaintext(_) => PLAINTEXT_KEY_BASE,
             RowId::Ui(_) => UI_KEY_BASE,
@@ -1322,6 +1329,7 @@ fn opener_key(page: SettingsPage) -> Option<u32> {
             _ => return None,
         },
         SettingsPage::Libraries(list) => ACCOUNT_KEY_BASE + 100 + list as u32,
+        SettingsPage::Seerr => RowId::Seerr.key().0,
     })
 }
 
@@ -1383,6 +1391,8 @@ struct CategoryInputs {
     /// root lists none), and whether their failed load offers Retry.
     account: Vec<super::preferences::AccountRow>,
     account_retry: bool,
+    /// Plugins: the Seerr row's switch state and status line.
+    seerr: super::seerr::Card,
 }
 
 /// **Unencrypted connections**: one input per server the signed-in account answered the
@@ -1477,6 +1487,7 @@ fn category_inputs(sess: &crate::catalog::session::Session, directory: crate::st
         ui: ui_rows.iter().map(|r| pending.ui.shown(&sess.ui_prefs, r)).collect(),
         account: Vec::new(),
         account_retry: false,
+        seerr: super::seerr::Card::live(),
     }
 }
 
@@ -1535,7 +1546,12 @@ fn category_form(category: SettingsCategory, inputs: &CategoryInputs) -> Form<Ro
                 .item(RowId::About, RowKind::Nav(SettingsPage::About), Action::Door,
                     door(msg::settings_about_title(), msg::settings_about_detail()));
         }
-        C::Layout | C::Sidebar | C::Osd | C::Player | C::Subtitles | C::Performance | C::Plugins | C::Libraries => {}
+        // Litefin's plugin status card: Seerr on or off and how its last check went
+        C::Plugins => {
+            main = main.item(RowId::Seerr, RowKind::Nav(SettingsPage::Seerr), Action::Door,
+                door(msg::settings_seerr_title(), &inputs.seerr.line).toggle(inputs.seerr.on));
+        }
+        C::Layout | C::Sidebar | C::Osd | C::Player | C::Subtitles | C::Performance | C::Libraries => {}
     }
     for (i, row) in super::ui_pref_rows::rows_in(inputs.ui_rows, category) {
         let action = if row.choice().is_some() { Action::Door } else { Action::UiToggle(row.key) };
@@ -1574,6 +1590,8 @@ pub(crate) struct CategoryPage {
     alert: PlaintextAlert,
     /// `plex::grant::revision` as last read - an offer or an answer landing rebuilds the rows.
     grant_seen: u64,
+    /// `seerr::store::revision` as last read - a connection check landing rebuilds the Seerr card.
+    seerr_seen: u64,
     /// The rows this page keeps in the Jellyfin account (Home, Details): their load and the
     /// snapshot the pickers they open start from.
     account: super::preferences::AccountRows,
@@ -1649,6 +1667,7 @@ impl CategoryPage {
             plaintext_rows: Vec::new(),
             alert: PlaintextAlert::new(ALERT_GROUP, super::registry::ALERT, super::registry::ALERT + 1),
             grant_seen: crate::catalog::grant::revision(),
+            seerr_seen: crate::seerr::store::revision(),
             account: super::preferences::AccountRows::new(category),
             state: CategoryState {
                 category,
@@ -1844,6 +1863,12 @@ impl Machine<InnerHost> for CategoryPage {
                 if revision != self.grant_seen {
                     self.grant_seen = revision;
                     landed = true;
+                }
+                // a Seerr check that finished after its page closed (Plugins' card)
+                let seerr = crate::seerr::store::revision();
+                if seerr != self.seerr_seen {
+                    self.seerr_seen = seerr;
+                    landed |= self.category == SettingsCategory::Plugins;
                 }
                 if self.alert.is_open() && !self.alert.subject().is_some_and(|m|
                     self.plaintext_rows.iter().any(|(row, on)| row == m && !on)) {

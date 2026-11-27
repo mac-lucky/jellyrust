@@ -353,7 +353,7 @@ pub(super) fn inputs_for(signed_in: bool) -> CategoryInputs {
         signed_in, multi_user: true, library_count: 3, auto_sign_in: false, trailer_autoplay: true,
         language: nj_platform::i18n::Preference::System, plaintext: Vec::new(),
         ui_rows: UI_PREF_ROWS, ui: vec![Default::default(); UI_PREF_ROWS.len()],
-        account: Vec::new(), account_retry: false,
+        account: Vec::new(), account_retry: false, seerr: Default::default(),
     }
 }
 
@@ -407,11 +407,12 @@ fn back_from_each_door_reseats_focus_on_the_same_row() {
         let c = *root.form.id_at(i).unwrap();
         (SettingsPage::Root, cat_key(c), SettingsPage::Category(c))
     }).collect();
-    assert_eq!(doors.len(), 8, "signed in to a multi-user account, eight categories are listed");
+    assert_eq!(doors.len(), 9, "signed in to a multi-user account, nine categories are listed");
     for (category, id, dest) in [
         (C::Display, RowId::Language, SettingsPage::Language),
         (C::Home, RowId::Favourites, SettingsPage::Favourites),
         (C::Controls, RowId::RootBack, SettingsPage::RootBack),
+        (C::Plugins, RowId::Seerr, SettingsPage::Seerr),
         (C::About, RowId::Privacy, SettingsPage::Privacy),
         (C::About, RowId::Legal, SettingsPage::Legal),
         (C::About, RowId::About, SettingsPage::About),
@@ -480,6 +481,28 @@ fn a_ui_preference_toggle_flips_in_place_on_its_category_page() {
     let mut fx = Effects::new(&mut out, MachineId::Session, &mut present);
     page.step(&ScreenEvent::Tick(Tick::default()), &cx(None), &mut fx);
     assert_eq!(page.toggle_at(index), Some(false), "a refused write shows the stored value again");
+}
+
+/// seerr-client slice: a connection check that lands after the Seerr page closed updates the
+/// Plugins card on the next Tick, without leaving and re-entering the page.
+#[test]
+fn a_seerr_check_landing_later_updates_the_plugins_card() {
+    use crate::seerr::store::{self, Stored};
+    let _g = nj_base::testlock::serial();
+    let _sess = scratch_session("plugins-card-landing");
+    store::set(Stored { enabled: true, url: "https://seerr.example.org".into(), api_key: "sample-seerr-key".into() });
+    let mut page = CategoryPage::new(EntryId(0), SettingsCategory::Plugins, cx(None).views);
+    let detail = |page: &CategoryPage| page.form.table.sections.iter().flat_map(|s| &s.rows)
+        .nth(page.form.index_of(&RowId::Seerr).unwrap()).unwrap().detail.to_string();
+    assert_eq!(detail(&page), nj_platform::i18n::msg::settings_seerr_card_untested());
+    let ok = crate::seerr::Summary { version: "2.7.3".into(), viewer: None, images: crate::seerr::ImageSource::Seerr };
+    store::record(&store::connection().unwrap(), store::viewer_id().as_deref(), Ok(ok));
+    let mut out = Vec::new();
+    let mut present = Present::new();
+    let mut fx = Effects::new(&mut out, MachineId::Session, &mut present);
+    page.step(&ScreenEvent::Tick(Tick::default()), &cx(None), &mut fx);
+    assert!(detail(&page).contains("2.7.3"), "{}", detail(&page));
+    store::set(Stored::default());
 }
 
 impl CategoryPage {

@@ -1541,6 +1541,7 @@ impl Bridge {
             AppFx::ItemMenu(req) => self.item_menu_reqs.push(req),
             AppFx::JfAuth(command) => super::jf_login::execute(self, command),
             AppFx::Favorites { reply } => fetch_favorites(reply),
+            AppFx::Seerr { reply } => check_seerr(reply),
         }
     }
 
@@ -2734,6 +2735,33 @@ fn fetch_favorites(reply: std::sync::mpsc::Sender<Option<(crate::catalog::Server
     });
 }
 
+/// Settings > Plugins > Seerr's Test connection (`AppFx::Seerr`): the kept connection, checked
+/// on a worker for the signed-in Jellyfin user. Off or not set up answers at once and dials
+/// nothing; a refused spawn drops the sender, which the page reads as no answer. The log line
+/// names the outcome only: no address, key or user.
+fn check_seerr(reply: std::sync::mpsc::Sender<Result<crate::seerr::Summary, crate::seerr::SeerrError>>) {
+    let conn = match crate::seerr::store::connection() {
+        Ok(conn) => conn,
+        Err(e) => {
+            let _ = reply.send(Err(e));
+            return;
+        }
+    };
+    let viewer = crate::seerr::store::viewer_id();
+    nj_base::task::spawn_small("seerr check", move || {
+        let outcome = crate::seerr::Client::open(&conn, viewer.as_deref()).map(|(_, summary)| summary);
+        nj_base::eventlog::log(&match &outcome {
+            Ok(s) => format!("seerr: connected images={} viewer={}",
+                if s.images == crate::seerr::ImageSource::Seerr { "seerr" } else { "tmdb" },
+                if s.viewer.is_some() { "mapped" } else { "none" }),
+            Err(e) => format!("seerr: check failed: {}", e.code()),
+        });
+        crate::seerr::store::record(&conn, viewer.as_deref(), outcome.clone());
+        let _ = reply.send(outcome);
+        nj_machine::idle::invalidate();
+    });
+}
+
 /// Open the Libraries popover from rail item `opener`, focus on the library on screen (or the
 /// first), as Litefin's floating list does.
 fn open_rail_popover(d: &mut Dispatcher<AppHost>, rig: &mut Bridge, entry: EntryId, opener: u32) {
@@ -3160,6 +3188,14 @@ pub(crate) fn text_field_owns_input(d: &Dispatcher<AppHost>) -> bool {
                 .is_some_and(|screen| screen.is::<crate::screens::jf_login::JfLoginScreen>()))
         // A family page answers to the surface, which has no way to name its type from here.
         || d.top_surface_name() == Some(crate::screens::root_back::NAME)
+        || secret_text_entry(d)
+}
+
+/// **Text typed now is secret**: the Seerr page, whose API key must reach no log. The loop then
+/// leaves the typed bytes out of the event log's raw event line and out of the recorder. Every
+/// field of that page counts, so the answer needs no view of which one is being typed into.
+pub(crate) fn secret_text_entry(d: &Dispatcher<AppHost>) -> bool {
+    d.top_surface_name() == Some(crate::screens::seerr::NAME)
 }
 
 /// **Does the page under the pointer glide at the screen's edges?** No surface is up and the top

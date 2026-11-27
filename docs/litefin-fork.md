@@ -48,7 +48,9 @@ filled by rank) give way where Litefin's look says otherwise.
   Never bring any of it back in a merge. The local crash log (`src/crashtrace.c`,
   `nativejelly-crash.log`, `tools/crash-report.sh`) and the event log stay. plex.tv and Plex's
   metadata provider are never dialled (`catalog/account.rs` loopback guard, `catalog/discover.rs`).
-  The only network peer is the household's Jellyfin server.
+  The network peers are the household's Jellyfin server and, once someone sets it up in Settings >
+  Plugins > Seerr, their Seerr server, plus TMDB's image host when that server does not proxy
+  images (`docs/seerr.md`). Seerr is reached directly, not through Litefin's server plugin.
 - Gate: `make check` (machine-wide lock, ~10 min cold). Inner loop: `make test-fast T=<filter>`.
   ARM build: `make`.
 - Parallel work runs in lanes, i.e. git worktrees under `~/.cache/nativejelly/lanes/<slice>`, one

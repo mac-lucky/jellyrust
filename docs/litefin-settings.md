@@ -35,7 +35,8 @@ How to read the columns:
     `new: S3` a Display, Layout, Home, Details or Sidebar choice over code JellyRust has (it
     changes what is shown, how much, in which order, or how focus behaves). `new: S4` the same for
     OSD, Player, Subtitles, Performance and Controls. `new: S5` Seerr, `new: S6` MDBList, `new: S7`
-    the admin Libraries tab, `new: S9` accent colour, signature accent and rounded corners,
+    the admin Libraries tab, `new: S8` the Details page's Seerr rows (the seerr-discover slice,
+    over S5's client), `new: S9` accent colour, signature accent and rounded corners,
     `new: S10` theme modes. `(today: ...)` after an S tag says what JellyRust does now.
   - `feature: <name>` the setting needs drawing or behaviour JellyRust does not have; settings of
     one feature share the name (see Feature groups). A setting whose other values need new
@@ -204,9 +205,9 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 | Hide Next Up | `pref:hideNextUpSection` | on, off | off | - | feature: details-sections |
 | Hide Cast & Guest Stars | `pref:hideCastSection` | on, off | off | - | exists: Settings > Details page > Hide cast and guest stars (`screens/detail/mod.rs` `sections`) |
 | Hide More Like This | `pref:hideSimilarSection` | on, off | off | - | exists: Settings > Details page > Hide More Like This (`screens/detail/mod.rs` `sections`) |
-| Show streaming services | `pref:showWatchProviders` | on, off | off | - | new: S5 |
-| Seerr Recommendations | `pref:SeerrRecommendations` | on, off | on | - | new: S5 |
-| Streaming availability country | `pref:watchProviderRegion` | two-letter country codes | `IT` | - | new: S5 |
+| Show streaming services | `pref:showWatchProviders` | on, off | off | - | new: S8 (Details-page UI over the Seerr client, `seerr/`) |
+| Seerr Recommendations | `pref:SeerrRecommendations` | on, off | on | - | new: S8 (Details-page UI over the Seerr client, `seerr/`) |
+| Streaming availability country | `pref:watchProviderRegion` | two-letter country codes | `IT` | - | new: S8 (Details-page UI over the Seerr client, `seerr/`) |
 
 ## 5. Sidebar
 
@@ -428,7 +429,7 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 | Setting (Litefin label) | Key | Values | Litefin default | Household | JellyRust |
 |---|---|---|---|---|---|
 | Open Jellyfin Dashboard | - (action) | - | - | - | none: opens the server's web dashboard in a browser |
-| Litefin Plugin & Seerr State | - (status card) | - | - | - | new: S5 |
+| Litefin Plugin & Seerr State | - (status card) | - | - | - | exists: Settings > Plugins > Seerr (`screens/seerr.rs` `Card`: on or off and the last Test connection; Seerr is reached directly, so there is no Litefin plugin state) |
 | Home Screen Sections | `plugin:enabled:home-screen-sections` | on, off | off | - | out: owner |
 | Local Intros | `plugin:enabled:local-intros` | on, off | off | - | feature: local-intros |
 | MDBList Ratings | `plugin:enabled:mdblist-ratings` | on, off | off | - | new: S6 |
@@ -473,7 +474,7 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 | About Litefin (version) | - | - | - | - | exists: Settings > About |
 | Device Specifications | - (action) | - | - | - | feature: device-info |
 | GitHub Repository, Quick Issue Reporter, Companion Plugins, Discord Community, Support & Donations | - (links) | - | - | - | none: web links; JellyRust's Legal page carries its source |
-| Check for updates automatically | `pref:checkForUpdates` | on, off | on | - | none: updates come through the Homebrew Channel and the only network peer is the Jellyfin server |
+| Check for updates automatically | `pref:checkForUpdates` | on, off | on | - | none: updates come through the Homebrew Channel; the app dials no update server (its peers are the household's Jellyfin and Seerr servers, `docs/seerr.md`) |
 | Check for updates | - (action) | - | - | - | none: as above |
 
 ## 16. Debug
@@ -680,14 +681,14 @@ Rows per status, across all sixteen tables (361 rows):
 
 | Status | Rows |
 |---|---|
-| `exists` | 63 |
+| `exists` | 64 |
 | `fixed` | 111 |
 | `new: S1` | 1 |
 | `new: S3` | 14 |
 | `new: S4` | 28 |
-| `new: S5` | 4 |
 | `new: S6` | 3 |
 | `new: S7` | 2 |
+| `new: S8` | 3 |
 | `new: S9` | 3 |
 | `new: S10` | 2 |
 | `feature` | 73 |
@@ -708,7 +709,7 @@ Per category:
 | 8. Subtitles | 44 | 6 | 12 | 18 | 5 | 0 | 3 |
 | 9. Performance | 22 | 0 | 15 | 0 | 2 | 0 | 5 |
 | 10. Controls | 8 | 1 | 1 | 0 | 6 | 0 | 0 |
-| 11. Plugins | 7 | 0 | 1 | 2 | 1 | 1 | 2 |
+| 11. Plugins | 7 | 1 | 1 | 1 | 1 | 1 | 2 |
 | 12. Account | 6 | 3 | 0 | 0 | 3 | 0 | 0 |
 | 13. Libraries (administrators only, placed before Backup) | 2 | 0 | 0 | 2 | 0 | 0 | 0 |
 | 14. Backup & Restore | 8 | 0 | 0 | 0 | 0 | 8 | 0 |

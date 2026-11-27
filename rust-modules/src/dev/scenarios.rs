@@ -430,6 +430,18 @@ pub(crate) fn arm_ui_prefs() {
     }
 }
 
+/// `/tmp/nativejelly-seerr=<url>` with `/tmp/nativejelly-seerrkey=<key>`: a Seerr connection for
+/// this run only, switched on, held in memory (`seerr::store::set_memory_only`: nothing this run
+/// does writes or erases the kept one), so a shot can show Settings > Plugins > Seerr against
+/// `tests/mock_seerr.py`. Absent in shipping builds.
+pub(crate) fn arm_seerr() {
+    let Some(url) = nj_base::devtrig::read("seerr") else { return };
+    let api_key = nj_base::devtrig::read("seerrkey").unwrap_or_default().trim().to_owned();
+    crate::seerr::store::set_memory_only(true);
+    crate::seerr::store::set(crate::seerr::store::Stored { enabled: true, url: url.trim().to_owned(), api_key });
+    nj_base::eventlog::log("seerr: this run's connection comes from a dev trigger, in memory only");
+}
+
 /// `/tmp/nativejelly-nobudget` — the frame budget's A/B CONTROL LEG (spec §8.1, phase 11).
 ///
 /// Present, admission is what it was before phase 11: the `Poster` quota of three per frame and

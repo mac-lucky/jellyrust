@@ -34,9 +34,10 @@ pub mod ring;
 /// the log is written a few times a second at most, never per frame.
 ///
 /// Jellyfin's one query credential, `ApiKey=` (appended last by `jf::url::with_api_key`, the same
-/// shape), is covered the same way.
+/// shape), is covered the same way, and so is the Seerr key's header line (`X-Api-Key: `), which
+/// no call site logs.
 pub fn redact_tokens(m: &str) -> std::borrow::Cow<'_, str> {
-    const KEYS: [&str; 2] = ["X-Plex-Token=", "ApiKey="];
+    const KEYS: [&str; 3] = ["X-Plex-Token=", "ApiKey=", "X-Api-Key: "];
     if !KEYS.iter().any(|k| m.contains(k)) {
         return std::borrow::Cow::Borrowed(m);
     }
@@ -169,6 +170,14 @@ mod redact_tests {
         assert!(!out.contains("JFSECRET"), "{out}");
         assert!(out.contains("ApiKey=<redacted>") && out.contains("EnableAudio=1"), "{out}");
         assert!(!redact_tokens("GET /Users/Me?ApiKey=LAST").contains("LAST"));
+    }
+
+    /// The Seerr key's header line, were one ever logged.
+    #[test]
+    fn a_seerr_key_header_does_not_survive() {
+        let out = redact_tokens("seerr: headers Accept: application/json X-Api-Key: SEERRSECRET X-Api-User: 7");
+        assert!(!out.contains("SEERRSECRET"), "{out}");
+        assert!(out.contains("X-Api-Key: <redacted>") && out.contains("X-Api-User: 7"), "{out}");
     }
 
     /// More than one occurrence on one line (two URLs logged together).

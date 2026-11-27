@@ -92,6 +92,18 @@ account, loaded from and written to the mock's configuration. A shot that writes
 OK) changes the mock's `CONFIG` for that run only. Without `jfaccount` (a hand-armed instance
 root) the session reads as signed out to Settings.
 
+Seerr: Settings > Plugins > Seerr (`settings=seerr`; `settings=cat-plugins` is its category)
+talks to `tests/mock_seerr.py`, which the harness does not start. Start it on a free port and arm
+its address and placeholder key; the page tests the connection on opening, and the mock links its
+second-page user to the Jellyfin mock's user, so the status line names a mapped user:
+
+```sh
+python3 tests/mock_seerr.py --port 0 &   # prints its port; --bad-key or --no-imageproxy for the other states
+tools/litefin-shot.sh /tmp/shots/seerr.png settings=seerr seerr=http://127.0.0.1:<port> seerrkey=mock-seerr-key
+```
+
+`seerr=` and `seerrkey=` hold the connection in memory for that run only (`dev::scenarios::arm_seerr`).
+
 Knobs: `SHOT_QUIET_S` (2), `SHOT_AFTER_S` (4, earliest capture), `SHOT_TIMEOUT_S` (180),
 `KEEP=1` keeps the instance root (events log, `mock.log`, `sim.out`). `NJ_LOCALE` passes through.
 

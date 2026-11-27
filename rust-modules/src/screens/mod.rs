@@ -41,5 +41,7 @@ pub(crate) mod registry;
 pub(crate) mod settings;
 pub(crate) mod preferences;
 pub(crate) mod root_back;
+/// Settings > Plugins > Seerr: the connection to the household's Seerr server.
+pub(crate) mod seerr;
 /// The local UI preferences as Settings rows (`catalog::session::ui_prefs` has the recipe).
 pub(crate) mod ui_pref_rows;

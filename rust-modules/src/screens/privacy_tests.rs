@@ -51,7 +51,8 @@ fn requests_group(out: &[Stamped<InnerHost>], g: GroupId) -> bool {
     })
 }
 
-/// Every privacy row, built by the real `PrivacyPage::new`, through `TableView::fit_report`.
+/// Every privacy row, built by the real `PrivacyPage::new`, through `TableView::fit_report`, and
+/// the page's copy under its title, whole at the subtitle's line cap.
 #[test]
 fn every_privacy_row_fits_its_column_in_every_language() {
     let frame_w = RouteLayout::panel().sectioned_table().w;
@@ -63,6 +64,10 @@ fn every_privacy_row_fits_its_column_in_every_language() {
         let (mut sink_out, mut present) = sink();
         let page = PrivacyPage::new(EntryId(0), &cx, &mut mk_fx(&mut sink_out, &mut present));
         out.extend(page.form.table.app_fit_failures(frame_w, language.tag()));
+        if RouteLayout::panel_subtitle(page.body()).with_measure(&nj_base::fontcov::advances::ShippedMeasure)
+            .truncates(RouteLayout::panel().narrative.w) {
+            out.push(format!("{}: the page copy is cut at the subtitle's line cap", language.tag()));
+        }
     }
     crate::ui::table::assert_no_fit_failures(&out);
 }

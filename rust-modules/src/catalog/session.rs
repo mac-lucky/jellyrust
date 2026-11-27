@@ -1146,12 +1146,35 @@ pub(crate) fn jellyfin_sign_in(s: &Session) -> Option<&Value> {
 /// back next launch is the failure this exists to end. Returns whether the record holds the
 /// answer afterwards — `false` with nothing readable on disk (no `client_id`) or a failed write.
 pub(crate) fn set_jellyfin_sign_in(value: Option<Value>) -> bool {
+    set_protected_extension(JELLYFIN_EXTENSION, value, SaveAuthority::FreshReauthentication)
+}
+
+/// The extension key the Seerr connection (`seerr::store::Stored`: the switch, the address and
+/// the API key) is kept under, in the protected half beside the Jellyfin sign-in and for its
+/// reason: the key is a credential.
+const SEERR_EXTENSION: &str = "seerr";
+
+pub(crate) fn seerr_connection(s: &Session) -> Option<&Value> {
+    s.extensions.0.get(SEERR_EXTENSION)
+}
+
+/// Keep (`Some`) or forget (`None`) the Seerr connection, through [`set_jellyfin_sign_in`]'s door
+/// but always as a ROUTINE write: a Settings edit is no fresh sign-in, and may not trade the
+/// protected half's encryption (the Jellyfin token's too) for durability. Where Keymanager is
+/// required and failing, it fails closed.
+pub(crate) fn set_seerr_connection(value: Option<Value>) -> bool {
+    set_protected_extension(SEERR_EXTENSION, value, SaveAuthority::Routine)
+}
+
+/// [`set_jellyfin_sign_in`]'s body, for any extension of the protected half: keeping one writes
+/// with `keep` authority, forgetting one is routine.
+fn set_protected_extension(name: &str, value: Option<Value>, keep: SaveAuthority) -> bool {
     let _io = io();
     if cache_revoked() { return false; }
     let read = std::sync::Arc::new(read_live_locked());
     let cur = session_of(&read);
     if cache_revoked() { return false; }
-    if cur.client_id.is_empty() || jellyfin_sign_in(&cur) == value.as_ref() {
+    if cur.client_id.is_empty() || cur.extensions.0.get(name) == value.as_ref() {
         let held = !cur.client_id.is_empty();
         install_locked(read);
         return held;
@@ -1159,11 +1182,11 @@ pub(crate) fn set_jellyfin_sign_in(value: Option<Value>) -> bool {
     let mut next = (*cur).clone();
     let authority = match value {
         Some(value) => {
-            next.extensions.0.insert(JELLYFIN_EXTENSION.into(), value);
-            SaveAuthority::FreshReauthentication
+            next.extensions.0.insert(name.into(), value);
+            keep
         }
         None => {
-            next.extensions.0.remove(JELLYFIN_EXTENSION);
+            next.extensions.0.remove(name);
             SaveAuthority::Routine
         }
     };

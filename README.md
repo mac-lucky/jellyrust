@@ -43,8 +43,11 @@ The screenshots show openly licensed films from the Blender Foundation and other
   controls. It is reproduced from measurements of Litefin's source and screenshots; no Litefin code
   is used ([docs/litefin-look.md](docs/litefin-look.md))
 - English, Polish, Spanish, Russian and Belarusian
-- No crash reporting or analytics: the only server the app talks to is yours
-  ([PRIVACY.md](PRIVACY.md))
+- Seerr for Discover and requests, if you connect your own Seerr server in Settings > Plugins
+  ([docs/seerr.md](docs/seerr.md))
+- No crash reporting or analytics: the only servers the app talks to are yours, your Jellyfin
+  server and, if you set one up, your Seerr server (and TMDB's image host when that server does
+  not pass images through) ([PRIVACY.md](PRIVACY.md))
 
 Movies and TV shows only: no music, photos or live TV.
 

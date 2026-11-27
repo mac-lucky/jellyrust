@@ -78,11 +78,14 @@ impl Page {
     }
 }
 
-static PRIVACY: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| [
+/// The privacy policy's headings and paragraphs in reading order, in the current language.
+fn privacy_parts() -> [&'static str; 19] { [
     nj_platform::i18n::msg::settings_legal_privacy_responsible(),
     nj_platform::i18n::msg::settings_legal_privacy_responsible_body(),
     nj_platform::i18n::msg::settings_legal_privacy_servers(),
     nj_platform::i18n::msg::settings_legal_privacy_servers_body(),
+    nj_platform::i18n::msg::settings_legal_privacy_seerr(),
+    nj_platform::i18n::msg::settings_legal_privacy_seerr_body(),
     nj_platform::i18n::msg::settings_legal_privacy_local(),
     nj_platform::i18n::msg::settings_legal_privacy_local_body(),
     nj_platform::i18n::msg::settings_legal_privacy_plaintext_body(),
@@ -95,8 +98,9 @@ static PRIVACY: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| [
     nj_platform::i18n::msg::settings_legal_privacy_uninstall(),
     nj_platform::i18n::msg::settings_legal_privacy_uninstall_body(),
     nj_platform::i18n::msg::settings_legal_privacy_contact(),
-    nj_platform::i18n::msg::settings_legal_privacy_contact_body()
-].join("\n\n"));
+    nj_platform::i18n::msg::settings_legal_privacy_contact_body(),
+] }
+static PRIVACY: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| privacy_parts().join("\n\n"));
 static OPEN_SOURCE: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| format!("{}\n\n{}", nj_platform::i18n::msg::settings_legal_opensource_body(), include_str!("../../../LICENSE")));
 static FFMPEG: std::sync::LazyLock<&'static str> = std::sync::LazyLock::new(nj_platform::i18n::msg::settings_legal_ffmpeg_body);
 static SOURCE: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| nj_platform::i18n::msg::settings_legal_source_body(env!("NJ_BUILD_SHA")));
@@ -563,9 +567,10 @@ mod tests {
     ///   different artefact.
     /// * `session.rs` persists `recent_searches` — the exact search terms, per Home profile — plus
     ///   per-server tokens and server addresses.
-    /// * This fork has no reporting code at all (`docs/litefin-fork.md`):
-    ///   the Jellyfin server is the only network peer, so the policy names no reporting service,
-    ///   no reporting identifier and no optional report.
+    /// * This fork has no reporting code at all (`docs/litefin-fork.md`): its network peers are
+    ///   the Jellyfin server and, once someone sets it up, the Seerr server (plus TMDB's image
+    ///   host when Seerr does not proxy images), so the policy names no reporting service, no
+    ///   reporting identifier and no optional report.
     /// * The sign-in is stored OUTSIDE the app directory on purpose (`paths.rs`), so it survives a
     ///   reinstall. "Uninstall removes everything" would have been false.
     /// * A Jellyfin sign-in keeps an access token and never the password (`jf::store::Stored`).
@@ -597,6 +602,44 @@ mod tests {
         assert!(p.contains("Signing out does not currently remove anything else"));
         assert!(p.contains("access token"), "the policy never mentions the stored access token");
         assert!(p.contains("It never stores your password"));
+    }
+
+    /// **Every privacy surface names Seerr once Seerr is a peer**, in every shipped language: the
+    /// policy (its Seerr section, what is kept on the television, where data is processed) and the
+    /// Privacy & data page's copy. `Seerr` and `image.tmdb.org` are names no translation changes,
+    /// so a catalogue that still says the Jellyfin server is the only peer fails here. English
+    /// also pins that no short line still makes the old only-Jellyfin claim.
+    #[test]
+    fn every_privacy_surface_names_seerr_and_tmdb_in_every_language() {
+        use nj_platform::i18n::{language_on_this_thread_for_test, msg, SHIPPED};
+        for language in SHIPPED {
+            let _guard = language_on_this_thread_for_test(language);
+            let tag = language.tag();
+            let policy = privacy_parts().join("\n\n");
+            assert!(policy.contains(msg::settings_legal_privacy_seerr_body()), "{tag}: the policy has no Seerr section");
+            for (what, text) in [
+                ("who it sends to", msg::settings_legal_privacy_servers_body()),
+                ("the Seerr section", msg::settings_legal_privacy_seerr_body()),
+                ("what is kept", msg::settings_legal_privacy_local_body()),
+                ("where data is processed", msg::settings_legal_privacy_processing_body()),
+                ("the Privacy & data copy", msg::settings_consent_settings_copy()),
+            ] {
+                assert!(text.contains("Seerr"), "{tag}: {what} never names Seerr");
+            }
+            assert!(msg::settings_legal_privacy_seerr_body().contains("image.tmdb.org"), "{tag}: TMDB's image host is unnamed");
+            assert!(msg::settings_legal_privacy_processing_body().contains("TMDB"), "{tag}: where data is processed omits TMDB");
+        }
+        let _en = language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
+        for (what, text) in [
+            ("the Legal row", msg::settings_legal_privacy_subtitle()),
+            ("the Privacy & data copy", msg::settings_consent_settings_copy()),
+            ("your choices", msg::settings_legal_privacy_choices_body()),
+        ] {
+            for stale in ["only to your Jellyfin server", "except to your own Jellyfin server", "except to your Jellyfin server."] {
+                assert!(!text.contains(stale), "{what} still says {stale:?}");
+            }
+        }
+        assert!(msg::settings_legal_privacy_servers_body().contains("except to your Jellyfin server and, if you set one up, your Seerr server"));
     }
 
     #[test]

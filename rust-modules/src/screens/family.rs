@@ -200,6 +200,8 @@ pub(crate) enum SettingsPage {
     /// One of the Home page's library lists, saved to the Jellyfin account (`screens::preferences`'
     /// `LibraryPage`).
     Libraries(LibraryList),
+    /// The Seerr connection (`screens::seerr`), pushed from the Plugins page.
+    Seerr,
 }
 
 /// Which list a [`SettingsPage::Libraries`] page edits. The number is hashed: append only.
@@ -267,6 +269,7 @@ impl SettingsPage {
             SettingsPage::Document(_) => SettingsPage::Legal,
             SettingsPage::Picker(kind) => kind.parent(),
             SettingsPage::Libraries(_) => SettingsPage::Category(C::Home),
+            SettingsPage::Seerr => SettingsPage::Category(C::Plugins),
         })
     }
 
@@ -316,6 +319,7 @@ impl SettingsPage {
             "picker-library-position" => SettingsPage::Picker(PickerKind::LibraryPosition(0)),
             "picker-hide-played-in-latest" => SettingsPage::Picker(PickerKind::HidePlayedInLatest),
             "picker-display-missing-episodes" => SettingsPage::Picker(PickerKind::DisplayMissingEpisodes),
+            "seerr" => SettingsPage::Seerr,
             other => {
                 if let Some(word) = other.strip_prefix("cat-") {
                     return C::ALL.into_iter().find(|c| c.word() == word).map(SettingsPage::Category);
@@ -393,6 +397,7 @@ impl ScreenArg for SettingsPage {
             SettingsPage::RootBack => 113,
             SettingsPage::Category(_) => 114,
             SettingsPage::Libraries(_) => 115,
+            SettingsPage::Seerr => 116,
         })
     }
     fn title(&self) -> Option<&str> {
@@ -427,7 +432,8 @@ impl LogicalState for SettingsPage {
             | SettingsPage::Privacy
             | SettingsPage::Legal
             | SettingsPage::About
-            | SettingsPage::RootBack => 0,
+            | SettingsPage::RootBack
+            | SettingsPage::Seerr => 0,
             SettingsPage::Document(i) => *i,
             SettingsPage::Picker(kind) => kind.code(),
             SettingsPage::Category(c) => *c as u8,
@@ -454,6 +460,7 @@ impl LogicalState for SettingsPage {
             SettingsPage::RootBack => "root-back",
             SettingsPage::Category(_) => "category",
             SettingsPage::Libraries(_) => "libraries",
+            SettingsPage::Seerr => "seerr",
         });
         if let SettingsPage::Document(i) = self {
             out.push_str(&format!("[{i}]"));
@@ -624,6 +631,7 @@ mod tests {
             SettingsPage::RootBack,
             SettingsPage::Category(SettingsCategory::Display),
             SettingsPage::Libraries(LibraryList::Order),
+            SettingsPage::Seerr,
         ];
         let mut ids: Vec<u32> = pages.iter().map(|p| crate::ui::screen::ScreenArg::id(p).0).collect();
         ids.sort_unstable();
@@ -697,6 +705,10 @@ mod category_tests {
             SettingsPage::Category(C::Home), SettingsPage::Libraries(LibraryList::Order), SettingsPage::Picker(PickerKind::LibraryPosition(2))]);
         assert_eq!(SettingsPage::Picker(PickerKind::DisplayMissingEpisodes).category(), Some(C::Details));
         assert_eq!(SettingsPage::Picker(PickerKind::HidePlayedInLatest).category(), Some(C::Home));
+        // seerr-client slice: the Seerr page is under Plugins, and boots by its own name
+        assert_eq!(SettingsPage::Seerr.boot_trail(), [SettingsPage::Root, SettingsPage::Category(C::Plugins), SettingsPage::Seerr]);
+        assert_eq!(SettingsPage::boot_target("seerr"), Some(SettingsPage::Seerr));
+        assert_eq!(SettingsPage::boot_target("cat-plugins"), Some(SettingsPage::Category(C::Plugins)));
     }
 
     /// The account pages' boot names land on them; two places of the order hash apart.

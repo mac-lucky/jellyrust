@@ -681,7 +681,12 @@ pub(crate) fn pin_headless_hud(app: &mut App, now: u32, on_chapters: bool) {
 fn ingest_text(app: &mut App, text: &str, panel: bool, source: nj_machine::machine::Source) {
     if text.is_empty() { return; }
     let at = nj_machine::machine::Tick { ms: clock::now(), dt_us: 0 };
-    app.rec.input(super::recorder::enc_text(text, panel, at, source));
+    if super::bridge::secret_text_entry(&app.pages) {
+        // a recording would keep the typed key: this run is no longer recordable
+        app.rec.refuse("secret text entry is not recorded");
+    } else {
+        app.rec.input(super::recorder::enc_text(text, panel, at, source));
+    }
     app.inputs.extend(text_inputs(text, panel, at, source));
     app.last_input = at.ms;
     nj_machine::idle::invalidate();
@@ -753,8 +758,11 @@ unsafe fn ingest_sdl_event_with_window(app: &mut App, fr: &mut Frame,
             SDL_TEXTEDITING => "edit",
             _ => "key",
         };
+        // A secret field's typed bytes never reach the log (`bridge::secret_text_entry`): its text
+        // events, and its key events too, whose keysym is the character on a hardware keyboard.
+        let raw = if super::bridge::secret_text_entry(&app.pages) { "<withheld>" } else { hex.as_str() };
         log(&format!(
-            "[{}] {what} type=0x{et:x} raw={hex}",
+            "[{}] {what} type=0x{et:x} raw={raw}",
             clock::now()
         ));
     }
@@ -925,12 +933,17 @@ unsafe fn ingest_sdl_event_with_window(app: &mut App, fr: &mut Frame,
             controlled_key_input(app, event);
             return;
         }
-        app.rec.input(super::recorder::enc_key(
-            sym,
-            wcode,
-            (state & 0xff) == 1,
-            state & 0x100 != 0,
-        ));
+        if super::bridge::secret_text_entry(&app.pages) {
+            // a hardware keyboard's keysym is the typed character: not recordable either
+            app.rec.refuse("secret text entry is not recorded");
+        } else {
+            app.rec.input(super::recorder::enc_key(
+                sym,
+                wcode,
+                (state & 0xff) == 1,
+                state & 0x100 != 0,
+            ));
+        }
         // **Does the TREE own this key?** (phase 5b, `app/bridge.rs`'s coexistence
         // contract.) Asked once, here, above all three edges — because the dispatcher's
         // press machine wants ALL of them: `Edge::Down` arms, `Edge::Repeat` is the
@@ -3414,6 +3427,67 @@ mod lifecycle_regression_tests {
         unsafe {
             ingest_sdl_event(app, fr);
         }
+    }
+
+    /// **The Seerr API key reaches no log.** Typed on its page through the loop's own ingress (the
+    /// keyboard's `SDL_TEXTINPUT` events and the remote FIFO's `txt:` token), it lands whole in the
+    /// connection, and the event log written meanwhile holds neither its text nor its bytes.
+    #[test]
+    fn a_seerr_key_typed_through_the_loop_reaches_no_log() {
+        use nj_machine::machine::{Key, Tick};
+        const KEY: &str = "sample-seerr-key"; // a placeholder, no credential
+        let _serial = nj_base::testlock::serial();
+        let _session = crate::catalog::session::TempSession::new("seerr-key-log");
+        crate::seerr::store::set(Default::default());
+        let mut app = app();
+        let mut now = 0;
+        let mut step = |app: &mut App, keys: &[Key]| {
+            now += 16;
+            let mut inputs: Vec<_> = std::mem::take(&mut app.inputs);
+            inputs.extend(keys.iter().map(|&k| crate::ui::fixture::key(k, Tick { ms: now, dt_us: 0 })));
+            super::super::bridge::frame(&mut app.pages, &mut app.bridge, Tick { ms: now, dt_us: 16_000 }, inputs);
+        };
+        super::super::bridge::nav_root(&mut app.pages, AppArg::Home);
+        step(&mut app, &[]);
+        super::super::bridge::open_settings_at(&mut app.pages, crate::screens::family::SettingsPage::Seerr);
+        for _ in 0..30 { step(&mut app, &[]); }
+        assert!(super::super::bridge::secret_text_entry(&app.pages), "premise: the Seerr page is up");
+        let log = nj_base::eventlog::events_log();
+        let before = std::fs::metadata(&log).map_or(0, |m| m.len());
+        for k in [Key::Down, Key::Down, Key::Ok] {
+            step(&mut app, &[k]);
+            for _ in 0..10 { step(&mut app, &[]); }
+        }
+        let mut fr = Frame::begin(&app.player.session, app.bridge.metadata_view());
+        // each injected event's bytes as the log would write them, were they logged
+        let mut raws = Vec::new();
+        let as_hex = |ev: &[u8]| ev[..48].iter().map(|b| format!("{b:02x}")).collect::<String>();
+        for chunk in ["sample", "-seerr"] {
+            app.ev = crate::textinput::encode_event(chunk);
+            raws.push(as_hex(&app.ev[..]));
+            event(&mut app, &mut fr, SDL_TEXTINPUT);
+        }
+        unsafe { assert!(ingress_token(&mut app, &mut fr, "txt:-key")); }
+        // a hardware keyboard's own key events name the character in their keysym
+        for down in [true, false] {
+            app.ev = super::super::events::encode_key(u32::from(b'x'), 0, down);
+            raws.push(as_hex(&app.ev[..]));
+            event(&mut app, &mut fr, if down { SDL_KEYDOWN } else { SDL_KEYUP });
+        }
+        step(&mut app, &[]);
+        step(&mut app, &[Key::Ok]);
+        for _ in 0..5 { step(&mut app, &[]); }
+        nj_base::storage_worker::drain_for_test();
+        assert_eq!(crate::seerr::store::current().api_key, KEY, "the key was entered");
+        // The log is shared with other host-test processes: read from where this test began (the
+        // whole file if someone truncated it meanwhile) and look for this test's own bytes only.
+        let tail = std::fs::read(&log).map(|b| String::from_utf8_lossy(b.get(before as usize..).unwrap_or(&b)).into_owned())
+            .unwrap_or_default();
+        let hex: String = KEY.bytes().take(6).map(|b| format!("{b:02x}")).collect();
+        assert!(tail.contains("raw=<withheld>"), "the text events were logged without their bytes: {tail}");
+        assert!(raws.iter().all(|raw| !tail.contains(raw.as_str())), "no key or text event on the page logged its bytes: {tail}");
+        assert!(!tail.contains(KEY) && !tail.contains(&hex), "{tail}");
+        crate::seerr::store::set(Default::default());
     }
 
     #[test]

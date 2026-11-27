@@ -1330,6 +1330,23 @@ mod delete_all_tests {
 
         let _ = std::fs::remove_dir_all(root);
     }
+
+    /// Delete all local data takes the Seerr address and key with it: the live connection at
+    /// once, the kept record once the storage worker has run.
+    #[test]
+    fn delete_all_local_data_removes_the_seerr_connection() {
+        use crate::seerr::store::{self, Stored};
+        let _serial = nj_base::testlock::serial();
+        let _session = crate::catalog::session::TempSession::new("delete-all-seerr");
+        let kept = Stored { enabled: true, url: "https://seerr.example.org".into(), api_key: "sample-seerr-key".into() };
+        store::set(kept.clone());
+        assert!(store::persist(&kept));
+        assert!(crate::catalog::session::seerr_connection(&crate::catalog::session::load()).is_some(), "premise: kept");
+        super::delete_all_local_data_and_sign_out(&mut crate::ui::dispatch::Dispatcher::new());
+        assert_eq!(store::current(), Stored::default(), "the live copy goes at once");
+        nj_base::storage_worker::drain_for_test();
+        assert!(crate::catalog::session::seerr_connection(&crate::catalog::session::load()).is_none(), "and the kept one");
+    }
 }
 
 // (`key_item_menu` stood here — the item menu's own arm of the loop's key ladder: OK committed
@@ -1497,6 +1514,8 @@ pub(crate) fn hand_screen_back() {
 /// host left for a fade to run over (what `settings::hide()` used to say).
 pub(crate) fn delete_all_local_data_and_sign_out(pages: &mut crate::ui::dispatch::Dispatcher<super::bridge::AppHost>) {
     super::jf_login::sign_out_and_forget_server();
+    // the Seerr address and key, queued ahead of the session erase like the Jellyfin record's
+    let _ = crate::seerr::store::delete_all();
     super::bridge::execute_session_command(pages, crate::auth::SessionCmd::EraseLocal);
 }
 

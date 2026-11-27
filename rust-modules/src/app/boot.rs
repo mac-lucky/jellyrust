@@ -897,6 +897,12 @@ pub(crate) unsafe fn construct(
     if !controlled { crate::dev::scenarios::arm_audio_enhancements(); }
     // dev: /tmp/nativejelly-uiprefs=<key>=<n>,... - preset local UI preferences before Home reads them
     if !controlled { crate::dev::scenarios::arm_ui_prefs(); }
+    // The Seerr connection Settings keeps (`seerr::store`), read once; nothing is dialled here.
+    // dev: /tmp/nativejelly-seerr=<url> + seerrkey=<key> - a connection for this run only
+    if !controlled {
+        crate::seerr::store::load(&session);
+        crate::dev::scenarios::arm_seerr();
+    }
     let primary_binding = initial.as_ref().map(|initial| initial.primary_client);
     let activate_session = |bridge: &mut super::bridge::Bridge,
         pages: &mut crate::ui::dispatch::Dispatcher<super::bridge::AppHost>,

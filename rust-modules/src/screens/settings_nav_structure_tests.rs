@@ -105,19 +105,19 @@ fn listed() -> Vec<SettingsCategory> {
 
 /// **The root lists exactly the categories whose page has a row, in Litefin's order**: signed
 /// out, the account-backed one (Account) is absent, Home and Details keep their local rows; signed
-/// in to a multi-user account, Account joins them. The categories no slice has given a row yet
-/// are never listed.
+/// in to a multi-user account, Account joins them. Plugins is listed either way: its Seerr row
+/// needs no sign-in. The categories no slice has given a row yet are never listed.
 #[test]
 fn the_root_lists_exactly_the_visible_categories_in_litefins_order() {
     use SettingsCategory as C;
     let _g = nj_base::testlock::serial();
     {
         let _sess = scratch_session("nav-structure-categories-out");
-        assert_eq!(listed(), [C::Display, C::Home, C::Details, C::Player, C::Subtitles, C::Controls, C::About]);
+        assert_eq!(listed(), [C::Display, C::Home, C::Details, C::Player, C::Subtitles, C::Controls, C::Plugins, C::About]);
     }
     let _sess = multi_user_session("nav-structure-categories-in");
-    assert_eq!(listed(), [C::Display, C::Home, C::Details, C::Player, C::Subtitles, C::Controls, C::Account, C::About]);
-    for hidden in [C::Layout, C::Sidebar, C::Osd, C::Performance, C::Plugins, C::Libraries] {
+    assert_eq!(listed(), [C::Display, C::Home, C::Details, C::Player, C::Subtitles, C::Controls, C::Plugins, C::Account, C::About]);
+    for hidden in [C::Layout, C::Sidebar, C::Osd, C::Performance, C::Libraries] {
         assert!(!listed().contains(&hidden), "{hidden:?} has no row yet and must not be listed");
     }
     // every listed row carries its category's icon pair
@@ -151,7 +151,8 @@ fn every_moved_row_is_reachable_under_its_category() {
     assert_eq!(rows_of(C::Controls), [RowId::RootBack].into_iter().chain(ui(C::Controls)).collect::<Vec<_>>());
     assert_eq!(rows_of(C::Account), [RowId::AutoSignIn]);
     assert_eq!(rows_of(C::About), [RowId::Privacy, RowId::Legal, RowId::About]);
-    for c in [C::Layout, C::Sidebar, C::Osd, C::Performance, C::Plugins, C::Libraries] {
+    assert_eq!(rows_of(C::Plugins), [RowId::Seerr]);
+    for c in [C::Layout, C::Sidebar, C::Osd, C::Performance, C::Libraries] {
         assert!(rows_of(c).is_empty(), "{c:?}");
     }
     let prefs = AudioPreferences::default();
@@ -283,7 +284,8 @@ fn every_category_door_pushes_exactly_its_dest() {
     let _g = nj_base::testlock::serial();
     let _sess = multi_user_session("nav-structure-category-doors");
     let inputs = super::root_navigation_tests::inputs_for(true);
-    for c in [SettingsCategory::Display, SettingsCategory::Home, SettingsCategory::Controls, SettingsCategory::About] {
+    for c in [SettingsCategory::Display, SettingsCategory::Home, SettingsCategory::Controls, SettingsCategory::Plugins,
+        SettingsCategory::About] {
         let mut t = FormTable::<RowId, Action, SettingsPage>::new(registry::BAND);
         t.set(category_form(c, &inputs), None);
         let items = nav_items(&t);

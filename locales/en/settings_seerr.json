@@ -1,0 +1,147 @@
+{
+  "settings.seerr.title": {
+    "value": "Seerr",
+    "description": "Settings > Plugins: the row that opens the Seerr connection, and that page's title. Seerr is the product name of the request server; do not translate it."
+  },
+  "settings.seerr.copy": {
+    "value": "Discover and request films and series on your own Seerr server.",
+    "description": "Settings > Plugins > Seerr: the page's subtitle under its title; at most two lines."
+  },
+  "settings.seerr.enabled": {
+    "value": "Use Seerr",
+    "description": "Settings > Plugins > Seerr: the switch that turns the Seerr connection on."
+  },
+  "settings.seerr.enabled.detail": {
+    "value": "While this is off, JellyRust never contacts the server.",
+    "description": "Settings > Plugins > Seerr: the description under Use Seerr; one line."
+  },
+  "settings.seerr.url": {
+    "value": "Server address",
+    "description": "Settings > Plugins > Seerr: the row whose OK raises the keyboard to type the Seerr server's address."
+  },
+  "settings.seerr.url.detail": {
+    "value": "Type the address of your Seerr server.",
+    "description": "Settings > Plugins > Seerr: the description under Server address while none is set; one line."
+  },
+  "settings.seerr.key": {
+    "value": "API key",
+    "description": "Settings > Plugins > Seerr: the row whose OK raises the keyboard to type the Seerr API key."
+  },
+  "settings.seerr.key.detail": {
+    "value": "In Seerr: Settings > General > API Key.",
+    "description": "Settings > Plugins > Seerr: where to find the key, under API key while none is set; one line. Keep Seerr's own menu names."
+  },
+  "settings.seerr.key.saved": {
+    "value": "Saved. A new entry replaces it.",
+    "description": "Settings > Plugins > Seerr: under API key once one is saved. The key itself is never shown; one line."
+  },
+  "settings.seerr.test": {
+    "value": "Test connection",
+    "description": "Settings > Plugins > Seerr: the button that checks the server, the key and the user."
+  },
+  "settings.seerr.test.detail": {
+    "value": "Checks the server, the API key and your Seerr user.",
+    "description": "Settings > Plugins > Seerr: the description under Test connection; one line."
+  },
+  "settings.seerr.status.off": {
+    "value": "Seerr is off.",
+    "description": "Settings > Plugins > Seerr: the status line under Test connection while the switch is off."
+  },
+  "settings.seerr.status.idle": {
+    "value": "Not tested yet.",
+    "description": "Settings > Plugins > Seerr: the status line before the connection was tested."
+  },
+  "settings.seerr.status.testing": {
+    "value": "Testing the connection...",
+    "description": "Settings > Plugins > Seerr: the status line while the test runs."
+  },
+  "settings.seerr.status.connected": {
+    "value": "Connected to Seerr {version}.",
+    "description": "Settings > Plugins > Seerr: the status line's first sentence after a good test; version is the server's version number, e.g. 2.7.3.",
+    "args": {
+      "version": "str"
+    }
+  },
+  "settings.seerr.status.viewer": {
+    "value": "Requests are made as {user}.",
+    "description": "Settings > Plugins > Seerr: the status line's second sentence: the Seerr user linked to the signed-in Jellyfin user (the server's name for them).",
+    "args": {
+      "user": "str"
+    }
+  },
+  "settings.seerr.status.images_seerr": {
+    "value": "Images come through your Seerr server.",
+    "description": "Settings > Plugins > Seerr: the status line's last sentence when the server serves posters itself."
+  },
+  "settings.seerr.status.images_tmdb": {
+    "value": "Images come from TMDB (image.tmdb.org), not through your server.",
+    "description": "Settings > Plugins > Seerr: the status line's last sentence when posters are loaded from TMDB directly. Keep image.tmdb.org as written."
+  },
+  "settings.seerr.error.not_configured": {
+    "value": "Turn Seerr on and enter the server address and the API key.",
+    "description": "Settings > Plugins > Seerr: the status line while something is missing; nothing is contacted."
+  },
+  "settings.seerr.error.invalid_url": {
+    "value": "That is not a server address JellyRust can use.",
+    "description": "Settings > Plugins > Seerr: the status line for an address that cannot be one (a path, an unknown scheme)."
+  },
+  "settings.seerr.error.plaintext": {
+    "value": "The API key is not sent without encryption to this address. Use its https address.",
+    "description": "Settings > Plugins > Seerr: the status line when the address is plain http and no unencrypted connection to it was allowed; nothing was sent."
+  },
+  "settings.seerr.error.unreachable": {
+    "value": "The server did not answer, or its certificate could not be verified.",
+    "description": "Settings > Plugins > Seerr: the status line when nothing answered or TLS failed."
+  },
+  "settings.seerr.error.bad_key": {
+    "value": "Seerr refused this API key.",
+    "description": "Settings > Plugins > Seerr: the status line when the server rejects the key."
+  },
+  "settings.seerr.error.refused": {
+    "value": "Seerr does not allow this for your user.",
+    "description": "Settings > Plugins > Seerr: the status line when the server refuses an action to the user."
+  },
+  "settings.seerr.error.not_seerr": {
+    "value": "Something answered at this address, but not as Seerr.",
+    "description": "Settings > Plugins > Seerr: the status line when the server's answer is not Seerr's."
+  },
+  "settings.seerr.error.no_viewer": {
+    "value": "No Seerr user is linked to your Jellyfin user, so Discover works and requests do not.",
+    "description": "Settings > Plugins > Seerr: the status line's second sentence when no Seerr user signs in as the Jellyfin user."
+  },
+  "settings.seerr.error.already_requested": {
+    "value": "This has already been requested.",
+    "description": "Seerr: why a request was not made: the item, or every season asked for, is requested already. Shown by the request flow; one line."
+  },
+  "settings.seerr.error.nothing_to_request": {
+    "value": "Every season asked for is already requested or available.",
+    "description": "Seerr: why a series request was not made: each chosen season is requested or in the library already. Shown by the request flow; one line."
+  },
+  "settings.seerr.card.detail": {
+    "value": "Discover and requests from your Seerr server",
+    "description": "Settings > Plugins: the description under Seerr while it is off or not set up; one line."
+  },
+  "settings.seerr.card.untested": {
+    "value": "On, not tested yet",
+    "description": "Settings > Plugins: the description under Seerr while it is on and was not tested this session; one line."
+  },
+  "settings.seerr.card.connected": {
+    "value": "Connected to Seerr {version}",
+    "description": "Settings > Plugins: the description under Seerr after a good test; version is the server's version number; one line.",
+    "args": {
+      "version": "str"
+    }
+  },
+  "settings.seerr.card.failed": {
+    "value": "Not connected: open it to see why",
+    "description": "Settings > Plugins: the description under Seerr after a failed test; one line."
+  },
+  "settings.legal.privacy.seerr": {
+    "value": "YOUR SEERR SERVER",
+    "description": "In-app privacy policy (Settings > About > Legal notices > Privacy policy): the heading of the Seerr section, upper case like the other headings. Seerr is a product name; do not translate it."
+  },
+  "settings.legal.privacy.seerr_body": {
+    "value": "If you set up Seerr in Settings \u203a Plugins, JellyRust also talks to that Seerr server, directly, with the API key you enter there: it checks the connection, reads what Seerr suggests and what it knows about a title, and sends the requests you make, as the Seerr user linked to your Jellyfin user. That server and whoever operates it handle all of it. When the Seerr server does not pass images through itself, posters are loaded from TMDB\u2019s image host (image.tmdb.org), which then sees this television\u2019s address; Settings \u203a Plugins \u203a Seerr says which. Seerr is off until you turn it on, and while it is off, or has no address or key, JellyRust contacts nothing for it. Over plain http the key is sent only to an address you allowed unencrypted connections to, as for Jellyfin.",
+    "description": "In-app privacy disclosure, aligned with PRIVACY.md's 'Your Seerr server'. Keep image.tmdb.org as it is."
+  }
+}
