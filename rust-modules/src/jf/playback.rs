@@ -1146,6 +1146,7 @@ impl Jf<'_> {
         let me: UserDto = self.get("/Users/Me")?;
         // The same read carries the account's autoplay switch, which Up Next follows.
         super::preferences::note_server_autoplay(&self.origin().base(), &me.id, me.configuration.enable_next_episode_auto_play);
+        super::seat::note_policy(self.origin(), &me);
         let c = me.configuration;
         let lang = |s: Option<String>| s.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
         Some(LanguagePrefs {

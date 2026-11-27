@@ -444,8 +444,8 @@ fn a_rebuild_keeps_the_category_by_id_and_a_hidden_one_falls_to_its_neighbour() 
     use SettingsCategory as C;
     let _g = nj_base::testlock::serial();
     let _sess = multi_user_session("root-rebuild-identity");
-    let signed_in = listed_categories(&inputs_for(true));
-    let signed_out = listed_categories(&inputs_for(false));
+    let signed_in = listed_categories(&inputs_for(true), false);
+    let signed_out = listed_categories(&inputs_for(false), false);
     for (from, lands) in [(C::Home, C::Home), (C::Details, C::Details), (C::Account, C::About), (C::Controls, C::Controls)] {
         let mut t = FormTable::<SettingsCategory, (), SettingsPage>::new(super::super::registry::BAND);
         t.set(root_form(&signed_in), Some(&from));

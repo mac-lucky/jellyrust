@@ -449,10 +449,14 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 
 ## 13. Libraries (administrators only, placed before Backup)
 
+JellyRust has no Backup, so the category sits after Account and before About, listed only while
+the signed-in user's `/Users/Me` says `Policy.IsAdministrator` (`jf/seat.rs` `administrator`; a
+401 or 403 answer hides it again).
+
 | Setting (Litefin label) | Key | Values | Litefin default | Household | JellyRust |
 |---|---|---|---|---|---|
-| Scan All Libraries | - (action) | - | - | - | new: S7 |
-| Refresh a library | - (action) | scan for new and updated files, search for missing metadata, replace all metadata | scan for new and updated files | - | new: S7 |
+| Scan All Libraries | - (action) | - | - | - | exists: Settings > Libraries > Scan All Libraries (`screens/admin_libraries.rs`, `POST /Library/Refresh` through `jf/admin.rs`; JellyRust asks first, opened on Cancel, where Litefin scans on the press) |
+| Refresh a library | - (action) | scan for new and updated files, search for missing metadata, replace all metadata | scan for new and updated files | - | exists: Settings > Libraries > a library > its refresh modes (`screens/admin_libraries.rs` `RefreshPage`, `POST /Items/{id}/Refresh` with Litefin's query per mode, `jf/admin.rs` `RefreshMode`) |
 
 ## 14. Backup & Restore
 
@@ -695,10 +699,9 @@ Rows per status, across all sixteen tables (361 rows):
 
 | Status | Rows |
 |---|---|
-| `exists` | 104 |
+| `exists` | 106 |
 | `fixed` | 111 |
 | `new: S1` | 1 |
-| `new: S7` | 2 |
 | `new: S8` | 3 |
 | `new: S9` | 3 |
 | `new: S10` | 2 |
@@ -722,7 +725,7 @@ Per category:
 | 10. Controls | 8 | 1 | 1 | 0 | 6 | 0 | 0 |
 | 11. Plugins | 7 | 2 | 1 | 0 | 1 | 1 | 2 |
 | 12. Account | 6 | 3 | 0 | 0 | 3 | 0 | 0 |
-| 13. Libraries (administrators only, placed before Backup) | 2 | 0 | 0 | 2 | 0 | 0 | 0 |
+| 13. Libraries (administrators only, placed before Backup) | 2 | 2 | 0 | 0 | 0 | 0 | 0 |
 | 14. Backup & Restore | 8 | 0 | 0 | 0 | 0 | 8 | 0 |
 | 15. About | 5 | 1 | 0 | 0 | 1 | 0 | 3 |
 | 16. Debug | 18 | 4 | 3 | 0 | 4 | 0 | 7 |

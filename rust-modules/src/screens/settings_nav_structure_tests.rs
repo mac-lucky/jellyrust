@@ -120,7 +120,7 @@ fn the_root_lists_exactly_the_visible_categories_in_litefins_order() {
     assert_eq!(listed(), [C::Display, C::Layout, C::Home, C::Details, C::Sidebar, C::Osd, C::Player, C::Subtitles, C::Controls,
         C::Plugins, C::Account, C::About]);
     for hidden in [C::Performance, C::Libraries] {
-        assert!(!listed().contains(&hidden), "{hidden:?} has no row yet and must not be listed");
+        assert!(!listed().contains(&hidden), "{hidden:?} has no row for this user and must not be listed");
     }
     // every listed row carries its category's icon pair
     let page = RootPage::new(EntryId(0), crate::stores::browse::DirectoryView::empty_for_test());
@@ -443,4 +443,154 @@ fn only_the_family_surface_owns_a_route_push() {
         }
     }
     assert!(offenders.is_empty(), "a screen owns a RoutePush: {offenders:#?}");
+}
+
+// ---------------------------------------------------------------------------------------------
+// admin-libraries slice: the administrator's Libraries category
+// ---------------------------------------------------------------------------------------------
+
+const ADMIN_SERVER: &str = "http://10.0.0.2:8096";
+const ADMIN_USER: &str = "eeee0000eeee0000eeee0000eeee0000";
+
+/// **Libraries is listed for a server administrator, right before About**, and for nobody else:
+/// not signed out, not for a signed-in user the server does not call one, and not once the server
+/// refused them (a 401 or 403 demotes the seat, and the root drops the row on its next tick).
+#[test]
+fn libraries_is_listed_for_an_administrator_alone_before_about() {
+    use crate::jf::seat::AdministratorForTest;
+    use SettingsCategory as C;
+    let _g = nj_base::testlock::serial();
+    {
+        let _sess = scratch_session("nav-structure-admin-out");
+        let _left = AdministratorForTest::seat_only(ADMIN_SERVER, ADMIN_USER, true);
+        let _nobody = crate::jf::preferences::LiveSignInForTest::nobody();
+        assert!(!listed().contains(&C::Libraries), "signed out, an administrator's seat left behind");
+    }
+    let _sess = multi_user_session("nav-structure-admin-in");
+    {
+        let _user = AdministratorForTest::new(ADMIN_SERVER, ADMIN_USER, false);
+        assert!(!listed().contains(&C::Libraries), "a signed-in user who is not an administrator");
+    }
+    let _admin = AdministratorForTest::new(ADMIN_SERVER, ADMIN_USER, true);
+    assert_eq!(listed(), [C::Display, C::Layout, C::Home, C::Details, C::Sidebar, C::Osd, C::Player, C::Subtitles,
+        C::Controls, C::Plugins, C::Account, C::Libraries, C::About]);
+    assert!(root_items().contains(&(cat_key(C::Libraries), SettingsPage::AdminLibraries)),
+        "the row opens the administrator's page, not a category page and not the Home library lists");
+    let mut root = RootPage::new(EntryId(0), crate::stores::browse::DirectoryView::empty_for_test());
+    crate::jf::seat::demote(ADMIN_SERVER, ADMIN_USER);
+    let mut out = Vec::new();
+    let mut present = nj_machine::present::Present::new();
+    let mut fx = Effects::new(&mut out, MachineId::Session, &mut present);
+    root.step(&ScreenEvent::Tick(Tick::default()), &cx(None), &mut fx);
+    let after: Vec<_> = (0..root.form.table.n_rows() as usize).filter_map(|i| root.form.id_at(i).copied()).collect();
+    assert!(!after.contains(&C::Libraries), "a refusal hides it from the root on screen: {after:?}");
+}
+
+#[test]
+fn every_root_nav_item_pushes_exactly_its_dest_as_an_administrator() {
+    let _g = nj_base::testlock::serial();
+    let _sess = multi_user_session("nav-structure-root-admin");
+    let _admin = crate::jf::seat::AdministratorForTest::new(ADMIN_SERVER, ADMIN_USER, true);
+    let items = root_items();
+    assert!(items.iter().any(|(_, d)| *d == SettingsPage::AdminLibraries), "{items:?}");
+    assert_every_nav_item_pushes_exactly_its_dest("root (administrator)", &items, &opened);
+}
+
+/// The administrator's page opened through the real surface, its list answered with two libraries.
+fn admin_opened() -> (Dispatcher<InnerHost>, SurfaceRig, EntryId) {
+    use crate::jf::admin::{AdminAnswer, AdminOp};
+    let (mut d, mut rig, id) = surface_opened(SettingsPage::AdminLibraries);
+    frame(&mut d, &mut rig, 32, vec![]);
+    let mut answered = 0;
+    for command in std::mem::take(&mut rig.preference_commands) {
+        let registry::PreferenceCmd::Admin { op: AdminOp::Libraries, reply } = command else { panic!("only the list is asked for") };
+        let library = |id: char, name: &str| crate::jf::preferences::Library { id: id.to_string().repeat(32), name: name.into(),
+            kind: Some("movies".into()) };
+        reply.send(Ok(AdminAnswer::Libraries(vec![library('a', "Films"), library('b', "Shows")]))).unwrap();
+        answered += 1;
+    }
+    assert_eq!(answered, 1, "the page asks for its list once");
+    frame(&mut d, &mut rig, 48, vec![]);
+    (d, rig, id)
+}
+
+/// Each library row of the administrator's page pushes exactly the refresh modes of its library.
+#[test]
+fn every_admin_library_row_pushes_its_refresh_modes() {
+    let _g = nj_base::testlock::serial();
+    let _sess = multi_user_session("nav-structure-admin-rows");
+    let _admin = crate::jf::seat::AdministratorForTest::new(ADMIN_SERVER, ADMIN_USER, true);
+    let items: Vec<(u32, SettingsPage)> = (0..2u8)
+        .map(|i| (super::super::admin_libraries::library_key(i), SettingsPage::AdminRefresh(i))).collect();
+    assert_every_nav_item_pushes_exactly_its_dest("admin libraries", &items, &admin_opened);
+}
+
+/// **Through the real focus engine, Scan All sends nothing until its question is answered yes, and
+/// then exactly one request**: OK opens the question seated on Cancel, OK there closes it with
+/// nothing sent, and only RIGHT then OK sends the scan.
+#[test]
+fn scan_all_is_sent_once_and_only_after_the_question_is_answered_yes() {
+    use crate::jf::admin::AdminOp;
+    let _g = nj_base::testlock::serial();
+    let _sess = multi_user_session("nav-structure-admin-scan");
+    let _admin = crate::jf::seat::AdministratorForTest::new(ADMIN_SERVER, ADMIN_USER, true);
+    let ok = |ms| {
+        let down = key(Key::Ok, tick(ms));
+        let mut up = down.clone();
+        if let InputKind::Key { edge, .. } = &mut up.kind { *edge = Edge::Up; }
+        vec![down, up]
+    };
+    let scans = |rig: &SurfaceRig| rig.preference_commands.iter()
+        .filter(|c| matches!(c, registry::PreferenceCmd::Admin { op: AdminOp::ScanAll, .. })).count();
+    let (mut d, mut rig, id) = admin_opened();
+    let mut ms = settle_frames(&mut d, &mut rig, 64);
+    assert_eq!(d.focus(), Some(FocusKey { entry: id, elem: 0 }), "the page opens on Scan All Libraries");
+    for confirm in [false, true] {
+        ms += 16;
+        frame(&mut d, &mut rig, ms, ok(ms));
+        for _ in 0..24 { ms += 16; frame(&mut d, &mut rig, ms, vec![]); }
+        assert_eq!(d.focus(), Some(FocusKey { entry: id, elem: registry::ALERT }), "the question opens on Cancel");
+        assert_eq!(scans(&rig), 0, "the question alone sends nothing");
+        if confirm {
+            ms += 16;
+            frame(&mut d, &mut rig, ms, vec![key(Key::Right, tick(ms))]);
+            assert_eq!(d.focus(), Some(FocusKey { entry: id, elem: registry::ALERT + 1 }));
+        }
+        ms += 16;
+        frame(&mut d, &mut rig, ms, ok(ms));
+        // the answer's press dip, then the question's fade out (an OK during it does nothing)
+        for _ in 0..120 { ms += 16; frame(&mut d, &mut rig, ms, vec![]); }
+        assert!(path(&d, id).contains("confirm=false"), "the answer closes the question: {}", path(&d, id));
+        assert_eq!(d.focus(), Some(FocusKey { entry: id, elem: 0 }), "focus goes back to Scan All Libraries");
+        assert_eq!(scans(&rig), usize::from(confirm), "confirm={confirm}");
+    }
+}
+
+/// **BACK, then a refusal while the page slides out, leaves Settings open.** The page on its way out
+/// still ticks through the reverse push, and a second Pop with only the root left would dismiss the
+/// whole surface. The same from the refresh modes, where the page under them leaves as well.
+#[test]
+fn a_refusal_while_a_page_slides_out_does_not_close_settings() {
+    let _g = nj_base::testlock::serial();
+    let _sess = multi_user_session("nav-structure-admin-leaving");
+    for picker in [false, true] {
+        let _admin = crate::jf::seat::AdministratorForTest::new(ADMIN_SERVER, ADMIN_USER, true);
+        let (mut d, mut rig, id) = admin_opened();
+        let mut ms = settle_frames(&mut d, &mut rig, 64);
+        if picker {
+            ms = walk_to(&mut d, &mut rig, ms, super::super::admin_libraries::library_key(0));
+            ms += 16;
+            frame(&mut d, &mut rig, ms, vec![key(Key::Ok, tick(ms))]);
+            for _ in 0..10 { ms = settle_frames(&mut d, &mut rig, ms); }
+            assert!(path(&d, id).contains(&segment(SettingsPage::AdminRefresh(0))), "{}", path(&d, id));
+        }
+        ms += 16;
+        frame(&mut d, &mut rig, ms, vec![key(Key::Back, tick(ms))]);
+        crate::jf::seat::demote(ADMIN_SERVER, ADMIN_USER);
+        for _ in 0..10 { ms = settle_frames(&mut d, &mut rig, ms); }
+        assert_eq!(d.nav.modals.top().map(|m| m.entry.id), Some(id), "picker={picker}: Settings stays open");
+        let now = path(&d, id);
+        assert!(!now.contains(&segment(SettingsPage::AdminLibraries)), "picker={picker}: back on the root: {now}");
+        assert!(now.contains(&segment(SettingsPage::Root)), "picker={picker}: {now}");
+    }
 }

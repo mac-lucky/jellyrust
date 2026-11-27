@@ -1,0 +1,27 @@
+{
+  "settings.admin_libraries.copy": "Manage server media libraries, trigger global library scans, and refresh metadata.",
+  "settings.admin_libraries.scan_all": "Scan All Libraries",
+  "settings.admin_libraries.scan_all.detail": "Trigger a scan across all media libraries to discover newly added files.",
+  "settings.admin_libraries.scan_all.action": "Scan All",
+  "settings.admin_libraries.section": "Media Libraries",
+  "settings.admin_libraries.count": {
+    "one": "{count} Library",
+    "many": "{count} Libraries",
+    "other": "{count} Libraries"
+  },
+  "settings.admin_libraries.refresh": "Refresh",
+  "settings.admin_libraries.type_fallback": "Library",
+  "settings.admin_libraries.loading": "Loading libraries...",
+  "settings.admin_libraries.empty": "No media libraries found.",
+  "settings.admin_libraries.load_failed": "Error loading media libraries.",
+  "settings.admin_libraries.scan_question": "Scan all libraries?",
+  "settings.admin_libraries.scan_question.body": "The server looks through every library for new and changed files. A large library can take a while.",
+  "settings.admin_libraries.scan_queued": "Library scan queued for all libraries.",
+  "settings.admin_libraries.scan_failed": "Failed to trigger library scan.",
+  "settings.admin_libraries.refresh_queued": "Refresh queued for {library}",
+  "settings.admin_libraries.refresh_failed": "Refresh failed for {library}",
+  "settings.admin_libraries.mode_copy": "Refresh mode. Choosing one starts it on the server.",
+  "settings.admin_libraries.mode.scan": "Scan for new and updated files",
+  "settings.admin_libraries.mode.missing": "Search for missing metadata",
+  "settings.admin_libraries.mode.replace": "Replace all metadata"
+}

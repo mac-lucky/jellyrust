@@ -1,0 +1,98 @@
+{
+  "settings.admin_libraries.copy": {
+    "value": "Manage server media libraries, trigger global library scans, and refresh metadata.",
+    "description": "Settings > Libraries (server administrators only): the page's subtitle under its title; at most two lines."
+  },
+  "settings.admin_libraries.scan_all": {
+    "value": "Scan All Libraries",
+    "description": "Settings > Libraries: the row that scans every library on the server."
+  },
+  "settings.admin_libraries.scan_all.detail": {
+    "value": "Trigger a scan across all media libraries to discover newly added files.",
+    "description": "Settings > Libraries: the description under Scan All Libraries; one line."
+  },
+  "settings.admin_libraries.scan_all.action": {
+    "value": "Scan All",
+    "description": "Settings > Libraries: the action word at the end of the Scan All Libraries row, and the confirming answer of its question. Short: it is drawn on a button."
+  },
+  "settings.admin_libraries.section": {
+    "value": "Media Libraries",
+    "description": "Settings > Libraries: the header over the list of the server's libraries."
+  },
+  "settings.admin_libraries.count": {
+    "value": {
+      "one": "{count} Library",
+      "other": "{count} Libraries"
+    },
+    "description": "Settings > Libraries: how many libraries the server lists, at the right of the Media Libraries header.",
+    "args": {
+      "count": "i64"
+    }
+  },
+  "settings.admin_libraries.refresh": {
+    "value": "Refresh",
+    "description": "Settings > Libraries: the action word at the end of each library's row; it opens the refresh modes."
+  },
+  "settings.admin_libraries.type_fallback": {
+    "value": "Library",
+    "description": "Settings > Libraries: under a library's name when the server gives it no type (movies, tvshows and the like are shown as the server names them)."
+  },
+  "settings.admin_libraries.loading": {
+    "value": "Loading libraries...",
+    "description": "Settings > Libraries: under the Media Libraries header while the list loads."
+  },
+  "settings.admin_libraries.empty": {
+    "value": "No media libraries found.",
+    "description": "Settings > Libraries: under the Media Libraries header when the server lists no library."
+  },
+  "settings.admin_libraries.load_failed": {
+    "value": "Error loading media libraries.",
+    "description": "Settings > Libraries: under the Media Libraries header when the list could not be loaded; a Retry row follows."
+  },
+  "settings.admin_libraries.scan_question": {
+    "value": "Scan all libraries?",
+    "description": "Settings > Libraries: the question asked before a scan of every library starts."
+  },
+  "settings.admin_libraries.scan_question.body": {
+    "value": "The server looks through every library for new and changed files. A large library can take a while.",
+    "description": "Settings > Libraries: the text under the Scan all libraries question."
+  },
+  "settings.admin_libraries.scan_queued": {
+    "value": "Library scan queued for all libraries.",
+    "description": "Settings > Libraries: under the page title once the server took the scan of every library."
+  },
+  "settings.admin_libraries.scan_failed": {
+    "value": "Failed to trigger library scan.",
+    "description": "Settings > Libraries: under the page title when the server did not take the scan of every library."
+  },
+  "settings.admin_libraries.refresh_queued": {
+    "value": "Refresh queued for {library}",
+    "description": "Settings > Libraries: under the page title once the server took one library's refresh; library is the library's name on the server.",
+    "args": {
+      "library": "str"
+    }
+  },
+  "settings.admin_libraries.refresh_failed": {
+    "value": "Refresh failed for {library}",
+    "description": "Settings > Libraries: under the page title when the server did not take one library's refresh; library is the library's name on the server.",
+    "args": {
+      "library": "str"
+    }
+  },
+  "settings.admin_libraries.mode_copy": {
+    "value": "Refresh mode. Choosing one starts it on the server.",
+    "description": "Settings > Libraries > a library: the subtitle of the page that lists the refresh modes, under the library's name; at most two lines."
+  },
+  "settings.admin_libraries.mode.scan": {
+    "value": "Scan for new and updated files",
+    "description": "Settings > Libraries > a library: the refresh mode that only looks for new and changed files."
+  },
+  "settings.admin_libraries.mode.missing": {
+    "value": "Search for missing metadata",
+    "description": "Settings > Libraries > a library: the refresh mode that fills in metadata the library lacks."
+  },
+  "settings.admin_libraries.mode.replace": {
+    "value": "Replace all metadata",
+    "description": "Settings > Libraries > a library: the refresh mode that downloads all metadata and images again, replacing what the library has."
+  }
+}

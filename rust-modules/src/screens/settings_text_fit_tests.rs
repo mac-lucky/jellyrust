@@ -67,7 +67,7 @@ fn overflowing_pages(tag: &str, inputs: &CategoryInputs, out: &mut Vec<String>) 
     let mut root = FormTable::<SettingsCategory, (), SettingsPage>::new(super::super::registry::BAND);
     root.table.compact = false;
     root.table.set_style(ROOT_STYLE);
-    root.set(root_form(&listed_categories(inputs)), None);
+    root.set(root_form(&listed_categories(inputs, false)), None);
     overflowing(&format!("{tag} root"), &root.table, out);
 }
 

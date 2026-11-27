@@ -15,9 +15,11 @@
 //! * `api` / `playback` — the operations; [`person`] — a person's own record (the biography).
 //! * [`favorites`] — the Favorites page's lists and the rail's Random pick.
 //! * [`address`] / [`store`] — what a typed server address can mean, and the kept sign-in.
+//! * [`admin`]: a server administrator's library scan and refreshes (Settings > Libraries).
 #![allow(dead_code)]
 
 pub mod address;
+pub(crate) mod admin;
 mod api;
 pub mod auth;
 pub mod blurhash;

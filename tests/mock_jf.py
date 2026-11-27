@@ -99,6 +99,32 @@ CONFIG = {
 # changed only the field it was about (compare one with the CONFIG before it).
 POSTED = []
 
+# admin-libraries slice: whether the user administers the server (`Policy.IsAdministrator` on
+# /Users/Me and the sign-in). On by default: a server's first user, the one its setup wizard
+# creates, is its administrator, and the mock's one user stands for that household account, so
+# Settings shows the admin Libraries category as the household sees it. `--no-admin` serves a
+# plain user, whom the server refuses both library refreshes (403) as Jellyfin does.
+ADMIN = True
+# Every POST /Library/Refresh and POST /Items/{id}/Refresh, oldest first: its path, its raw query
+# and the status answered, so a test (or a simulator run's mock.log) can read back what was asked.
+REFRESHED = []
+
+
+def policy() -> dict:
+    """The user's `UserPolicy`, as much of it as the app reads."""
+    return {"IsAdministrator": ADMIN, "IsDisabled": False, "EnableMediaPlayback": True}
+
+
+def library_refresh(path: str, query: str):
+    """The status for a library refresh POST (None for any other path), recorded in REFRESHED."""
+    segs = path.split("/")[1:]
+    if not (segs == ["Library", "Refresh"] or (len(segs) == 3 and segs[0] == "Items" and segs[2] == "Refresh")):
+        return None
+    status = 204 if ADMIN else 403
+    REFRESHED.append({"path": path, "query": query, "status": status})
+    print(f"mock_jf: library refresh: POST {path}{'?' + query if query else ''} -> {status}", flush=True)
+    return status
+
 
 def user_views(views, q):
     """`/UserViews` as `UserViewManager` answers it: MyMediaExcludes left out unless includeHidden,
@@ -699,7 +725,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(200, b"{}")
             return True
         if path == "/Users/Me":
-            self._send(200, json_bytes({"Id": USER_ID, "Name": "Demo", "ServerId": SERVER_ID, "Configuration": CONFIG}))
+            self._send(200, json_bytes({"Id": USER_ID, "Name": "Demo", "ServerId": SERVER_ID, "Configuration": CONFIG,
+                                        "Policy": policy()}))
             return True
         media = DEMO.media_file(segs[1]) if segs[:1] == ["Videos"] and len(segs) == 3 else None
         if media and segs[2].startswith("stream"):
@@ -721,7 +748,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/Users/Me":
             return self._send(200, json_bytes({
                 "Id": USER_ID, "Name": "suser0001", "ServerId": SERVER_ID,
-                "Configuration": CONFIG,
+                "Configuration": CONFIG, "Policy": policy(),
             }))
         if path == "/Localization/Cultures":
             return self._send(200, json_bytes(CULTURES))
@@ -763,6 +790,9 @@ class Handler(BaseHTTPRequestHandler):
         length = int(self.headers.get("Content-Length", "0") or 0)
         body = self.rfile.read(length) if length else b""
         path = urlparse(self.path).path.rstrip("/") or "/"
+        refresh = library_refresh(path, urlparse(self.path).query)
+        if refresh is not None:
+            return self._send(refresh, b"" if refresh == 204 else b"{}")
         if self._demo("POST", path):
             return
         if path == "/Users/Configuration":
@@ -776,7 +806,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/Users/AuthenticateByName":
             return self._send(200, json_bytes({
                 "AccessToken": TOKEN,
-                "User": {"Id": USER_ID, "Name": "suser0001"},
+                "User": {"Id": USER_ID, "Name": "suser0001", "Policy": policy()},
                 "SessionInfo": {"Id": "sess1"},
             }))
         if path == "/QuickConnect/Initiate":
@@ -840,7 +870,11 @@ def main():
                    help="with --demo: give films an IMDb id and series a TMDB id that tests/mock_mdblist.py answers for")
     p.add_argument("--config", default="{}",
                    help='a JSON object merged into the user\'s configuration, e.g. \'{"DisplayMissingEpisodes": true}\'')
+    p.add_argument("--no-admin", action="store_true",
+                   help="serve a user who does not administer the server (refused the library refreshes)")
     args = p.parse_args()
+    global ADMIN
+    ADMIN = not args.no_admin
     CONFIG.update(json.loads(args.config))
     global PROVIDER_IDS
     PROVIDER_IDS = args.provider_ids

@@ -279,6 +279,7 @@ impl<'a> Jf<'a> {
             return None;
         }
         let id = me.id.clone();
+        let admin = me.policy.is_administrator;
         seat::update(self.c.origin(), |s| {
             s.user_id = me.id;
             if s.user_name.is_empty() {
@@ -288,6 +289,8 @@ impl<'a> Jf<'a> {
                 s.server_id = me.server_id;
             }
         });
+        // through the bit's own writer, which tells a page listing the admin category
+        seat::set_administrator(self.c.origin(), &id, admin);
         Some(id)
     }
 
@@ -675,6 +678,10 @@ impl<'a> Jf<'a> {
             (self.get::<QueryResult<BaseItemDto>>(&Q::new("/UserViews").s("userId", &uid).build()), me.finish())
         });
         let views = views?;
+        // Every Home load reads the user again: whether they administer the server rides along.
+        if let Some(me) = &me {
+            seat::note_policy(self.c.origin(), me);
+        }
         // The server applies `LatestItemsExcludes` only to an unscoped `/Items/Latest`; these are
         // per library, so the client skips the hidden ones, as jellyfin-web does.
         let hidden: Vec<String> = me.map(|u| u.configuration.latest_items_excludes.iter().map(|id| ids::normalize(id)).collect())
@@ -1274,6 +1281,22 @@ mod tests {
     /// The value of query parameter `key` in `path`, still percent-encoded.
     pub(crate) fn param<'p>(path: &'p str, key: &str) -> Option<&'p str> {
         path.split(['?', '&']).find_map(|kv| kv.strip_prefix(key)?.strip_prefix('='))
+    }
+
+    /// The `/Users/Me` that teaches a seat its user also says whether they administer the server,
+    /// and a page listing the admin category hears of it (`seat::revision` moves).
+    #[test]
+    fn learning_the_user_learns_whether_they_administer_the_server() {
+        let _g = nj_base::testlock::serial();
+        let fake = Fake::new("user-admin", |path| match path {
+            "/Users/Me" => (200, serde_json::json!({"Id": genre_guid(99), "Policy": {"IsAdministrator": true}})),
+            _ => (404, serde_json::json!({})),
+        });
+        super::super::seat::update(fake.client.origin(), |s| s.user_id.clear());
+        let before = super::super::seat::revision();
+        assert_eq!(fake.jf().user_id(), Some(genre_guid(99)));
+        assert!(super::super::seat::get(fake.client.origin()).is_some_and(|s| s.is_administrator));
+        assert_ne!(super::super::seat::revision(), before, "the administrator's bit moved the revision");
     }
 
     /// Next Up leaves out a series last watched more than a year ago, as Litefin and jellyfin-web

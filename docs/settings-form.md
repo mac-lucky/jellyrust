@@ -152,7 +152,11 @@ The Settings root is Litefin's category list (`docs/litefin-look.md` 9): `Settin
 (`screens/family.rs`) in Litefin's order, each a `Nav` row with its icon pair (`Row::icon`) onto
 `SettingsPage::Category(c)`. The root lists a category only while its page has a row to show
 (`listed_categories` builds each page's form and asks), so a category nobody has given a row yet
-stays hidden with no edit to the root.
+stays hidden with no edit to the root. Libraries is the exception: its row opens its own page,
+`SettingsPage::AdminLibraries` (`SettingsCategory::page`, `screens/admin_libraries.rs`: Scan All
+Libraries behind a question, and one Refresh per library onto `SettingsPage::AdminRefresh`, the
+picker of the three refresh modes), and the root lists it only while `jf::seat::administrator`
+says `/Users/Me` named the signed-in user a server administrator.
 
 - Playback and Subtitles mount `screens::preferences::PreferencesPage` (the local fields first,
   then the Jellyfin user's once the account answers, only while one is signed in); every other
@@ -183,5 +187,6 @@ stays hidden with no edit to the root.
   value a release accepted, `cat-<category>` for each category, `picker-<key>` for a UI
   preference's picker, `libraries-order|my-media|latest|grouped` for Home's library lists and
   `picker-library-position` (the first view's place), `picker-hide-played-in-latest` and
-  `picker-display-missing-episodes` for the account pickers, and BACK from it returns along that
-  chain to the row each page was opened from.
+  `picker-display-missing-episodes` for the account pickers, `admin-refresh` for the first
+  library's refresh modes (`cat-libraries` opens the administrator's page itself), and BACK from
+  it returns along that chain to the row each page was opened from.

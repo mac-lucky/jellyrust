@@ -232,8 +232,8 @@ nj_base::devtrig::latched_flag! {
 /// account, recorded the way a real sign-in records it (`app::jf_login::adopt`: the seat, and the
 /// active roster entry), so Settings shows the rows a signed-in user has and loads them from the
 /// server (`tools/litefin-shot.sh` arms it against `tests/mock_jf.py`). The user is whoever the
-/// server's `/Users/Me` names for the token, asked once here; nothing is recorded when it does not
-/// answer. Memory only: the live roster then holds this account alone, so nothing this run does
+/// server's `/Users/Me` names for the token, asked once here, with whether it calls them an
+/// administrator (Settings > Libraries); nothing is recorded when it does not answer. Memory only: the live roster then holds this account alone, so nothing this run does
 /// writes a roster (`jf::store::set_memory_only`; a sign-out or a plaintext answer would otherwise
 /// replace the kept sign-ins with it), and a boot without the trigger is as before. Absent in
 /// shipping builds.
@@ -252,7 +252,7 @@ pub(crate) fn record_jf_account(origin: &crate::catalog::Origin, token: &str, cl
         server_name: String::new(), server_version: String::new(), device_user: String::new(),
     };
     crate::jf::store::set_memory_only(true);
-    crate::jf::seat::register_with(origin, signed_in.seat());
+    crate::jf::seat::register_with(origin, crate::jf::seat::Seat { is_administrator: me.policy.is_administrator, ..signed_in.seat() });
     crate::jf::store::set_live(Some(crate::jf::store::Stored::new(origin, &signed_in)));
     nj_base::eventlog::log("jfaccount: the injected Jellyfin token is the signed-in account");
 }

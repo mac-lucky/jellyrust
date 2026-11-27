@@ -475,6 +475,8 @@ fn mount_page(
         SettingsPage::Libraries(list) => Box::new(super::preferences::LibraryPage::new(entry, list)),
         SettingsPage::Seerr => Box::new(super::seerr::SeerrPage::new(entry)),
         SettingsPage::MdbList => Box::new(super::mdblist::MdbListPage::new(entry)),
+        SettingsPage::AdminLibraries => Box::new(super::admin_libraries::AdminLibrariesPage::new(entry)),
+        SettingsPage::AdminRefresh(i) => Box::new(super::admin_libraries::RefreshPage::new(entry, i)),
     }
 }
 
@@ -533,6 +535,11 @@ fn mount_page(
 ///  * `MdbListPage` (Plugins > MDBList) -> its `State`: the selected row's key, the switch, the
 ///    key's LENGTH (never its text), the hero switch, the draft's length and caret, and where the
 ///    connection check stands.
+///  * `AdminLibrariesPage` (the administrator's Libraries) -> its `State`: the selected row's key,
+///    where the list's load stands and each library's id, the command in flight, the last outcome
+///    shown and whether the Scan All question is up (and on which answer).
+///  * `RefreshPage` (one library's refresh modes) -> its `State`: which library, the selected
+///    mode's key.
 ///
 /// The `DocumentPage` bullet is why this doc used to be worth distrusting and is worth reading now. It
 /// said the finer half "rides in through each body's own `state().hash()`" and stopped there,
@@ -1025,6 +1032,8 @@ pub(crate) struct RootPage {
     session_snapshot: std::sync::Arc<crate::catalog::session::Session>,
     /// `plex::grant::revision` as last read: an offer or an answer can list or hide Account.
     grant_seen: u64,
+    /// `jf::seat::revision` as last read: the administrator's word lists or hides Libraries.
+    admin_seen: u64,
     /// A page is pushed over the root (`ScreenEvent::Cover` .. `Uncover`): the list then marks the
     /// category that page belongs to as ACTIVE and the content panel is that page's.
     covered: bool,
@@ -1047,9 +1056,10 @@ impl LogicalState for RootState {
 }
 
 /// The categories the root lists for `inputs`: each one whose page would show a row. Playback and
-/// Subtitles always list their local fields.
-fn listed_categories(inputs: &CategoryInputs) -> Vec<SettingsCategory> {
+/// Subtitles always list their local fields; Libraries is listed for a server `administrator` only.
+fn listed_categories(inputs: &CategoryInputs, administrator: bool) -> Vec<SettingsCategory> {
     SettingsCategory::ALL.into_iter().filter(|&c| super::preferences::Kind::of(c).is_some()
+        || (c == SettingsCategory::Libraries && administrator)
         || category_form(c, inputs).slots().iter().any(Option::is_some)).collect()
 }
 
@@ -1059,7 +1069,7 @@ fn listed_categories(inputs: &CategoryInputs) -> Vec<SettingsCategory> {
 fn root_form(listed: &[SettingsCategory]) -> Form<SettingsCategory, (), SettingsPage> {
     let section = listed.iter().fold(FormSection::new(""), |section, &c| {
         let (idle, lit) = c.icon();
-        section.item(c, RowKind::Nav(SettingsPage::Category(c)), (),
+        section.item(c, RowKind::Nav(c.page()), (),
             Row::new(c.title()).detail(c.detail()).icon(idle, lit))
     });
     Form::new().section(section)
@@ -1073,6 +1083,7 @@ impl RootPage {
             session_watch: Default::default(),
             session_snapshot: Default::default(),
             grant_seen: crate::catalog::grant::revision(),
+            admin_seen: crate::jf::seat::revision(),
             covered: false,
             state: RootState { sel: RowKey(0), listed: 0 },
         };
@@ -1087,7 +1098,7 @@ impl RootPage {
             self.session_snapshot = snapshot;
         }
         let inputs = category_inputs(&self.session_snapshot, directory, &mut Pending::default(), UI_PREF_ROWS);
-        let listed = listed_categories(&inputs);
+        let listed = listed_categories(&inputs, crate::jf::seat::administrator());
         self.state.listed = listed.iter().fold(0, |bits, &c| bits | 1 << c as u32);
         let keep = self.form.selected_id().copied();
         self.form.table.compact = false;
@@ -1138,6 +1149,11 @@ impl Machine<InnerHost> for RootPage {
                 let revision = crate::catalog::grant::revision();
                 if revision != self.grant_seen {
                     self.grant_seen = revision;
+                    landed = true;
+                }
+                let admin = crate::jf::seat::revision();
+                if admin != self.admin_seen {
+                    self.admin_seen = admin;
                     landed = true;
                 }
                 if landed {
@@ -1338,6 +1354,8 @@ fn opener_key(page: SettingsPage) -> Option<u32> {
         SettingsPage::Libraries(list) => ACCOUNT_KEY_BASE + 100 + list as u32,
         SettingsPage::Seerr => RowId::Seerr.key().0,
         SettingsPage::MdbList => RowId::MdbList.key().0,
+        SettingsPage::AdminLibraries => SettingsCategory::Libraries.key().0,
+        SettingsPage::AdminRefresh(i) => super::admin_libraries::library_key(i),
     })
 }
 

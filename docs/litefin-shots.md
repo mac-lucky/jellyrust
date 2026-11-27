@@ -32,6 +32,9 @@ tools/litefin-shot.sh /tmp/shots/no-hero.png uiprefs=hero_carousel=0   # any UI_
 tools/litefin-shot.sh /tmp/shots/home-settings.png settings=cat-home      # the account rows, from the mock
 tools/litefin-shot.sh /tmp/shots/order.png settings=libraries-order       # my-media, latest, grouped
 tools/litefin-shot.sh /tmp/shots/place.png settings=picker-library-position   # the first view's place
+tools/litefin-shot.sh /tmp/shots/admin.png settings=cat-libraries       # an administrator's Libraries page
+tools/litefin-shot.sh /tmp/shots/refresh.png settings=admin-refresh     # the first library's refresh modes
+MOCK_JF_ARGS=--no-admin tools/litefin-shot.sh /tmp/shots/plain.png settings=root   # not an administrator: no Libraries
 tools/litefin-shot.sh /tmp/shots/player.png play=102 simvideo clocksink autopause=at=446020
 tools/litefin-shot.sh /tmp/shots/menu.png play=102 simvideo clocksink autopause=at=446020 menu=0   # 1 = Subtitles
 tools/litefin-shot.sh /tmp/shots/skip.png play=2011002 simvideo clocksink autopause=at=10000
@@ -93,6 +96,15 @@ account, loaded from and written to the mock's configuration. A shot that writes
 OK) changes the mock's `CONFIG` for that run only. Without `jfaccount` (a hand-armed instance
 root) the session reads as signed out to Settings.
 
+Administrator: the trigger also keeps what that `/Users/Me` says of `Policy.IsAdministrator`, and
+the mock's user administers the server by default (a server's first user, the one its setup
+wizard creates, is its administrator), so Settings lists Libraries before About. `MOCK_JF_ARGS=--no-admin`
+starts the mock with a plain user: no Libraries, and `settings=cat-libraries` leaves the page at
+once having asked nothing. Every `POST /Library/Refresh` and `POST /Items/{id}/Refresh` the mock
+receives is kept in `REFRESHED` (path, raw query, status; a plain user's is refused with 403, as
+Jellyfin does) and logged as `mock_jf: library refresh: POST <path>?<query> -> <status>`, which
+`KEEP=1` leaves in the instance root's `mock.log`.
+
 Seerr: Settings > Plugins > Seerr (`settings=seerr`; `settings=cat-plugins` is its category)
 talks to `tests/mock_seerr.py`, which the harness does not start. Start it on a free port and arm
 its address and placeholder key; the page tests the connection on opening, and the mock links its
@@ -120,7 +132,8 @@ MOCK_JF_ARGS=--provider-ids tools/litefin-shot.sh /tmp/shots/mdb-detail.png deta
 (`dev::scenarios::arm_mdblist`); without `mdblist=` the run would dial MDBList itself.
 
 Knobs: `SHOT_QUIET_S` (2), `SHOT_AFTER_S` (4, earliest capture), `SHOT_TIMEOUT_S` (180),
-`KEEP=1` keeps the instance root (events log, `mock.log`, `sim.out`). `NJ_LOCALE` passes through.
+`KEEP=1` keeps the instance root (events log, `mock.log`, `sim.out`), `MOCK_JF_ARGS` adds options to
+the mock (`--no-admin`, `--provider-ids`). `NJ_LOCALE` passes through.
 
 Traps:
 
@@ -164,7 +177,7 @@ fitted inside `maxWidth`/`maxHeight` (never upscaled; `format=Png` honoured), pe
 BoxSet composites, and library and genre tiles (a library's newest arrival's backdrop, a genre's
 first film's). `/Videos/{id}/stream`
 serves the Sintel file and the stand-in episodes with Range support. Sign-in, `/Users/Me` (user
-"Demo"), configuration, cultures and playback reports are the synthetic mock's. The configuration
+"Demo", an administrator unless `--no-admin`), configuration, cultures and playback reports are the synthetic mock's. The configuration
 applies as the server applies it: `/UserViews` follows `OrderedViews` and leaves out
 `MyMediaExcludes` (unless `includeHidden=true`), `/UserViews/GroupingOptions` lists the groupable
 libraries (grouping itself is not emulated), `/Items/Latest` follows `IsPlayed`, else

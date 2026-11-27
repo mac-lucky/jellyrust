@@ -45,5 +45,7 @@ pub(crate) mod root_back;
 pub(crate) mod seerr;
 /// mdblist slice: Settings > Plugins > MDBList, the ratings connection.
 pub(crate) mod mdblist;
+/// Settings > Libraries: a server administrator's library scan and refreshes (admin-libraries slice).
+pub(crate) mod admin_libraries;
 /// The local UI preferences as Settings rows (`catalog::session::ui_prefs` has the recipe).
 pub(crate) mod ui_pref_rows;

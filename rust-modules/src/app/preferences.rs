@@ -90,6 +90,18 @@ pub(super) fn execute(command: PreferenceCmd) {
         PreferenceCmd::SubtitlePosition { position, reply } => {
             crate::route::select_subtitle_position(position, Some(reply))
         }
+        PreferenceCmd::Admin { op, reply } => {
+            let Some(request) = PreferenceRequest::capture() else {
+                let _ = reply.send(Err(PreferenceError::Unavailable));
+                nj_machine::idle::invalidate();
+                return;
+            };
+            // a refusal has demoted the seat (`jf::admin::run`) before the page hears of it
+            nj_base::task::spawn_small("library admin", move || {
+                let _ = reply.send(crate::jf::admin::run(&request, op));
+                nj_machine::idle::invalidate();
+            });
+        }
         PreferenceCmd::Ui { key, value, reply } => {
             // An unknown key (a row a newer table had) writes nothing and reports a failure.
             let Some(row) = crate::screens::ui_pref_rows::row(key) else {

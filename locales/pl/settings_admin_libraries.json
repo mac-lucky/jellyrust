@@ -1,0 +1,28 @@
+{
+  "settings.admin_libraries.copy": "Zarz\u0105dzaj bibliotekami multimedi\u00f3w na serwerze, skanuj wszystkie biblioteki i od\u015bwie\u017caj metadane.",
+  "settings.admin_libraries.scan_all": "Skanuj wszystkie biblioteki",
+  "settings.admin_libraries.scan_all.detail": "Przeszukaj wszystkie biblioteki multimedi\u00f3w, aby znale\u017a\u0107 nowo dodane pliki.",
+  "settings.admin_libraries.scan_all.action": "Skanuj",
+  "settings.admin_libraries.section": "Biblioteki multimedi\u00f3w",
+  "settings.admin_libraries.count": {
+    "one": "{count} biblioteka",
+    "few": "{count} biblioteki",
+    "many": "{count} bibliotek",
+    "other": "{count} biblioteki"
+  },
+  "settings.admin_libraries.refresh": "Od\u015bwie\u017c",
+  "settings.admin_libraries.type_fallback": "Biblioteka",
+  "settings.admin_libraries.loading": "Wczytywanie bibliotek...",
+  "settings.admin_libraries.empty": "Nie znaleziono bibliotek multimedi\u00f3w.",
+  "settings.admin_libraries.load_failed": "B\u0142\u0105d wczytywania bibliotek multimedi\u00f3w.",
+  "settings.admin_libraries.scan_question": "Skanowa\u0107 wszystkie biblioteki?",
+  "settings.admin_libraries.scan_question.body": "Serwer przejrzy ka\u017cd\u0105 bibliotek\u0119 w poszukiwaniu nowych i zmienionych plik\u00f3w. Du\u017ca biblioteka mo\u017ce to potrwa\u0107.",
+  "settings.admin_libraries.scan_queued": "Zlecono skanowanie wszystkich bibliotek.",
+  "settings.admin_libraries.scan_failed": "Nie uda\u0142o si\u0119 uruchomi\u0107 skanowania bibliotek.",
+  "settings.admin_libraries.refresh_queued": "Zlecono od\u015bwie\u017cenie: {library}",
+  "settings.admin_libraries.refresh_failed": "Od\u015bwie\u017canie nie powiod\u0142o si\u0119: {library}",
+  "settings.admin_libraries.mode_copy": "Tryb od\u015bwie\u017cania. Wybranie trybu uruchamia go na serwerze.",
+  "settings.admin_libraries.mode.scan": "Szukaj nowych i zmienionych plik\u00f3w",
+  "settings.admin_libraries.mode.missing": "Szukaj brakuj\u0105cych metadanych",
+  "settings.admin_libraries.mode.replace": "Zast\u0105p wszystkie metadane"
+}

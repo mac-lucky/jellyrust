@@ -149,6 +149,15 @@ impl SettingsCategory {
         }
     }
 
+    /// The page the root's row for the category opens: its own page for the administrator's
+    /// Libraries, the shared category page for every other.
+    pub(crate) fn page(self) -> SettingsPage {
+        match self {
+            Self::Libraries => SettingsPage::AdminLibraries,
+            c => SettingsPage::Category(c),
+        }
+    }
+
     /// Litefin's mark for the category (`src/utils/Icons.js` `settingsIcons`): the outline idle,
     /// the filled cut while the category is focused or open.
     pub(crate) fn icon(self) -> (crate::ui::icons::Icon, crate::ui::icons::Icon) {
@@ -204,6 +213,12 @@ pub(crate) enum SettingsPage {
     Seerr,
     /// mdblist slice: the MDBList connection (`screens::mdblist`), pushed from the Plugins page.
     MdbList,
+    // admin-libraries slice
+    /// The administrator's Libraries category (`screens::admin_libraries`): Scan All Libraries and
+    /// one Refresh per library. Not [`SettingsPage::Libraries`], the Home page's library lists.
+    AdminLibraries,
+    /// The refresh mode picker of the library at this position of the Libraries page's list.
+    AdminRefresh(u8),
 }
 
 /// Which list a [`SettingsPage::Libraries`] page edits. The number is hashed: append only.
@@ -273,6 +288,8 @@ impl SettingsPage {
             SettingsPage::Libraries(_) => SettingsPage::Category(C::Home),
             SettingsPage::Seerr => SettingsPage::Category(C::Plugins),
             SettingsPage::MdbList => SettingsPage::Category(C::Plugins),
+            SettingsPage::AdminLibraries => SettingsPage::Root,
+            SettingsPage::AdminRefresh(_) => SettingsPage::AdminLibraries,
         })
     }
 
@@ -280,6 +297,7 @@ impl SettingsPage {
     pub(crate) fn category(self) -> Option<SettingsCategory> {
         match self {
             SettingsPage::Category(c) => Some(c),
+            SettingsPage::AdminLibraries => Some(SettingsCategory::Libraries),
             page => page.parent()?.category(),
         }
     }
@@ -324,9 +342,10 @@ impl SettingsPage {
             "picker-display-missing-episodes" => SettingsPage::Picker(PickerKind::DisplayMissingEpisodes),
             "seerr" => SettingsPage::Seerr,
             "mdblist" => SettingsPage::MdbList,
+            "admin-refresh" => SettingsPage::AdminRefresh(0),
             other => {
                 if let Some(word) = other.strip_prefix("cat-") {
-                    return C::ALL.into_iter().find(|c| c.word() == word).map(SettingsPage::Category);
+                    return C::ALL.into_iter().find(|c| c.word() == word).map(C::page);
                 }
                 // `picker-<key>` for every local UI preference's choice list, `_` spelt `-`
                 let key = other.strip_prefix("picker-")?;
@@ -403,6 +422,8 @@ impl ScreenArg for SettingsPage {
             SettingsPage::Libraries(_) => 115,
             SettingsPage::Seerr => 116,
             SettingsPage::MdbList => 117,
+            SettingsPage::AdminLibraries => 118,
+            SettingsPage::AdminRefresh(_) => 119,
         })
     }
     fn title(&self) -> Option<&str> {
@@ -439,8 +460,9 @@ impl LogicalState for SettingsPage {
             | SettingsPage::About
             | SettingsPage::RootBack
             | SettingsPage::Seerr
-            | SettingsPage::MdbList => 0,
-            SettingsPage::Document(i) => *i,
+            | SettingsPage::MdbList
+            | SettingsPage::AdminLibraries => 0,
+            SettingsPage::Document(i) | SettingsPage::AdminRefresh(i) => *i,
             SettingsPage::Picker(kind) => kind.code(),
             SettingsPage::Category(c) => *c as u8,
             SettingsPage::Libraries(list) => *list as u8,
@@ -468,8 +490,10 @@ impl LogicalState for SettingsPage {
             SettingsPage::Libraries(_) => "libraries",
             SettingsPage::Seerr => "seerr",
             SettingsPage::MdbList => "mdblist",
+            SettingsPage::AdminLibraries => "admin-libraries",
+            SettingsPage::AdminRefresh(_) => "admin-refresh",
         });
-        if let SettingsPage::Document(i) = self {
+        if let SettingsPage::Document(i) | SettingsPage::AdminRefresh(i) = self {
             out.push_str(&format!("[{i}]"));
         }
         match self {
@@ -640,6 +664,8 @@ mod tests {
             SettingsPage::Libraries(LibraryList::Order),
             SettingsPage::Seerr,
             SettingsPage::MdbList,
+            SettingsPage::AdminLibraries,
+            SettingsPage::AdminRefresh(0),
         ];
         let mut ids: Vec<u32> = pages.iter().map(|p| crate::ui::screen::ScreenArg::id(p).0).collect();
         ids.sort_unstable();
@@ -720,6 +746,18 @@ mod category_tests {
         assert_eq!(SettingsPage::MdbList.boot_trail(), [SettingsPage::Root, SettingsPage::Category(C::Plugins), SettingsPage::MdbList]);
         assert_eq!(SettingsPage::boot_target("mdblist"), Some(SettingsPage::MdbList));
         assert_eq!(SettingsPage::boot_target("cat-plugins"), Some(SettingsPage::Category(C::Plugins)));
+        // admin-libraries slice: the administrator's Libraries is the root's door itself, and is
+        // not the Home page's library lists
+        assert_eq!(SettingsPage::boot_target("cat-libraries"), Some(SettingsPage::AdminLibraries));
+        assert_eq!(SettingsPage::boot_target("admin-refresh"), Some(SettingsPage::AdminRefresh(0)));
+        assert_eq!(C::Libraries.page(), SettingsPage::AdminLibraries);
+        assert_eq!(SettingsPage::AdminRefresh(1).boot_trail(),
+            [SettingsPage::Root, SettingsPage::AdminLibraries, SettingsPage::AdminRefresh(1)]);
+        assert_eq!(SettingsPage::AdminRefresh(1).category(), Some(C::Libraries));
+        assert_eq!(SettingsPage::Libraries(LibraryList::Order).category(), Some(C::Home));
+        let hash = |p: SettingsPage| nj_machine::machine::LogicalState::hash(&p);
+        assert_ne!(hash(SettingsPage::AdminRefresh(0)), hash(SettingsPage::AdminRefresh(1)));
+        assert_ne!(hash(SettingsPage::AdminLibraries), hash(SettingsPage::Category(C::Libraries)));
     }
 
     /// The account pages' boot names land on them; two places of the order hash apart.

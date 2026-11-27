@@ -15,7 +15,7 @@
 # trigger list is docs/agent-reference.md's. ratingKeys and the reference shots: docs/litefin-shots.md.
 # Environment: SHOT_QUIET_S (2, mock and screen both still), SHOT_AFTER_S (4, earliest capture),
 # SHOT_TIMEOUT_S (180) bounds the run, KEEP=1 keeps the instance root, MOCK_JF_ARGS adds arguments to
-# the mock (`--provider-ids` for MDBList shots). Needs `make demo-library`.
+# the mock (`--provider-ids` for MDBList shots, `--no-admin` for a plain user). Needs `make demo-library`.
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)

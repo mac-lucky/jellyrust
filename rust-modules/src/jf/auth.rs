@@ -58,6 +58,8 @@ impl SignedIn {
             server_version: self.server_version.clone(),
             user_name: self.user_name.clone(),
             device_user: self.device_user.clone(),
+            // learned from `/Users/Me` once the server is installed (`seat::note_policy`)
+            is_administrator: false,
         }
     }
 }

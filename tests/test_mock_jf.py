@@ -112,6 +112,50 @@ class Account(unittest.TestCase):
                 mock_jf.CATALOG[1]["UserData"]["Played"] = False
 
 
+class AdminLibraries(unittest.TestCase):
+    """admin-libraries slice: the user administers the server unless `--no-admin`, and both library
+    refreshes are recorded with their query (a plain user's refused with 403, as Jellyfin does)."""
+
+    def setUp(self):
+        self.admin, self.refreshed = mock_jf.ADMIN, list(mock_jf.REFRESHED)
+
+    def tearDown(self):
+        mock_jf.ADMIN = self.admin
+        mock_jf.REFRESHED[:] = self.refreshed
+
+    def post(self, get, path):
+        return get(path, data=b"")[0]
+
+    def test_the_user_is_an_administrator_by_default_on_both_libraries(self):
+        # the demo answers /Users/Me itself; a stand-in demo is enough for that route
+        for demo in (None, object()):
+            with Served(demo) as get:
+                me = json.loads(get("/Users/Me")[2])
+                self.assertIs(me["Policy"]["IsAdministrator"], True, demo)
+                mock_jf.ADMIN = False
+                self.assertIs(json.loads(get("/Users/Me")[2])["Policy"]["IsAdministrator"], False, demo)
+                mock_jf.ADMIN = True
+
+    def test_each_refresh_is_recorded_with_its_query(self):
+        query = ("MetadataRefreshMode=FullRefresh&ImageRefreshMode=FullRefresh&ReplaceAllMetadata=true"
+                 "&ReplaceAllImages=true&Recursive=true")
+        mock_jf.REFRESHED.clear()
+        for demo in (None, object()):
+            with Served(demo) as get:
+                self.assertEqual(self.post(get, "/Library/Refresh"), 204)
+                self.assertEqual(self.post(get, f"/Items/{mock_jf.LIBRARY_ID}/Refresh?{query}"), 204)
+                mock_jf.ADMIN = False
+                self.assertEqual(self.post(get, "/Library/Refresh"), 403)
+                mock_jf.ADMIN = True
+        want = [{"path": "/Library/Refresh", "query": "", "status": 204},
+                {"path": f"/Items/{mock_jf.LIBRARY_ID}/Refresh", "query": query, "status": 204},
+                {"path": "/Library/Refresh", "query": "", "status": 403}]
+        self.assertEqual(mock_jf.REFRESHED, want * 2)
+        with Served(None) as get:
+            self.assertEqual(self.post(get, f"/Items/{mock_jf.LIBRARY_ID}/PlaybackInfo"), 200, "other POSTs are not refreshes")
+        self.assertEqual(len(mock_jf.REFRESHED), 6)
+
+
 class Quiet(mock_jf.Handler):
     def log_message(self, fmt, *args):
         pass

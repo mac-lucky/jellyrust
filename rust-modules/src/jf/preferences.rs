@@ -423,7 +423,7 @@ impl PreferenceError {
 }
 
 /// A status and body from the server, or `None` when nothing answered.
-type Answer = Option<(i32, Vec<u8>)>;
+pub(super) type Answer = Option<(i32, Vec<u8>)>;
 
 impl PreferenceRequest {
     /// The active Jellyfin sign-in, or `None` when nobody is signed in.
@@ -461,8 +461,18 @@ impl PreferenceRequest {
         self.with_server(|send| self.save_with(base, update, send))
     }
 
+    /// The user the request is bound to, normalized.
+    pub(super) fn user_id(&self) -> &str {
+        &self.user_id
+    }
+
+    /// The server the request is bound to, as the sign-in keeps its address.
+    pub(super) fn server(&self) -> &str {
+        &self.server
+    }
+
     /// Run `f` against the live server client, if it is still this request's sign-in.
-    fn with_server<T>(&self, f: impl FnOnce(&mut dyn FnMut(Method, &str, Option<&[u8]>) -> Answer)
+    pub(super) fn with_server<T>(&self, f: impl FnOnce(&mut dyn FnMut(Method, &str, Option<&[u8]>) -> Answer)
         -> Result<T, PreferenceError>) -> Result<T, PreferenceError>
     {
         if !self.is_current() { return Err(PreferenceError::Stale); }
@@ -560,7 +570,7 @@ impl PreferenceRequest {
 /// A view as `/UserViews` and `/UserViews/GroupingOptions` name it.
 #[derive(Deserialize)]
 #[serde(rename_all = "PascalCase")]
-struct LibraryDto {
+pub(super) struct LibraryDto {
     #[serde(default)]
     id: String,
     #[serde(default)]
@@ -570,7 +580,7 @@ struct LibraryDto {
 }
 
 /// The named, identified views, each once, in the server's order.
-fn libraries_of(list: Vec<LibraryDto>) -> Vec<Library> {
+pub(super) fn libraries_of(list: Vec<LibraryDto>) -> Vec<Library> {
     let mut out: Vec<Library> = Vec::with_capacity(list.len());
     for v in list {
         let id = super::ids::normalize(&v.id);
@@ -605,7 +615,7 @@ fn cultures(send: &mut dyn FnMut(Method, &str, Option<&[u8]>) -> Answer)
     Ok(out)
 }
 
-fn accepted(answer: Answer) -> Result<Vec<u8>, PreferenceError> {
+pub(super) fn accepted(answer: Answer) -> Result<Vec<u8>, PreferenceError> {
     match answer {
         None => Err(PreferenceError::Unavailable),
         Some((200..=299, body)) => Ok(body),
@@ -692,6 +702,13 @@ impl LiveSignInForTest {
         stored.token = "synthetic-token".into();
         stored.user_id = user_id.into();
         super::store::set_live(Some(stored));
+        Self(previous)
+    }
+
+    /// Nobody signed in, until dropped.
+    pub(crate) fn nobody() -> Self {
+        let previous = super::store::current();
+        super::store::set_live(None);
         Self(previous)
     }
 }

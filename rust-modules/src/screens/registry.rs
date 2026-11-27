@@ -41,7 +41,8 @@ pub(crate) mod tile_facts;
 pub(crate) enum AppFx {
     Session(crate::auth::SessionCmd),
     SessionEffect(crate::auth::owner::SessionFx),
-    /// Account and install preference IO, admitted by the application before work starts.
+    /// Account and install preference IO (and Settings > Libraries' administrator commands),
+    /// admitted by the application before work starts.
     Preferences(PreferenceCmd),
     /// A store command, executed as a `Deliver` to the store machine in the same drain.
     Store(StoreId, StoreCmd),
@@ -155,6 +156,10 @@ pub(crate) enum PreferenceCmd {
     Language { language: nj_platform::i18n::Preference, reply: std::sync::mpsc::Sender<bool> },
     /// A local UI preference (`screens::ui_pref_rows`): the row named `key` set to `value`.
     Ui { key: &'static str, value: u8, reply: std::sync::mpsc::Sender<bool> },
+    // admin-libraries slice
+    /// Settings > Libraries (an administrator's): `op` against the signed-in user's server, on a
+    /// worker; a refused spawn drops the sender, which the page reads as a failure.
+    Admin { op: crate::jf::admin::AdminOp, reply: std::sync::mpsc::Sender<crate::jf::admin::AdminReply> },
 }
 
 /// **What the item context menu asks of the loop**, once its own `step` has resolved the pressed

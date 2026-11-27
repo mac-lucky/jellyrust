@@ -97,9 +97,11 @@ fn every_settings_boot_value_resolves_to_its_page() {
     ] {
         assert_eq!(P::boot_target(value), Some(page), "{value:?}");
     }
+    // every category opens the page its root row opens (the administrator's Libraries is its own)
     for category in C::ALL {
-        assert_eq!(P::boot_target(&format!("cat-{}", category.word())), Some(P::Category(category)));
+        assert_eq!(P::boot_target(&format!("cat-{}", category.word())), Some(category.page()));
     }
+    assert_eq!(P::boot_target("cat-libraries"), Some(P::AdminLibraries));
     assert_eq!(P::boot_target("cat-nowhere"), None);
     assert_eq!(P::boot_target("picker-no-such-row"), None);
     // the controlled-boot values are among them
