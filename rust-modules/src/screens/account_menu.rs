@@ -629,13 +629,13 @@ mod tests {
     /// the menu is open rebuilds it.
     #[test]
     fn a_known_switch_refusal_hides_change_profile_and_no_verdict_keeps_it() {
+        let _serial = nj_base::testlock::serial(); // `account` reads the live Jellyfin sign-in
         let s = local(Session { account_token: "acct".into(), ..Default::default() });
         let acc = s.account(None);
         assert_eq!(rows_of(&acc, true).iter().map(|a| label(*a)).collect::<Vec<_>>(),
             vec!["Sign out", "Settings"]);
         assert_eq!(rows_of(&acc, false)[0], Action::ChangeProfile);
 
-        let _serial = nj_base::testlock::serial();
         let _session = crate::catalog::session::TempSession::new("account-menu-verdict");
         crate::catalog::session::save(&s);
         let mut menu = AccountMenuScreen::new(EntryId(0));
@@ -738,6 +738,8 @@ mod tests {
         s
     }
     fn menu(s: &Session, active: Option<&UserRef>) -> (String, Vec<&'static str>) {
+        // `account` reads the live Jellyfin sign-in, which other suites set under the suite lock
+        let _serial = (!nj_base::testlock::held()).then(nj_base::testlock::serial);
         let acc = s.account(active);
         let rows = rows_of(&acc, false);
         (
@@ -861,6 +863,7 @@ mod tests {
     /// resolver now, and this is the test that says the two agree.
     #[test]
     fn the_chip_and_its_menu_say_the_same_thing_about_the_account() {
+        let _serial = nj_base::testlock::serial(); // `account` reads the live Jellyfin sign-in
         // THE BUG: single-user account, empty active profile, named by the roster's admin entry
         let s = local(Session {
             account_token: "acct".into(),
@@ -899,6 +902,7 @@ mod tests {
     /// Settings is about the SOFTWARE rather than the account and is offered in every state.
     #[test]
     fn the_rows_that_need_no_account_are_offered_in_every_account_state() {
+        let _serial = nj_base::testlock::serial(); // `account` reads the live Jellyfin sign-in
         // LG's Privacy Guideline requires the privacy notice to be reachable IN the app, and the
         // one state where it is easiest to forget is signed OUT — where someone who cannot get past
         // the QR screen has still received a copy of this software. Asserted across every row set
@@ -922,6 +926,7 @@ mod tests {
 
     #[test]
     fn settings_is_reachable_in_every_account_state() {
+        let _serial = nj_base::testlock::serial(); // `account` reads the live Jellyfin sign-in
         for s in [
             Session::default(),
             local(Session {
@@ -942,6 +947,7 @@ mod tests {
     /// does not hold (a stale Sign in after signing in) activates nothing but the dismissal.
     #[test]
     fn each_account_state_offers_its_rows_in_order() {
+        let _serial = nj_base::testlock::serial(); // `account` reads the live Jellyfin sign-in
         assert_eq!(rows_of(&Session::default().account(None), false),
             [Action::SignIn, Action::Settings]);
         let s = local(Session { account_token: "acct".into(), ..Default::default() });
@@ -991,6 +997,7 @@ mod tests {
     /// opens), Settings. Plex's *Change profile* and *Sign in* are never offered.
     #[test]
     fn a_jellyfin_user_gets_their_own_menu() {
+        let _serial = nj_base::testlock::serial(); // `account` reads the live Jellyfin sign-in
         let (header, form) = jellyfin_form(&jf(true), false);
         assert_eq!(header, "Sam \u{b7} Living Room");
         assert_eq!(ids(form), [Action::SwitchUser, Action::AddUser, Action::SignOut, Action::Settings]);
