@@ -140,6 +140,14 @@ fn every_field_row_pushes_its_picker_and_nothing_else() {
     }
 }
 
+/// `field`'s place in `state.values`, which lists the page's fields alone: the UI preference rows
+/// between them (the subtitles-osd slice's Custom size and Absolute position) have none.
+fn value_at(page: &PreferencesPage, field: PickerKind) -> usize {
+    (0..page.form.table.n_rows() as usize).filter_map(|i| page.form.id_at(i))
+        .filter(|id| matches!(id, RowId::Field(f) if !matches!(f, PickerKind::Ui(_))))
+        .position(|id| *id == RowId::Field(field)).expect("the page lists the field")
+}
+
 /// After a picker's durable write the list's own rows show the new value: the picker publishes the
 /// confirmed snapshot and the list adopts it when it is returned to.
 #[test]
@@ -148,7 +156,7 @@ fn the_field_list_shows_the_value_a_picker_committed_after_the_pop() {
     let _session = crate::catalog::session::TempSession::new("pref-parent-refresh");
     let account = Account::new("pref-parent-refresh", 12, AudioPreferences { subtitle_mode: crate::jf::preferences::SubtitleMode::None, ..Default::default() });
     let mut parent = loaded_page(&account, Kind::Subtitles);
-    let mode_row = parent.form.index_of(&RowId::Field(PickerKind::SubtitleMode)).unwrap();
+    let mode_row = value_at(&parent, PickerKind::SubtitleMode);
     assert_eq!(parent.state.values[mode_row], nj_platform::i18n::msg::settings_audio_manual());
     let mut picker = PickerPage::new(EntryId(0), PickerKind::SubtitleMode);
     let emitted = drive(&mut picker, ScreenEvent::Activate(2), 2);
@@ -189,8 +197,8 @@ fn the_field_list_rereads_a_subtitle_look_picked_elsewhere() {
     crate::route::restore_subtitle_size(crate::route::SubtitleSize::Medium);
     crate::route::restore_subtitle_position(crate::route::SubtitlePosition::Low);
     let mut parent = PreferencesPage::new(EntryId(0), Kind::Subtitles);
-    let size_row = parent.form.index_of(&RowId::Field(PickerKind::SubtitleSize)).unwrap();
-    let position_row = parent.form.index_of(&RowId::Field(PickerKind::SubtitlePosition)).unwrap();
+    let size_row = value_at(&parent, PickerKind::SubtitleSize);
+    let position_row = value_at(&parent, PickerKind::SubtitlePosition);
     assert_eq!(parent.state.values[size_row], nj_platform::i18n::msg::settings_playback_subtitle_size_medium());
 
     crate::route::restore_subtitle_size(crate::route::SubtitleSize::Large);

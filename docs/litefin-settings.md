@@ -244,20 +244,20 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 | Hide Info Button | `player:osdHideInfo` | on, off | on | - | fixed: no info button in the row (`appkit/player_hud.rs` `RIGHT_GROUP`) |
 | Hide Back Button | `player:osdHideBackButton` | on, off | on (TV) | - | fixed: no back arrow, BACK is the remote key (`appkit/player_hud.rs`) |
 | Combine Navigation Buttons | `player:osdCombineSkipButtons` | on, off | off | - | fixed: separate buttons (`appkit/player_hud.rs` `LEFT_GROUP`) |
-| OSD Focus Restore | `player:osdFocusRestoreMode` | always, timeout, remember, seekbar | always | - | new: S4 |
-| OK Shows OSD Only | `player:okShowOsdOnly` | on, off | off | - | new: S4 (today OK on a hidden transport toggles play and pause, `screens/player/mod.rs`) |
+| OSD Focus Restore | `player:osdFocusRestoreMode` | always, timeout, remember, seekbar | always | - | exists: Player OSD > OSD focus restore (the ring a hidden transport comes back with; Left/Right still seek from the seek bar) |
+| OK Shows OSD Only | `player:okShowOsdOnly` | on, off | off | - | exists: Player OSD > OK shows OSD only |
 | Colored Buttons Reveal OSD | `player:osdColorButtonsReveal` | on, off | on | - | feature: remote-colour-buttons |
-| Hide Progress and Time on Seekbar | `player:osdHideUnfocusedProgress` | on, off | off | - | new: S4 |
-| Hide Ends At | `player:osdHideEndsAt` | on, off | off | - | new: S4 (today shown, `appkit/player_hud.rs` `ends_at_minutes`) |
-| Enable Player Cursor | `player:enableMagicCursor` | on, off | on | - | new: S4 |
+| Hide Progress and Time on Seekbar | `player:osdHideUnfocusedProgress` | on, off | off | - | exists: Player OSD > Hide progress and time on seek bar |
+| Hide Ends At | `player:osdHideEndsAt` | on, off | off | - | exists: Player OSD > Hide Ends at |
+| Enable Player Cursor | `player:enableMagicCursor` | on, off | on | - | exists: Player OSD > Enable player cursor (pointer motion; a click always acts) |
 | Playback Screen Lock | `player:enableScreenLock` | on, off | off | - | fixed: off, no lock control (`appkit/player_hud.rs`) |
 | Hover Trickplay | `player:enableHoverTrickplay` | on, off | off | - | fixed: off (`appkit/scrub_preview.rs`) |
 | OSD HDR Darker White | `player:osdHdrDarkerWhite` | on, off | on | - | feature: hdr-dimming |
-| Show Logo in OSD | `player:osdShowLogo` | on, off | off | - | new: S4 (today the text title, `appkit/player_hud.rs` `draw_header`) |
-| OSD Logo Size (logo on) | `player:osdLogoSize` | small, medium, large, extralarge, xxl | medium | - | new: S4 |
-| Hide Year in OSD | `player:osdHideYear` | on, off | off | - | new: S4 |
-| Hide Show Name | `player:osdHideShowName` | on, off | off | - | new: S4 |
-| Time Display Mode | `player:osdTimeDisplayMode` | total, remaining, both | total | - | new: S4 (today total, `appkit/player_hud.rs`) |
+| Show Logo in OSD | `player:osdShowLogo` | on, off | off | - | exists: Player OSD > Show logo in OSD (the clear logo once resident, else the name) |
+| OSD Logo Size (logo on) | `player:osdLogoSize` | small, medium, large, extralarge, xxl | medium | - | exists: Player OSD > OSD logo size |
+| Hide Year in OSD | `player:osdHideYear` | on, off | off | - | exists: Player OSD > Hide year in OSD |
+| Hide Show Name | `player:osdHideShowName` | on, off | off | - | exists: Player OSD > Hide show name |
+| Time Display Mode | `player:osdTimeDisplayMode` | total, remaining, both | total | - | exists: Player OSD > Time display mode |
 | OSD Track Menu Opacity | `player:osdTrackMenuBgOpacity` | 0 to 100, step 5 | 85 | - | fixed: 85% (`ui/theme.rs` `osd::TRACK_MENU_DIM`) |
 | OSD Button Style | `litefin:osdButtonStyle` | follow-global, then the eight button styles | follow-global | - | fixed: accent fill (`ui/theme.rs` `osd::BUTTON_FOCUS_FILL`) |
 | OSD Focus Border Style | `litefin:osdFocusBorderStyle` | follow-global, hidden, follow-theme, inverted, white, black | follow-global | - | fixed: no border (`ui/theme.rs` `osd`) |
@@ -343,29 +343,29 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 | Subtitle Playback Mode | `player:subtitleMode` | Default, Smart, OnlyForced, Always, None | Default | - | exists: Audio & subtitles > Subtitles (server `SubtitleMode`) |
 | Subtitle Delivery | `player:subtitleBurnIn` | client, allcomplex, all | client | - | fixed: client rendering, the server burns in only what the player cannot draw (`player/CLAUDE.md`, `jf/playback.rs`) |
 | Remember Tracks for Session | `player:rememberTracksForSession` | on, off | on | - | exists: Audio & subtitles > Remember audio choice, Remember subtitle choice (server, per item) |
-| Prefer External Subtitles | `player:preferExternalSubtitles` | on, off | off | - | new: S4 |
-| Disable ASS Styling | `player:disableAssStyling` | on, off | off | - | new: S4 (today authored ASS keeps its styling, `player/ass.rs`) |
+| Prefer External Subtitles | `player:preferExternalSubtitles` | on, off | off | - | exists: Subtitles > Prefer external subtitles (the automatic Always pick; the server's own pick still comes first, and other modes rank external tracks first as the server does) |
+| Disable ASS Styling | `player:disableAssStyling` | on, off | off | - | exists: Subtitles > Disable ASS styling (ASS/SSA read as text in the caption style; drawings dropped) |
 | ASS Subtitle Renderer | `player:assRenderer` | libass-wasm, libjass, assjs | libass-wasm | `libass-wasm` | none: JellyRust renders every text track with native libass (`player/ass.rs`) |
 | Drop ASS Animations | `player:subtitleAssDropAnimations` | on, off | off | - | none: a workaround for the WASM/JS engines |
 | Subtitle Canvas Scale (libass-wasm) | `player:subtitleAssPrescaleFactor` | 0.5 to 1.0 | 0.8 | - | none: the WASM engine's canvas buffer |
 | PGS Subtitle Engine | `player:pgsPlaybackMode` | client, burn, disable | client | - | fixed: client decode over the video (`player/CLAUDE.md`, `appkit/player_hud.rs` `sub_screen_rect`) |
 | Subtitle Font | `player:subtitleFont` | default, fallback-font, poppins, roboto, google, inter, proxima, noto-arabic, typewriter, print, console, cursive, casual, smallcaps, silkscreen, space-grotesk, retrotech, kitty, baloo, poiret-one, zen-kaku-gothic-new, opendyslexic, atkinson, manrope | default (system sans) | - | fixed: Inter with per-script Noto faces (`player/ass/fonts.rs`) |
 | Text Size | `player:subtitleSize` | small, medium, mediumlarge, large, larger, extralarge, custom | medium | - | exists: Video & playback > Subtitle size (Small, Medium, Large, Extra Large) |
-| Custom Size (custom only) | `player:subtitleSizeCustomValue` | 1 to 20 vh | 5 | - | new: S4 |
+| Custom Size (custom only) | `player:subtitleSizeCustomValue` | 1 to 20 vh | 5 | - | exists: Subtitles > Custom size (Off stands for a Text size other than Custom, which the size picker lacks; 1 vh steps) |
 | Vertical Position | `player:subtitleVerticalPosition` | bottom low, bottom standard, bottom high, top, top low, custom | bottom standard | - | exists: Video & playback > Subtitle position (Low, Middle, High) |
-| Absolute Position (custom only) | `player:subtitleVerticalPositionCustom` | 0 to 100 | 10 | - | new: S4 |
+| Absolute Position (custom only) | `player:subtitleVerticalPositionCustom` | 0 to 100 | 10 | - | exists: Subtitles > Absolute position (Off stands for a Vertical position other than Custom; steps of 5) |
 | Subtitle OSD Dodging | `player:subtitleOsdDodging` | on, off | on | - | fixed: on, the HUD lifts bottom text (`appkit/player_hud.rs` `CAPSULE_BOTTOM_Y`) |
 | Overlapping Subtitles & Signs | `player:subtitleOverlappingCues` | on, off | on | - | fixed: on, libass draws concurrent events (`player/ass.rs`) |
 | Font Weight | `player:subtitleWeight` | normal, bold | normal | - | fixed: bold (`player/text_ass.rs` `header`) |
 | SDR Text Color | `player:subtitleTextColor` | white, light grey, dark grey, black, yellow, cyan, blue | white | - | exists: player Subtitles menu > Style > Color (white and five greys, `catalog/session.rs` `SubtitleTone`) |
 | HDR Text Color | `player:subtitleTextColorHdr` | same seven | white | - | feature: hdr-dimming |
-| Override Colors | `player:subtitleOverrideColors` | on, off | on | - | new: S4 |
-| SDR Text Opacity | `player:subtitleTextOpacity` | 0 to 100 | 100 | - | new: S4 (today opaque, `player/text_ass.rs` `header`) |
+| Override Colors | `player:subtitleOverrideColors` | on, off | on | - | exists: Subtitles > Override colors (text tracks: a SubRip font colour) |
+| SDR Text Opacity | `player:subtitleTextOpacity` | 0 to 100 | 100 | - | exists: Subtitles > Text opacity (text tracks, SDR and HDR alike) |
 | HDR Text Opacity | `player:subtitleTextOpacityHdr` | 0 to 100 | 100 | - | feature: hdr-dimming |
-| PGS SDR Opacity | `player:subtitlePgsOpacity` | 0 to 100 | 100 | - | new: S4 |
+| PGS SDR Opacity | `player:subtitlePgsOpacity` | 0 to 100 | 100 | - | exists: Subtitles > PGS opacity (PGS and VobSub, SDR and HDR alike) |
 | PGS HDR Opacity | `player:subtitlePgsOpacityHdr` | 0 to 100 | 80 | - | feature: hdr-dimming |
-| Background Color | `player:subtitleTextBackground` | none, then the seven colours | none | - | new: S4 (today none, `player/text_ass.rs` `header`) |
-| Background Opacity | `player:subtitleBackgroundOpacity` | 0 to 100 | 100 | - | new: S4 |
+| Background Color | `player:subtitleTextBackground` | none, then the seven colours | none | - | exists: Subtitles > Background color (text tracks: a libass box in place of the outline) |
+| Background Opacity | `player:subtitleBackgroundOpacity` | 0 to 100 | 100 | - | exists: Subtitles > Background opacity |
 | Shadow Style | `player:subtitleDropShadow` | none, uniform, border, uniform_border, dropshadow, raised, depressed | uniform | - | fixed: a 2 px black outline, no shadow (`player/text_ass.rs` `header`) |
 | Border Width (border styles) | `player:subtitleBorderWidth` | 1 to 20 | 3 | - | fixed: 2 (`player/text_ass.rs` `header`) |
 | Border Opacity | `player:subtitleBorderOpacity` | 0 to 100 | 100 | - | fixed: 85% (`player/text_ass.rs` `header`) |
@@ -373,16 +373,16 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 | Shadow Opacity | `player:subtitleDropShadowOpacity` | 0 to 100 | 20 | - | fixed: no shadow (`player/text_ass.rs` `header`) |
 | Secondary Text Size | `player:secondarySubtitleSize` | smaller, small, medium, mediumlarge, large, larger, extralarge | medium | - | feature: secondary-subtitles |
 | Secondary Subtitle Position | `player:secondarySubtitleVerticalPositionCustom` | 0 to 100 | 80 | - | feature: secondary-subtitles |
-| Enable ASS Style Overrides | `player:enableAssStyleModifications` | on, off | off | - | new: S4 |
-| Override ASS Fonts (overrides on) | `player:subtitleOverrideAssFonts` | on, off | off | - | new: S4 |
+| Enable ASS Style Overrides | `player:enableAssStyleModifications` | on, off | off | - | exists: Subtitles > Enable ASS style overrides (style lines rewritten before libass, `player/ass_style.rs`; an event's own override still wins) |
+| Override ASS Fonts (overrides on) | `player:subtitleOverrideAssFonts` | on, off | off | - | exists: Subtitles > Override ASS fonts (the bundled Inter) |
 | ASS Font Family (font override on) | `player:subtitleFontAss` | default, the subtitle font list | default | - | fixed: Inter with per-script Noto faces (`player/ass/fonts.rs`) |
-| Font Scale (overrides on) | `player:subtitleFontScale` | 0.5 to 3.0 | 1.0 | - | new: S4 |
-| Vertical Offset (overrides on) | `player:subtitleBottomOffset` | -100 to 750 px | 0 | - | new: S4 |
-| Override Outline & Shadow (overrides on) | `player:subtitleOverrideAssOutlineShadow` | on, off | off | - | new: S4 |
-| Outline Thickness | `player:subtitleOutlineThickness` | 0 to 5 px | 1.0 | - | new: S4 |
-| Shadow Thickness | `player:subtitleShadowThickness` | 0 to 5 px | 1.0 | - | new: S4 |
-| Line Height (overrides on) | `player:subtitleLineHeight` | -50 to 50 px | 0 | - | new: S4 |
-| Letter Spacing (overrides on) | `player:subtitleLetterSpacing` | -20 to 40 px | 0 | - | new: S4 |
+| Font Scale (overrides on) | `player:subtitleFontScale` | 0.5 to 3.0 | 1.0 | - | exists: Subtitles > Font scale (steps of 0.1) |
+| Vertical Offset (overrides on) | `player:subtitleBottomOffset` | -100 to 750 px | 0 | - | exists: Subtitles > Vertical offset (bottom styles, steps of 25 px) |
+| Override Outline & Shadow (overrides on) | `player:subtitleOverrideAssOutlineShadow` | on, off | off | - | exists: Subtitles > Override outline and shadow |
+| Outline Thickness | `player:subtitleOutlineThickness` | 0 to 5 px | 1.0 | - | exists: Subtitles > Outline thickness (steps of 0.5) |
+| Shadow Thickness | `player:subtitleShadowThickness` | 0 to 5 px | 1.0 | - | exists: Subtitles > Shadow thickness (steps of 0.5) |
+| Line Height (overrides on) | `player:subtitleLineHeight` | -50 to 50 px | 0 | - | exists: Subtitles > Line height (libass line spacing, steps of 5 px) |
+| Letter Spacing (overrides on) | `player:subtitleLetterSpacing` | -20 to 40 px | 0 | - | exists: Subtitles > Letter spacing (steps of 2 px) |
 
 ## 9. Performance
 
@@ -690,10 +690,9 @@ Rows per status, across all sixteen tables (361 rows):
 
 | Status | Rows |
 |---|---|
-| `exists` | 74 |
+| `exists` | 102 |
 | `fixed` | 111 |
 | `new: S1` | 1 |
-| `new: S4` | 28 |
 | `new: S6` | 3 |
 | `new: S7` | 2 |
 | `new: S8` | 3 |
@@ -712,9 +711,9 @@ Per category:
 | 3. Home | 39 | 11 | 7 | 1 | 17 | 2 | 1 |
 | 4. Details Page | 25 | 11 | 0 | 4 | 8 | 2 | 0 |
 | 5. Sidebar | 19 | 3 | 11 | 0 | 4 | 0 | 1 |
-| 6. Player OSD | 30 | 0 | 18 | 10 | 2 | 0 | 0 |
+| 6. Player OSD | 30 | 10 | 18 | 0 | 2 | 0 | 0 |
 | 7. Playback | 62 | 25 | 17 | 0 | 6 | 0 | 14 |
-| 8. Subtitles | 44 | 6 | 12 | 18 | 5 | 0 | 3 |
+| 8. Subtitles | 44 | 24 | 12 | 0 | 5 | 0 | 3 |
 | 9. Performance | 22 | 0 | 15 | 0 | 2 | 0 | 5 |
 | 10. Controls | 8 | 1 | 1 | 0 | 6 | 0 | 0 |
 | 11. Plugins | 7 | 1 | 1 | 1 | 1 | 1 | 2 |

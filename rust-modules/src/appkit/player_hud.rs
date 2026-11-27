@@ -331,15 +331,21 @@ pub(crate) fn draw_subtitle_bitmap(cache: &mut SubtitleBitmaps, hud_up: bool) {
                 cache.sel = sel;
             }
             let lift = hud_lift(set.iter().map(|(_, r)| *r), hud_up);
-            // the tone TINTS a bitmap: the image shader multiplies by it, so a PGS cue keeps its
-            // authored colours and outline and only gives up light (white is the identity)
-            let tint = subtitle_ink();
-            let p = Painter::root();
-            for (tex, r) in set.iter() {
-                let dy = if overhangs(*r) { lift } else { 0.0 };
-                p.tex(*tex, Rect::new(r.x, r.y - dy, r.w, r.h), 0.0, tint);
-            }
+            paint_bitmaps(set, lift, &crate::catalog::session::peek().ui_prefs);
         }
+    }
+}
+
+/// A display set's textures at their screen rects, `lift` off the ones that overhang the
+/// transport. The tone TINTS a bitmap: the image shader multiplies by it, so a PGS cue keeps its
+/// authored colours and outline and only gives up light (white is the identity). PGS Opacity
+/// (Settings > Subtitles) fades it, its authored outline included.
+fn paint_bitmaps(set: &[(c_uint, Rect)], lift: f32, prefs: &crate::catalog::session::UiPrefs) {
+    let tint = subtitle_ink();
+    let p = Painter::root().alpha(prefs.subtitle_pgs_opacity.fraction());
+    for (tex, r) in set {
+        let dy = if overhangs(*r) { lift } else { 0.0 };
+        p.tex(*tex, Rect::new(r.x, r.y - dy, r.w, r.h), 0.0, tint);
     }
 }
 
@@ -1417,16 +1423,19 @@ const TITLE_GAP: f32 = 9.6;
 /// secondary run — `(Year)` for a film, `- S01E03 - Name (Year)` after a show's name. A film's name
 /// is the route's own title (set with the play, before the metadata lands), and an item without a
 /// year keeps the route's context line (an extra's kind) in the secondary place.
-fn header_title(ps: &crate::route::PlaybackSession, meta: crate::metadata::MetadataView<'_>) -> (String, String) {
+fn header_title(ps: &crate::route::PlaybackSession, meta: crate::metadata::MetadataView<'_>,
+    prefs: &crate::catalog::session::UiPrefs) -> (String, String) {
     let text = |p: *const std::os::raw::c_char| if p.is_null() { String::new() }
         else { unsafe { std::ffi::CStr::from_ptr(p) }.to_string_lossy().into_owned() };
-    header_runs(meta.now_playing(), &text(crate::route::title_cptr(ps)), &text(crate::route::ctxline_cptr(ps)))
+    header_runs(meta.now_playing(), &text(crate::route::title_cptr(ps)), &text(crate::route::ctxline_cptr(ps)), prefs)
 }
 
-/// PURE: [`header_title`]'s two runs.
-fn header_runs(n: Option<&crate::metadata::NowPlaying>, title: &str, context: &str) -> (String, String) {
+/// PURE: [`header_title`]'s two runs, without the year (Hide Year in OSD) or an episode's show
+/// name (Hide Show Name) when Settings says so.
+fn header_runs(n: Option<&crate::metadata::NowPlaying>, title: &str, context: &str,
+    prefs: &crate::catalog::session::UiPrefs) -> (String, String) {
     let year = match n {
-        Some(n) if n.year > 0 => format!("({})", n.year),
+        Some(n) if n.year > 0 && !prefs.osd_hide_year => format!("({})", n.year),
         _ => String::new(),
     };
     let Some(n) = n.filter(|n| n.is_real_episode) else {
@@ -1435,23 +1444,52 @@ fn header_runs(n: Option<&crate::metadata::NowPlaying>, title: &str, context: &s
     let name = if n.ep_title.is_empty() { String::new() } else { format!("- {}", n.ep_title) };
     let ep = [format!("S{:02}E{:02}", n.season, n.index), name, year]
         .into_iter().filter(|p| !p.is_empty()).collect::<Vec<_>>().join(" ");
-    let secondary = if n.title.is_empty() { ep } else { format!("- {ep}") };
-    (n.title.clone(), secondary)
+    let show = if prefs.osd_hide_show_name { "" } else { n.title.as_str() };
+    let secondary = if show.is_empty() { ep } else { format!("- {ep}") };
+    (show.into(), secondary)
 }
 
-/// The header: gradient, title runs on the left, the clock (if shown) on the right. No back button
-/// (`osdHideBackButton` on TV) and the text title, not the logo (`osdShowLogo` off).
-fn draw_header(p: Painter, main: &str, secondary: &str, clock: Option<&str>, measure: &dyn nj_machine::machine::Measure) {
+/// Show Logo in OSD: the playing title's clear logo (a show's, for an episode) once it is resident,
+/// as `(texture, width, height)`; `None` draws the name. Never while the name is hidden.
+fn header_logo(prefs: &crate::catalog::session::UiPrefs, meta: crate::metadata::MetadataView<'_>, main: &str)
+    -> Option<(c_uint, f32, f32)> {
+    if !prefs.osd_show_logo || main.is_empty() {
+        return None;
+    }
+    let rk = &meta.now_playing()?.detail_rk;
+    if rk.is_empty() {
+        return None;
+    }
+    crate::ui::tex::logo_src(crate::catalog::current_server().raw(), rk)
+}
+
+/// The logo's rect: contained in the OSD Logo Size box, its top on the header's top line.
+fn logo_rect(w: f32, h: f32, size: crate::catalog::session::OsdLogoSize) -> Rect {
+    let (box_w, box_h) = size.bounds();
+    let (lw, lh) = crate::ui::hero_logo::contain(w, h, box_w, box_h);
+    Rect::new(OSD_X, HEADER_TOP, lw, lh)
+}
+
+/// The header: gradient, title runs on the left (the logo in the name's place with Show Logo in
+/// OSD), the clock (if shown) on the right. No back button (`osdHideBackButton` on TV).
+fn draw_header(p: Painter, main: &str, secondary: &str, clock: Option<&str>, logo: Option<(c_uint, Rect)>,
+    measure: &dyn nj_machine::machine::Measure) {
     p.rect(Rect::new(0.0, 0.0, SCR_W, HEADER_H), 0.0, osd::GRADIENT_FROM, osd::GRADIENT_TO, 0.0);
     let right = clock.map_or(OSD_RIGHT, |c| OSD_RIGHT - measure.width_str(c, CLOCK_SZ, false) - theme::space::MD);
     let mut x = OSD_X;
-    if !main.is_empty() {
+    // the logo stands in for the name, and the secondary run centres on it
+    let mut cy = HEADER_CY;
+    if let Some((tex, r)) = logo {
+        p.tex(tex, r, 0.0, theme::TINT_WHITE);
+        x += r.w + TITLE_GAP;
+        cy = r.cy();
+    } else if !main.is_empty() {
         let fitted = measure.fit_line(main, (right - x).min(TITLE_MAX_W).max(0.0), TITLE_SZ, true);
         x += p.text(fitted.as_ptr(), x, nj_gfx::text::text_vcenter_y(TITLE_SZ, 1, HEADER_CY), TITLE_SZ, theme::TEXT_PRIMARY, 0, 1) + TITLE_GAP;
     }
     if !secondary.is_empty() && right > x {
         let fitted = measure.fit_line(secondary, right - x, TITLE_SZ, false);
-        p.text(fitted.as_ptr(), x, nj_gfx::text::text_vcenter_y(TITLE_SZ, 0, HEADER_CY), TITLE_SZ, osd::TEXT_SOFT, 0, 0);
+        p.text(fitted.as_ptr(), x, nj_gfx::text::text_vcenter_y(TITLE_SZ, 0, cy), TITLE_SZ, osd::TEXT_SOFT, 0, 0);
     }
     if let Some(c) = clock.and_then(|c| CString::new(c).ok()) {
         p.text(c.as_ptr(), OSD_RIGHT, nj_gfx::text::text_vcenter_y(CLOCK_SZ, 0, HEADER_CY), CLOCK_SZ, osd::TEXT_SOFT, 2, 0);
@@ -1560,16 +1598,50 @@ impl Playbar {
 /// the thumb, and — the player's — chapter ticks. The player HUD and the detail page's full-trailer
 /// transport both draw it, so the two cannot drift.
 pub(crate) fn draw_playbar(p: Painter, bar: Playbar, _measure: &dyn nj_machine::machine::Measure) {
-    draw_seek_row(p, bar, &[]);
+    draw_seek_row(p, bar, &[], SeekLook::default());
+}
+
+/// How the seek row reads out, from Settings > Player OSD (the trailer transport's is the default).
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub(crate) struct SeekLook {
+    pub(crate) time: crate::catalog::session::OsdTimeDisplay,
+    /// Hide Progress and Time on Seekbar.
+    pub(crate) hide_unfocused: bool,
+}
+
+impl SeekLook {
+    fn of(prefs: &crate::catalog::session::UiPrefs) -> Self {
+        Self { time: prefs.osd_time_display, hide_unfocused: prefs.osd_hide_unfocused_progress }
+    }
+
+    /// PURE: are the fill, thumb and times hidden for this bar? Only while the ring is elsewhere
+    /// and nothing is being scrubbed.
+    fn masks(self, bar: Playbar) -> bool {
+        self.hide_unfocused && bar.knob == Knob::Tick
+    }
+
+    /// PURE: the right-hand time: the total, or `-` and what is left.
+    fn right_time(self, pos_ns: i64, dur_ns: i64) -> String {
+        match self.time {
+            crate::catalog::session::OsdTimeDisplay::Remaining => remaining_time(pos_ns, dur_ns),
+            _ => osd_time(dur_ns, dur_ns),
+        }
+    }
+}
+
+/// `-` and what is left of the item, in its own clock shape.
+fn remaining_time(pos_ns: i64, dur_ns: i64) -> String {
+    format!("-{}", osd_time((dur_ns - pos_ns).max(0), dur_ns))
 }
 
 /// [`draw_playbar`] with chapter ticks at `ticks` (fractions of the item).
-fn draw_seek_row(p: Painter, bar: Playbar, ticks: &[f32]) {
+fn draw_seek_row(p: Painter, bar: Playbar, ticks: &[f32], look: SeekLook) {
+    let masked = look.masks(bar);
     let t = seek_track();
     let rad = t.h * 0.5;
     p.rrect(t, rad, rad, osd::SEEK_TRACK);
     let fw = t.w * bar.frac();
-    if fw > 0.0 {
+    if fw > 0.0 && !masked {
         // the fill's right end is square; the track's own rounding masks it near either end
         p.rrect(Rect::new(t.x, t.y, fw, t.h), rad.min(fw * 0.5), (rad - (t.w - fw)).max(0.0), osd::SEEK_FILL);
     }
@@ -1578,6 +1650,9 @@ fn draw_seek_row(p: Painter, bar: Playbar, ticks: &[f32]) {
             0.0, 0.0, osd::SEEK_TRACK);
     }
     let hx = t.x + fw;
+    if masked {
+        return;
+    }
     if bar.waiting {
         Spinner::new(hx, SEEK_CY, Spinner::R_INLINE).phase(bar.now).tint(osd::THUMB_INK).draw(&hud_env(), p);
     } else {
@@ -1585,7 +1660,7 @@ fn draw_seek_row(p: Painter, bar: Playbar, ticks: &[f32]) {
         p.rrect(Rect::new(hx - w * 0.5, SEEK_CY - h * 0.5, w, h), w * 0.5, w * 0.5, osd::THUMB_INK);
     }
     osd_text(p, &osd_time(bar.pos_ns, bar.dur_ns), OSD_X + TIME_PAD_X, SEEK_CY, TIME_SZ, theme::TEXT_PRIMARY, 0, true);
-    osd_text(p, &osd_time(bar.dur_ns, bar.dur_ns), OSD_RIGHT - TIME_PAD_X, SEEK_CY, TIME_SZ, theme::TEXT_PRIMARY, 2, true);
+    osd_text(p, &look.right_time(bar.pos_ns, bar.dur_ns), OSD_RIGHT - TIME_PAD_X, SEEK_CY, TIME_SZ, theme::TEXT_PRIMARY, 2, true);
 }
 
 /// The seek tooltip (10): the scrub target's time — and the trickplay still above it when the
@@ -1630,7 +1705,8 @@ fn draw_controls(
     focused: Option<i32>,
     paused: bool,
     subtitles_on: bool,
-    ends_at: Option<&str>,
+    ends_at: Option<(&str, Option<&str>)>,
+    measure: &dyn nj_machine::machine::Measure,
 ) {
     use crate::ui::icons::Icon;
     let e = hud_env();
@@ -1652,9 +1728,30 @@ fn draw_controls(
         }
         b.draw(&e, p);
     }
-    if let Some(text) = ends_at {
-        osd_text(p, text, left_group_right() + ENDS_AT_GAP, ROW_CY, TIME_SZ, osd::TEXT_SOFT, 0, true);
+    if let Some((text, remaining)) = ends_at {
+        let x = left_group_right() + ENDS_AT_GAP;
+        osd_text(p, text, x, ROW_CY, TIME_SZ, osd::TEXT_SOFT, 0, true);
+        // Total & Remaining: the time left follows "Ends at", .6em after it (`.osd-remaining-companion`)
+        if let Some(left) = remaining {
+            let x = x + measure.width_str(text, TIME_SZ, true) + COMPANION_GAP;
+            osd_text(p, left, x, ROW_CY, TIME_SZ, osd::TEXT_SOFT, 0, true);
+        }
     }
+}
+
+/// "Ends at" to the remaining time beside it: `.osd-remaining-companion`'s .6em at the read-out's 19.2.
+const COMPANION_GAP: f32 = 11.52;
+
+/// PURE: the controls row's "Ends at" and, under Total & Remaining, the `-` time left beside it:
+/// `None` while Hide Ends At (or Hide Progress and Time, with the ring off the seek bar) hides it.
+fn ends_at_parts(prefs: &crate::catalog::session::UiPrefs, ends_at: Option<String>, bar: Playbar)
+    -> Option<(String, Option<String>)> {
+    if prefs.osd_hide_ends_at || SeekLook::of(prefs).masks(bar) {
+        return None;
+    }
+    let remaining = (prefs.osd_time_display == crate::catalog::session::OsdTimeDisplay::Both && bar.dur_ns > 0)
+        .then(|| remaining_time(bar.pos_ns, bar.dur_ns));
+    ends_at.map(|e| (e, remaining))
 }
 
 /// The transport HUD, composed from retui widgets through a root `Painter`.
@@ -1690,10 +1787,13 @@ pub(crate) fn draw_hud(
     let p = Painter::root().alpha(alpha);
     draw_scrim(p);
     let secs = local_seconds();
-    let format = crate::catalog::session::peek().ui_prefs.time_format;
-    let (main, secondary) = header_title(ps, meta);
+    let session = crate::catalog::session::peek();
+    let prefs = &session.ui_prefs;
+    let format = prefs.time_format;
+    let (main, secondary) = header_title(ps, meta, prefs);
+    let logo = header_logo(prefs, meta, &main).map(|(tex, w, h)| (tex, logo_rect(w, h, prefs.osd_logo_size)));
     // a hidden clock gives the title the header's full width
-    draw_header(p, &main, &secondary, osd_clock(format, secs).as_deref(), measure);
+    draw_header(p, &main, &secondary, osd_clock(format, secs).as_deref(), logo, measure);
     if !transport {
         preview.release();
         return;
@@ -1705,9 +1805,9 @@ pub(crate) fn draw_hud(
         ControlSlot::UpNext(_) => crate::appkit::up_next::draw(ps, row, up, p, focus == 1, btn, now, measure),
         ControlSlot::Skip(pr) => crate::appkit::skip_pill::draw(row, p, pr, focus == 1, measure),
         ControlSlot::Discs(c) => {
-            let ends_at = ends_at_text(format, secs, bar.pos_ns, bar.dur_ns);
+            let ends_at = ends_at_parts(prefs, ends_at_text(format, secs, bar.pos_ns, bar.dur_ns), bar);
             draw_controls(p, row, c, (focus == 1).then_some(btn), crate::player::TX.paused.load(Relaxed),
-                crate::route::cur_sub_sid(ps) != 0, ends_at.as_deref());
+                crate::route::cur_sub_sid(ps) != 0, ends_at.as_ref().map(|(e, r)| (e.as_str(), r.as_deref())), measure);
         }
     }
     let ticks: Vec<f32> = if bar.dur_ns > 0 {
@@ -1718,10 +1818,10 @@ pub(crate) fn draw_hud(
     } else {
         Vec::new()
     };
-    draw_seek_row(p, bar, &ticks);
+    draw_seek_row(p, bar, &ticks, SeekLook::of(prefs));
     let scrub = crate::player::TX.scrub_ns.load(Relaxed);
     if scrub >= 0 {
-        let still = tooltip_still(&crate::catalog::session::peek().ui_prefs, preview, |p| p.still(ps, scrub, now));
+        let still = tooltip_still(prefs, preview, |p| p.still(ps, scrub, now));
         draw_seek_tooltip(p, bar, still, measure);
     } else {
         preview.release();
@@ -1755,6 +1855,8 @@ pub(crate) fn overscan_rects(out: &mut Vec<(&'static str, Rect)>) {
     out.push(("player title", Rect::new(OSD_X, HEADER_CY, 0.0, 0.0)));
     out.push(("player clock", Rect::new(OSD_RIGHT, HEADER_CY, 0.0, 0.0)));
     out.push(("player ends at", Rect::new(left_group_right() + ENDS_AT_GAP, ROW_CY, 0.0, 0.0)));
+    // the largest OSD logo box, as wide and as tall as any logo can be drawn
+    out.push(("player logo", logo_rect(380.0, 100.0, crate::catalog::session::OsdLogoSize::Xxl)));
 }
 
 #[cfg(test)]
@@ -2610,3 +2712,8 @@ mod title_tests;
 #[cfg(test)]
 #[path = "player_hud/player_settings_tests.rs"]
 mod player_settings_tests;
+
+// subtitles-osd slice: the Player OSD settings and PGS Opacity, as the HUD draws them.
+#[cfg(test)]
+#[path = "player_hud/osd_settings_tests.rs"]
+mod osd_settings_tests;

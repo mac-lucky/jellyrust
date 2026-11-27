@@ -4,7 +4,7 @@ use nj_machine::machine::Measure;
 use crate::ui::draw_census::{capture_runs, TextRun};
 
 fn runs(main: &str, secondary: &str, clock: Option<&str>, measure: &dyn Measure) -> Vec<TextRun> {
-    capture_runs(|| draw_header(Painter::recording(), main, secondary, clock, measure))
+    capture_runs(|| draw_header(Painter::recording(), main, secondary, clock, None, measure))
 }
 
 /// Litefin's header: the name bold at x = the OSD's edge, the secondary run regular after it, and
@@ -57,12 +57,12 @@ fn the_title_runs_follow_litefins_format() {
         thumb: String::new(),
         detail_rk: String::new(),
     };
-    let fmt = |np: crate::metadata::NowPlaying| header_runs(Some(&np), "Sintel", "");
+    let fmt = |np: crate::metadata::NowPlaying| header_runs(Some(&np), "Sintel", "", &Default::default());
     assert_eq!(fmt(n(false, "Sintel", "", 0, 0, 2010)), ("Sintel".into(), "(2010)".into()));
-    assert_eq!(header_runs(Some(&n(false, "Sintel", "", 0, 0, 0)), "Sintel", "Trailer"),
+    assert_eq!(header_runs(Some(&n(false, "Sintel", "", 0, 0, 0)), "Sintel", "Trailer", &Default::default()),
         ("Sintel".into(), "Trailer".into()), "no year: the context line");
     assert_eq!(fmt(n(true, "Caminandes", "Llamigos", 1, 3, 2016)),
         ("Caminandes".into(), "- S01E03 - Llamigos (2016)".into()));
     assert_eq!(fmt(n(true, "", "Llamigos", 1, 3, 0)), (String::new(), "S01E03 - Llamigos".into()));
-    assert_eq!(header_runs(None, "Sintel", ""), ("Sintel".into(), String::new()), "before the metadata lands");
+    assert_eq!(header_runs(None, "Sintel", "", &Default::default()), ("Sintel".into(), String::new()), "before the metadata lands");
 }

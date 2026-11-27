@@ -294,7 +294,11 @@ fn is_ass_script(text: &str) -> bool {
 fn decode(bytes: Vec<u8>, codec: &str) -> Result<Content, Failure> {
     if bytes.len() > crate::catalog::SIDECAR_MAX_BYTES { return Err(Failure::Empty); }
     let text = super::sub_charset::subtitle_text_whole(&bytes, &super::sub_charset::TrackCharset::unknown());
-    if is_ass_script(&text) {
+    let session = crate::catalog::session::peek();
+    let prefs = &session.ui_prefs;
+    let ass = is_ass_script(&text);
+    let plain_ass = prefs.disable_ass_styling && ass;
+    if ass && !plain_ass {
         // Validate only the presence of events. libass owns the script grammar, including
         // style/format declarations, overlapping dialogue and vector drawing events.
         return Ok(Content::Ass {
@@ -306,16 +310,22 @@ fn decode(bytes: Vec<u8>, codec: &str) -> Result<Content, Failure> {
         });
     }
     // A server conversion or error must not silently turn an ASS selection into plain text.
-    if codec.eq_ignore_ascii_case("ass") || codec.eq_ignore_ascii_case("ssa") {
+    if !plain_ass && (codec.eq_ignore_ascii_case("ass") || codec.eq_ignore_ascii_case("ssa")) {
         return Err(Failure::Empty);
     }
     let clean = if text.contains('\0') { std::borrow::Cow::Owned(text.replace('\0', "")) }
         else { std::borrow::Cow::Borrowed(text.as_ref()) };
-    let converted = if codec.eq_ignore_ascii_case("webvtt") || codec.eq_ignore_ascii_case("vtt")
+    let mut converted = if plain_ass {
+        super::text_ass::script_from_ass(&clean)
+    } else if codec.eq_ignore_ascii_case("webvtt") || codec.eq_ignore_ascii_case("vtt")
         || clean.trim_start_matches('\u{feff}').starts_with("WEBVTT") {
         super::text_ass::script_from_vtt(&clean)
     } else { super::text_ass::script_from_srt(&clean) };
     if converted.cues == 0 { return Err(Failure::Empty); }
+    // Override Colors: every `{` of the events is an override block of their Text fields.
+    if !prefs.subtitle_keep_colors {
+        converted.events = super::text_ass::without_colors(&converted.events);
+    }
     let style = super::text_style::TextStyle::current();
     let header = super::text_ass::header(&style);
     let header_len = header.len();
@@ -681,6 +691,8 @@ mod tests {
 
     #[test]
     fn styled_script_keeps_headers_overrides_and_overlapping_events() {
+        // `decode` reads Disable ASS Styling, which the subtitle settings tests write
+        let _guard = nj_base::testlock::serial();
         let script = b"[Script Info]\nScriptType: v4.00+\n[V4+ Styles]\nStyle: Sign,Example\n[Events]\n\
             Dialogue: 0,0:00:01.00,0:00:03.00,Sign,,0,0,0,,{\\pos(300,100)}SIGN\n\
             Dialogue: 1,0:00:01.00,0:00:03.00,Default,,0,0,0,,{\\k20}Dialogue\n";
@@ -778,5 +790,33 @@ mod tests {
             finish_download();
             deselect();
         }
+    }
+
+    // ---- subtitles-osd slice
+
+    fn decoded(bytes: &[u8], codec: &str) -> (super::super::ass::Origin, String) {
+        let Ok(Content::Ass { source, .. }) = decode(bytes.to_vec(), codec) else { panic!("decoded") };
+        let super::super::ass::Content::Script { bytes, .. } = &source.content else { panic!() };
+        (source.origin, String::from_utf8(bytes.to_vec()).unwrap())
+    }
+
+    /// Disable ASS Styling: an ASS sidecar becomes a text script, each Dialogue's Text in the
+    /// caption style; off, it loads as authored. Override Colors (on by default) drops a SubRip
+    /// sidecar's colours; off, they survive.
+    #[test]
+    fn the_subtitle_settings_shape_a_decoded_sidecar() {
+        let _guard = nj_base::testlock::serial();
+        let _session = crate::catalog::session::TempSession::new("subtitles-osd-sidecar");
+        let (origin, script) = decoded(STYLED_SCRIPT, "ass");
+        assert_eq!(origin, super::super::ass::Origin::Authored);
+        assert!(script.contains("\\pos(300,100)"));
+        let srt = b"1\n00:00:01,000 --> 00:00:02,000\n<font color=\"red\">red</font>\n";
+        assert!(decoded(srt, "srt").1.ends_with(",,red\n"), "Override Colors on drops the colour");
+
+        assert!(crate::catalog::session::ui_prefs::save(|p| { p.disable_ass_styling = true; p.subtitle_keep_colors = true; }));
+        let (origin, script) = decoded(STYLED_SCRIPT, "ass");
+        assert!(matches!(origin, super::super::ass::Origin::Text(_)), "a text script");
+        assert!(script.contains("Style: Default,Inter,") && script.ends_with(",Default,,0,0,0,,SIGN\n"), "{script}");
+        assert!(decoded(srt, "srt").1.ends_with(",,{\\c&H0000FF&}red\n"), "Override Colors off keeps it");
     }
 }

@@ -407,7 +407,7 @@ fn back_from_each_door_reseats_focus_on_the_same_row() {
         let c = *root.form.id_at(i).unwrap();
         (SettingsPage::Root, cat_key(c), SettingsPage::Category(c))
     }).collect();
-    assert_eq!(doors.len(), 11, "signed in to a multi-user account, eleven categories are listed");
+    assert_eq!(doors.len(), 12, "signed in to a multi-user account, twelve categories are listed");
     for (category, id, dest) in [
         (C::Display, RowId::Language, SettingsPage::Language),
         (C::Home, RowId::Favourites, SettingsPage::Favourites),

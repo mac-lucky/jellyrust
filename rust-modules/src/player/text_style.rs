@@ -37,9 +37,6 @@ pub(crate) fn side_margin(scale: f32) -> u32 {
 pub(crate) fn bottom_margin_v(position: SubtitlePosition) -> u32 {
     (97.0 + position_lift(position)).round() as u32
 }
-pub(crate) fn bottom_anchor_y(position: SubtitlePosition) -> f32 {
-    SCR_H - bottom_margin_v(position) as f32
-}
 pub(crate) fn font_size(scale: f32) -> f64 {
     CAPTION_FACE as f64 * scale as f64 * INTER_BOLD_WIN_EM
 }
@@ -50,23 +47,61 @@ pub(crate) fn line_spacing(scale: f32) -> f64 {
 pub(crate) struct TextStyle {
     pub size: SubtitleSize,
     pub position: SubtitlePosition,
+    // subtitles-osd slice: Litefin's caption settings over the two picks above
+    /// Custom Size: the face as this percent of the screen height; 0 leaves `size` in charge.
+    pub custom_vh: u8,
+    /// Absolute Position: the bottom line's foot this percent of the screen above its bottom edge;
+    /// `None` leaves `position` in charge.
+    pub custom_pos: Option<u8>,
+    /// Text opacity, percent.
+    pub text_opacity: u8,
+    /// The box behind the text, `0xRRGGBB`, and its opacity in percent; `None` for no box.
+    pub background: Option<u32>,
+    pub background_opacity: u8,
 }
 impl Default for TextStyle {
     fn default() -> Self {
         Self {
             size: SubtitleSize::Medium,
             position: SubtitlePosition::Low,
+            custom_vh: 0,
+            custom_pos: None,
+            text_opacity: 100,
+            background: None,
+            background_opacity: 100,
         }
     }
 }
 impl TextStyle {
     pub(crate) fn current() -> Self {
+        Self::of(crate::route::subtitle_size(), crate::route::subtitle_position(), &crate::catalog::session::peek().ui_prefs)
+    }
+    /// The style for the two picks and the local subtitle settings in `prefs`.
+    pub(crate) fn of(size: SubtitleSize, position: SubtitlePosition, prefs: &crate::catalog::session::UiPrefs) -> Self {
         Self {
-            size: crate::route::subtitle_size(),
-            position: crate::route::subtitle_position(),
+            size,
+            position,
+            custom_vh: prefs.subtitle_custom_size.0,
+            custom_pos: prefs.subtitle_custom_position.0,
+            text_opacity: prefs.subtitle_text_opacity.0,
+            background: prefs.subtitle_background.rgb(),
+            background_opacity: prefs.subtitle_background_opacity.0,
         }
     }
     pub(crate) fn scale(&self) -> f32 {
-        size_scale(self.size)
+        match self.custom_vh {
+            0 => size_scale(self.size),
+            vh => f32::from(vh) * SCR_H / 100.0 / CAPTION_FACE,
+        }
+    }
+    /// The bottom styles' `MarginV`: the distance from the screen's bottom edge to the text's foot.
+    pub(crate) fn bottom_margin_v(&self) -> u32 {
+        match self.custom_pos {
+            None => bottom_margin_v(self.position),
+            Some(pct) => (f32::from(pct.min(100)) * SCR_H / 100.0).round() as u32,
+        }
+    }
+    pub(crate) fn bottom_anchor_y(&self) -> f32 {
+        SCR_H - self.bottom_margin_v() as f32
     }
 }

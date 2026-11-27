@@ -888,8 +888,16 @@ fn resolve_item_and_apply(item: String, me: String, planned: impl FnOnce(&Plan, 
 
 /// [`resolve_item_and_apply`], the server answering `PlaybackInfo` with `info`.
 fn resolve_item_against(info: String, item: String, me: String, planned: impl FnOnce(&Plan, &[JfRequest]), applied: impl FnOnce(&PlaybackSession)) {
+    resolve_item_prepared(info, item, me, || (), planned, applied);
+}
+
+/// [`resolve_item_against`] with `prep` run under the suite's lock before the resolve, and what it
+/// returns (a test's own session) held until the end.
+fn resolve_item_prepared<G>(info: String, item: String, me: String, prep: impl FnOnce() -> G,
+    planned: impl FnOnce(&Plan, &[JfRequest]), applied: impl FnOnce(&PlaybackSession)) {
     let mut ps = PlaybackSession::IDLE;
     let _g = fresh_registry(&mut ps);
+    let _prep = prep();
     assert!(nj_net::net::global_init() && crate::curlio::available());
     crate::player::reset_subtitle();
     restore_quality(Quality::Original);
@@ -997,18 +1005,57 @@ fn the_servers_audio_pick_beats_the_files_default_track() {
     );
 }
 
-/// With no pick from the server, `Always` turns on the preferred language's external SubRip ahead
-/// of the embedded one (the server ranks external tracks first), through the sidecar path.
+/// With no pick from the server, `Default` turns on the external SubRip ahead of the unflagged
+/// embedded one (the server ranks external tracks first), through the sidecar path.
 #[test]
 #[cfg(feature = "devtriggers")]
 fn an_automatic_external_subtitle_is_switched_on_as_a_sidecar() {
     resolve_item_and_apply(
         remembered_item(""),
-        user_config(None, true, Some("pol"), "Always"),
+        user_config(None, true, Some("pol"), "Default"),
         |plan, _| assert_eq!(plan.sub_render_ordinal, None, "not the embedded twin"),
         |ps| {
             assert_eq!(cur_sub_sid(ps), 5);
             assert!(crate::player::sidecar::selected());
+        },
+    );
+}
+
+/// subtitles-osd slice: with Prefer External Subtitles off (Litefin's default), `Always` takes the
+/// preferred language's first track in the file's order, here the embedded SubRip before its
+/// external twin.
+#[test]
+#[cfg(feature = "devtriggers")]
+fn always_takes_the_files_order_without_prefer_external_subtitles() {
+    resolve_item_and_apply(
+        remembered_item(""),
+        user_config(None, true, Some("pol"), "Always"),
+        |plan, _| assert_eq!(plan.sub_render_ordinal, Some(0), "the embedded track"),
+        |ps| {
+            assert_eq!(cur_sub_sid(ps), 4);
+            assert!(!crate::player::sidecar::selected());
+        },
+    );
+}
+
+/// subtitles-osd slice: Prefer External Subtitles on, `Always` ranks the preferred language's
+/// external SubRip ahead of the embedded one and switches it on as a sidecar.
+#[test]
+#[cfg(feature = "devtriggers")]
+fn always_takes_the_external_track_under_prefer_external_subtitles() {
+    resolve_item_prepared(
+        playback_info(true, "mkv", REMEMBERED_STREAMS, None),
+        remembered_item(""),
+        user_config(None, true, Some("pol"), "Always"),
+        || {
+            let session = crate::catalog::session::TempSession::new("prefer-external-subtitles");
+            assert!(crate::catalog::session::ui_prefs::save(|p| p.prefer_external_subtitles = true));
+            session
+        },
+        |plan, _| assert_eq!(plan.sub_render_ordinal, None, "not the embedded twin"),
+        |ps| {
+            assert_eq!(cur_sub_sid(ps), 5);
+            assert!(crate::player::sidecar::selected(), "drawn from the server's file");
         },
     );
 }

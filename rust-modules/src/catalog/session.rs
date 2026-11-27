@@ -5846,6 +5846,9 @@ pub(crate) use ui_prefs::{HeroCount, HeroInterval, HomeInitialFocus, HomeRowsLim
     ScoreVisibility, ShowDates};
 // look-settings slice
 pub(crate) use ui_prefs::{CardLabels, GridColumns, RailItem, SidebarFocus};
+// subtitles-osd slice
+pub(crate) use ui_prefs::{AssBottomOffset, AssFontScale, AssLetterSpacing, AssLineHeight, AssThickness, OsdFocusRestore, OsdLogoSize,
+    OsdTimeDisplay, Percent, SubtitleBackground, SubtitleCustomPosition, SubtitleCustomSize};
 
 #[cfg(test)]
 mod direct_play_mode_tests {

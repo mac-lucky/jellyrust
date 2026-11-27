@@ -62,7 +62,7 @@ pub(crate) const WORD: &str = "player";
 /// The fields [`PlayerScreen::write`] canonicalises, for the recorder's shape pin (§5.4).
 pub(crate) const SHAPE: &str =
     "PlayerScreen{hud:{focus:i32,btn:i32,until:u32,dismissed:bool,visible_at_press:bool,\
-     offer:Option<(u32,i64)>,was_standin:bool},scrub:{dir:i32,hold:bool,reveal:bool,drag:bool,\
+     offer:Option<(u32,i64)>,was_standin:bool,parked:Option<(i32,i32)>},scrub:{dir:i32,hold:bool,reveal:bool,drag:bool,\
      ns:i64,commit_at:u32},transport_tap:bool,seek_burst:Option<(i64,u32)>,queued_jump:Option<i64>,origin:Option<u32>,repair_alert:{open:bool,confirm:bool,scroll:u32}}";
 
 /// **The page this playback was launched from**, as the container's own identity.
@@ -594,7 +594,7 @@ impl<H: PlayerLike + crate::screens::registry::MetadataLike> Machine<H> for Play
             }
             ScreenEvent::Input(input) => {
                 let ps = H::session(cx);
-                match &input.kind {
+                let handled = match &input.kind {
                     InputKind::Key { key, sym, wcode, edge, .. } => {
                         self.handle_key(ps, consts::classify_input(*key, *sym, *wcode), *edge, input.at.ms, fx)
                     }
@@ -609,6 +609,9 @@ impl<H: PlayerLike + crate::screens::registry::MetadataLike> Machine<H> for Play
                     // dismissal, which is how a Magic Remote user finds the HUD over full-screen
                     // video. `app/run.rs`'s own motion arm did this and then RETURNED, so the page
                     // never saw a pointer event at all.
+                    // Enable Player Cursor, switched off (Settings > Player OSD): motion raises
+                    // nothing; a click still acts.
+                    InputKind::Pointer { .. } if crate::catalog::session::peek().ui_prefs.player_cursor_off => Handled::Yes,
                     InputKind::Pointer { .. } => {
                         self.drop_transport_tap();
                         self.seek_burst.reset();
@@ -618,7 +621,9 @@ impl<H: PlayerLike + crate::screens::registry::MetadataLike> Machine<H> for Play
                         Handled::Yes
                     }
                     _ => Handled::No,
-                }
+                };
+                self.hud.forget_moved_park();
+                handled
             }
             _ => Handled::No,
         }
@@ -898,14 +903,46 @@ impl PlayerScreen {
     /// **OK, off a panel** — the focused control row item ([`Self::row_activate`]), or —
     /// everywhere else, exactly as the old ladder's `else` arm — a plain play/pause toggle. Port of
     /// `key_ok`'s `Route::Player` arm.
+    ///
+    /// On a hidden transport the ring is first restored (OSD Focus Restore) and the press acts on
+    /// what it lands on, as Litefin's wake-up press does: Play/Pause or the seek bar toggle, any
+    /// other control is pressed. OK Shows OSD Only spends that press on showing the transport.
     fn key_ok<H: AppLike>(&mut self, now: u32, fx: &mut Effects<'_, H>) {
-        if self.hud.visible_at_press && self.hud.nav.focus == 1 {
-            self.row_activate(fx);
-        } else {
-            Self::ask(fx, PlayerReq::Transport(None));
+        let hidden = !self.hud.visible_at_press;
+        if hidden {
+            self.restore_focus(now);
+        }
+        let ok_only = hidden && crate::catalog::session::peek().ui_prefs.ok_shows_osd_only;
+        let on_control = self.hud.nav.focus == 1 && !(hidden && self.hud.nav.btn == player_hud::BTN_PLAY);
+        match (ok_only, on_control) {
+            (true, _) => {}
+            (false, true) => self.row_activate(fx),
+            (false, false) => Self::ask(fx, PlayerReq::Transport(None)),
         }
         self.hud.extend(now, input::HUD_LINGER_MS);
         self.publish();
+    }
+
+    /// The ring of a transport coming back from hidden (OSD Focus Restore). Hidden since its
+    /// deadline: shortcut: a hand-hidden (UP) transport counts from its unexpired deadline, so
+    /// Timeout waits up to one linger longer there; track the hide instant if that matters.
+    fn restore_focus(&mut self, now: u32) {
+        let mode = crate::catalog::session::peek().ui_prefs.osd_focus_restore;
+        let (discs, hidden_ms) = (self.slot.is_discs(), now.saturating_sub(self.hud.until));
+        self.hud.nav = self.hud.nav.restored(mode, discs, hidden_ms);
+        self.hud.parked = (discs && mode.lands_on_play(hidden_ms) == Some(true)).then_some(self.hud.nav);
+    }
+
+    /// The loop's step on every frame the transport is not on screen: park the ring on the seek
+    /// bar so the next reveal is clean, except under the OSD Focus Restore modes that bring it
+    /// back where it was ([`Self::restore_focus`] reads the ring this leaves).
+    pub(crate) fn park_hidden_ring(&mut self) {
+        use crate::catalog::session::OsdFocusRestore;
+        let mode = crate::catalog::session::peek().ui_prefs.osd_focus_restore;
+        if !matches!(mode, OsdFocusRestore::Remember | OsdFocusRestore::Timeout) {
+            self.hud.nav = input::HudNav::HOME;
+        }
+        self.hud.forget_moved_park();
     }
 
     /// **The controls row's item `hud.nav.btn`, pressed** — one resolution for OK and a click: the
@@ -926,7 +963,7 @@ impl PlayerScreen {
         let vis = self.hud.visible_at_press;
         let mut hide = false;
         if !vis {
-            self.hud.nav.focus = 0;
+            self.restore_focus(now);
         } else if matches!(key, consts::Key::Up) {
             match self.hud.nav.focus {
                 0 => { self.hud.nav.focus = 1; self.hud.nav.btn = self.slot.primary_btn(); },
@@ -1273,6 +1310,9 @@ impl LogicalState for PlayerScreen {
             .bool(self.hud.was_standin);
         c.option(self.hud.last_offer.as_ref(), |c, (kind, at)| {
             c.u32(*kind as u32).u64(*at as u64);
+        });
+        c.option(self.hud.parked.as_ref(), |c, nav| {
+            c.u32(nav.focus as u32).u32(nav.btn as u32);
         });
         c.u32(self.scrub.dir as u32)
             .bool(self.scrub.hold)
@@ -2049,6 +2089,130 @@ mod step_ladder_tests {
                 g.id
             );
         }
+    }
+
+    // ---- subtitles-osd slice: OSD Focus Restore, OK Shows OSD Only, Enable Player Cursor
+
+    fn osd_prefs(edit: impl FnOnce(&mut crate::catalog::session::UiPrefs)) {
+        assert!(crate::catalog::session::ui_prefs::save(edit));
+    }
+
+    /// A hidden transport (no `fresh`) left with the ring on Subtitles: UP brings it back on
+    /// Play/Pause by default, on the seek bar under Always return to Seekbar.
+    #[test]
+    fn a_hidden_transport_comes_back_where_osd_focus_restore_says() {
+        use crate::catalog::session::OsdFocusRestore;
+        let _g = nj_base::testlock::serial();
+        let _session = crate::catalog::session::TempSession::new("osd-focus-restore");
+        let revealed = |mode| {
+            osd_prefs(|p| p.osd_focus_restore = mode);
+            let mut page = PlayerScreen::new(ENTRY);
+            page.hud.nav = input::HudNav { focus: 1, btn: player_hud::BTN_SUBTITLES };
+            page.park_hidden_ring(); // what the loop does on every frame the transport is hidden
+            press(&mut page, SDLK_UP, 0, Edge::Down);
+            (page.hud.nav.focus, page.hud.nav.btn)
+        };
+        assert_eq!(revealed(OsdFocusRestore::Always), (1, player_hud::BTN_PLAY));
+        assert_eq!(revealed(OsdFocusRestore::Remember), (1, player_hud::BTN_SUBTITLES));
+        assert_eq!(revealed(OsdFocusRestore::Timeout), (1, player_hud::BTN_SUBTITLES), "hidden under 10 s: where it was");
+        assert_eq!(revealed(OsdFocusRestore::Seekbar).0, 0);
+    }
+
+    /// Default Always: a wake press parks the ring on Play/Pause, and an Up Next offer inside the
+    /// linger that follows still takes it to Next Episode, so the countdown runs as it did when the
+    /// wake press left the seek bar. A ring the viewer walked on from there keeps its spot.
+    #[test]
+    fn an_offer_after_a_wake_press_takes_the_parked_ring_to_its_primary() {
+        let _g = nj_base::testlock::serial();
+        let _session = crate::catalog::session::TempSession::new("osd-focus-offer");
+        let ps = crate::route::PlaybackSession::IDLE;
+        let primary = crate::appkit::up_next::PRIMARY_BTN;
+        let offered = |wake: u32, walk: bool| {
+            let mut page = PlayerScreen::new(ENTRY);
+            page.park_hidden_ring();
+            press(&mut page, wake, 0, Edge::Down);
+            assert_eq!((page.hud.nav.focus, page.hud.nav.btn), (1, player_hud::BTN_PLAY), "woken on Play/Pause");
+            if walk {
+                fresh(&mut page);
+                press(&mut page, crate::ui::consts::SDLK_RIGHT, 0, Edge::Down);
+                assert_ne!(page.hud.nav.btn, player_hud::BTN_PLAY, "walked along the row");
+            }
+            assert!(page.hud.visible(&ps, 2_000, false), "the offer lands inside the wake's linger");
+            page.hud.raise_for_offer(&ps, 2_000, false, primary);
+            (page.hud.nav.focus, page.hud.nav.btn)
+        };
+        for wake in [SDLK_RETURN, SDLK_UP] {
+            let nav = offered(wake, false);
+            assert_eq!(nav, (1, primary), "{wake}: the parked ring goes to Next Episode");
+            assert!(crate::appkit::up_next::countdown_may_run(true, nav.0 == 1, nav.1), "{wake}: the countdown runs");
+        }
+        assert_ne!(offered(SDLK_RETURN, true), (1, primary), "a walked ring is the viewer's");
+        // Walked off Play/Pause and back again: the viewer's spot now, not the wake's park.
+        let mut page = PlayerScreen::new(ENTRY);
+        page.park_hidden_ring();
+        press(&mut page, SDLK_RETURN, 0, Edge::Down);
+        for key in [crate::ui::consts::SDLK_RIGHT, crate::ui::consts::SDLK_LEFT] {
+            fresh(&mut page);
+            press(&mut page, key, 0, Edge::Down);
+        }
+        assert_eq!((page.hud.nav.focus, page.hud.nav.btn), (1, player_hud::BTN_PLAY), "walked back to Play/Pause");
+        page.hud.raise_for_offer(&ps, 2_000, false, primary);
+        assert_eq!(page.hud.nav.btn, player_hud::BTN_PLAY, "a ring walked back keeps its spot");
+        // A wake parks the ring; the transport hiding again (Always: back to the seek bar) forgets it.
+        let mut page = PlayerScreen::new(ENTRY);
+        page.park_hidden_ring();
+        press(&mut page, SDLK_RETURN, 0, Edge::Down);
+        assert!(page.hud.parked.is_some(), "the wake parked the ring");
+        page.park_hidden_ring();
+        assert!(page.hud.parked.is_none(), "hiding forgets the park");
+    }
+
+    /// OK on a hidden transport acts on the restored ring: Play/Pause toggles as every build did,
+    /// a remembered button is pressed; OK Shows OSD Only shows the transport and does nothing else.
+    #[test]
+    fn ok_on_a_hidden_transport_presses_the_restored_ring_unless_ok_only_shows_it() {
+        use crate::catalog::session::OsdFocusRestore;
+        let _g = nj_base::testlock::serial();
+        let _session = crate::catalog::session::TempSession::new("osd-ok-only");
+        let ok = || {
+            let mut page = PlayerScreen::new(ENTRY);
+            page.hud.nav = input::HudNav { focus: 1, btn: player_hud::BTN_SUBTITLES };
+            page.park_hidden_ring();
+            let reqs = press(&mut page, SDLK_RETURN, 0, Edge::Down).1;
+            (reqs, page.hud.until > 1_000)
+        };
+        assert_eq!(ok(), (vec![PlayerReq::Transport(None)], true), "Always: Play/Pause");
+        osd_prefs(|p| p.osd_focus_restore = OsdFocusRestore::Remember);
+        assert_eq!(ok(), (vec![PlayerReq::ArmControlRow], true), "Remember: the Subtitles button");
+        osd_prefs(|p| p.ok_shows_osd_only = true);
+        assert_eq!(ok(), (vec![], true), "shown, nothing pressed");
+        let mut page = PlayerScreen::new(ENTRY);
+        fresh(&mut page);
+        assert_eq!(press(&mut page, SDLK_RETURN, 0, Edge::Down).1, vec![PlayerReq::Transport(None)],
+            "a visible transport's OK acts as before");
+    }
+
+    /// Enable Player Cursor, off: pointer motion no longer raises the transport.
+    #[test]
+    fn player_cursor_off_ignores_pointer_motion() {
+        let _g = nj_base::testlock::serial();
+        let _session = crate::catalog::session::TempSession::new("osd-cursor");
+        let moved = || {
+            let mut page = PlayerScreen::new(ENTRY);
+            page.hud.dismissed = true;
+            let mut out = Vec::new();
+            let mut present = nj_machine::present::Present::new();
+            let ev = ScreenEvent::<TestHost>::Input(InputEvent {
+                kind: InputKind::Pointer { x: 900.0, y: 500.0, hit: None },
+                at: Tick { ms: 1_000, dt_us: 0 },
+                source: Source::Sdl,
+            });
+            page.step(&ev, &cx(), &mut Effects::new(&mut out, MachineId::Instance(INST), &mut present));
+            (page.hud.until > 1_000, page.hud.dismissed)
+        };
+        assert_eq!(moved(), (true, false), "on: motion raises the transport");
+        osd_prefs(|p| p.player_cursor_off = true);
+        assert_eq!(moved(), (false, true), "off: nothing moves");
     }
 }
 

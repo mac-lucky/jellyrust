@@ -42,6 +42,7 @@ pub(crate) mod sidecar;
 pub(crate) mod sub_charset;
 pub(crate) mod text_ass;
 pub(crate) mod text_style;
+pub(crate) mod ass_style; // subtitles-osd slice: Litefin's ASS style overrides
 #[cfg(feature = "hostsim")]
 pub(crate) mod sim_video; // the simulator's decoded picture, for screenshots (see its doc)
 #[cfg(feature = "hostsim")]

@@ -1275,6 +1275,7 @@ pub(super) fn build_stream(rk: &str, part: &str, vcodec: &str, acodec: &str, env
     let subtitle_prefs = SubtitleLangPrefs {
         language: user_prefs.as_ref().and_then(|p| p.subtitle.as_deref()),
         mode: user_prefs.as_ref().map_or(SubtitleMode::Default, |p| SubtitleMode::parse(&p.subtitle_mode)),
+        prefer_external: crate::catalog::session::peek().ui_prefs.prefer_external_subtitles,
     };
     plan.sub_pref_lang = subtitle_prefs.language.map(str::to_string);
     // ONE subtitle decision for the negotiation and the direct-play plan. A film the server
@@ -1914,14 +1915,18 @@ impl SubtitleMode {
 pub(super) struct SubtitleLangPrefs<'a> {
     pub language: Option<&'a str>,
     pub mode: SubtitleMode,
+    /// Litefin's Prefer External Subtitles: `Always` ranks an external track ahead of an embedded
+    /// one in the same language. Off, it takes the file's own order there.
+    pub prefer_external: bool,
 }
 
 /// The subtitle to turn ON at the start of a direct play: the server's selection first
 /// ([`pick_dp_subtitle`], or an external one left to the sidecar path), then the rules of the
 /// server's own `MediaStreamSelector` over the tracks the client draws (renderable embedded ones
 /// and text sidecars, [`crate::metadata::Stream::sidecar_renderable`]), external first as the
-/// server ranks them, then preferred language. `audio_lang` is the language of the audio that will
-/// play: what `Smart` judges by. A sidecar comes back with ordinal -1
+/// server ranks them, then preferred language; `Always` ranks external first only under Prefer
+/// External Subtitles, as Litefin does, else takes the file's order. `audio_lang` is the language
+/// of the audio that will play: what `Smart` judges by. A sidecar comes back with ordinal -1
 /// (`metadata::sub_render_ordinal`'s convention); `build_stream` switches it on as a selection.
 pub(super) fn pick_dp_subtitle_pref(
     subs: &[crate::metadata::Stream], prefs: SubtitleLangPrefs<'_>, audio_lang: &str,
@@ -1947,7 +1952,11 @@ pub(super) fn pick_dp_subtitle_pref(
         SubtitleMode::None => None,
         SubtitleMode::Default => first(&flagged),
         SubtitleMode::OnlyForced => first(&forced),
-        SubtitleMode::Always => first(&|s| !s.forced && in_lang(s)).or_else(|| first(&flagged)),
+        SubtitleMode::Always => {
+            let full = |s: &crate::metadata::Stream| !s.forced && in_lang(s);
+            if prefs.prefer_external { first(&full) } else { (0..subs.len()).find(|&i| drawable(&subs[i]) && full(&subs[i])) }
+                .or_else(|| first(&flagged))
+        }
         SubtitleMode::Smart => {
             if lang.is_some_and(|l| !audio_lang.is_empty() && lang_matches(l, audio_lang)) {
                 first(&forced)

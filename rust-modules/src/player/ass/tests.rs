@@ -750,3 +750,43 @@ fn native_hebrew_renders_hebrew_not_tofu() {
         assert_ne!(text, drawn(family, &boxes), "{family}: Hebrew drew as missing-glyph boxes");
     }
 }
+
+// ---- subtitles-osd slice
+
+/// What libass is handed: with the ASS overrides on, an authored script is loaded restyled and
+/// its renderer opened at their line height (none at 0); off, as authored with no spacing. A text
+/// script keeps its own header and caption line spacing whatever the overrides say.
+#[test]
+fn the_ass_style_overrides_reach_what_libass_loads() {
+    use crate::catalog::session::{AssFontScale, AssLineHeight, UiPrefs};
+    let script = "[Script Info]\nPlayResX: 1920\nPlayResY: 1080\n\n[V4+ Styles]\n\
+        Format: Name, Fontname, Fontsize, Alignment, MarginV\nStyle: Default,Arial,40,2,20\n\n\
+        [Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n\
+        Dialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,,Hello\n";
+    let authored = Source {
+        id: 1,
+        revision: 1,
+        origin: Origin::Authored,
+        content: Content::Script { bytes: script.as_bytes().into(), fonts: Arc::from([]) },
+    };
+    let prefs = UiPrefs { ass_overrides: true, ass_font_scale: AssFontScale(20), ass_line_height: AssLineHeight(-15), ..UiPrefs::default() };
+    let on = super::super::ass_style::Overrides::of(&prefs);
+    let (spacing, data, flag) = libass_input(&authored, on);
+    assert_eq!((spacing, flag), (Some(-15.0), 1));
+    let loaded = std::str::from_utf8(&data).unwrap();
+    assert!(loaded.contains("Style: Default,Arial,80,2,20\n") && loaded.ends_with(",,Hello\n"), "{loaded}");
+
+    let flat = super::super::ass_style::Overrides::of(&UiPrefs { ass_line_height: AssLineHeight(0), ..prefs.clone() });
+    assert_eq!(libass_input(&authored, flat).0, None, "line height 0 leaves libass's own spacing");
+    let (spacing, data, _) = libass_input(&authored, None);
+    assert_eq!((spacing, data.as_ref()), (None, script.as_bytes()), "overrides off: as authored");
+
+    let style = super::super::text_style::TextStyle::of(Default::default(), Default::default(), &UiPrefs::default());
+    let text = Source { origin: Origin::Text(style), ..authored.clone() };
+    let (spacing, data, _) = libass_input(&text, on);
+    assert_eq!(spacing, Some(super::super::text_style::line_spacing(style.scale())));
+    assert_eq!(data.as_ref(), script.as_bytes(), "a text script is not restyled");
+    let embedded = source(vec![]);
+    let (_, header, flag) = libass_input(&embedded, on);
+    assert_eq!((header.as_ref(), flag), (&b"[Script Info]\n"[..], 0), "an embedded track loads its header");
+}

@@ -151,7 +151,8 @@ whatever its codec; skipped when this television's Dubbing and voice-over prefer
 `docs/playback-settings.md`), the selected subtitle (embedded, or the sidecar restored at a
 direct-play landing), and no subtitle at all for a remembered Off. With nothing selected the client applies
 `SubtitleMode` itself over the tracks it can draw, external text tracks first as the server ranks
-them. Every progress report names the live audio track and the live subtitle, and an Off somebody
+them, except that `Always` takes the file's order unless Settings > Subtitles > Prefer external
+subtitles is on (Litefin's rule, off by default). Every progress report names the live audio track and the live subtitle, and an Off somebody
 chose (the player's menu, the pre-play choice, or the remembered Off the film started from) as
 `SubtitleStreamIndex: -1`, which is what the server remembers (`UpdatePlaybackSettings`). A
 playback with no subtitle nobody turned off (none existed yet, or the server's pick is one this TV
@@ -330,7 +331,7 @@ Automated (host, `make check`; loopback Jellyfin in `route/decision_test_support
 | Smart direct play sibling track | `plan_tests::smart_direct_play_asks_for_the_ac3_sibling_of_a_truehd_default` |
 | SubtitleMode Always | `plan_tests::subtitle_mode_always_turns_on_the_preferred_language` |
 | Remembered tracks: the server's audio pick, a remembered sidecar, a remembered Off | `plan_tests::the_servers_audio_pick_beats_the_files_default_track`, `a_remembered_external_subtitle_is_restored_as_a_sidecar_on_direct_play`, `a_remembered_external_subtitle_rides_a_conversion_of_a_direct_play_candidate`, `a_remembered_off_keeps_subtitles_off_whatever_the_preferences`, `jf::convert::tests::the_servers_default_streams_are_the_selected_ones` |
-| Automatic external subtitle switched on as a sidecar | `plan_tests::an_automatic_external_subtitle_is_switched_on_as_a_sidecar` |
+| Automatic external subtitle switched on as a sidecar; `Always` in the file's order | `plan_tests::an_automatic_external_subtitle_is_switched_on_as_a_sidecar`, `always_takes_the_files_order_without_prefer_external_subtitles` |
 | Reports name the live subtitle, a chosen Off as -1, and no index when nobody chose Off | `jf_session_tests::every_progress_report_names_the_live_subtitle_and_off_as_minus_one`, `plan_tests::a_film_played_without_a_subtitle_nobody_turned_off_reports_none`, `an_undrawable_server_pick_is_not_reported_as_off`, `a_chosen_or_remembered_off_is_reported_as_minus_one` |
 | Conversion carries the preferred text subtitle as the server's file, video copied | `plan_tests::a_conversion_carries_the_preferred_subtitle_as_the_servers_external_file` |
 | Muxed subtitle drawn at the output's ordinal 0 | `plan_tests::an_embedded_subtitle_is_drawn_from_the_converted_streams_own_ordering` |

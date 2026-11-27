@@ -2247,8 +2247,9 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
 // picker's (`PickerV2`, a UI preference's key) move.
 // Previous pin: 0xa956_b59b_d7b5_6789. Account settings: the Home library list page
 // (`LibrariesV1`) joins and the picker records a Library order place (`PickerV3`).
-// Previous pin: 0x645a_bd38_2e4e_ce99. The Library layout records its poster columns (Items per row).
-const SCREEN_SHAPES_PIN: u64 = 0x9534_5e00_675a_6444;
+// Previous pin: 0x9534_5e00_675a_6444. The player's HUD records where OSD Focus Restore parked
+// its ring (`parked`), beside the Library layout's poster columns.
+const SCREEN_SHAPES_PIN: u64 = 0x3edf_6775_30d7_bd40;
 
 #[cfg(test)]
 mod arg_tests {

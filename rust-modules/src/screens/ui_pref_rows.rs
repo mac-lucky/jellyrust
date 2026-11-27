@@ -11,6 +11,9 @@ use crate::catalog::session::{TimeFormat, UiPrefs};
 // player-settings slice
 use crate::catalog::session::{AudioChannels, NextUpTrigger, ResumeRewind, SegmentAction, SkipInterval, TranscodeAudioCodec,
     UnofferedSegment, WatchedThreshold};
+// subtitles-osd slice
+use crate::catalog::session::{AssBottomOffset, AssFontScale, AssLetterSpacing, AssLineHeight, AssThickness, OsdFocusRestore,
+    OsdLogoSize, OsdTimeDisplay, Percent, SubtitleBackground, SubtitleCustomPosition, SubtitleCustomSize};
 // home-details slice
 use crate::catalog::session::{HeroCount, HeroInterval, HomeInitialFocus, HomeRowsLimit, NextUpDays, OverviewLines, RichMetadata,
     ScoreVisibility, ShowDates};
@@ -78,6 +81,15 @@ macro_rules! rail_place {
         UiPrefRow { key: $key, category: SettingsCategory::Sidebar, kind: UiPrefKind::Choice($options), title: $title,
             detail: msg::settings_look_place_detail, get: |p| p.sidebar_order.choice(RailItem::$item),
             set: |p, v| p.sidebar_order.choose(RailItem::$item, v) }
+    };
+}
+
+// subtitles-osd slice: `number` over a label list shared by several rows.
+macro_rules! numbers {
+    ($key:literal, $labels:expr, $cat:ident, $title:path, $detail:path, $field:ident: $ty:ident) => {
+        UiPrefRow { key: $key, category: SettingsCategory::$cat, kind: UiPrefKind::Choice($labels), title: $title,
+            detail: $detail, get: |p| $ty::LADDER.iter().position(|x| *x == p.$field.0).unwrap_or(0) as u8,
+            set: |p, v| p.$field = $ty::LADDER.get(v as usize).map_or_else($ty::default, |&n| $ty(n)) }
     };
 }
 
@@ -317,7 +329,90 @@ rail_place!("sidebar_random", Random, msg::settings_look_place_random, PLACES_OR
 rail_place!("sidebar_libraries", Libraries, msg::settings_look_place_libraries, PLACES_OR_HIDDEN),
 rail_place!("sidebar_settings", Settings, msg::settings_look_place_settings, PLACES),
 // ---- end look-settings slice
+// ---- subtitles-osd slice: Litefin's Player OSD tab, then its Subtitles tab, each in Litefin's order
+choice!("osd_focus_restore", Osd, msg::settings_osd_focus_restore, msg::settings_osd_focus_restore_detail,
+    osd_focus_restore: OsdFocusRestore, [msg::settings_osd_focus_restore_always, msg::settings_osd_focus_restore_timeout,
+    msg::settings_osd_focus_restore_remember, msg::settings_osd_focus_restore_seekbar]),
+switch!("ok_shows_osd_only", Osd, msg::settings_osd_ok_only, msg::settings_osd_ok_only_detail, ok_shows_osd_only),
+switch!("osd_hide_unfocused_progress", Osd, msg::settings_osd_hide_progress, msg::settings_osd_hide_progress_detail,
+    osd_hide_unfocused_progress),
+switch!("osd_hide_ends_at", Osd, msg::settings_osd_hide_ends_at, msg::settings_osd_hide_ends_at_detail, osd_hide_ends_at),
+switch!("player_cursor", Osd, msg::settings_osd_cursor, msg::settings_osd_cursor_detail, !player_cursor_off),
+switch!("osd_show_logo", Osd, msg::settings_osd_show_logo, msg::settings_osd_show_logo_detail, osd_show_logo),
+choice!("osd_logo_size", Osd, msg::settings_osd_logo_size, msg::settings_osd_logo_size_detail, osd_logo_size: OsdLogoSize, [
+    msg::settings_osd_logo_size_small, msg::settings_osd_logo_size_medium, msg::settings_osd_logo_size_large,
+    msg::settings_osd_logo_size_extra_large, msg::settings_osd_logo_size_xxl]),
+switch!("osd_hide_year", Osd, msg::settings_osd_hide_year, msg::settings_osd_hide_year_detail, osd_hide_year),
+switch!("osd_hide_show_name", Osd, msg::settings_osd_hide_show_name, msg::settings_osd_hide_show_name_detail, osd_hide_show_name),
+choice!("osd_time_display", Osd, msg::settings_osd_time_display, msg::settings_osd_time_display_detail,
+    osd_time_display: OsdTimeDisplay, [msg::settings_osd_time_display_total, msg::settings_osd_time_display_remaining,
+    msg::settings_osd_time_display_both]),
+switch!("prefer_external_subtitles", Subtitles, msg::settings_subtitles_prefer_external,
+    msg::settings_subtitles_prefer_external_detail, prefer_external_subtitles),
+switch!("disable_ass_styling", Subtitles, msg::settings_subtitles_disable_ass, msg::settings_subtitles_disable_ass_detail,
+    disable_ass_styling),
+number!("subtitle_custom_size", Subtitles, msg::settings_subtitles_custom_size, msg::settings_subtitles_custom_size_detail,
+    subtitle_custom_size: SubtitleCustomSize, [msg::settings_subtitles_off, || "1%", || "2%", || "3%", || "4%", || "5%",
+    || "6%", || "7%", || "8%", || "9%", || "10%", || "11%", || "12%", || "13%", || "14%", || "15%", || "16%", || "17%",
+    || "18%", || "19%", || "20%"]),
+number!("subtitle_custom_position", Subtitles, msg::settings_subtitles_custom_position,
+    msg::settings_subtitles_custom_position_detail, subtitle_custom_position: SubtitleCustomPosition,
+    [msg::settings_subtitles_off, || "0%", || "5%", || "10%", || "15%", || "20%", || "25%", || "30%", || "35%", || "40%",
+    || "45%", || "50%", || "55%", || "60%", || "65%", || "70%", || "75%", || "80%", || "85%", || "90%", || "95%", || "100%"]),
+switch!("subtitle_override_colors", Subtitles, msg::settings_subtitles_override_colors,
+    msg::settings_subtitles_override_colors_detail, !subtitle_keep_colors),
+numbers!("subtitle_text_opacity", PERCENT, Subtitles, msg::settings_subtitles_text_opacity, msg::settings_subtitles_text_opacity_detail,
+    subtitle_text_opacity: Percent),
+numbers!("subtitle_pgs_opacity", PERCENT, Subtitles, msg::settings_subtitles_pgs_opacity, msg::settings_subtitles_pgs_opacity_detail,
+    subtitle_pgs_opacity: Percent),
+choice!("subtitle_background", Subtitles, msg::settings_subtitles_background, msg::settings_subtitles_background_detail,
+    subtitle_background: SubtitleBackground, [msg::settings_subtitles_color_none, msg::settings_subtitles_color_white,
+    msg::settings_subtitles_color_light_grey, msg::settings_subtitles_color_dark_grey, msg::settings_subtitles_color_black,
+    msg::settings_subtitles_color_yellow, msg::settings_subtitles_color_cyan, msg::settings_subtitles_color_blue]),
+numbers!("subtitle_background_opacity", PERCENT, Subtitles, msg::settings_subtitles_background_opacity,
+    msg::settings_subtitles_background_opacity_detail, subtitle_background_opacity: Percent),
+switch!("ass_overrides", Subtitles, msg::settings_subtitles_ass_overrides, msg::settings_subtitles_ass_overrides_detail,
+    ass_overrides),
+switch!("ass_override_fonts", Subtitles, msg::settings_subtitles_ass_fonts, msg::settings_subtitles_ass_fonts_detail,
+    ass_override_fonts),
+number!("ass_font_scale", Subtitles, msg::settings_subtitles_ass_font_scale, msg::settings_subtitles_ass_font_scale_detail,
+    ass_font_scale: AssFontScale, [|| "0.5x", || "0.6x", || "0.7x", || "0.8x", || "0.9x", || "1.0x", || "1.1x", || "1.2x",
+    || "1.3x", || "1.4x", || "1.5x", || "1.6x", || "1.7x", || "1.8x", || "1.9x", || "2.0x", || "2.1x", || "2.2x", || "2.3x",
+    || "2.4x", || "2.5x", || "2.6x", || "2.7x", || "2.8x", || "2.9x", || "3.0x"]),
+number!("ass_bottom_offset", Subtitles, msg::settings_subtitles_ass_offset, msg::settings_subtitles_ass_offset_detail,
+    ass_bottom_offset: AssBottomOffset, [|| "-100 px", || "-75 px", || "-50 px", || "-25 px", || "0 px", || "25 px",
+    || "50 px", || "75 px", || "100 px", || "125 px", || "150 px", || "175 px", || "200 px", || "225 px", || "250 px",
+    || "275 px", || "300 px", || "325 px", || "350 px", || "375 px", || "400 px", || "425 px", || "450 px", || "475 px",
+    || "500 px", || "525 px", || "550 px", || "575 px", || "600 px", || "625 px", || "650 px", || "675 px", || "700 px",
+    || "725 px", || "750 px"]),
+switch!("ass_override_outline_shadow", Subtitles, msg::settings_subtitles_ass_outline_shadow,
+    msg::settings_subtitles_ass_outline_shadow_detail, ass_override_outline_shadow),
+numbers!("ass_outline", THICKNESS, Subtitles, msg::settings_subtitles_ass_outline, msg::settings_subtitles_ass_outline_detail,
+    ass_outline: AssThickness),
+numbers!("ass_shadow", THICKNESS, Subtitles, msg::settings_subtitles_ass_shadow, msg::settings_subtitles_ass_shadow_detail,
+    ass_shadow: AssThickness),
+number!("ass_line_height", Subtitles, msg::settings_subtitles_ass_line_height, msg::settings_subtitles_ass_line_height_detail,
+    ass_line_height: AssLineHeight, [|| "-50 px", || "-45 px", || "-40 px", || "-35 px", || "-30 px", || "-25 px",
+    || "-20 px", || "-15 px", || "-10 px", || "-5 px", || "0 px", || "5 px", || "10 px", || "15 px", || "20 px", || "25 px",
+    || "30 px", || "35 px", || "40 px", || "45 px", || "50 px"]),
+number!("ass_letter_spacing", Subtitles, msg::settings_subtitles_ass_letter_spacing,
+    msg::settings_subtitles_ass_letter_spacing_detail, ass_letter_spacing: AssLetterSpacing, [|| "-20 px", || "-18 px",
+    || "-16 px", || "-14 px", || "-12 px", || "-10 px", || "-8 px", || "-6 px", || "-4 px", || "-2 px", || "0 px", || "2 px",
+    || "4 px", || "6 px", || "8 px", || "10 px", || "12 px", || "14 px", || "16 px", || "18 px", || "20 px", || "22 px",
+    || "24 px", || "26 px", || "28 px", || "30 px", || "32 px", || "34 px", || "36 px", || "38 px", || "40 px"]),
+// ---- end subtitles-osd slice
 ];
+
+// ---- subtitles-osd slice: the option labels its rows share. Numbers and units are not translated,
+// as Litefin's sliders print them.
+/// `Percent::LADDER`'s labels.
+const PERCENT: &[fn() -> &'static str] = &[|| "0%", || "5%", || "10%", || "15%", || "20%", || "25%", || "30%", || "35%",
+    || "40%", || "45%", || "50%", || "55%", || "60%", || "65%", || "70%", || "75%", || "80%", || "85%", || "90%", || "95%",
+    || "100%"];
+/// `AssThickness::LADDER`'s labels.
+const THICKNESS: &[fn() -> &'static str] = &[|| "0.0 px", || "0.5 px", || "1.0 px", || "1.5 px", || "2.0 px", || "2.5 px",
+    || "3.0 px", || "3.5 px", || "4.0 px", || "4.5 px", || "5.0 px"];
+// ---- end subtitles-osd slice
 
 // ---- player-settings slice: the option lists and ladder helpers its rows share ----
 /// `SkipInterval::LADDER`'s labels.
@@ -602,5 +697,65 @@ pub(crate) mod tests {
         assert_eq!(row("sidebar_focus").unwrap().choice().unwrap().len(), SidebarFocus::LADDER.len());
         assert_eq!(row("grid_columns").unwrap().choice().unwrap().len(), GridColumns::LADDER.len());
         assert_eq!(RailItem::ALL.len(), 6, "one place row per rail item");
+    }
+
+    // ---- subtitles-osd slice
+
+    /// Litefin's Player OSD and Subtitles tabs, row for row in its order, each editing its own
+    /// setting, with one label per option.
+    #[test]
+    fn the_osd_and_subtitles_rows_follow_litefins_tabs() {
+        let _language = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
+        let keys = |c| rows_in(UI_PREF_ROWS, c).map(|(_, r)| r.key).collect::<Vec<_>>();
+        assert_eq!(keys(SettingsCategory::Osd), ["osd_focus_restore", "ok_shows_osd_only", "osd_hide_unfocused_progress",
+            "osd_hide_ends_at", "player_cursor", "osd_show_logo", "osd_logo_size", "osd_hide_year", "osd_hide_show_name",
+            "osd_time_display"]);
+        assert_eq!(keys(SettingsCategory::Subtitles), ["prefer_external_subtitles", "disable_ass_styling", "subtitle_custom_size",
+            "subtitle_custom_position", "subtitle_override_colors", "subtitle_text_opacity", "subtitle_pgs_opacity",
+            "subtitle_background", "subtitle_background_opacity", "ass_overrides", "ass_override_fonts", "ass_font_scale",
+            "ass_bottom_offset", "ass_override_outline_shadow", "ass_outline", "ass_shadow", "ass_line_height",
+            "ass_letter_spacing"]);
+        let read = |p: &UiPrefs, key| {
+            let t = row(key).unwrap().table_row(p);
+            t.value.map(|v| v.to_string()).or(t.toggle.map(|on| on.to_string())).unwrap()
+        };
+        let p = UiPrefs::default();
+        for (key, want) in [("osd_focus_restore", "Always on Play/Pause"), ("player_cursor", "true"), ("osd_logo_size", "Medium"),
+            ("osd_time_display", "Total duration"), ("subtitle_custom_size", "Off"), ("subtitle_custom_position", "Off"),
+            ("subtitle_override_colors", "true"), ("subtitle_text_opacity", "100%"), ("subtitle_background", "None"),
+            ("ass_font_scale", "1.0x"), ("ass_bottom_offset", "0 px"), ("ass_outline", "1.0 px"), ("ass_line_height", "0 px"),
+            ("ass_letter_spacing", "0 px"), ("ass_overrides", "false")] {
+            assert_eq!(read(&p, key), want, "{key}");
+        }
+        let mut p = UiPrefs::default();
+        (row("player_cursor").unwrap().set)(&mut p, 0);
+        assert!(p.player_cursor_off, "switching the cursor off stores its opposite");
+        (row("subtitle_override_colors").unwrap().set)(&mut p, 0);
+        assert!(p.subtitle_keep_colors);
+        (row("subtitle_custom_position").unwrap().set)(&mut p, 1);
+        assert_eq!(p.subtitle_custom_position.0, Some(0), "the first value after Off is 0 %");
+        (row("ass_bottom_offset").unwrap().set)(&mut p, 34);
+        assert_eq!(p.ass_bottom_offset.0, 750);
+        (row("ass_shadow").unwrap().set)(&mut p, 10);
+        assert_eq!(p.ass_shadow.0, 50, "5.0 px");
+        for r in UI_PREF_ROWS {
+            let Some(options) = r.choice() else { continue };
+            let ladder = match r.key {
+                "osd_focus_restore" => OsdFocusRestore::LADDER.len(),
+                "osd_logo_size" => OsdLogoSize::LADDER.len(),
+                "osd_time_display" => OsdTimeDisplay::LADDER.len(),
+                "subtitle_custom_size" => SubtitleCustomSize::LADDER.len(),
+                "subtitle_custom_position" => SubtitleCustomPosition::LADDER.len(),
+                "subtitle_text_opacity" | "subtitle_pgs_opacity" | "subtitle_background_opacity" => Percent::LADDER.len(),
+                "subtitle_background" => SubtitleBackground::LADDER.len(),
+                "ass_font_scale" => AssFontScale::LADDER.len(),
+                "ass_bottom_offset" => AssBottomOffset::LADDER.len(),
+                "ass_outline" | "ass_shadow" => AssThickness::LADDER.len(),
+                "ass_line_height" => AssLineHeight::LADDER.len(),
+                "ass_letter_spacing" => AssLetterSpacing::LADDER.len(),
+                _ => continue,
+            };
+            assert_eq!(options.len(), ladder, "{}: one label per option", r.key);
+        }
     }
 }

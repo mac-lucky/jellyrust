@@ -52,7 +52,9 @@
 //!
 //! **What Style can reach depends on the active renderer** ([`SubRenderer`]): only the client's
 //! plain-text caption follows Size and Position, so under an image (PGS/VobSub) or native ASS/SSA
-//! subtitle those two rows are dim, focusable and inert, with a separate note each. Color stays
+//! subtitle those two rows are dim, focusable and inert, with a separate note each (an ASS track
+//! that Disable ASS styling draws as text is plain text here). Settings' Custom size and Absolute
+//! position dim the row each overrides the same way, with their own note. Color stays
 //! live under every renderer: the subtitle ink tints bitmaps and ASS alike. Size and Position are
 //! persisted by `route::select_subtitle_size` / `select_subtitle_position` (live value first, a
 //! persist-only write second); Color by `player::set_subtitle_tone`.
@@ -306,10 +308,12 @@ pub(crate) enum SubRenderer {
 }
 
 impl SubRenderer {
-    fn of_codec(codec: &str) -> Self {
+    /// `plain_ass` is Settings' Disable ASS styling, which draws an ASS/SSA track as the text
+    /// caption (`player::ass_source::begin_with_text`, the sidecar decode).
+    fn of_codec(codec: &str, plain_ass: bool) -> Self {
         if sub_layout::is_image_sub_codec(codec) {
             Self::Image
-        } else if codec.eq_ignore_ascii_case("ass") || codec.eq_ignore_ascii_case("ssa") {
+        } else if !plain_ass && (codec.eq_ignore_ascii_case("ass") || codec.eq_ignore_ascii_case("ssa")) {
             Self::Styled
         } else {
             Self::Text
@@ -797,7 +801,9 @@ impl TrackMenuState {
             .unwrap_or_default();
         let renderer = item
             .and_then(|t| t.subs.get(usize::try_from(active).ok()?))
-            .map_or(SubRenderer::Text, |s| SubRenderer::of_codec(&s.codec));
+            .map_or(SubRenderer::Text, |s| {
+                SubRenderer::of_codec(&s.codec, crate::catalog::session::peek().ui_prefs.disable_ass_styling)
+            });
         let (_, enhancement, _, effect) = Self::enh_state(ps);
         SubSig {
             subs,
@@ -1116,11 +1122,16 @@ impl TrackMenuState {
     /// The Style page: one drill-in per field, each reading out its current value. Under an image
     /// or styled subtitle Size and Position are disabled (dim, focusable, inert) and one note names
     /// why; Color is live under every renderer — the subtitle ink tints bitmaps and ASS alike.
+    /// Settings' Custom size and Absolute position set the text caption over the Size and Position
+    /// picks (`player::text_style::TextStyle`), so each disables its row the same way, with a note.
     fn style_form(&self) -> TrackForm {
         let field_row = |field: StyleField| {
             Row::new(field.label()).value(field.rung_label(self.current_rung(field)))
         };
         let reaches = self.renderer == SubRenderer::Text;
+        let session = crate::catalog::session::peek();
+        let (size_set, position_set) =
+            (session.ui_prefs.subtitle_custom_size.0 != 0, session.ui_prefs.subtitle_custom_position.0.is_some());
         let mut sec = FormSection::new("")
             .item(
                 TrackRow::OpenField(StyleField::Size),
@@ -1128,21 +1139,22 @@ impl TrackMenuState {
                 (),
                 field_row(StyleField::Size),
             )
-            .disabled(!reaches)
+            .disabled(!reaches || size_set)
             .item(
                 TrackRow::OpenField(StyleField::Position),
                 RowKind::Nav(TrackPage::Picker(StyleField::Position)),
                 (),
                 field_row(StyleField::Position),
             )
-            .disabled(!reaches)
+            .disabled(!reaches || position_set)
             .item(
                 TrackRow::OpenField(StyleField::Color),
                 RowKind::Nav(TrackPage::Picker(StyleField::Color)),
                 (),
                 field_row(StyleField::Color),
             );
-        if let Some(note) = self.renderer.note() {
+        let set_note = (size_set || position_set).then(nj_platform::i18n::msg::settings_subtitles_style_set_note);
+        if let Some(note) = self.renderer.note().or(set_note) {
             sec = sec.note(note);
         }
         Form::new().section(sec)
@@ -4300,6 +4312,69 @@ mod style_page_tests {
         }
     }
 
+    fn style_notes(menu: &TrackMenuState) -> Vec<String> {
+        menu.form.table.sections.iter().flat_map(|s| &s.rows).filter(|r| r.is_note()).map(|r| r.label.to_string()).collect()
+    }
+
+    /// Disable ASS styling draws an ASS track as the text caption, so its Style page reaches Size
+    /// and Position as a text track's does, without the styled note.
+    #[test]
+    fn disable_ass_styling_leaves_an_ass_tracks_size_and_position_live() {
+        let _g = nj_base::testlock::serial();
+        let _session = crate::catalog::session::TempSession::new("style-plain-ass");
+        assert!(crate::catalog::session::ui_prefs::save(|p| p.disable_ass_styling = true));
+        for codec in ["ass", "ssa"] {
+            let (mut menu, ps, store) = open_with(codec, SubtitleEffect::Sidecar);
+            assert_eq!(menu.renderer, SubRenderer::Text, "{codec}");
+            focus_id(&mut menu, TrackRow::Style);
+            menu.on_ok(store.view());
+            for field in StyleField::ALL {
+                assert!(!row_of(&menu, TrackRow::OpenField(field)).dim, "{codec} {field:?}");
+            }
+            assert!(style_notes(&menu).is_empty(), "{codec}");
+            focus_id(&mut menu, TrackRow::OpenField(StyleField::Size));
+            assert_eq!(menu.on_ok(store.view()), TrackOk::Navigated, "{codec}: Size opens its picker");
+            teardown(&ps);
+        }
+        let (menu, ps, _store) = open_with("pgs", SubtitleEffect::Sidecar);
+        assert_eq!(menu.renderer, SubRenderer::Image, "an image track keeps its own geometry");
+        teardown(&ps);
+    }
+
+    /// Custom size and Absolute position set the text caption over the Size and Position picks
+    /// (`TextStyle::scale`, `TextStyle::bottom_margin_v`): each dims the row it overrides, one note
+    /// says why, and Color stays live.
+    #[test]
+    fn custom_size_and_absolute_position_dim_the_rows_they_override() {
+        use crate::catalog::session::{SubtitleCustomPosition, SubtitleCustomSize};
+        let _g = nj_base::testlock::serial();
+        let _session = crate::catalog::session::TempSession::new("style-custom");
+        for (vh, pos, dims) in [(0, None, [false, false]), (8, None, [true, false]), (0, Some(20), [false, true]),
+            (8, Some(20), [true, true])] {
+            assert!(crate::catalog::session::ui_prefs::save(|p| {
+                p.subtitle_custom_size = SubtitleCustomSize(vh);
+                p.subtitle_custom_position = SubtitleCustomPosition(pos);
+            }));
+            let (mut menu, ps, store) = open_text();
+            focus_id(&mut menu, TrackRow::Style);
+            menu.on_ok(store.view());
+            let dim = |menu: &TrackMenuState, field| row_of(menu, TrackRow::OpenField(field)).dim;
+            assert_eq!([dim(&menu, StyleField::Size), dim(&menu, StyleField::Position)], dims, "{vh} {pos:?}");
+            assert!(!dim(&menu, StyleField::Color), "{vh} {pos:?}: Color stays live");
+            let set = dims.contains(&true).then(|| nj_platform::i18n::msg::settings_subtitles_style_set_note().to_string());
+            assert_eq!(style_notes(&menu), set.into_iter().collect::<Vec<_>>(), "{vh} {pos:?}");
+            for (field, dimmed) in [(StyleField::Size, dims[0]), (StyleField::Position, dims[1])] {
+                focus_id(&mut menu, TrackRow::OpenField(field));
+                let want = if dimmed { TrackOk::Inert } else { TrackOk::Navigated };
+                assert_eq!(menu.on_ok(store.view()), want, "{vh} {pos:?} {field:?}");
+                if !dimmed {
+                    assert!(menu.pop(&ps, store.view()));
+                }
+            }
+            teardown(&ps);
+        }
+    }
+
     /// Style is dimmed with the locked note only for the actual own burn, and follows Timing's
     /// availability: an ordinary transcode omits both, an own burn keeps both drawn and dim.
     #[test]
@@ -4443,6 +4518,38 @@ mod style_page_tests {
                 }
                 teardown(&ps);
             }
+        }
+        crate::ui::table::assert_no_fit_failures(&out);
+    }
+
+    /// The Style page under Custom size and Absolute position (both rows dim, the Settings note)
+    /// fits the panel in every shipped language, its note in at most three lines.
+    #[test]
+    fn the_style_page_with_the_settings_note_fits_in_every_language() {
+        use crate::catalog::session::{SubtitleCustomPosition, SubtitleCustomSize};
+        use nj_platform::i18n::{language_on_this_thread_for_test, SHIPPED};
+        let measure = nj_base::fontcov::advances::ShippedMeasure;
+        let mut out = Vec::new();
+        for language in SHIPPED {
+            let _g = nj_base::testlock::serial();
+            let _session = crate::catalog::session::TempSession::new("style-set-note-fit");
+            let _guard = language_on_this_thread_for_test(language);
+            assert!(crate::catalog::session::ui_prefs::save(|p| {
+                p.subtitle_custom_size = SubtitleCustomSize(8);
+                p.subtitle_custom_position = SubtitleCustomPosition(Some(20));
+            }));
+            let (mut menu, ps, _store) = open_text();
+            menu.push(TrackPage::Style);
+            assert_eq!(style_notes(&menu).len(), 1, "{language:?}: the note is up");
+            out.extend(menu.form.table.menu_cap_failure(&measure, language.tag()));
+            out.extend(menu.form.table.app_fit_failures(crate::ui::table::MENU_MAX_W, language.tag()));
+            out.extend(menu.form.table.app_fit_failures_hugged(language.tag()));
+            let w = menu.form.table.menu_panel_width(&measure);
+            menu.form.table.fit_notes(w, &measure);
+            let lines = menu.form.table.sections.iter().flat_map(|s| &s.rows)
+                .filter(|r| r.is_note()).map(|r| r.note_lines.get()).max().expect("a note row");
+            assert!(lines <= 3, "{language:?}: the note takes {lines} lines at {w}px");
+            teardown(&ps);
         }
         crate::ui::table::assert_no_fit_failures(&out);
     }

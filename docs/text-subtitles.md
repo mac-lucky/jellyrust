@@ -2,9 +2,12 @@
 
 Embedded SRT/SubRip, WebVTT and mov_text, and external SRT/WebVTT, now use the same
 `player::text_ass` converter and pinned libass worker as authored ASS/SSA. Basic italics,
-bold, underline, SRT colours, line breaks and alignment survive conversion; WebVTT
+bold, underline, SRT colours, line breaks and alignment survive conversion (the colours only with
+Settings > Subtitles > Override colors off; on, Litefin's default, drops them); WebVTT
 entities are decoded, metadata blocks are skipped, and `line:0` places a sign at the top.
-Other WebVTT positioning and CSS are not implemented. Authored ASS/SSA remains intact.
+Other WebVTT positioning and CSS are not implemented. Authored ASS/SSA remains intact unless
+Settings > Subtitles reads it as text (Disable ASS styling: each event's Text in the caption
+style, drawings dropped) or rewrites its styles (Enable ASS style overrides, `player/ass_style.rs`).
 
 The existing track, forced-caption and delivery decisions are unchanged. An external
 Jellyfin subtitle is downloaded once; server-burned selections suppress every client
@@ -17,7 +20,8 @@ when its shorter replacement expires; top signs and bottom dialogue can coexist.
 timestamps are quantized down to libass centiseconds, at most 9.999 ms early.
 
 Size and position update synthesized headers; tone and timing offset retain their existing
-controls. Embedded restyles share event/font allocations. Conversion and expanded-view payload copies
+controls. Settings > Subtitles' Custom size, Absolute position, Text opacity and Background
+color (`player/text_style.rs` `TextStyle::of`) go into the same header, read when it is built. Embedded restyles share event/font allocations. Conversion and expanded-view payload copies
 run without holding the source-store lock; publication rechecks the media generation and
 keeps the latest header if a style pick changes during the build. Large external scripts are
 rejoined on a worker; the old look remains until the new revision publishes. Text captions

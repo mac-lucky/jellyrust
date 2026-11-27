@@ -11,7 +11,7 @@ fn lang(l: &'static str) -> AudioLangPrefs<'static> {
 }
 
 fn subs_mode(mode: SubtitleMode, language: Option<&'static str>) -> SubtitleLangPrefs<'static> {
-    SubtitleLangPrefs { language, mode }
+    SubtitleLangPrefs { language, mode, prefer_external: true }
 }
 
 fn forced(mut s: crate::metadata::Stream) -> crate::metadata::Stream {
@@ -183,6 +183,13 @@ fn an_automatic_pick_takes_a_drawable_external_subtitle_first() {
     let external = |id, index, lang| crate::metadata::Stream { key: format!("/Videos/x/x/Subtitles/{index}/0/Stream.srt"), ..sub(id, index, lang, true) };
     let subs = [sub(10, 3, "pol", false), external(11, 4, "pol")];
     assert_eq!(pick_dp_subtitle_pref(&subs, subs_mode(SubtitleMode::Always, Some("pol")), "eng"), Some((11, -1)));
+    // subtitles-osd slice: Prefer External Subtitles off, Always takes the file's order
+    let in_order = SubtitleLangPrefs { prefer_external: false, ..subs_mode(SubtitleMode::Always, Some("pol")) };
+    assert_eq!(pick_dp_subtitle_pref(&subs, in_order, "eng"), Some((10, 0)));
+    let reversed = [external(11, 4, "pol"), sub(10, 5, "pol", false)];
+    assert_eq!(pick_dp_subtitle_pref(&reversed, in_order, "eng"), Some((11, -1)), "the first in the file's order");
+    let other_language = [sub(10, 3, "eng", false), external(11, 4, "pol")];
+    assert_eq!(pick_dp_subtitle_pref(&other_language, in_order, "eng"), Some((11, -1)), "only the language decides");
     assert_eq!(pick_dp_subtitle_pref(&subs, SubtitleLangPrefs::default(), "eng"), Some((11, -1)),
         "Default turns an external track on, as the server's own Default mode does");
     let unreachable = [sub(10, 3, "pol", false), sub(11, 4, "pol", true)];

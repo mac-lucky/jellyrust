@@ -782,9 +782,15 @@ pub(super) fn retry_row() -> Row {
     Row::new(nj_platform::i18n::msg::settings_audio_retry()).detail(nj_platform::i18n::msg::settings_audio_retry_detail())
 }
 /// The local field a UI preference row is listed right after, rather than after the whole local
-/// block: Litefin lists Skip back length beside Skip forward length.
+/// block: Litefin lists Skip back length beside Skip forward length, and Custom size and Absolute
+/// position under the size and position they stand in for.
 fn listed_after(key: &str) -> Option<PickerKind> {
-    (key == "skip_back").then_some(PickerKind::SkipInterval)
+    match key {
+        "skip_back" => Some(PickerKind::SkipInterval),
+        "subtitle_custom_size" => Some(PickerKind::SubtitleSize),
+        "subtitle_custom_position" => Some(PickerKind::SubtitlePosition),
+        _ => None,
+    }
 }
 /// The UI preference row at `i` in [`FieldListInputs::ui_rows`].
 fn ui_pref_item(section: FormSection<RowId, Action, SettingsPage>, inputs: &FieldListInputs<'_>, i: usize, row: &UiPrefRow)

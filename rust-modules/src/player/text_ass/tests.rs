@@ -599,6 +599,7 @@ fn every_style_name_a_cue_can_name_exists_in_the_header() {
         TextStyle {
             size: SubtitleSize::ExtraLarge,
             position: SubtitlePosition::High,
+            ..TextStyle::default()
         },
     ] {
         let h = header(&style);
@@ -627,6 +628,7 @@ fn header_follows_the_viewers_size_and_position() {
     let h = header(&TextStyle {
         size: SubtitleSize::ExtraLarge,
         position: SubtitlePosition::High,
+        ..TextStyle::default()
     });
     let default = style_lines(&h)[0]
         .trim_start_matches("Style: ")
@@ -652,6 +654,7 @@ fn header_follows_the_viewers_size_and_position() {
     let small = header(&TextStyle {
         size: SubtitleSize::Small,
         position: SubtitlePosition::Middle,
+        ..TextStyle::default()
     });
     assert!(
         style_lines(&small)[0].contains(",40.16,"),
@@ -953,6 +956,7 @@ fn assemble_is_header_then_events_and_follows_the_picks() {
     let large = script.assemble(&TextStyle {
         size: SubtitleSize::Large,
         position: SubtitlePosition::High,
+        ..TextStyle::default()
     });
     assert_ne!(medium, large);
     assert!(
@@ -1070,4 +1074,82 @@ fn malformed_braces_and_nul_padding_are_tolerated_without_quadratic_scans() {
     let braces = "{".repeat(16_384);
     assert_eq!(plain(&braces), "\\{".repeat(16_384));
     assert_eq!(body("a\0b\0", TextDialect::Srt), "ab");
+}
+
+// ---- subtitles-osd slice
+
+fn fields(header: &str, style: &str) -> Vec<String> {
+    header.lines().find(|l| l.starts_with(&format!("Style: {style},"))).unwrap()
+        .trim_start_matches("Style: ").split(',').map(str::to_string).collect()
+}
+
+/// The defaults write exactly the header every build before the settings wrote.
+#[test]
+fn the_caption_settings_at_their_defaults_change_nothing() {
+    let style = TextStyle::of(SubtitleSize::Medium, SubtitlePosition::Low, &crate::catalog::session::UiPrefs::default());
+    assert_eq!(style, TextStyle::default());
+    let f = fields(&header(&style), "Default");
+    assert_eq!((f[3].as_str(), f[5].as_str(), f[15].as_str(), f[16].as_str()), ("&H00FFFFFF", "&H26000000", "1", "2"));
+}
+
+/// Custom Size sets the face from the screen height, Absolute Position the bottom margin, Text
+/// Opacity the text's alpha; Background Color turns the outline into a box in that colour at its
+/// opacity. Top signs keep their margin.
+#[test]
+fn the_caption_settings_reach_the_synthesized_styles() {
+    use crate::catalog::session::{Percent, SubtitleBackground, SubtitleCustomPosition, SubtitleCustomSize, UiPrefs};
+    let prefs = UiPrefs {
+        subtitle_custom_size: SubtitleCustomSize(5),
+        subtitle_custom_position: SubtitleCustomPosition(Some(20)),
+        subtitle_text_opacity: Percent(50),
+        subtitle_background: SubtitleBackground::Yellow,
+        subtitle_background_opacity: Percent(75),
+        ..UiPrefs::default()
+    };
+    let style = TextStyle::of(SubtitleSize::Small, SubtitlePosition::High, &prefs);
+    assert_eq!(style.scale(), 1.5, "5 % of 1080 is a 54 px face, 1.5 x the 36 px caption");
+    let h = header(&style);
+    let f = fields(&h, "Default");
+    assert_eq!(f[2], number(text_style::font_size(1.5)), "the Small pick is overridden");
+    assert_eq!(f[21], "216", "20 % of 1080 above the bottom edge");
+    assert_eq!(f[3], "&H80FFFFFF", "half-transparent text");
+    assert_eq!((f[5].as_str(), f[15].as_str(), f[16].as_str()), ("&H4000FFFF", "3", "6"), "a yellow box at 75 %");
+    assert_eq!(fields(&h, "An8")[21], "100", "the top margin stays");
+    let off = TextStyle::of(SubtitleSize::Small, SubtitlePosition::High, &UiPrefs::default());
+    assert_eq!((off.scale(), off.bottom_margin_v()), (text_style::size_scale(SubtitleSize::Small), 417),
+        "Off: the size and position picks");
+    for (bg, bgr) in [(SubtitleBackground::White, "FFFFFF"), (SubtitleBackground::LightGrey, "D3D3D3"),
+        (SubtitleBackground::DarkGrey, "A9A9A9"), (SubtitleBackground::Black, "000000"), (SubtitleBackground::Cyan, "FFFF00"),
+        (SubtitleBackground::Blue, "FF0000")] {
+        let s = TextStyle::of(SubtitleSize::Medium, SubtitlePosition::Low, &UiPrefs { subtitle_background: bg, ..UiPrefs::default() });
+        assert_eq!(fields(&header(&s), "Default")[5], format!("&H00{bgr}"), "{bg:?}");
+    }
+}
+
+#[test]
+fn override_colors_strips_only_colour_tags() {
+    assert_eq!(without_colors(r"{\i1\c&H0000FF&}red{\c\i0} tail"), r"{\i1}red{\i0} tail");
+    assert_eq!(without_colors(r"{\c&H0000FF&}red{\c}"), "red", "an emptied block goes");
+    assert_eq!(without_colors(r"a \{\c\} b"), r"a \{\c\} b", "escaped braces are text");
+    assert_eq!(without_colors("plain"), "plain");
+    let c = convert("<font color=\"#00ff00\">green</font> <i>it</i>", TextDialect::Srt).unwrap();
+    assert_eq!(without_colors(&c.body), r"green {\i1}it", "a tag closed at the cue's end is not written");
+}
+
+/// Disable ASS Styling's dialect: an event's Text keeps its alignment, line breaks and the text
+/// styles a caption may have; positions, colours, karaoke and drawings go.
+#[test]
+fn the_ass_dialect_keeps_only_what_a_caption_may_say() {
+    let c = convert(r"{\an8\pos(10,20)\c&HFF&\k20}Top{\i1} sign\Nline two", TextDialect::Ass).unwrap();
+    assert_eq!((c.align, c.body.as_str()), (8, r"Top{\i1} sign\Nline two"));
+    assert_eq!(convert(r"{\p1}m 0 0 l 10 0 10 10{\p0}", TextDialect::Ass), None, "a drawing");
+    assert!(convert(r"{\p0}text", TextDialect::Ass).is_some(), "drawing mode off is text");
+    assert_eq!(convert("a < b", TextDialect::Ass).unwrap().body, "a < b", "no HTML in ASS");
+    assert_eq!(ass_packet_text(r"3,0,Default,,0,0,0,,Hello, world"), "Hello, world");
+    let script = script_from_ass("[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n\
+        Dialogue: 0,0:00:01.00,0:00:02.50,Sign,,0,0,0,,{\\an8}Over, there\r\n\
+        Dialogue: 0,0:00:03.00,0:00:04.00,Default,,0,0,0,,{\\p1}m 0 0 l 1 1\n\
+        Comment: 0,0:00:05.00,0:00:06.00,Default,,0,0,0,,not shown\n");
+    assert_eq!(script.cues, 1);
+    assert_eq!(script.events, "Dialogue: 0,0:00:01.00,0:00:02.50,An8,,0,0,0,,Over, there\n");
 }

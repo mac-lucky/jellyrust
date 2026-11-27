@@ -1629,7 +1629,7 @@ pub(crate) unsafe fn playback_tick(app: &mut App, fr: &mut Frame) {
                 // the DISMISSAL and the ring in one act, because raising the timer alone left
                 // the tile behind a transport nobody drew. `HudState::raise_for_offer` is where
                 // that rule, its resting-position clause and the bug are written down.
-                player.hud.raise_for_offer(fr.now, fr.ctrl.primary_btn());
+                player.hud.raise_for_offer(&app.player.session, fr.now, paused(), fr.ctrl.primary_btn());
                 // A segment Settings says to Auto-Skip is skipped on its first offer, as its
                 // button would be; the skip retires it, so seeking back into it plays it through.
                 auto_skip = crate::appkit::player_hud::auto_skips(fr.ctrl, &crate::catalog::session::peek().ui_prefs);
@@ -1692,10 +1692,9 @@ pub(crate) unsafe fn playback_tick(app: &mut App, fr: &mut Frame) {
                         player.up_next.cancel();
                     }
                 }
-                // when the HUD auto-hides, park focus back on the scrubber so the next reveal
-                // is clean
+                // when the HUD auto-hides, park focus where OSD Focus Restore will look for it
                 if !player.hud.visible(&mut app.player.session, fr.now, paused_now) {
-                    player.hud.nav = HudNav::HOME;
+                    player.park_hidden_ring();
                 }
                 player.publish();
             }

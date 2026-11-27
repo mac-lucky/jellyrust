@@ -92,6 +92,9 @@ pub(crate) enum TextDialect {
     Mpl2,
     /// Every other text codec: the common floor only.
     Plain,
+    /// The Text field of an ASS/SSA event, under Disable ASS Styling (subtitles-osd slice): its
+    /// override blocks keep only what a text cue may say, and a drawing is no text at all.
+    Ass,
 }
 
 impl TextDialect {
@@ -143,6 +146,9 @@ pub(crate) fn convert_aligned(
     dialect: TextDialect,
     default_align: Option<Align>,
 ) -> Option<Converted> {
+    if dialect == TextDialect::Ass && draws(text) {
+        return None;
+    }
     let parsed = Parser::run(text, dialect);
     let pieces = normalize(parsed.pieces)?;
     let align = parsed
@@ -154,6 +160,58 @@ pub(crate) fn convert_aligned(
         body: render(&pieces),
         align,
     })
+}
+
+// ---- subtitles-osd slice: Disable ASS Styling and Override Colors --------------------------------
+
+/// Does an ASS event's text switch on drawing mode (`\p1` and up)? Its "text" is then vector
+/// commands, which a plain-text caption must not spell out.
+fn draws(text: &str) -> bool {
+    let mut rest = text;
+    while let Some(open) = rest.find('{') {
+        let Some(close) = rest[open..].find('}') else { break };
+        if override_tags(&rest[open + 1..open + close]).iter()
+            .any(|t| t.strip_prefix('p').is_some_and(|n| n.parse::<u32>().is_ok_and(|n| n > 0))) {
+            return true;
+        }
+        rest = &rest[open + close + 1..];
+    }
+    false
+}
+
+/// The Text field of a Matroska ASS packet (`ReadOrder,Layer,Style,Name,MarginL,MarginR,MarginV,
+/// Effect,Text`).
+pub(crate) fn ass_packet_text(payload: &str) -> &str {
+    payload.splitn(9, ',').nth(8).unwrap_or("")
+}
+
+/// A converted body without the colours a cue asked for (Override Colors): its `\c` tags go, and
+/// an override block left empty goes with them. Only [`render`]'s own output is read, so a literal
+/// brace is the escaped `\{` and every other `{` opens a block.
+pub(crate) fn without_colors(body: &str) -> String {
+    let mut out = String::with_capacity(body.len());
+    let mut rest = body;
+    while let Some(open) = rest.find('{') {
+        if rest[..open].ends_with('\\') {
+            out.push_str(&rest[..=open]);
+            rest = &rest[open + 1..];
+            continue;
+        }
+        let Some(close) = rest[open..].find('}') else { break };
+        out.push_str(&rest[..open]);
+        let kept: String = rest[open + 1..open + close].split('\\')
+            .filter(|t| !t.is_empty() && !t.starts_with('c'))
+            .map(|t| format!("\\{t}"))
+            .collect();
+        if !kept.is_empty() {
+            out.push('{');
+            out.push_str(&kept);
+            out.push('}');
+        }
+        rest = &rest[open + close + 1..];
+    }
+    out.push_str(rest);
+    out
 }
 
 /// The Matroska packet an embedded cue becomes: `ReadOrder,Layer,Style,Name,MarginL,MarginR,
@@ -334,7 +392,7 @@ impl Parser {
                         i += 1;
                     }
                 },
-                '<' => match chars[i + 1..].iter().position(|&x| x == '>') {
+                '<' if dialect != TextDialect::Ass => match chars[i + 1..].iter().position(|&x| x == '>') {
                     Some(k) => {
                         let inner: String = chars[i + 1..i + 1 + k].iter().collect();
                         p.tag(&inner);
@@ -650,7 +708,7 @@ fn render(pieces: &[Piece]) -> String {
 
 /// The numpad alignments the header defines a style for, in order, with the style `MarginV`.
 fn style_margins(style: &TextStyle) -> [(Align, u32); 9] {
-    let bottom = text_style::bottom_margin_v(style.position);
+    let bottom = style.bottom_margin_v();
     let top = text_style::TOP_MARGIN_V.round() as u32;
     [
         (2, bottom),
@@ -665,8 +723,11 @@ fn style_margins(style: &TextStyle) -> [(Align, u32); 9] {
     ]
 }
 
+/// How far the Background Color's box reaches past the text, in script pixels (PlayRes 1080).
+const BOX_PAD: u32 = 6;
+
 /// `51.49` or `40`: at most two decimals, no trailing zeros.
-fn number(x: f64) -> String {
+pub(crate) fn number(x: f64) -> String {
     let s = format!("{x:.2}");
     s.trim_end_matches('0').trim_end_matches('.').to_string()
 }
@@ -685,10 +746,20 @@ pub(crate) fn header(style: &TextStyle) -> String {
          BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, \
          BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n",
     );
+    // ASS alpha counts transparency: 00 opaque, FF clear.
+    let alpha = |percent: u8| (u32::from(100 - percent.min(100)) * 255 + 50) / 100;
+    let primary = format!("&H{:02X}FFFFFF", alpha(style.text_opacity));
+    // The 2 px black outline, or Litefin's Background Color: an opaque box (BorderStyle 3) drawn
+    // in the outline colour, `BOX_PAD` past the text.
+    let (outline_colour, border_style, outline) = match style.background {
+        None => ("&H26000000".to_string(), 1, 2),
+        Some(rgb) => (format!("&H{:02X}{:02X}{:02X}{:02X}", alpha(style.background_opacity), rgb & 0xFF,
+            (rgb >> 8) & 0xFF, rgb >> 16), 3, BOX_PAD),
+    };
     for (align, margin_v) in style_margins(style) {
         h.push_str(&format!(
-            "Style: {name},{STYLE_FONT},{fs},&H00FFFFFF,&H00FFFFFF,&H26000000,&HFF000000,\
-             -1,0,0,0,100,100,0,0,1,2,0,{align},{margin},{margin},{margin_v},-1\n",
+            "Style: {name},{STYLE_FONT},{fs},{primary},&H00FFFFFF,{outline_colour},&HFF000000,\
+             -1,0,0,0,100,100,0,0,{border_style},{outline},0,{align},{margin},{margin},{margin_v},-1\n",
             name = style_name(align),
         ));
     }
@@ -933,10 +1004,32 @@ pub(crate) fn script_from_vtt(text: &str) -> TextScript {
     script_from(text, TextDialect::WebVtt)
 }
 
+/// An ASS/SSA script as plain-text ASS events (Disable ASS Styling): each `Dialogue:` line's Text
+/// in the viewer's caption style, its own styles, positions and drawings dropped.
+pub(crate) fn script_from_ass(text: &str) -> TextScript {
+    let cues = text.lines().filter_map(|line| {
+        let rest = line.trim_start().strip_prefix("Dialogue:")?;
+        let fields: Vec<&str> = rest.splitn(10, ',').collect();
+        let [_, start, end, .., text] = fields.as_slice() else { return None };
+        (fields.len() == 10).then_some(())?;
+        Some(FileCue {
+            start_ns: timestamp(start.trim())?,
+            end_ns: timestamp(end.trim())?,
+            settings: String::new(),
+            text: text.trim_end_matches('\r').to_string(),
+        })
+    }).collect();
+    script_from_cues(cues, TextDialect::Ass)
+}
+
 fn script_from(text: &str, dialect: TextDialect) -> TextScript {
+    script_from_cues(file_cues(text), dialect)
+}
+
+fn script_from_cues(file: Vec<FileCue>, dialect: TextDialect) -> TextScript {
     let mut cues = Vec::new();
     let mut converted = Vec::new();
-    for cue in file_cues(text).into_iter().take(20_000) {
+    for cue in file.into_iter().take(20_000) {
         if cue.end_ns <= cue.start_ns {
             continue;
         }

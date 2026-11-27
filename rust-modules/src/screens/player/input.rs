@@ -160,7 +160,7 @@ impl Scrub {
 /// PREVIOUS session — leave one movie with the Subtitles button focused (`focus == 1`),
 /// start another, and the first OK opened the track menu instead of pausing. Bundling makes
 /// "reset the HUD focus" one assignment that `start_playback` cannot half-do.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) struct HudNav {
     pub(crate) focus: i32, // 0 = seek bar, 1 = the controls row
     pub(crate) btn: i32,   // the controls row's item, `player_hud::BTN_*`
@@ -172,6 +172,17 @@ impl HudNav {
         focus: 0,
         btn: 0,
     };
+
+    /// PURE: where the ring stands when a transport hidden for `hidden_ms` comes back (OSD Focus
+    /// Restore): Play/Pause, the seek bar, or where it was. Only the OSD buttons (`discs`) park:
+    /// a Skip or Up Next stand-in keeps the seek bar every build before the setting came back on.
+    pub(crate) fn restored(self, mode: crate::catalog::session::OsdFocusRestore, discs: bool, hidden_ms: u32) -> HudNav {
+        match (discs, mode.lands_on_play(hidden_ms)) {
+            (false, _) | (true, Some(false)) => HudNav { focus: 0, ..self },
+            (true, Some(true)) => HudNav { focus: 1, btn: crate::appkit::player_hud::BTN_PLAY },
+            (true, None) => self,
+        }
+    }
 }
 /// Everything the player remembers ABOUT the transport HUD between frames: its auto-hide deadline,
 /// where its focus cursor is parked, whether the user dismissed it, and the two control-row edges
@@ -219,6 +230,10 @@ pub(crate) struct HudState {
     /// stand-in vanishing under the focus ring — see `player_hud::standin_left_the_ring`,
     /// which is where that rule is written down and tested.
     pub(crate) was_standin: bool,
+    /// Where OSD Focus Restore parked the ring on the last reveal (Play/Pause), `None` when that
+    /// reveal left it where the viewer had walked. A ring still standing there is at rest for
+    /// [`raise_for_offer`](Self::raise_for_offer): the HUD put it there, not the viewer.
+    pub(crate) parked: Option<HudNav>,
 }
 impl HudState {
     /// Focus at rest, no timer, nothing dismissed, no segment seen yet, discs in the control row.
@@ -229,6 +244,7 @@ impl HudState {
         visible_at_press: false,
         last_offer: None,
         was_standin: false,
+        parked: None,
     };
 
     /// Is the transport on screen right now, by this HUD's own state?
@@ -294,13 +310,25 @@ impl HudState {
     /// steady state one block below). `primary` is the occupant's own
     /// ([`crate::appkit::player_hud::ControlSlot::primary_btn`]) — item 0 for a Skip pill, the
     /// RIGHT-hand one for Up Next, where parking on item 0 would disarm the timer on the frame
-    /// after it armed.
-    pub(crate) fn raise_for_offer(&mut self, now: u32, primary: c_int) {
+    /// after it armed. A HIDDEN transport is at rest too: OSD Focus Restore's Remember and Timeout
+    /// leave its ring on the row for the next reveal, which is not a choice about this offer. So is
+    /// a ring still on the Play/Pause a reveal parked it on ([`parked`](Self::parked)): under the
+    /// default Always, every wake press lands there.
+    pub(crate) fn raise_for_offer(&mut self, ps: &crate::route::PlaybackSession, now: u32, is_paused: bool, primary: c_int) {
+        let at_rest = self.nav.focus == 0 || self.parked == Some(self.nav) || !self.visible(ps, now, is_paused);
         self.extend(now, HUD_LINGER_MS);
         self.dismissed = false;
-        if self.nav.focus == 0 {
+        if at_rest {
             self.nav.focus = 1;
             self.nav.btn = primary;
+        }
+    }
+
+    /// Forget [`parked`](Self::parked) once the ring stands anywhere else: a ring the viewer walks
+    /// back onto Play/Pause is their choice, not the reveal's.
+    pub(crate) fn forget_moved_park(&mut self) {
+        if self.parked != Some(self.nav) {
+            self.parked = None;
         }
     }
 }
@@ -559,7 +587,7 @@ mod hud_visibility_tests {
             let now = 10_000u32;
             let mut hud = HudState::IDLE;
             hud.dismissed = true; // UP-hidden mid-episode, exactly as reported
-            hud.raise_for_offer(now, crate::appkit::up_next::PRIMARY_BTN);
+            hud.raise_for_offer(&ps, now, false, crate::appkit::up_next::PRIMARY_BTN);
             assert!(hud.visible(&ps, now, false), "an offer clears a hand dismissal");
             assert_eq!(
                 hud.nav.focus, 1,
@@ -587,9 +615,10 @@ mod hud_visibility_tests {
                     focus: 1,
                     btn: crate::appkit::player_hud::BTN_SUBTITLES,
                 },
+                until: now + HUD_LINGER_MS, // on screen: they walked there just now
                 ..HudState::IDLE
             };
-            hud.raise_for_offer(now, crate::appkit::up_next::PRIMARY_BTN);
+            hud.raise_for_offer(&ps, now, false, crate::appkit::up_next::PRIMARY_BTN);
             assert!(hud.visible(&ps, now, false), "the offer is still shown");
             assert_eq!((hud.nav.focus, hud.nav.btn), (1, crate::appkit::player_hud::BTN_SUBTITLES), "their spot is theirs");
             assert!(
@@ -597,5 +626,49 @@ mod hud_visibility_tests {
                 "engaging the transport is not consent to be pulled into the next episode"
             );
         });
+    }
+
+    /// A HIDDEN transport's ring is at rest for an offer, wherever OSD Focus Restore (Remember,
+    /// Timeout) left it: a ring left on Subtitles before the auto-hide would otherwise become Up
+    /// Next's Watch Credits and cancel the countdown on the next frame.
+    #[test]
+    fn an_offer_to_a_hidden_transport_parks_a_remembered_ring_on_the_primary() {
+        let ps = crate::route::PlaybackSession::IDLE;
+        with_state(PlaybackState::Playing, || {
+            let now = 10_000u32;
+            let mut hud = HudState {
+                nav: HudNav { focus: 1, btn: crate::appkit::player_hud::BTN_SUBTITLES },
+                ..HudState::IDLE // deadline expired: auto-hidden
+            };
+            assert!(!hud.visible(&ps, now, false));
+            hud.raise_for_offer(&ps, now, false, crate::appkit::up_next::PRIMARY_BTN);
+            assert_eq!((hud.nav.focus, hud.nav.btn), (1, crate::appkit::up_next::PRIMARY_BTN));
+            assert!(crate::appkit::up_next::countdown_may_run(true, hud.nav.focus == 1, hud.nav.btn));
+        });
+    }
+}
+
+// subtitles-osd slice
+#[cfg(test)]
+mod focus_restore_tests {
+    use super::HudNav;
+    use crate::appkit::player_hud::{BTN_PLAY, BTN_SUBTITLES};
+    use crate::catalog::session::OsdFocusRestore as M;
+
+    /// OSD Focus Restore: where the ring stands on a transport coming back, for each mode, short
+    /// and long hidden, and with a stand-in in the control row.
+    #[test]
+    fn each_mode_restores_the_ring_where_litefin_does() {
+        let left_on = HudNav { focus: 1, btn: BTN_SUBTITLES };
+        let play = HudNav { focus: 1, btn: BTN_PLAY };
+        let at = |nav: HudNav| (nav.focus, nav.btn);
+        assert_eq!(at(left_on.restored(M::Always, true, 0)), at(play));
+        assert_eq!(at(left_on.restored(M::Timeout, true, 9_999)), at(left_on), "under 10 s: where it was");
+        assert_eq!(at(left_on.restored(M::Timeout, true, 10_000)), at(play));
+        assert_eq!(at(left_on.restored(M::Remember, true, 60_000)), at(left_on));
+        assert_eq!(left_on.restored(M::Seekbar, true, 0).focus, 0);
+        for mode in M::LADDER {
+            assert_eq!(left_on.restored(mode, false, 60_000).focus, 0, "{mode:?}: a stand-in keeps the seek bar");
+        }
     }
 }

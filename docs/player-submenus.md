@@ -40,7 +40,10 @@ because the overlay's state shape changed on purpose.
   client caption to style), dim with the existing locked note only for the app's OWN burn.
 - Per active renderer: image -> Size and Position dim and inert ("Image subtitles keep their own
   size and position."); native ASS/SSA -> the same ("Styled subtitles keep ..."); Color stays live in
-  both, since the subtitle ink tints bitmaps and ASS.
+  both, since the subtitle ink tints bitmaps and ASS. With Settings > Subtitles > Disable ASS
+  styling on, an ASS/SSA track is drawn as the text caption and its Style page is a text track's.
+- Settings > Subtitles' Custom size and Absolute position set the text caption over the Size and
+  Position picks, so each dims the row it overrides, with one note naming them.
 - A dim row is focusable so the viewer can read why, and it is INERT at the form layer
   (`FormTable::activate` answers `None` for OK and RIGHT alike), not by a guard in each caller.
 

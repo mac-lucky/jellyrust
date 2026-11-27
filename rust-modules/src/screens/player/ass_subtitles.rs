@@ -180,7 +180,7 @@ fn lift_dys(
     let pitch = text_style::CAPTION_LINE_PITCH * style.scale();
     // `dys` doubles as the "moves" mark (-1) until the lift is known.
     if aligns.middle || aligns.top {
-        let band = text_style::bottom_anchor_y(style.position) - pitch / 2.0;
+        let band = style.bottom_anchor_y() - pitch / 2.0;
         let mut merged = false;
         for (dy, &(y, h)) in dys.iter_mut().zip(regions) {
             if (y + h) as f32 >= band {

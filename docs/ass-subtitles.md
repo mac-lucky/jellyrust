@@ -1,7 +1,9 @@
 # Native ASS and SSA subtitles
 
 Direct playback preserves the authored script: styles, positioned signs, overlapping dialogue,
-drawings, font attachments, movement and karaoke. A conversion delivers an ASS/SSA track as the
+drawings, font attachments, movement and karaoke. Two Settings > Subtitles switches, off by
+default, change that: Disable ASS styling reads the track as plain text, and Enable ASS style
+overrides rewrites its `Style:` lines before libass loads them (`player/ass_style.rs`). A conversion delivers an ASS/SSA track as the
 server's extracted file, which the same renderer draws; the server burns it only when no soft
 delivery fits (`docs/jellyfin-playback.md` "Subtitles"). Plain text now uses the same renderer with synthesized styles and the viewer’s size/position
 picks; ASS/SSA retains its authored layout (see [text subtitles](text-subtitles.md)). The viewer's existing tone and timing controls still apply.

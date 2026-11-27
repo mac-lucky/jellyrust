@@ -224,6 +224,11 @@ pub(crate) fn push(generation: u64, track: i32, start_ns: i64, end_ns: i64, payl
     if payload.len() > MAX_PACKET_BYTES {
         return;
     }
+    if store().reads_ass_as_text(track) {
+        let decoded = String::from_utf8_lossy(payload);
+        push_text(generation, track, start_ns, end_ns, payload, crate::player::text_ass::ass_packet_text(&decoded));
+        return;
+    }
     store().push(
         generation,
         track,

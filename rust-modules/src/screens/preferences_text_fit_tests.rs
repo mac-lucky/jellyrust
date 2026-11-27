@@ -309,3 +309,24 @@ fn each_local_picker_has_its_own_explanation_in_every_language() {
         assert_eq!(copy_text(Subject::Picker(PickerKind::DirectPlay), status, DirectPlayMode::Auto), status, "{tag}");
     }
 }
+
+/// subtitles-osd slice: every value of every UI preference row the Subtitles page lists, through
+/// [`field_form`], beside the size and position read-outs it sits under.
+#[test]
+fn every_subtitles_ui_row_value_fits_its_column_in_every_language() {
+    let _serial = nj_base::testlock::serial();
+    let mut out = Vec::new();
+    for language in SHIPPED {
+        let _guard = language_on_this_thread_for_test(language);
+        let tag = language.tag();
+        for (i, row) in super::super::ui_pref_rows::rows_in(UI_PREF_ROWS, SettingsCategory::Subtitles) {
+            for v in 0..row.choice().map_or(2, |o| o.len()) as u8 {
+                let mut values = vec![0u8; UI_PREF_ROWS.len()];
+                values[i] = v;
+                check_field_section(&format!("{tag} {}={v}", row.key),
+                    &FieldListInputs { ui_values: &values, ..account(Kind::Subtitles, None) }, &mut out);
+            }
+        }
+    }
+    crate::ui::table::assert_no_fit_failures(&out);
+}

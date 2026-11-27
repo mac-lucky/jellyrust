@@ -690,6 +690,23 @@ impl Drop for Native {
     }
 }
 
+/// What a renderer opened on `source` hands libass: the line spacing to set, if any, then the
+/// header or script to load and `plx_ass_load`'s script flag. An authored script takes Litefin's
+/// ASS style overrides (`ass_style`, read per renderer): its styles rewritten, their line height.
+fn libass_input(source: &Source, overrides: Option<super::ass_style::Overrides>) -> (Option<f64>, std::borrow::Cow<'_, [u8]>, i32) {
+    let overrides = overrides.filter(|_| source.origin == Origin::Authored);
+    let spacing = match source.origin {
+        Origin::Text(style) => Some(super::text_style::line_spacing(style.scale())),
+        Origin::Authored => overrides.map(|o| o.line_px).filter(|px| *px != 0.0),
+    };
+    let (data, script) = match &source.content {
+        Content::Embedded { header, .. } => (header.as_ref(), 0),
+        Content::Script { bytes, .. } => (bytes.as_ref(), 1),
+    };
+    let data = overrides.and_then(|o| super::ass_style::restyle(data, &o)).map_or(std::borrow::Cow::Borrowed(data), std::borrow::Cow::Owned);
+    (spacing, data, script)
+}
+
 impl Native {
     fn open(source: &Source) -> Result<Self, Fault> {
         static LOADED: OnceLock<bool> = OnceLock::new();
@@ -707,8 +724,10 @@ impl Native {
             return Err(Fault::InitFailed);
         }
         let mut native = Self(ptr);
-        if let Origin::Text(style) = source.origin {
-            if unsafe { plx_ass_set_line_spacing(ptr, super::text_style::line_spacing(style.scale())) } < 0 {
+        let overrides = (source.origin == Origin::Authored).then(super::ass_style::Overrides::current).flatten();
+        let (spacing, data, script) = libass_input(source, overrides);
+        if let Some(spacing) = spacing {
+            if unsafe { plx_ass_set_line_spacing(ptr, spacing) } < 0 {
                 return Err(Fault::InitFailed);
             }
         }
@@ -730,10 +749,6 @@ impl Native {
         for font in fonts.iter() {
             native.font(&font.name, &font.data)?;
         }
-        let (data, script) = match &source.content {
-            Content::Embedded { header, .. } => (header.as_ref(), 0),
-            Content::Script { bytes, .. } => (bytes.as_ref(), 1),
-        };
         if unsafe { plx_ass_load(native.0, data.as_ptr(), data.len(), script) } < 0 {
             return Err(Fault::Unreadable);
         }

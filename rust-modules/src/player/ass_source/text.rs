@@ -19,6 +19,11 @@ pub(crate) fn begin_with_text(
     tracks: Vec<(i32, TextDialect)>,
     fonts: Vec<Font>,
 ) -> u64 {
+    let mut tracks = tracks;
+    // Disable ASS Styling: every ASS track is read as text, its header left behind.
+    if crate::catalog::session::peek().ui_prefs.disable_ass_styling {
+        tracks.extend(headers.drain(..).map(|(track, _)| (track, TextDialect::Ass)));
+    }
     let style = TextStyle::current();
     let header = text_ass::header(&style);
     headers.extend(
@@ -57,6 +62,11 @@ pub(crate) fn begin_with_text(
 }
 
 impl Store {
+    /// Is `track` an ASS track read as text (Disable ASS Styling)? Its packets carry ASS fields.
+    pub(super) fn reads_ass_as_text(&self, track: i32) -> bool {
+        self.texts.get(&track).is_some_and(|t| t.dialect == TextDialect::Ass)
+    }
+
     pub(super) fn restyle_text(&mut self, track: i32) {
         if !self.texts.contains_key(&track) {
             return;
@@ -144,9 +154,12 @@ fn push_text_with(
             (MAX_EVENT_BYTES / 2).min(8 * 1024 * 1024 / st.tracks.len().max(1)),
         )
     };
-    let Some(converted) = text_ass::convert(decoded.trim_matches('\0'), dialect) else {
+    let Some(mut converted) = text_ass::convert(decoded.trim_matches('\0'), dialect) else {
         return;
     };
+    if !crate::catalog::session::peek().ui_prefs.subtitle_keep_colors {
+        converted.body = text_ass::without_colors(&converted.body);
+    }
     if converted.body.len() + 128 > MAX_PACKET_BYTES || converted.body.len() > budget {
         return;
     }
@@ -496,6 +509,46 @@ mod tests {
         assert!(restyled.revision > first.revision);
         assert!(Arc::ptr_eq(&events(&first), &events(&restyled)));
         crate::route::restore_subtitle_size(old_size);
+        super::super::reset();
+    }
+
+    // ---- subtitles-osd slice
+
+    /// Disable ASS Styling: an embedded ASS track is read as text (its header left behind, its
+    /// packets' Text fields converted), so it takes the viewer's caption style; off, it stays
+    /// authored. Override Colors (on by default) drops a text cue's own colour.
+    #[test]
+    fn disable_ass_styling_reads_an_ass_track_as_text_and_override_colors_drops_colours() {
+        let _g = nj_base::testlock::serial();
+        let _restore = Restore::new();
+        let _session = crate::catalog::session::TempSession::new("subtitles-osd-plain-ass");
+        let header = || vec![(0, b"[Script Info]\n[V4+ Styles]\nStyle: Sign".to_vec())];
+        let packet = r"0,0,Sign,,0,0,0,,{\an8\pos(10,10)\c&H0000FF&}Over{\i1}there";
+        let g = begin_with_text("authored", header(), vec![], vec![]);
+        super::super::push(g, 0, S, 2 * S, packet.as_bytes());
+        assert_eq!(source().origin, ass::Origin::Authored, "off: the authored script");
+        assert_eq!(&*events(&source())[0].payload, packet.as_bytes());
+
+        assert!(crate::catalog::session::ui_prefs::save(|p| p.disable_ass_styling = true));
+        let g = begin_with_text("plain", header(), vec![], vec![]);
+        super::super::push(g, 0, S, 2 * S, packet.as_bytes());
+        let plain = source();
+        assert!(matches!(plain.origin, ass::Origin::Text(_)), "on: a text track");
+        assert_eq!(std::str::from_utf8(&events(&plain)[0].payload).unwrap(), "0,0,An8,,0,0,0,,Over{\\i1}there",
+            "the sign's alignment and italics stay, its position and colour go");
+        let drawing = r"1,0,Sign,,0,0,0,,{\p1}m 0 0 l 10 0 10 10{\p0}";
+        super::super::push(g, 0, 3 * S, 4 * S, drawing.as_bytes());
+        assert_eq!(events(&source()).len(), 1, "a drawing is no caption");
+
+        // Override Colors on (the default): a SubRip colour goes; off, it stays.
+        let srt = "<font color=\"#ff0000\">red</font>";
+        let g = begin_with_text("srt", vec![], vec![(0, TextDialect::Srt)], vec![]);
+        push_text(g, 0, S, 2 * S, srt.as_bytes(), srt);
+        assert!(std::str::from_utf8(&events(&source())[0].payload).unwrap().ends_with(",,red"));
+        assert!(crate::catalog::session::ui_prefs::save(|p| p.subtitle_keep_colors = true));
+        let g = begin_with_text("srt-kept", vec![], vec![(0, TextDialect::Srt)], vec![]);
+        push_text(g, 0, S, 2 * S, srt.as_bytes(), srt);
+        assert!(std::str::from_utf8(&events(&source())[0].payload).unwrap().ends_with(",,{\\c&H0000FF&}red"));
         super::super::reset();
     }
 }

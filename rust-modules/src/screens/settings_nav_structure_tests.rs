@@ -113,13 +113,13 @@ fn the_root_lists_exactly_the_visible_categories_in_litefins_order() {
     let _g = nj_base::testlock::serial();
     {
         let _sess = scratch_session("nav-structure-categories-out");
-        assert_eq!(listed(), [C::Display, C::Layout, C::Home, C::Details, C::Sidebar, C::Player, C::Subtitles, C::Controls, C::Plugins,
-            C::About]);
+        assert_eq!(listed(), [C::Display, C::Layout, C::Home, C::Details, C::Sidebar, C::Osd, C::Player, C::Subtitles, C::Controls,
+            C::Plugins, C::About]);
     }
     let _sess = multi_user_session("nav-structure-categories-in");
-    assert_eq!(listed(), [C::Display, C::Layout, C::Home, C::Details, C::Sidebar, C::Player, C::Subtitles, C::Controls, C::Plugins,
-        C::Account, C::About]);
-    for hidden in [C::Osd, C::Performance, C::Libraries] {
+    assert_eq!(listed(), [C::Display, C::Layout, C::Home, C::Details, C::Sidebar, C::Osd, C::Player, C::Subtitles, C::Controls,
+        C::Plugins, C::Account, C::About]);
+    for hidden in [C::Performance, C::Libraries] {
         assert!(!listed().contains(&hidden), "{hidden:?} has no row yet and must not be listed");
     }
     // every listed row carries its category's icon pair
@@ -158,9 +158,12 @@ fn every_moved_row_is_reachable_under_its_category() {
     assert_eq!(rows_of(C::Layout), ui(C::Layout).collect::<Vec<_>>());
     assert_eq!(rows_of(C::Sidebar), ui(C::Sidebar).collect::<Vec<_>>());
     assert!(!rows_of(C::Layout).is_empty() && !rows_of(C::Sidebar).is_empty());
-    for c in [C::Osd, C::Performance, C::Libraries] {
+    for c in [C::Performance, C::Libraries] {
         assert!(rows_of(c).is_empty(), "{c:?}");
     }
+    // subtitles-osd slice: the Player OSD page is its local rows alone
+    assert_eq!(rows_of(C::Osd), ui(C::Osd).collect::<Vec<_>>());
+    assert_eq!(rows_of(C::Osd).len(), 10);
     let prefs = AudioPreferences::default();
     let pickers = |kind, prefs| super::super::preferences::nav_items_for_test(kind, prefs).into_iter()
         .map(|(_, d)| d).collect::<Vec<_>>();
@@ -175,10 +178,18 @@ fn every_moved_row_is_reachable_under_its_category() {
     assert_eq!(pickers(Kind::Player, Some(&prefs)),
         [&local[..], &ui, &[p(K::AudioLanguage), p(K::DefaultAudioTrack), p(K::RememberAudio)]].concat());
     assert!(ui.contains(&p(K::Ui("resume_rewind"))) && ui.contains(&p(K::Ui("transcode_audio_codec"))), "{ui:?}");
-    assert_eq!(pickers(Kind::Subtitles, Some(&prefs)), [p(K::SubtitleSize), p(K::SubtitlePosition), p(K::SubtitleMode),
-        p(K::SubtitleLanguage), p(K::RememberSubtitles)]);
+    // subtitles-osd slice: Custom size and Absolute position under the picks they stand in for,
+    // the Subtitles page's other UI preference pickers after them, then the account's
+    let sub_ui: Vec<_> = super::super::ui_pref_rows::rows_in(super::super::ui_pref_rows::UI_PREF_ROWS, C::Subtitles)
+        .filter(|(_, r)| r.choice().is_some() && !["subtitle_custom_size", "subtitle_custom_position"].contains(&r.key))
+        .map(|(_, r)| p(K::Ui(r.key))).collect();
+    let sub_local = [p(K::SubtitleSize), p(K::Ui("subtitle_custom_size")), p(K::SubtitlePosition),
+        p(K::Ui("subtitle_custom_position"))];
+    assert_eq!(pickers(Kind::Subtitles, Some(&prefs)),
+        [&sub_local[..], &sub_ui, &[p(K::SubtitleMode), p(K::SubtitleLanguage), p(K::RememberSubtitles)]].concat());
+    assert!(sub_ui.contains(&p(K::Ui("subtitle_background"))) && sub_ui.contains(&p(K::Ui("ass_letter_spacing"))), "{sub_ui:?}");
     assert_eq!(pickers(Kind::Player, None), [&local[..], &ui].concat(), "the account rows wait for the account");
-    assert_eq!(pickers(Kind::Subtitles, None), [p(K::SubtitleSize), p(K::SubtitlePosition)]);
+    assert_eq!(pickers(Kind::Subtitles, None), [&sub_local[..], &sub_ui].concat());
 
     // account slice: once the account loads, Home and the Details page list its rows under theirs
     let with_account = |c: C| -> Vec<RowId> {
@@ -315,7 +326,7 @@ fn every_subtitles_field_pushes_its_picker() {
     let _signed_in = crate::jf::preferences::LiveSignInForTest::new("http://10.0.0.2:8096", "nav-structure-subtitles");
     let (request, snapshot) = PreferenceRequest::fixture_for_test("http://10.0.0.2:8096", "nav-structure-subtitles", AudioPreferences::default());
     let items = super::super::preferences::nav_items_for_test(super::super::preferences::Kind::Subtitles, Some(&AudioPreferences::default()));
-    assert_eq!(items.len(), 5, "{items:?}");
+    assert_eq!(items.len(), 5 + 12, "the five local and account pickers and the subtitles-osd slice's twelve: {items:?}");
     assert_every_nav_item_pushes_exactly_its_dest("subtitles", &items, &|| {
         let (mut d, mut rig, id) = surface_opened(SettingsPage::Category(SettingsCategory::Subtitles));
         frame(&mut d, &mut rig, 32, vec![]);

@@ -156,6 +156,75 @@ pub(crate) struct UiPrefs {
     #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
     pub(crate) sidebar_order: SidebarOrder,
     // ---- end look-settings slice
+    // ---- subtitles-osd slice: Litefin's Player OSD and Subtitles settings (`docs/litefin-settings.md`
+    // 6 and 8). A switch whose Litefin default is on is stored as its opposite.
+    /// Where the HUD's ring lands when a hidden transport comes back.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) osd_focus_restore: OsdFocusRestore,
+    /// OK on a hidden transport only shows it.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) ok_shows_osd_only: bool,
+    /// The seek row's fill, thumb, times and "Ends at" show only while the seek bar has the ring.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) osd_hide_unfocused_progress: bool,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) osd_hide_ends_at: bool,
+    /// Enable Player Cursor, switched off: pointer motion no longer raises the transport.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) player_cursor_off: bool,
+    /// The header draws the item's clear logo in place of its name, once the logo is resident.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) osd_show_logo: bool,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) osd_logo_size: OsdLogoSize,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) osd_hide_year: bool,
+    /// An episode's header leaves out the show's name (and its logo).
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) osd_hide_show_name: bool,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) osd_time_display: OsdTimeDisplay,
+    /// The automatic Always pick ranks external tracks first.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) prefer_external_subtitles: bool,
+    /// ASS/SSA tracks render as plain text in the viewer's caption style.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) disable_ass_styling: bool,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) subtitle_custom_size: SubtitleCustomSize,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) subtitle_custom_position: SubtitleCustomPosition,
+    /// Override Colors, switched off: a text track's own colours survive conversion.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) subtitle_keep_colors: bool,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) subtitle_text_opacity: Percent,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) subtitle_pgs_opacity: Percent,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) subtitle_background: SubtitleBackground,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) subtitle_background_opacity: Percent,
+    /// The master switch of the authored-ASS overrides below.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) ass_overrides: bool,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) ass_override_fonts: bool,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) ass_font_scale: AssFontScale,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) ass_bottom_offset: AssBottomOffset,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) ass_override_outline_shadow: bool,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) ass_outline: AssThickness,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) ass_shadow: AssThickness,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) ass_line_height: AssLineHeight,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) ass_letter_spacing: AssLetterSpacing,
+    // ---- end subtitles-osd slice
     #[serde(flatten)]
     pub(crate) extensions: BTreeMap<String, Value>,
 }
@@ -705,6 +774,178 @@ impl SidebarOrder {
 }
 // ---- end look-settings slice
 
+// ---- subtitles-osd slice: the Player OSD and Subtitles choices ------------------------------
+
+/// A number picked from a fixed list (Litefin's slider range at a picker's step), stored as the
+/// number; one off the list reads as the default ([`soft`]).
+macro_rules! ladder {
+    ($(#[$doc:meta])* $name:ident($t:ty), $default:expr, [$($v:expr),+ $(,)?]) => {
+        $(#[$doc])*
+        #[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+        #[serde(transparent)]
+        pub(crate) struct $name(pub(crate) $t);
+        impl Default for $name {
+            fn default() -> Self { Self($default) }
+        }
+        impl $name {
+            /// Every option, in the order the picker lists them.
+            pub(crate) const LADDER: &'static [$t] = &[$($v),+];
+        }
+        impl<'de> Deserialize<'de> for $name {
+            fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+                let v = <$t>::deserialize(d)?;
+                Self::LADDER.contains(&v).then_some(Self(v)).ok_or_else(|| serde::de::Error::custom("not an option"))
+            }
+        }
+    };
+}
+
+ladder!(
+    /// An opacity in percent, Litefin's 0 to 100 slider at its step of 5.
+    Percent(u8), 100, [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100]);
+ladder!(
+    /// Litefin's Custom Size: the caption's face as a percent of the screen height (vh). 0 is Off,
+    /// the Text size pick, which is what Litefin draws until its Text size is Custom.
+    SubtitleCustomSize(u8), 0, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]);
+ladder!(
+    /// Litefin's Absolute Position: the caption's foot this percent of the screen above its bottom
+    /// edge, at a step of 5. `None` is Off, the Vertical position pick.
+    SubtitleCustomPosition(Option<u8>), None,
+    [None, Some(0), Some(5), Some(10), Some(15), Some(20), Some(25), Some(30), Some(35), Some(40), Some(45), Some(50),
+        Some(55), Some(60), Some(65), Some(70), Some(75), Some(80), Some(85), Some(90), Some(95), Some(100)]);
+ladder!(
+    /// The ASS Font Scale in tenths, 0.5 to 3.0.
+    AssFontScale(u8), 10, [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30]);
+ladder!(
+    /// The ASS Vertical Offset in pixels of the 1080-line screen, -100 to 750 at a step of 25; up
+    /// is positive.
+    AssBottomOffset(i16), 0, [-100, -75, -50, -25, 0, 25, 50, 75, 100, 125, 150, 175, 200, 225, 250, 275, 300, 325, 350,
+        375, 400, 425, 450, 475, 500, 525, 550, 575, 600, 625, 650, 675, 700, 725, 750]);
+ladder!(
+    /// An ASS outline or shadow thickness in tenths of a script pixel, 0 to 5 at a step of 0.5.
+    AssThickness(u8), 10, [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50]);
+ladder!(
+    /// The ASS Line Height: pixels added between lines, -50 to 50 at a step of 5.
+    AssLineHeight(i8), 0, [-50, -45, -40, -35, -30, -25, -20, -15, -10, -5, 0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50]);
+ladder!(
+    /// The ASS Letter Spacing: pixels added between letters, -20 to 40 at a step of 2.
+    AssLetterSpacing(i8), 0, [-20, -18, -16, -14, -12, -10, -8, -6, -4, -2, 0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24,
+        26, 28, 30, 32, 34, 36, 38, 40]);
+
+impl Percent {
+    pub(crate) fn fraction(self) -> f32 {
+        f32::from(self.0.min(100)) / 100.0
+    }
+}
+
+/// Where the HUD's ring lands when a hidden transport comes back (Litefin's OSD Focus Restore).
+/// Every build before the setting landed on the seek bar for an arrow and toggled play/pause on OK,
+/// which is `Seekbar`; Litefin's default parks on Play/Pause.
+#[derive(Serialize, Deserialize, Default, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum OsdFocusRestore {
+    #[default]
+    Always,
+    /// Play/Pause after 10 s hidden, else where it was.
+    Timeout,
+    Remember,
+    Seekbar,
+}
+
+impl OsdFocusRestore {
+    pub(crate) const LADDER: [Self; 4] = [Self::Always, Self::Timeout, Self::Remember, Self::Seekbar];
+    /// How long the transport must have been hidden before `Timeout` parks on Play/Pause.
+    pub(crate) const TIMEOUT_MS: u32 = 10_000;
+
+    /// Does a transport hidden for `hidden_ms` come back on Play/Pause (true), the seek bar
+    /// (false), or where its ring was (`None`)?
+    pub(crate) fn lands_on_play(self, hidden_ms: u32) -> Option<bool> {
+        match self {
+            Self::Always => Some(true),
+            Self::Timeout => (hidden_ms >= Self::TIMEOUT_MS).then_some(true),
+            Self::Remember => None,
+            Self::Seekbar => Some(false),
+        }
+    }
+}
+
+/// The OSD logo's box (Litefin's `.osd-title-logo.logo-*`): the logo is contained in it.
+#[derive(Serialize, Deserialize, Default, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum OsdLogoSize {
+    Small,
+    #[default]
+    Medium,
+    Large,
+    ExtraLarge,
+    Xxl,
+}
+
+impl OsdLogoSize {
+    pub(crate) const LADDER: [Self; 5] = [Self::Small, Self::Medium, Self::Large, Self::ExtraLarge, Self::Xxl];
+
+    /// The box's `(max width, max height)`.
+    pub(crate) fn bounds(self) -> (f32, f32) {
+        match self {
+            Self::Small => (140.0, 36.0),
+            Self::Medium => (200.0, 52.0),
+            Self::Large => (260.0, 68.0),
+            Self::ExtraLarge => (320.0, 84.0),
+            Self::Xxl => (380.0, 100.0),
+        }
+    }
+}
+
+/// What the seek row's right-hand time says. `Total` is what every build before the setting drew.
+#[derive(Serialize, Deserialize, Default, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum OsdTimeDisplay {
+    #[default]
+    Total,
+    Remaining,
+    /// The total on the seek row, the remaining time beside "Ends at".
+    Both,
+}
+
+impl OsdTimeDisplay {
+    pub(crate) const LADDER: [Self; 3] = [Self::Total, Self::Remaining, Self::Both];
+}
+
+/// Litefin's subtitle Background Color: none, or a box in one of its seven subtitle colours.
+#[derive(Serialize, Deserialize, Default, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum SubtitleBackground {
+    #[default]
+    None,
+    White,
+    LightGrey,
+    DarkGrey,
+    Black,
+    Yellow,
+    Cyan,
+    Blue,
+}
+
+impl SubtitleBackground {
+    pub(crate) const LADDER: [Self; 8] =
+        [Self::None, Self::White, Self::LightGrey, Self::DarkGrey, Self::Black, Self::Yellow, Self::Cyan, Self::Blue];
+
+    /// The colour as `0xRRGGBB` (Litefin's hex values); `None` for no box.
+    pub(crate) fn rgb(self) -> Option<u32> {
+        Some(match self {
+            Self::None => return None,
+            Self::White => 0xFF_FF_FF,
+            Self::LightGrey => 0xD3_D3_D3,
+            Self::DarkGrey => 0xA9_A9_A9,
+            Self::Black => 0x00_00_00,
+            Self::Yellow => 0xFF_FF_00,
+            Self::Cyan => 0x00_FF_FF,
+            Self::Blue => 0x00_00_FF,
+        })
+    }
+}
+// ---- end subtitles-osd slice
+
 #[cfg(test)]
 mod tests {
     use super::super::{join_canonical, public_session, split_canonical, Session};
@@ -1039,5 +1280,73 @@ mod tests {
         names(RailItem::ALL.iter().map(|v| serde_json::to_string(v).unwrap()).collect(),
             &["home", "favorites", "search", "random", "libraries", "settings"]);
         assert_eq!(GridColumns::LADDER, [4, 5, 6, 7], "Litefin's poster columns");
+    }
+
+    // ---- subtitles-osd slice
+
+    /// The defaults are Litefin's (`docs/litefin-settings.md` 6 and 8); none of them is written.
+    #[test]
+    fn the_osd_and_subtitle_defaults_are_litefins() {
+        let p = UiPrefs::default();
+        assert_eq!(p.osd_focus_restore, OsdFocusRestore::Always);
+        assert_eq!((p.osd_logo_size, p.osd_time_display), (OsdLogoSize::Medium, OsdTimeDisplay::Total));
+        assert!(!p.player_cursor_off && !p.subtitle_keep_colors, "Enable Player Cursor and Override Colors are on");
+        assert!(!p.ok_shows_osd_only && !p.osd_show_logo && !p.prefer_external_subtitles && !p.disable_ass_styling && !p.ass_overrides);
+        assert_eq!((p.subtitle_custom_size.0, p.subtitle_custom_position.0), (0, None), "Off: the size and position picks");
+        assert_eq!((p.subtitle_text_opacity.0, p.subtitle_pgs_opacity.0, p.subtitle_background_opacity.0), (100, 100, 100));
+        assert_eq!(p.subtitle_background, SubtitleBackground::None);
+        assert_eq!((p.ass_font_scale.0, p.ass_outline.0, p.ass_shadow.0), (10, 10, 10), "1.0, 1.0 px, 1.0 px");
+        assert_eq!((p.ass_bottom_offset.0, p.ass_line_height.0, p.ass_letter_spacing.0), (0, 0, 0));
+        assert_eq!(serde_json::to_string(&p).unwrap(), "{}");
+    }
+
+    /// A value no picker offers (an unknown word, a number off the list, a wrong type) reads as that
+    /// one setting's default; the neighbours keep theirs.
+    #[test]
+    fn an_unknown_osd_or_subtitle_value_reads_as_the_default() {
+        let raw = r#"{"ui_prefs":{"osd_focus_restore":"nowhere","osd_logo_size":"xxl","osd_time_display":7,
+            "subtitle_custom_size":21,"subtitle_custom_position":12,"subtitle_text_opacity":55,"subtitle_pgs_opacity":"50",
+            "subtitle_background":"magenta","subtitle_background_opacity":0,"ass_font_scale":31,"ass_bottom_offset":-75,
+            "ass_outline":3,"ass_shadow":50,"ass_line_height":-50,"ass_letter_spacing":3,"ok_shows_osd_only":"yes",
+            "player_cursor_off":true}}"#;
+        let s: Session = serde_json::from_str(raw).unwrap();
+        let p = &s.ui_prefs;
+        assert_eq!(p.osd_focus_restore, OsdFocusRestore::Always);
+        assert_eq!(p.osd_logo_size, OsdLogoSize::Xxl, "a known value beside unknown ones reads");
+        assert_eq!(p.osd_time_display, OsdTimeDisplay::Total);
+        assert_eq!(p.subtitle_custom_size, SubtitleCustomSize::default(), "21 vh is past the slider");
+        assert_eq!(p.subtitle_custom_position, SubtitleCustomPosition::default(), "12 is off the step of 5");
+        assert_eq!((p.subtitle_text_opacity.0, p.subtitle_pgs_opacity.0, p.subtitle_background_opacity.0), (55, 100, 0));
+        assert_eq!(p.subtitle_background, SubtitleBackground::None);
+        assert_eq!((p.ass_font_scale.0, p.ass_bottom_offset.0), (10, -75));
+        assert_eq!((p.ass_outline.0, p.ass_shadow.0, p.ass_line_height.0, p.ass_letter_spacing.0), (10, 50, -50, 0));
+        assert!(!p.ok_shows_osd_only && p.player_cursor_off);
+        let mut p = UiPrefs::default();
+        p.subtitle_custom_position = SubtitleCustomPosition(Some(0));
+        p.osd_focus_restore = OsdFocusRestore::Seekbar;
+        p.subtitle_background = SubtitleBackground::LightGrey;
+        let json = serde_json::to_string(&p).unwrap();
+        assert_eq!(serde_json::from_str::<UiPrefs>(&json).unwrap(), p, "{json}");
+        assert!(json.contains(r#""osd_focus_restore":"seekbar""#) && json.contains(r#""subtitle_background":"light-grey""#)
+            && json.contains(r#""subtitle_custom_position":0"#), "{json}");
+    }
+
+    #[test]
+    fn the_osd_and_subtitle_ladders_mirror_litefins_ranges() {
+        assert_eq!(OsdFocusRestore::LADDER.len(), 4);
+        assert_eq!(OsdLogoSize::LADDER.map(OsdLogoSize::bounds), [(140.0, 36.0), (200.0, 52.0), (260.0, 68.0), (320.0, 84.0),
+            (380.0, 100.0)], "Litefin's .osd-title-logo boxes");
+        assert_eq!(SubtitleBackground::LADDER.map(SubtitleBackground::rgb), [None, Some(0xFFFFFF), Some(0xD3D3D3), Some(0xA9A9A9),
+            Some(0), Some(0xFFFF00), Some(0x00FFFF), Some(0x0000FF)], "none, then Litefin's seven colours");
+        let ends = |l: &[u8]| (l[0], l[l.len() - 1]);
+        assert_eq!((ends(Percent::LADDER), ends(SubtitleCustomSize::LADDER), ends(AssFontScale::LADDER), ends(AssThickness::LADDER)),
+            ((0, 100), (0, 20), (5, 30), (0, 50)));
+        assert_eq!((AssBottomOffset::LADDER[0], *AssBottomOffset::LADDER.last().unwrap()), (-100, 750));
+        assert_eq!((AssLineHeight::LADDER[0], *AssLineHeight::LADDER.last().unwrap()), (-50, 50));
+        assert_eq!((AssLetterSpacing::LADDER[0], *AssLetterSpacing::LADDER.last().unwrap()), (-20, 40));
+        assert_eq!(SubtitleCustomPosition::LADDER.len(), 22, "Off, then 0 to 100 at a step of 5");
+        assert_eq!(Percent(35).fraction(), 0.35);
+        assert_eq!(OsdFocusRestore::LADDER.map(|m| (m.lands_on_play(0), m.lands_on_play(10_000))),
+            [(Some(true), Some(true)), (None, Some(true)), (None, None), (Some(false), Some(false))]);
     }
 }

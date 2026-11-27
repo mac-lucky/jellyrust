@@ -1,0 +1,314 @@
+{
+  "settings.osd.focus_restore": {
+    "value": "OSD focus restore",
+    "description": "Settings row title on the OSD page (Litefin's Player OSD tab)."
+  },
+  "settings.osd.focus_restore.detail": {
+    "value": "Where the cursor lands when the controls reappear.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.osd.focus_restore.always": {
+    "value": "Always on Play/Pause",
+    "description": "One option of a Settings picker, also the row's trailing read-out."
+  },
+  "settings.osd.focus_restore.timeout": {
+    "value": "Play/Pause after 10 s",
+    "description": "One option of a Settings picker, also the row's trailing read-out."
+  },
+  "settings.osd.focus_restore.remember": {
+    "value": "Remember last position",
+    "description": "One option of a Settings picker, also the row's trailing read-out."
+  },
+  "settings.osd.focus_restore.seekbar": {
+    "value": "Always on the seek bar",
+    "description": "One option of a Settings picker, also the row's trailing read-out."
+  },
+  "settings.osd.ok_only": {
+    "value": "OK shows OSD only",
+    "description": "Settings row title on the OSD page (Litefin's Player OSD tab)."
+  },
+  "settings.osd.ok_only.detail": {
+    "value": "OK on hidden controls only shows them.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.osd.hide_progress": {
+    "value": "Hide progress and time on seek bar",
+    "description": "Settings row title on the OSD page (Litefin's Player OSD tab)."
+  },
+  "settings.osd.hide_progress.detail": {
+    "value": "Progress and times show only on a focused seek bar.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.osd.hide_ends_at": {
+    "value": "Hide Ends at",
+    "description": "Settings row title on the OSD page (Litefin's Player OSD tab)."
+  },
+  "settings.osd.hide_ends_at.detail": {
+    "value": "Leaves the end time out of the player controls.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.osd.cursor": {
+    "value": "Enable player cursor",
+    "description": "Settings row title on the OSD page (Litefin's Player OSD tab)."
+  },
+  "settings.osd.cursor.detail": {
+    "value": "Pointer motion shows the controls; clicks always work.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.osd.show_logo": {
+    "value": "Show logo in OSD",
+    "description": "Settings row title on the OSD page (Litefin's Player OSD tab)."
+  },
+  "settings.osd.show_logo.detail": {
+    "value": "The title's logo in place of its name, if it has one.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.osd.logo_size": {
+    "value": "OSD logo size",
+    "description": "Settings row title on the OSD page (Litefin's Player OSD tab)."
+  },
+  "settings.osd.logo_size.detail": {
+    "value": "The size of the logo in the player header.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.osd.logo_size.small": {
+    "value": "Small",
+    "description": "One option of a Settings picker, also the row's trailing read-out."
+  },
+  "settings.osd.logo_size.medium": {
+    "value": "Medium",
+    "description": "One option of a Settings picker, also the row's trailing read-out."
+  },
+  "settings.osd.logo_size.large": {
+    "value": "Large",
+    "description": "One option of a Settings picker, also the row's trailing read-out."
+  },
+  "settings.osd.logo_size.extra_large": {
+    "value": "Extra large",
+    "description": "One option of a Settings picker, also the row's trailing read-out."
+  },
+  "settings.osd.logo_size.xxl": {
+    "value": "XXL",
+    "description": "One option of a Settings picker, also the row's trailing read-out."
+  },
+  "settings.osd.hide_year": {
+    "value": "Hide year in OSD",
+    "description": "Settings row title on the OSD page (Litefin's Player OSD tab)."
+  },
+  "settings.osd.hide_year.detail": {
+    "value": "Leaves the release year out of the player header.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.osd.hide_show_name": {
+    "value": "Hide show name",
+    "description": "Settings row title on the OSD page (Litefin's Player OSD tab)."
+  },
+  "settings.osd.hide_show_name.detail": {
+    "value": "An episode's header drops the show's name and logo.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.osd.time_display": {
+    "value": "Time display mode",
+    "description": "Settings row title on the OSD page (Litefin's Player OSD tab)."
+  },
+  "settings.osd.time_display.detail": {
+    "value": "What the time at the seek bar's right end shows.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.osd.time_display.total": {
+    "value": "Total duration",
+    "description": "One option of a Settings picker, also the row's trailing read-out."
+  },
+  "settings.osd.time_display.remaining": {
+    "value": "Remaining time",
+    "description": "One option of a Settings picker, also the row's trailing read-out."
+  },
+  "settings.osd.time_display.both": {
+    "value": "Total and remaining",
+    "description": "One option of a Settings picker, also the row's trailing read-out."
+  },
+  "settings.subtitles.prefer_external": {
+    "value": "Prefer external subtitles",
+    "description": "Settings row title on the Subtitles page (Litefin's Subtitles tab)."
+  },
+  "settings.subtitles.prefer_external.detail": {
+    "value": "Under Always, an external file is picked first. From the next playback.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.subtitles.disable_ass": {
+    "value": "Disable ASS styling",
+    "description": "Settings row title on the Subtitles page (Litefin's Subtitles tab)."
+  },
+  "settings.subtitles.disable_ass.detail": {
+    "value": "ASS and SSA show as plain text in your style. From the next playback.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.subtitles.off": {
+    "value": "Off",
+    "description": "One option of a Settings picker, also the row's trailing read-out."
+  },
+  "settings.subtitles.custom_size": {
+    "value": "Custom size",
+    "description": "Settings row title on the Subtitles page (Litefin's Subtitles tab)."
+  },
+  "settings.subtitles.custom_size.detail": {
+    "value": "Text height as a share of the screen. Off follows the size above.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.subtitles.custom_position": {
+    "value": "Absolute position",
+    "description": "Settings row title on the Subtitles page (Litefin's Subtitles tab)."
+  },
+  "settings.subtitles.custom_position.detail": {
+    "value": "How high the text sits. Off follows the position above.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.subtitles.override_colors": {
+    "value": "Override colors",
+    "description": "Settings row title on the Subtitles page (Litefin's Subtitles tab)."
+  },
+  "settings.subtitles.override_colors.detail": {
+    "value": "Text subtitles drop their own colors and use yours. From the next playback.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.subtitles.text_opacity": {
+    "value": "Text opacity",
+    "description": "Settings row title on the Subtitles page (Litefin's Subtitles tab)."
+  },
+  "settings.subtitles.text_opacity.detail": {
+    "value": "How opaque the letters of text subtitles are. From the next playback.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.subtitles.pgs_opacity": {
+    "value": "PGS opacity",
+    "description": "Settings row title on the Subtitles page (Litefin's Subtitles tab)."
+  },
+  "settings.subtitles.pgs_opacity.detail": {
+    "value": "How opaque image subtitles (PGS, VobSub) are.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.subtitles.background": {
+    "value": "Background color",
+    "description": "Settings row title on the Subtitles page (Litefin's Subtitles tab)."
+  },
+  "settings.subtitles.background.detail": {
+    "value": "A box behind text subtitles. From the next playback.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.subtitles.color.none": {
+    "value": "None",
+    "description": "One option of a Settings picker, also the row's trailing read-out."
+  },
+  "settings.subtitles.color.white": {
+    "value": "White",
+    "description": "One option of a Settings picker, also the row's trailing read-out."
+  },
+  "settings.subtitles.color.light_grey": {
+    "value": "Light gray",
+    "description": "One option of a Settings picker, also the row's trailing read-out."
+  },
+  "settings.subtitles.color.dark_grey": {
+    "value": "Dark gray",
+    "description": "One option of a Settings picker, also the row's trailing read-out."
+  },
+  "settings.subtitles.color.black": {
+    "value": "Black",
+    "description": "One option of a Settings picker, also the row's trailing read-out."
+  },
+  "settings.subtitles.color.yellow": {
+    "value": "Yellow",
+    "description": "One option of a Settings picker, also the row's trailing read-out."
+  },
+  "settings.subtitles.color.cyan": {
+    "value": "Cyan",
+    "description": "One option of a Settings picker, also the row's trailing read-out."
+  },
+  "settings.subtitles.color.blue": {
+    "value": "Blue",
+    "description": "One option of a Settings picker, also the row's trailing read-out."
+  },
+  "settings.subtitles.background_opacity": {
+    "value": "Background opacity",
+    "description": "Settings row title on the Subtitles page (Litefin's Subtitles tab)."
+  },
+  "settings.subtitles.background_opacity.detail": {
+    "value": "How opaque the box behind text subtitles is. From the next playback.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.subtitles.ass_overrides": {
+    "value": "Enable ASS style overrides",
+    "description": "Settings row title on the Subtitles page (Litefin's Subtitles tab)."
+  },
+  "settings.subtitles.ass_overrides.detail": {
+    "value": "Lets the settings below restyle ASS and SSA. From the next playback.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.subtitles.ass_fonts": {
+    "value": "Override ASS fonts",
+    "description": "Settings row title on the Subtitles page (Litefin's Subtitles tab)."
+  },
+  "settings.subtitles.ass_fonts.detail": {
+    "value": "ASS text takes the app's subtitle font. From the next playback.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.subtitles.ass_font_scale": {
+    "value": "Font scale",
+    "description": "Settings row title on the Subtitles page (Litefin's Subtitles tab)."
+  },
+  "settings.subtitles.ass_font_scale.detail": {
+    "value": "Scales ASS text. From the next playback.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.subtitles.ass_offset": {
+    "value": "Vertical offset",
+    "description": "Settings row title on the Subtitles page (Litefin's Subtitles tab)."
+  },
+  "settings.subtitles.ass_offset.detail": {
+    "value": "Lifts bottom ASS lines. From the next playback.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.subtitles.ass_outline_shadow": {
+    "value": "Override outline and shadow",
+    "description": "Settings row title on the Subtitles page (Litefin's Subtitles tab)."
+  },
+  "settings.subtitles.ass_outline_shadow.detail": {
+    "value": "ASS text takes the outline and shadow below. From the next playback.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.subtitles.ass_outline": {
+    "value": "Outline thickness",
+    "description": "Settings row title on the Subtitles page (Litefin's Subtitles tab)."
+  },
+  "settings.subtitles.ass_outline.detail": {
+    "value": "The outline of ASS text, when overridden. From the next playback.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.subtitles.ass_shadow": {
+    "value": "Shadow thickness",
+    "description": "Settings row title on the Subtitles page (Litefin's Subtitles tab)."
+  },
+  "settings.subtitles.ass_shadow.detail": {
+    "value": "The shadow of ASS text, when overridden. From the next playback.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.subtitles.ass_line_height": {
+    "value": "Line height",
+    "description": "Settings row title on the Subtitles page (Litefin's Subtitles tab)."
+  },
+  "settings.subtitles.ass_line_height.detail": {
+    "value": "Space added between ASS lines. From the next playback.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.subtitles.ass_letter_spacing": {
+    "value": "Letter spacing",
+    "description": "Settings row title on the Subtitles page (Litefin's Subtitles tab)."
+  },
+  "settings.subtitles.ass_letter_spacing.detail": {
+    "value": "Space added between ASS letters. From the next playback.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.subtitles.style_set_note": {
+    "value": "Custom size or Absolute position in Settings sets the dimmed rows.",
+    "description": "Note under the Style rows of the player's subtitle menu when Custom size or Absolute position (Settings > Subtitles) is on: the Size or Position row it overrides is dimmed. No jargon."
+  }
+}
