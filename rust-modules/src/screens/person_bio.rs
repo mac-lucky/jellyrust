@@ -189,7 +189,7 @@ impl PersonBioScreen {
         let slide = RISE * (1.0 - appear);
         let p = Painter::root().alpha(appear).translate(0.0, slide);
         let panel = panel_rect();
-        crate::ui::widgets::panel_ground(p, panel, theme::ALERT_PANEL_RAD, field);
+        crate::ui::widgets::panel_ground(p, panel, theme::radius::alert(), field);
 
         let c = content_rect();
         draw_head(p, person, c, measure);
@@ -419,7 +419,7 @@ fn text_w() -> f32 {
 /// One paragraph's view. Built in ONE place so its measure and its draw cannot disagree about the
 /// rung, the ink or the leading — `person.rs::bio_view` carries the same note for the same reason.
 fn para_view(text: &str) -> TextView<'_> {
-    TextView::new(text, theme::size::BODY, theme::TEXT_READING).h(theme::alert::TEXT_ALIGN).leading(BIO_LEAD)
+    TextView::new(text, theme::size::BODY, theme::text_reading()).h(theme::alert::TEXT_ALIGN).leading(BIO_LEAD)
 }
 
 /// The scrolling viewport's rect — what the clip cuts to and what the feather rides.
@@ -577,7 +577,7 @@ fn draw_head(p: Painter, person: &Person, c: Rect, measure: &dyn nj_machine::mac
     if let Ok(cs) = CString::new(nj_gfx::text::elide_by(&person.name, c.w, false, |t| {
         measure.width_str(t, theme::size::TITLE, true)
     })) {
-        Label::new(cs.as_ptr(), theme::size::TITLE, theme::TEXT_PRIMARY)
+        Label::new(cs.as_ptr(), theme::size::TITLE, theme::text_primary())
             .h(theme::alert::TEXT_ALIGN)
             .bold()
             .v(VAlign::CapTop)
@@ -600,7 +600,7 @@ fn draw_head(p: Painter, person: &Person, c: Rect, measure: &dyn nj_machine::mac
             c.x,
             y - cap_top,
             theme::size::CAPTION,
-            theme::TEXT_SECONDARY,
+            theme::text_secondary(),
             META_SEP_PAD,
         );
     }

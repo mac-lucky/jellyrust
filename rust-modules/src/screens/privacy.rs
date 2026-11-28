@@ -89,7 +89,7 @@ impl PrivacyPage {
             state: PrivacyState { alert: false, alert_scroll: 0 },
         };
         super::family::style_page_table(&mut s.form.table);
-        s.form.table.header_ink = theme::TEXT_READING;
+        s.form.table.header_ink = theme::text_reading();
         s.form.set(privacy_form(), None);
         s.form.table.list_focused = true;
         s

@@ -315,17 +315,17 @@ fn a_settled_mixed_pill_is_the_boolean_look_it_replaced() {
     };
     is(
         TabPill::mixed_ink(0.0, 0.0),
-        theme::TEXT_READING,
+        theme::text_reading(),
         "plain segment on glass",
     );
     assert_ne!(
-        theme::TEXT_READING,
+        theme::text_reading(),
         theme::TEXT_TERTIARY,
         "the fixture is meaningless if the two idle inks have converged"
     );
     is(
         TabPill::mixed_ink(0.0, 1.0),
-        theme::TEXT_PRIMARY,
+        theme::text_primary(),
         "selected, focus elsewhere",
     );
     is(
@@ -341,7 +341,7 @@ fn a_settled_mixed_pill_is_the_boolean_look_it_replaced() {
     // out-of-range mixes clamp rather than extrapolating past the tokens
     is(
         TabPill::mixed_ink(-1.0, 4.0),
-        theme::TEXT_PRIMARY,
+        theme::text_primary(),
         "an over-range selection clamps",
     );
     is(

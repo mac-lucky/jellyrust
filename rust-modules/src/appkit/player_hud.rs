@@ -1518,7 +1518,7 @@ fn draw_header(p: Painter, from: [f32; 4], main: &str, secondary: &str, clock: O
         cy = r.cy();
     } else if !main.is_empty() {
         let fitted = measure.fit_line(main, (right - x).min(TITLE_MAX_W).max(0.0), TITLE_SZ, true);
-        x += p.text(fitted.as_ptr(), x, nj_gfx::text::text_vcenter_y(TITLE_SZ, 1, HEADER_CY), TITLE_SZ, theme::TEXT_PRIMARY, 0, 1) + TITLE_GAP;
+        x += p.text(fitted.as_ptr(), x, nj_gfx::text::text_vcenter_y(TITLE_SZ, 1, HEADER_CY), TITLE_SZ, theme::text_primary(), 0, 1) + TITLE_GAP;
     }
     if !secondary.is_empty() && right > x {
         let fitted = measure.fit_line(secondary, right - x, TITLE_SZ, false);
@@ -1554,11 +1554,11 @@ pub(crate) enum Kicker {
 /// The trailer transport's title block, standing on its seek row (it has no controls row).
 pub(crate) fn draw_title(p: Painter, kicker: Kicker, title: *const std::os::raw::c_char) {
     let (text, ink, bold) = match kicker {
-        Kicker::Episode(text) => (text, theme::TEXT_PRIMARY, 1),
-        Kicker::Context(text) => (text, theme::TEXT_SECONDARY, 0),
+        Kicker::Episode(text) => (text, theme::text_primary(), 1),
+        Kicker::Context(text) => (text, theme::text_secondary(), 0),
     };
     p.text(text, OSD_X, SEEK_Y - 114.0, theme::size::CAPTION, ink, 0, bold);
-    p.text(title, OSD_X, SEEK_Y - 80.0, HUD_TITLE_SZ, theme::TEXT_PRIMARY, 0, 1);
+    p.text(title, OSD_X, SEEK_Y - 80.0, HUD_TITLE_SZ, theme::text_primary(), 0, 1);
 }
 
 /// How the playhead is drawn — see [`draw_playbar`].
@@ -1702,8 +1702,8 @@ fn draw_seek_row(p: Painter, bar: Playbar, ticks: &[f32], look: SeekLook) {
         let (w, h) = if bar.knob == Knob::Tick { (osd::THUMB, osd::THUMB) } else { (osd::THUMB_FOCUS_W, osd::THUMB_FOCUS_H) };
         p.rrect(Rect::new(hx - w * 0.5, SEEK_CY - h * 0.5, w, h), w * 0.5, w * 0.5, look.thumb);
     }
-    osd_text(p, &osd_time(bar.pos_ns, bar.dur_ns), OSD_X + TIME_PAD_X, SEEK_CY, TIME_SZ, theme::TEXT_PRIMARY, 0, true);
-    osd_text(p, &look.right_time(bar.pos_ns, bar.dur_ns), OSD_RIGHT - TIME_PAD_X, SEEK_CY, TIME_SZ, theme::TEXT_PRIMARY, 2, true);
+    osd_text(p, &osd_time(bar.pos_ns, bar.dur_ns), OSD_X + TIME_PAD_X, SEEK_CY, TIME_SZ, theme::text_primary(), 0, true);
+    osd_text(p, &look.right_time(bar.pos_ns, bar.dur_ns), OSD_RIGHT - TIME_PAD_X, SEEK_CY, TIME_SZ, theme::text_primary(), 2, true);
 }
 
 /// The seek tooltip (10): the scrub target's time — and the trickplay still above it when the
@@ -1735,7 +1735,7 @@ fn draw_seek_tooltip(p: Painter, bar: Playbar, still: Option<(std::os::raw::c_ui
     if let Some((tex, tw, th)) = thumb {
         p.tex(tex, Rect::new(cx - tw * 0.5, r.y + pad_top, tw, th), osd::TOOLTIP_THUMB_RAD, theme::TINT_WHITE);
     }
-    draw_figures(p, &text, cx, r.y + r.h - pad_bottom - text_h * 0.5, TOOLTIP_SZ, theme::TEXT_PRIMARY, 1, true, measure);
+    draw_figures(p, &text, cx, r.y + r.h - pad_bottom - text_h * 0.5, TOOLTIP_SZ, theme::text_primary(), 1, true, measure);
 }
 
 /// The OSD buttons (10 Controls row): the transport group from the left edge, "Ends at" after it,

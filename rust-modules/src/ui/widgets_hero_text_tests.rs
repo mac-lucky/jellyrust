@@ -29,10 +29,10 @@ fn home_hero_text_reads_over_its_masked_backdrop() {
     // (label, x, y, ink, floor over BRIGHT art, floor over BLOWN WHITE)
     let rows = [
         // the S51 fallback's cap band, quoted (the host suite opens no SDL_ttf): Poppins' "H" is 0.698 em
-        ("title (right end)", TEXT_X + LOGO_W, top + LOGO_H - 0.698 * theme::size::lf::S51 as f32, theme::TEXT_PRIMARY, 15.0, 15.0),
+        ("title (right end)", TEXT_X + LOGO_W, top + LOGO_H - 0.698 * theme::size::lf::S51 as f32, theme::text_primary(), 15.0, 15.0),
         ("meta (a full line)", TEXT_X + 0.5 * SYN_W, meta_top, theme::home_lf::META_INK, 12.0, 12.0),
-        ("synopsis (first line)", TEXT_X + SYN_W, syn_top, theme::TEXT_SECONDARY, 3.0, 2.5),
-        ("synopsis (last line)", TEXT_X + SYN_W, syn_top + (SYN_LINES - 1) as f32 * SYN_LH, theme::TEXT_SECONDARY, 3.0, 2.5),
+        ("synopsis (first line)", TEXT_X + SYN_W, syn_top, theme::text_secondary(), 3.0, 2.5),
+        ("synopsis (last line)", TEXT_X + SYN_W, syn_top + (SYN_LINES - 1) as f32 * SYN_LH, theme::text_secondary(), 3.0, 2.5),
     ];
     for (label, x, y, ink, min_bright, min_white) in rows {
         for (art, floor) in [(0.85f32, min_bright), (1.0, min_white)] {

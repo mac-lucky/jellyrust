@@ -158,13 +158,13 @@ impl Rows {
         for (i, row) in self.rows.iter().enumerate() {
             let y = frame.y + i as f32 * rh;
             if i > 0 {
-                let rule = theme::details_lf::DIVIDER;
+                let rule = theme::details_lf::divider();
                 p.rect(Rect::new(frame.x + PAD_X, y, frame.w - 2.0 * PAD_X, 1.0), 0.0, rule, rule, 0.0);
             }
             let cy = y + rh * 0.5;
             if let Ok(c) = CString::new(row.label) {
                 let ty = nj_gfx::text::text_vcenter_y(LABEL_SZ, 0, cy);
-                p.text(c.as_ptr(), frame.x + PAD_X, ty, LABEL_SZ, theme::TEXT_SECONDARY, 0, 0);
+                p.text(c.as_ptr(), frame.x + PAD_X, ty, LABEL_SZ, theme::text_secondary(), 0, 0);
             }
             let mut x = frame.x + PAD_X + LABEL_W;
             for chip in &row.chips {

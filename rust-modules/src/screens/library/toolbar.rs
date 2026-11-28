@@ -62,9 +62,9 @@ impl Pill {
             p.rect(r, rad, theme::selected_fill(), theme::selected_fill(), 0.0);
             theme::selected_ink()
         } else {
-            p.rect_rimmed_w(r, rad, theme::ACTION_FILL, theme::ACTION_FILL, theme::ACTION_BORDER, 0.0,
+            p.rect_rimmed_w(r, rad, theme::action_fill(), theme::action_fill(), theme::action_border(), 0.0,
                 theme::ACTION_BORDER_W * scale);
-            theme::TEXT_PRIMARY
+            theme::text_primary()
         };
         let text = measure.width(&self.label, self.size, true);
         let content = text + self.icon.map_or(0.0, |_| CONTROL_ICON + CONTROL_ICON_GAP);

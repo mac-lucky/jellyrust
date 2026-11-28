@@ -139,8 +139,6 @@ impl LogicalState for AltSourcesArg {
 
 // ---- geometry --------------------------------------------------------------------------------
 
-/// The pinned ~20px corner radius, the item menu's.
-const PANEL_RAD: f32 = 20.0;
 /// Air between the button that opened the panel and the panel itself — one `space` rung.
 const BTN_GAP: f32 = theme::space::MD;
 /// Keep-out from the screen edges, so a panel opened low on the page is still whole.
@@ -666,7 +664,7 @@ impl<H: AppLike<Memory = PageMemory> + crate::screens::registry::MetadataLike> S
         // this panel is up can be read as the PANEL or as the host under it.
         let field = f.underlay;
         crate::ui::profile::phase("dt.alt", || {
-            crate::ui::widgets::panel_ground(p, r, PANEL_RAD, field);
+            crate::ui::widgets::panel_ground(p, r, theme::radius::menu(), field);
             self.form.table.draw(p, r, measure);
         });
         // The hit map's stops are registered against the SETTLED geometry (`self.frame()`, what

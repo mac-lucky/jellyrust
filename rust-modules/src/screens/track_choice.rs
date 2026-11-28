@@ -74,7 +74,6 @@ impl LogicalState for TrackChoiceArg {
     }
 }
 
-const PANEL_RAD: f32 = 20.0;
 const RISE: f32 = crate::ui::popover::Popover::RISE;
 const BTN_GAP: f32 = theme::space::MD;
 const EDGE: f32 = theme::space::XL;
@@ -556,7 +555,7 @@ impl<H: AppLike<Memory = PageMemory> + crate::screens::registry::MetadataLike> S
         let measure = f.measure;
         let field = f.underlay;
         crate::ui::profile::phase("dt.track_choice", || {
-            crate::ui::widgets::panel_ground(p, r, PANEL_RAD, field);
+            crate::ui::widgets::panel_ground(p, r, theme::radius::menu(), field);
             self.form.table.draw(p, r, measure);
         });
         let hit_p = f.painter.alpha(appear);

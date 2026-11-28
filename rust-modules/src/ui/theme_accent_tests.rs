@@ -222,11 +222,11 @@ fn rounded_corners_off_squares_the_ladder_and_leaves_circles_round() {
 /// outer palette back.
 #[test]
 fn publishing_is_a_compare_until_the_choice_changes() {
-    assert!(!publish(DEFAULT_ACCENT, true), "the default is already worn");
+    assert!(!publish_themed(DEFAULT_ACCENT, true, Mode::Black, false, false), "the default is already worn");
     {
         let _y = wear_for_test(SWATCHES[13], true);
         assert_eq!(brand_fill(), swatch(SWATCHES[13]));
-        assert!(!publish(SWATCHES[13], true), "the same choice again changes nothing");
+        assert!(!publish_themed(SWATCHES[13], true, Mode::Black, false, false), "the same choice again changes nothing");
         let other = std::thread::spawn(brand_fill).join().unwrap();
         assert_eq!(other, VIOLET_500, "another thread wears its own palette");
         {

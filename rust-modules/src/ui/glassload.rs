@@ -68,7 +68,7 @@
 //! ## The transition prototype (`/tmp/nativejelly-navblur`)
 //!
 //! The route change is a DIP today (see [`crate::ui::nav`]): the outgoing page fades to
-//! `theme::SURFACE_APP`, the route flips at the floor, the incoming page fades up. The design
+//! `theme::surface_app()`, the route flips at the floor, the incoming page fades up. The design
 //! question is whether that grey trough can be a BLUR of the outgoing page with the tab bar's
 //! glass sitting on top of it. Armed, this module holds the page at full alpha and cross-fades a
 //! full-bleed glass surface over it instead, with a tab-track-shaped capsule composited above —
@@ -544,13 +544,13 @@ impl Dial {
                             p.rect(
                                 r,
                                 PANEL_RADIUS,
-                                theme::PANEL_FROST_TOP,
-                                theme::PANEL_FROST_BOT,
+                                theme::panel_frost_top(),
+                                theme::panel_frost_bot(),
                                 0.0,
                             );
                         });
                     } else {
-                        p.rect(r, PANEL_RADIUS, theme::PANEL_TOP, theme::PANEL_BOT, 0.0);
+                        p.rect(r, PANEL_RADIUS, theme::panel_top(), theme::panel_bot(), 0.0);
                     }
                 }
                 Kind::Card { focused } => {

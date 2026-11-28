@@ -401,7 +401,7 @@ impl<H: ContentLike> Screen<H> for FavoritesScreen {
     fn crumb(&self, _: &Cx<'_, H>) -> Option<Cow<'_, str>> { None }
     fn prepare(&mut self, _: &mut Budget, _: &Cx<'_, H>) {}
     fn draw(&mut self, f: &mut DrawFrame<'_, '_, H>) {
-        nj_gfx::gfx::frame_clear(theme::CLEAR_RGB.0, theme::CLEAR_RGB.1, theme::CLEAR_RGB.2);
+        theme::clear_to_page();
         let p = f.painter.alpha(f.page_alpha);
         match self.load {
             Load::Loading => crate::ui::widgets::Spinner::new(SCR_W * 0.5, SCR_H * 0.5, crate::ui::widgets::Spinner::R_PAGE)
@@ -415,7 +415,7 @@ impl<H: ContentLike> Screen<H> for FavoritesScreen {
         for i in 0..self.rows.len() {
             let top = self.row_top(i) - self.scroll.pos;
             if !crate::ui::on_axis(top, row_h(self.rows[i].kind), SCR_H, 0.0) { continue; }
-            Label::new(title(self.rows[i].kind).as_ptr(), TITLE_SZ, theme::TEXT_PRIMARY).bold().v(VAlign::CapTop)
+            Label::new(title(self.rows[i].kind).as_ptr(), TITLE_SZ, theme::text_primary()).bold().v(VAlign::CapTop)
                 .draw(p, Rect::new(TITLE_X, top + TITLE_CAP_DY, 0.0, 0.0));
             let focused = focus.filter(|(r, _)| *r == i).map(|(_, c)| c);
             for col in (0..self.rows[i].elems.len()).filter(|c| Some(*c) != focused) {

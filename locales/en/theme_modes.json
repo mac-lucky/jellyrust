@@ -1,0 +1,62 @@
+{
+  "settings.theme_modes.mode": {
+    "value": "Theme mode",
+    "description": "Settings row title (Display page): picks the app's base look, its background, panels and text colours; also its picker's title."
+  },
+  "settings.theme_modes.mode.detail": {
+    "value": "Choose the base visual style of the app.",
+    "description": "Settings row description under 'Theme mode' and its picker's explanation; at most two lines."
+  },
+  "settings.theme_modes.black": {
+    "value": "Black (OLED)",
+    "description": "Theme Mode picker: the name of one theme mode, also the Theme mode row's value. Litefin's own name for it; short. Pure black, the default."
+  },
+  "settings.theme_modes.ambient": {
+    "value": "Ambient Glow",
+    "description": "Theme Mode picker: the name of one theme mode, also the Theme mode row's value. Litefin's own name for it; short."
+  },
+  "settings.theme_modes.ember": {
+    "value": "Ember",
+    "description": "Theme Mode picker: the name of one theme mode, also the Theme mode row's value. Litefin's own name for it; short. A warm, candlelit dark theme."
+  },
+  "settings.theme_modes.sunset": {
+    "value": "Sunset",
+    "description": "Theme Mode picker: the name of one theme mode, also the Theme mode row's value. Litefin's own name for it; short. A dusky plum dark theme."
+  },
+  "settings.theme_modes.nocturne": {
+    "value": "Nocturne",
+    "description": "Theme Mode picker: the name of one theme mode, also the Theme mode row's value. Litefin's own name for it; short. A cinema projection-booth dark theme."
+  },
+  "settings.theme_modes.abyss": {
+    "value": "Abyss",
+    "description": "Theme Mode picker: the name of one theme mode, also the Theme mode row's value. Litefin's own name for it; short. A deep-sea dark theme."
+  },
+  "settings.theme_modes.cyberpunk": {
+    "value": "Cyberpunk",
+    "description": "Theme Mode picker: the name of one theme mode, also the Theme mode row's value. Litefin's own name for it; short. A neon night-city dark theme."
+  },
+  "settings.theme_modes.tinted": {
+    "value": "Tinted",
+    "description": "Theme Mode picker: the name of one theme mode, also the Theme mode row's value. Litefin's own name for it; short. Dark surfaces tinted with the theme color."
+  },
+  "settings.theme_modes.classic_dark": {
+    "value": "Dark Classic",
+    "description": "Theme Mode picker: the name of one theme mode, also the Theme mode row's value. Litefin's own name for it; short. Charcoal grey."
+  },
+  "settings.theme_modes.lighter": {
+    "value": "Lighter background",
+    "description": "Settings row title (Display page): a switch, shown only for the Tinted and Dark Classic theme modes; on, the background takes its lighter alternate shade."
+  },
+  "settings.theme_modes.lighter.detail": {
+    "value": "Swap the background for its lighter shade.",
+    "description": "Settings row description under 'Lighter background'; at most two lines."
+  },
+  "settings.theme_modes.signature": {
+    "value": "Override theme color",
+    "description": "Settings row title (Display page): a switch, shown only for theme modes that have a colour of their own; on, that colour replaces the chosen theme color."
+  },
+  "settings.theme_modes.signature.detail": {
+    "value": "Use this theme's own signature color instead.",
+    "description": "Settings row description under 'Override theme color'; at most two lines."
+  }
+}

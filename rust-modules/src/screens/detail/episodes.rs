@@ -251,7 +251,7 @@ fn draw_row(
     p.rrect(card, card_radius(), card_radius(), theme::mix(theme::brand_panel(), theme::brand_panel_focus(), pop));
     let s = card.w / LIST_W;
     let thumb = Rect::new(card.x, card.y, THUMB_W * s, card.h);
-    p.rrect(thumb, card_radius(), card_radius(), theme::CARD_PLACEHOLDER);
+    p.rrect(thumb, card_radius(), card_radius(), theme::card_placeholder());
     let (tex, tw, th) = if ep.thumb.is_empty() {
         (0, 0.0, 0.0)
     } else {
@@ -281,12 +281,12 @@ fn draw_row(
         }
         line_h
     };
-    y += run(&ep.index.to_string(), y, INDEX_SZ, theme::TEXT_PRIMARY, true);
-    y += run(&ep.title, y, TITLE_SZ, theme::TEXT_PRIMARY, true);
+    y += run(&ep.index.to_string(), y, INDEX_SZ, theme::text_primary(), true);
+    y += run(&ep.title, y, TITLE_SZ, theme::text_primary(), true);
     let meta = meta_line(ep);
     let meta_y = y;
     if !meta.is_empty() {
-        y += run(&meta, y, META_SZ, theme::TEXT_SECONDARY, false);
+        y += run(&meta, y, META_SZ, theme::text_secondary(), false);
     }
     if st.glyph == Glyph::Watched {
         let g = META_SZ as f32;
@@ -296,7 +296,7 @@ fn draw_row(
         crate::ui::icons::draw(p, crate::ui::icons::Icon::Check, Rect::new(gx, gy, g, g), theme::brand_active_ink());
     }
     if !ep.summary.is_empty() {
-        TextView::new(&ep.summary, OVERVIEW_SZ, theme::with_a(theme::TEXT_SECONDARY, OVERVIEW_A))
+        TextView::new(&ep.summary, OVERVIEW_SZ, theme::with_a(theme::text_secondary(), OVERVIEW_A))
             .with_measure(measure)
             .leading(OVERVIEW_LEAD)
             .max_lines(OVERVIEW_LINES)

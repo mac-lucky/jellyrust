@@ -507,7 +507,7 @@ pub(crate) const HEADING_SOURCE_PAD: f32 = theme::space::XS;
 /// library nothing at all, in geometry, in draw calls and in ink.
 ///
 /// The heading is NOT unchanged overall, and the difference is deliberate: its ink moved from
-/// `TEXT_PRIMARY` (`#f7fafc`) to `TEXT_HEADING` (`#ebf0f7`) in the same pass. Every shelf heading on
+/// `text_primary()` (`#f7fafc`) to `text_heading()` (`#ebf0f7`) in the same pass. Every shelf heading on
 /// Home is ~4% darker as a result, today, with no source string anywhere. That is a harmonization,
 /// not a side effect — `TEXT_HEADING` is the shared section-heading ink that `detail.rs` and
 /// `person.rs` already use, and Home was the one screen still inking its headings as body text.
@@ -533,7 +533,7 @@ pub(crate) fn heading_flow(
     source: &str,
     mut run: impl FnMut(&str, f32, std::os::raw::c_int, std::os::raw::c_int, [f32; 4]) -> f32,
 ) -> f32 {
-    let mut dx = run(title, 0.0, theme::size::HEADLINE, 1, theme::TEXT_HEADING);
+    let mut dx = run(title, 0.0, theme::size::HEADLINE, 1, theme::text_heading());
     if source.is_empty() {
         return dx; // one source: the heading is the title and nothing else
     }
@@ -1191,7 +1191,7 @@ fn title_marquee(p: Painter, x: f32, w: f32, text: &std::ffi::CStr, y: f32, ty: 
         // a fitting title RELEASES the clock, so an overflowing one focused again later starts
         // from its rest beat rather than resuming mid-glide
         MARQUEE_KEY.with(|k| k.borrow_mut().clear());
-        p.text(text.as_ptr(), x, y, ty.title, theme::TEXT_PRIMARY, 0, 1);
+        p.text(text.as_ptr(), x, y, ty.title, theme::text_primary(), 0, 1);
         return;
     }
     let t_ms = marquee_phase(marquee_clock(&text.to_string_lossy()), run_w, w);
@@ -1207,8 +1207,8 @@ fn title_marquee(p: Painter, x: f32, w: f32, text: &std::ffi::CStr, y: f32, ty: 
     }
     let off = marquee_x(t_ms, run_w, w);
     p.clip(Rect::new(x, y - 6.0, w, ty.line_h + 12.0));
-    p.text(text.as_ptr(), x - off, y, ty.title, theme::TEXT_PRIMARY, 0, 1);
-    p.text(text.as_ptr(), x - off + run_w + MARQUEE_GAP, y, ty.title, theme::TEXT_PRIMARY, 0, 1);
+    p.text(text.as_ptr(), x - off, y, ty.title, theme::text_primary(), 0, 1);
+    p.text(text.as_ptr(), x - off + run_w + MARQUEE_GAP, y, ty.title, theme::text_primary(), 0, 1);
     p.clip_clear();
 }
 
@@ -1242,10 +1242,10 @@ fn draw_label_block(
             // the second line takes the subtitle's place, a title line further down
             let (first, second) = two_line_title(&t.to_string_lossy(), w, ty.title, measure);
             let run = |text: &str| std::ffi::CString::new(text).unwrap_or_default();
-            p.text(run(&first).as_ptr(), ax, y, ty.title, theme::TEXT_PRIMARY, align, 1);
+            p.text(run(&first).as_ptr(), ax, y, ty.title, theme::text_primary(), align, 1);
             if let Some(second) = second {
                 let y2 = nj_gfx::text::text_vcenter_y(ty.title, 1, line + ty.line_h * 1.5);
-                p.text(run(&second).as_ptr(), ax, y2, ty.title, theme::TEXT_PRIMARY, align, 1);
+                p.text(run(&second).as_ptr(), ax, y2, ty.title, theme::text_primary(), align, 1);
             }
         } else if focused && label.marquee && (align == 0 || measure.width(t, ty.title, true) > w) {
             title_marquee(p, x, w, t, y, ty, measure);
@@ -1255,14 +1255,14 @@ fn draw_label_block(
                 MARQUEE_KEY.with(|k| k.borrow_mut().clear());
             }
             let run = measure.fit_line(&t.to_string_lossy(), w, ty.title, true);
-            p.text(run.as_ptr(), ax, y, ty.title, theme::TEXT_PRIMARY, align, 1);
+            p.text(run.as_ptr(), ax, y, ty.title, theme::text_primary(), align, 1);
         }
     }
     if let Some(c) = &label.caption {
         let mid = line + ty.line_h + UNDER_LINE_GAP + ty.caption_h * 0.5;
         let y = nj_gfx::text::text_vcenter_y(ty.caption, 0, mid);
         let run = measure.fit_line(&c.to_string_lossy(), w, ty.caption, false);
-        p.text(run.as_ptr(), ax, y, ty.caption, theme::TEXT_SECONDARY, align, 0);
+        p.text(run.as_ptr(), ax, y, ty.caption, theme::text_secondary(), align, 0);
     }
 }
 
@@ -1307,9 +1307,9 @@ mod tests {
             let drawn = capture_runs(|| draw_label_block(Painter::recording(), card, &RowStyle::HOME, &label,
                 card.y + card.h, false, measure));
             let [title, year] = &drawn[..] else { panic!("a title and a subtitle: {drawn:?}") };
-            assert_eq!((title.size, title.bold, title.ink), (TITLE_SZ, true, theme::TEXT_PRIMARY));
+            assert_eq!((title.size, title.bold, title.ink), (TITLE_SZ, true, theme::text_primary()));
             assert_eq!((year.text.as_str(), year.size, year.bold, year.ink),
-                ("2022", CAPTION_SZ, false, theme::TEXT_SECONDARY));
+                ("2022", CAPTION_SZ, false, theme::text_secondary()));
             for run in [title, year] {
                 assert_eq!(run.at.x, x + LABEL_INSET, "left aligned on its card");
                 assert!(measure.width_str(&run.text, run.size, run.bold) <= CARD_W - 2.0 * LABEL_INSET + 0.01);

@@ -18,7 +18,7 @@
 //!
 //! The dip schedule is documented at [`PageDip`](crate::ui::containers::transition::PageDip).
 //! Its normal page pass captures once at full alpha, then fades the held texture against
-//! `theme::CLEAR_RGB` (the app ground). At the floor the incoming page reuses that same texture.
+//! `theme::clear_rgb()` (the app ground). At the floor the incoming page reuses that same texture.
 //! Shared chrome draws separately. After In, live content resumes beneath a short held-image
 //! dissolve, so content that arrived during the freeze does not jump into view. The live fallback
 //! still cascades navigation alpha through `DrawFrame` when capture is unavailable.

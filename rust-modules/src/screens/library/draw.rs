@@ -104,7 +104,7 @@ impl LibraryScreen {
         // status read-out with `lb.shelves` inside it for the card rows alone; `lb.grid` is the
         // poster wall's windowed rows and `lb.rail` the alphabet bar.
         crate::ui::profile::phase("lb.clear", || {
-            nj_gfx::gfx::frame_clear(theme::CLEAR_RGB.0, theme::CLEAR_RGB.1, theme::CLEAR_RGB.2);
+            theme::clear_to_page();
         });
         let layout = self.pair.layout();
         let alpha = self.page_fade.alpha() * self.grid_fade.alpha();
@@ -195,7 +195,7 @@ impl LibraryScreen {
             p.rring(face, theme::radius::base(), theme::FOCUS_RING_W, theme::browse_lf::genre_header_ring());
         }
         let title = std::ffi::CString::new(title).unwrap_or_default();
-        crate::ui::label::Label::new(title.as_ptr(), theme::size::lf::S30, theme::TEXT_PRIMARY).bold()
+        crate::ui::label::Label::new(title.as_ptr(), theme::size::lf::S30, theme::text_primary()).bold()
             .v(crate::ui::label::VAlign::CapTop).draw(p, Rect::new(LEFT, cap_y, face.w, 0.0));
     }
 
@@ -205,7 +205,7 @@ impl LibraryScreen {
         let y = self.layout.title_y(self.scroll.pos);
         if !document_band_visible(p, y, layout::TOP_H, crate::ui::widgets::CTRL_FOCUS_SCALE) { return; }
         let title = std::ffi::CString::new(self.title(f.cx)).unwrap_or_default();
-        crate::ui::label::Label::new(title.as_ptr(), theme::size::lf::S32, theme::TEXT_PRIMARY).bold()
+        crate::ui::label::Label::new(title.as_ptr(), theme::size::lf::S32, theme::text_primary()).bold()
             .draw(p, Rect::new(LEFT, y, layout::RIGHT - LEFT, layout::TITLE_H));
         if !self.layout.tabs() { return; }
         for (i, tab) in self.tabs().into_iter().enumerate() {
@@ -223,7 +223,7 @@ impl LibraryScreen {
         if !self.layout.grid_head || !document_band_visible(p, y, layout::CONTROL_H, crate::ui::widgets::CTRL_FOCUS_SCALE) { return; }
         if H::listing(f.cx).total() > 0 {
             let count = self.count_text(f.cx);
-            crate::ui::label::Label::new(count.as_ptr(), Self::count_rung(), theme::TEXT_SECONDARY)
+            crate::ui::label::Label::new(count.as_ptr(), Self::count_rung(), theme::text_secondary())
                 .draw(p, Rect::new(self.count_x(f.cx), y, self.count_w(f.cx), layout::CONTROL_H));
         }
         for &elem in self.toolbar_elems() {

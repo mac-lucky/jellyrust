@@ -338,7 +338,7 @@ pub(in crate::appkit) fn draw_tile(
                 let w = measure.width(&badge, label_sz, true) + 10.0 * k;
                 let b = Rect::new(l.thumb.x + l.thumb.w - 4.0 * k - w, l.thumb.y + l.thumb.h - 4.0 * k - label_h, w, label_h);
                 p.rrect(b, theme::radius::base(), theme::radius::base(), osd::CARD_BADGE_FILL);
-                Label::new(badge.as_ptr(), label_sz, theme::TEXT_PRIMARY).bold().h(HAlign::Center).draw(p, b);
+                Label::new(badge.as_ptr(), label_sz, theme::text_primary()).bold().h(HAlign::Center).draw(p, b);
             }
         }
     }
@@ -347,7 +347,7 @@ pub(in crate::appkit) fn draw_tile(
         Label::new(label.as_ptr(), label_sz, osd::card_label()).bold().draw(p, Rect::new(i.x, i.y, i.w, label_h));
     }
     let title = caption(u);
-    crate::ui::text_view::TextView::new(&title, title_sz, theme::TEXT_PRIMARY)
+    crate::ui::text_view::TextView::new(&title, title_sz, theme::text_primary())
         .bold()
         .with_measure(measure)
         .leading(leading)

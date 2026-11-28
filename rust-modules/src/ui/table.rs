@@ -417,7 +417,6 @@ const ICON_GAP: f32 = 14.0;
 pub const PILL_RAD: f32 = 18.0;
 /// Pill inset from the row's top/bottom. `pub` for the [`ROW_H`] caller shape.
 pub const PILL_INSET: f32 = 3.0;
-const PANEL_BG: [f32; 4] = theme::SURFACE_PANEL; // opaque panel colour — fade masks + badge knockout
 /// Air between two chips of one right-aligned badge run (a subtitle row's `FORCED` + `SDH`).
 const BADGE_GAP: f32 = 10.0;
 const ACCESSORY_GAP: f32 = 14.0;
@@ -509,7 +508,7 @@ struct Metrics {
     /// time: Litefin's styles fill with the viewer's Theme color.
     focus_fill: fn() -> [f32; 4],
     focus_ink: fn() -> [f32; 4],
-    idle_ink: [f32; 4],
+    idle_ink: fn() -> [f32; 4],
     /// The fill and ink under the selection while the list does NOT hold focus (`None`: none).
     active: Option<(fn() -> [f32; 4], fn() -> [f32; 4])>,
     /// The focused fill's pop about its centre.
@@ -518,7 +517,7 @@ struct Metrics {
     /// (`None`: the table's own [`TableView::header_ink`]).
     header_center: bool,
     header_caps: bool,
-    header_ink: Option<[f32; 4]>,
+    header_ink: Option<fn() -> [f32; 4]>,
 }
 
 const CLASSIC: Metrics = Metrics {
@@ -548,7 +547,7 @@ const CLASSIC: Metrics = Metrics {
     switch: false,
     focus_fill: || theme::ACCENT,
     focus_ink: || theme::ACCENT_INK,
-    idle_ink: theme::TEXT_PRIMARY,
+    idle_ink: theme::text_primary,
     active: None,
     focus_scale: 1.0,
     header_center: false,
@@ -585,13 +584,13 @@ const SETTINGS: Metrics = Metrics {
     shows_trailing: true,
     switch: true,
     focus_fill: theme::brand_row_focus,
-    focus_ink: || theme::TEXT_PRIMARY,
-    idle_ink: theme::TEXT_PRIMARY,
+    focus_ink: || theme::text_primary(),
+    idle_ink: theme::text_primary,
     active: None,
     focus_scale: 1.0,
     header_center: false,
     header_caps: true,
-    header_ink: Some(theme::TEXT_SECONDARY),
+    header_ink: Some(theme::text_secondary),
 };
 
 /// `docs/litefin-look.md` 9 Left category list: buttons padding 13x20 (a 19px line is 27 tall),
@@ -623,12 +622,12 @@ const MENU: Metrics = Metrics {
     switch: false,
     focus_fill: theme::brand_fill,
     focus_ink: theme::brand_ink,
-    idle_ink: theme::TEXT_SECONDARY,
+    idle_ink: theme::text_secondary,
     active: Some((theme::selected_fill, theme::selected_ink)),
     focus_scale: 1.05,
     header_center: false,
     header_caps: true,
-    header_ink: Some(theme::TEXT_SECONDARY),
+    header_ink: Some(theme::text_secondary),
 };
 
 /// `docs/litefin-look.md` 10 Track menus: the list's padding 28.8; title 24.96 bold centred with
@@ -662,12 +661,12 @@ const TRACK: Metrics = Metrics {
     switch: false,
     focus_fill: theme::brand_fill,
     focus_ink: theme::brand_ink,
-    idle_ink: theme::TEXT_PRIMARY,
+    idle_ink: theme::text_primary,
     active: None,
     focus_scale: 1.0,
     header_center: true,
     header_caps: false,
-    header_ink: Some(theme::TEXT_PRIMARY),
+    header_ink: Some(theme::text_primary),
 };
 
 impl TableStyle {
@@ -697,12 +696,12 @@ const SWITCH_FOCUS_SCALE: f32 = 1.05;
 pub(crate) fn draw_switch(p: Painter, right: f32, cy: f32, on: bool, scale: f32) {
     let (w, h) = (SWITCH_W * scale, SWITCH_H * scale);
     let r = Rect::new(right - SWITCH_W * 0.5 - w * 0.5, cy - h * 0.5, w, h);
-    let track = if on { theme::brand_fill() } else { theme::SWITCH_TRACK_OFF };
+    let track = if on { theme::brand_fill() } else { theme::switch_track_off() };
     p.rrect(r, h * 0.5, h * 0.5, track);
-    p.rring(r, h * 0.5, SWITCH_BORDER_W, theme::ACTION_BORDER);
+    p.rring(r, h * 0.5, SWITCH_BORDER_W, theme::action_border());
     let knob = SWITCH_KNOB * scale;
     let x = r.x + (SWITCH_KNOB_INSET + if on { SWITCH_TRAVEL } else { 0.0 }) * scale;
-    let ink = if on { theme::brand_ink() } else { theme::TEXT_PRIMARY };
+    let ink = if on { theme::brand_ink() } else { theme::text_primary() };
     p.rrect(Rect::new(x, r.cy() - knob * 0.5, knob, knob), knob * 0.5, knob * 0.5, ink);
 }
 
@@ -1745,14 +1744,14 @@ impl TableView {
         let vis_top = frame.y;
         let vis_bot = frame.y + frame.h;
 
-        let white = m.idle_ink;
+        let white = (m.idle_ink)();
         let dimc = theme::TEXT_TERTIARY; // was #8a8a8e; unified onto the tertiary grey
         let ink = (m.focus_ink)(); // text/glyph over the focus fill
         let content_x = frame.x + m.side + m.pad;
         let text_right = frame.x + frame.w - m.side - m.pad;
         let lead = self.lead_w();
         // Litefin's section titles wear their style's ink; a Classic table's are its own role.
-        let header_ink = m.header_ink.unwrap_or(self.header_ink);
+        let header_ink = m.header_ink.map_or(self.header_ink, |ink| ink());
 
         // ---- sliding pill (under the rows) — warm off-white; top/bottom edges morph independently ----
         // It follows its GROUP's dim: the focused row of an unreachable server must not be the one
@@ -1791,8 +1790,8 @@ impl TableView {
                     p.rect(
                         Rect::new(content_x, y, frame.w - 2.0 * (m.side + m.pad), 2.0),
                         0.0,
-                        theme::HAIRLINE,
-                        theme::HAIRLINE,
+                        theme::hairline(),
+                        theme::hairline(),
                         0.0,
                     );
                 }
@@ -1859,7 +1858,7 @@ impl TableView {
                     }
                     if let Some(below) = m.hdr_rule {
                         let y = sy + m.hdr_h - below - 2.0;
-                        p.rect(Rect::new(content_x, y, (text_right - content_x).max(0.0), 2.0), 0.0, theme::HAIRLINE, theme::HAIRLINE, 0.0);
+                        p.rect(Rect::new(content_x, y, (text_right - content_x).max(0.0), 2.0), 0.0, theme::hairline(), theme::hairline(), 0.0);
                     }
                     // trailing accessory, one rung down and on the header's own baseline. Elided,
                     // because it is the run that gives way (see `Section::accessory`).
@@ -1904,8 +1903,8 @@ impl TableView {
                         2.0,
                     ),
                     0.0,
-                    theme::HAIRLINE,
-                    theme::HAIRLINE,
+                    theme::hairline(),
+                    theme::hairline(),
                     0.0,
                 );
                 return;
@@ -1942,7 +1941,7 @@ impl TableView {
             } else {
                 white
             };
-            let row_bg = if focused { (m.focus_fill)() } else { PANEL_BG };
+            let row_bg = if focused { (m.focus_fill)() } else { theme::surface_panel() };
             let cyc = sy + h * 0.5; // row vertical center
 
             // Leading column (SVG): the PICKER's tick, or an ACTION's glyph — one or the other, and
@@ -2084,7 +2083,7 @@ impl TableView {
                 // Classic quietens a focused sub-line on its light pill; Litefin's description is
                 // the secondary ink focused or not
                 let sub = if !classic {
-                    theme::TEXT_SECONDARY
+                    theme::text_secondary()
                 } else if focused {
                     theme::scrim_black(0.6)
                 } else {
@@ -2179,7 +2178,7 @@ fn row_value_ink(row: &Row, focused: bool) -> [f32; 4] {
         (true, false, false) => theme::ROW_VALUE_INK_ON,
         (true, _, _) => theme::ROW_VALUE_INK_ON_DIM,
         (false, true, _) => theme::ROW_VALUE_INK_DIM,
-        (false, false, false) => theme::TEXT_SECONDARY,
+        (false, false, false) => theme::text_secondary(),
         (false, false, true) => theme::TEXT_TERTIARY,
     }
 }
@@ -2206,7 +2205,7 @@ mod tests {
         );
         // an undimmed, unquietened read-out is unchanged
         let plain = Row::new("Audio").value("English");
-        assert_eq!(row_value_ink(&plain, false), theme::TEXT_SECONDARY);
+        assert_eq!(row_value_ink(&plain, false), theme::text_secondary());
         assert_eq!(row_value_ink(&plain, true), theme::ROW_VALUE_INK_ON);
         // over the focused pill a dim row's read-out takes the quiet rung
         let dim_plain = Row::new("Audio").value("English").dim(true);

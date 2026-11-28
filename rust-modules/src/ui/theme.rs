@@ -1,21 +1,21 @@
 //! `theme` — the single palette for the whole UI, in TWO LAYERS.
 //!
 //! **Primitives** (private, at the top of this file) are the palette itself: the only place a colour
-//! CODE is written down, but for the two stops the renderer paints with, which `gfx::tokens` holds. **Roles** (`pub`, everything after them) are the JOBS — [`TEXT_PRIMARY`],
-//! [`ACCENT`], [`HAIRLINE`] — and every role resolves to a primitive, never to a fresh literal. A
+//! CODE is written down, but for the two stops the renderer paints with, which `gfx::tokens` holds. **Roles** (`pub`, everything after them) are the JOBS - [`text_primary`],
+//! [`ACCENT`], [`hairline`] - and every role resolves to a primitive, never to a fresh literal. A
 //! screen may only ever name a role; that is the other end of `ui/CLAUDE.md`'s "never write a raw
 //! colour literal" rule. The design project mirrors this split exactly (`tokens/primitives.css` +
 //! `tokens/colors.css`), so a palette decision is one edit here and one there.
 //!
-//! Two roles may resolve to the SAME primitive and still stay two roles — [`ACCENT`] and
-//! [`TEXT_PRIMARY`] are both `COOL_0`, [`TEXT_TERTIARY`] and [`RATING_MUTED`] both `COOL_400` —
+//! Two roles may resolve to the SAME primitive and still stay two roles - [`ACCENT`] and
+//! [`text_primary`] are both `COOL_0`, [`TEXT_TERTIARY`] and [`RATING_MUTED`] both `COOL_400` -
 //! because sharing a value is not sharing a job: retuning the focus fill must not restyle every
 //! title on the screen. They are values on one stop for that reason, not `pub use` aliases of each
 //! other.
 //!
 //! The values began as the player screen's literals promoted to canonical (it was the one screen
 //! with a coherent design language); the two *lossy* collapses (several near-whites → `COOL_0`;
-//! several dim greys → [`TEXT_SECONDARY`]/[`TEXT_TERTIARY`]) are deliberate and only visible
+//! several dim greys -> [`text_secondary`]/[`TEXT_TERTIARY`]) are deliberate and only visible
 //! on-device — see `docs/ui-system-migration.md` §A. Colors are `[f32; 4]` (r,g,b,a); scrims supply
 //! their alpha per call via [`scrim`]/[`scrim_black`].
 //!
@@ -29,9 +29,11 @@
 //!
 //! **The accent and the corners are the viewer's** (Settings > Display > Theme color and Rounded
 //! corners): those roles are FUNCTIONS over one [`Palette`], derived from the chosen swatch by
-//! Litefin's own formulas and published once a frame ([`publish`]); at the default accent
-//! `#6b6ede` with corners on, every one is the code it was as a constant. Every other role here is
-//! a constant.
+//! Litefin's own formulas and published once a frame ([`publish_themed`]); at the default accent
+//! `#6b6ede` with corners on, every one is the code it was as a constant. So is the ground: Theme
+//! mode (Settings > Display) makes the page, surface, card, panel, ink, divider and control-film
+//! roles functions over the same palette's [`Ground`], each Black's old constant at the default
+//! mode. Every other role here is a constant.
 #![allow(dead_code)]
 
 // ── PRIMITIVES — the palette. PRIVATE: nothing outside this module may name a stop ───────────
@@ -120,7 +122,7 @@ const SAND_100: [f32; 4] = rgb8(0xe9, 0xe6, 0xe0);
 // pipeline's. These four now spread across a ~3x luminance range (see
 // `route_screen::tests::the_pre_home_fallback_reads_as_a_directional_wash`) on the same diagonal
 // an authored key light would use — bright near one corner, dark at its opposite — while every
-// corner still clears 3:1 against `TEXT_TERTIARY` and 7:1 against `TEXT_PRIMARY`, the same floors
+// corner still clears 3:1 against `TEXT_TERTIARY` and 7:1 against `text_primary()`, the same floors
 // `AmbientWash::keyed` holds a real hero to.
 const ATMOS_CHARCOAL: [f32; 4] = rgb8(0x18, 0x18, 0x1a);
 const ATMOS_WARM_GREY: [f32; 4] = rgb8(0x4a, 0x46, 0x40);
@@ -153,38 +155,59 @@ const GOLD_400: [f32; 4] = rgb8(0xf5, 0xc5, 0x18);
 // see `TAB_TRACK_TOP`.
 
 // ── Text ────────────────────────────────────────────────────────────────────
+// The inks below follow Settings > Display > Theme Mode ([`Mode`], [`Ground`]): each doc names its
+// code under Black (OLED), the default and every build before the setting.
 /// Primary reading text / high-emphasis title. Litefin's text primary `#ffffff`
 /// (`docs/litefin-look.md` 2.1); upstream collapsed its 3-4 near-whites onto `COOL_0` here.
-pub const TEXT_PRIMARY: [f32; 4] = WHITE;
+#[inline]
+pub fn text_primary() -> [f32; 4] {
+    palette().ground.text
+}
 /// Section headings ("Related", "Cast & Crew", About headings). Litefin draws its row titles in
-/// `#fff` (`docs/litefin-look.md` 2.2 Home row title), so this is the primary stop; upstream sat it
+/// `#fff` (`docs/litefin-look.md` 2.2 Home row title), so this is the primary ink; upstream sat it
 /// a touch below primary.
-pub const TEXT_HEADING: [f32; 4] = WHITE;
+#[inline]
+pub fn text_heading() -> [f32; 4] {
+    palette().ground.text
+}
 /// Secondary text: metadata lines, idle row titles. Litefin's text secondary,
-/// `rgba(255,255,255,.8)` over the page (`docs/litefin-look.md` 2.1).
-pub const TEXT_SECONDARY: [f32; 4] = GREY_CC;
+/// `rgba(255,255,255,.8)` over the page (`docs/litefin-look.md` 2.1), `#cccccc`.
+#[inline]
+pub fn text_secondary() -> [f32; 4] {
+    palette().ground.text2
+}
 /// **Reading copy** — a multi-line paragraph someone actually reads through, one step brighter than
 /// the label grey above it (`#cdd3dd`, `Details Screen.dc.html`). Its one job today is the detail
 /// hero's synopsis, which is the longest run of text on the page and sits over the backdrop scrim;
-/// at [`TEXT_SECONDARY`] it read as fine print rather than as the blurb. A one-line metadata VALUE
+/// at [`text_secondary()`] it read as fine print rather than as the blurb. A one-line metadata VALUE
 /// stays secondary — the distinction is paragraph-vs-label, not importance.
 ///
 /// Litefin draws both its synopses at the secondary ink, white .8 (`docs/litefin-look.md` 2.2 Hero
-/// synopsis, Details overview), so the two roles share [`TEXT_SECONDARY`]'s stop here.
-pub const TEXT_READING: [f32; 4] = GREY_CC;
+/// synopsis, Details overview), so the two roles share [`text_secondary`]'s ink here.
+#[inline]
+pub fn text_reading() -> [f32; 4] {
+    palette().ground.text2
+}
 /// Tertiary text: runtime, kickers, inactive tabs, About labels, dim/empty states.
 ///
 /// **Not Litefin's `#666666`** (`docs/litefin-look.md` 2.1): that reads 3.66:1 on the bare black
 /// page but this role sits on keyed washes, route grounds and panels too, where it falls to 1.8 and
 /// 2.7:1 under the 3:1 floor `widgets_ambient_ground_tests`, `route_screen` and `underlay_tests`
-/// grade it at. Copy that only ever sits on the page itself takes [`TEXT_FAINT`].
+/// grade it at. Copy that only ever sits on the page itself takes [`text_faint()`].
 pub const TEXT_TERTIARY: [f32; 4] = COOL_400;
 /// **Litefin's tertiary ink, `#666666`** (`docs/litefin-look.md` 2.1, the Quick Connect
-/// instructions and status in 8) - legal ONLY on the bare page ([`SURFACE_APP`], 3.66:1), never on
-/// artwork, a wash or a panel; [`TEXT_TERTIARY`] is the dim ink for those.
-pub const TEXT_FAINT: [f32; 4] = GREY_66;
+/// instructions and status in 8) - legal ONLY on the bare page ([`surface_app`], 3.66:1), never on
+/// artwork, a wash or a panel; [`TEXT_TERTIARY`] is the dim ink for those, and stays one constant
+/// in every Theme Mode for that reason.
+#[inline]
+pub fn text_faint() -> [f32; 4] {
+    palette().ground.text3
+}
 /// Litefin's text disabled, `#444444` (`docs/litefin-look.md` 2.1): a label that cannot be acted on.
-pub const TEXT_DISABLED: [f32; 4] = GREY_44;
+#[inline]
+pub fn text_disabled() -> [f32; 4] {
+    palette().ground.disabled
+}
 /// The `·` between fine-print facts, and **only** that — a step below the words it separates.
 /// Both mocks set every separator dot `opacity:.45` against the run around it, and the reason is
 /// worth keeping: a dot at the full ink of its neighbours joins the list instead of punctuating
@@ -206,7 +229,7 @@ pub const INK_DISABLED: [f32; 4] = with_a(WHITE, 0.22);
 /// **The inks a client-rendered subtitle may be drawn in**, lightest first — one per rung of
 /// `plex::session::SubtitleTone::LADDER`, indexed by `SubtitleTone::index` (a host test pins the
 /// two lengths together). The caption is media chrome over the video plane rather than app text,
-/// which is why it is `WHITE` and not [`TEXT_PRIMARY`] at the top; the greys under it exist
+/// which is why it is `WHITE` and not [`text_primary()`] at the top; the greys under it exist
 /// because an HDR picture maps graphics white far brighter than an SDR one does, and the only
 /// cure for a searing caption is less light. Text subtitles are inked with the rung; image
 /// subtitles (PGS/VobSub) are TINTED by it, which scales their authored colours by the same
@@ -305,7 +328,7 @@ pub mod logo {
 
 // ── Accent / control ─────────────────────────────────────────────────────────
 /// **The focus fill — and the only fill a control can light up with.** `COOL_0`: the same near-white
-/// [`TEXT_PRIMARY`] is, and the same the tab bar inks a selected label in, because a control lights
+/// [`text_primary()`] is, and the same the tab bar inks a selected label in, because a control lights
 /// up for exactly one reason — the remote is on it. Nothing is filled by RANK, so there is no
 /// always-filled primary CTA: the hero Play pill sits idle like everything else until focus reaches
 /// it.
@@ -350,7 +373,7 @@ pub const CONTROL_IDLE_FACE_A: f32 = 0.92;
 /// shelf ground, in sRGB just like the design system's `color-mix`.
 pub const CONTROL_SPENT_FOCUS_W: f32 = 0.76;
 /// The *spent* portion of a control that is counting down ([`Button::progress`](crate::ui::widgets::Button::progress)).
-/// [`ACCENT`] mixed a quarter of the way to the shelf ([`SURFACE_APP`]), NOT a different hue: the
+/// [`ACCENT`] mixed a quarter of the way to the shelf ([`surface_app()`]), NOT a different hue: the
 /// control stays focused-looking end to end, so the sweep reads as time passing rather than as the
 /// focus state changing. Deliberately close enough to `ACCENT` that [`ACCENT_INK`] stays legible on
 /// BOTH sides — the first version flipped the ink at the sweep line and cut the label in half
@@ -362,8 +385,12 @@ pub const CONTROL_SPENT_FILL: [f32; 4] = mix(COOL_0, NEUTRAL_500, 1.0 - CONTROL_
 pub const FIELD_EDITING_INK: [f32; 4] = COOL_0;
 
 /// Idle (unfocused) control disc/pill fill - solid dark, faintly translucent. Litefin's black theme
-/// button bg `#222222` (`docs/litefin-look.md` 2.1), at the `.92` the destructive plate mixes from.
-pub const CONTROL_IDLE_FILL: [f32; 4] = with_a(GREY_22, 0.92);
+/// button bg `#222222` (`docs/litefin-look.md` 2.1), at the `.92` the destructive plate mixes from;
+/// the other dark modes' `--jf-button-bg`, white .10.
+#[inline]
+pub fn control_idle_fill() -> [f32; 4] {
+    palette().ground.control
+}
 /// White glyph/label over an idle control. Both grounds ink it the same: the design system states
 /// one `--control-idle-ink`, and the UNKEYED face below is a white film over a black ramp, which is
 /// still a dark surface — see [`CONTROL_IDLE_FILL_UNKEYED`].
@@ -489,6 +516,37 @@ pub mod radius {
     pub fn lg() -> f32 {
         if super::palette().rounded { LG_ROUNDED } else { SQUARE }
     }
+
+    // theme-modes slice: the panels and stills that kept a corner of their own, each at that value
+    // while Rounded Corners is on and square while it is off, as Litefin's `.library-modal`,
+    // `.modal-content` and `.chapter-row__thumb-wrap` follow the setting.
+    const MENU_ROUNDED: f32 = 20.0;
+    const SHEET_ROUNDED: f32 = 24.0;
+    const THUMB_ROUNDED: f32 = 10.0;
+    fn rung(rounded: f32) -> f32 {
+        if super::palette().rounded { rounded } else { SQUARE }
+    }
+    /// An anchored menu's panel: the item, versions, alternate sources, track choice, Seerr
+    /// request and Library Sort/Filter menus.
+    #[inline]
+    pub fn menu() -> f32 {
+        rung(MENU_ROUNDED)
+    }
+    /// The account menu's side sheet.
+    #[inline]
+    pub fn sheet() -> f32 {
+        rung(SHEET_ROUNDED)
+    }
+    /// An alert panel: [`super::ALERT_PANEL_RAD`].
+    #[inline]
+    pub fn alert() -> f32 {
+        rung(super::ALERT_PANEL_RAD)
+    }
+    /// A chapter still in the player's chapters strip.
+    #[inline]
+    pub fn thumb() -> f32 {
+        rung(THUMB_ROUNDED)
+    }
 }
 
 // ---- theme-accent slice: the Theme color and Rounded corners (`docs/litefin-settings.md` 1)
@@ -519,15 +577,16 @@ pub const fn swatch(c: [u8; 3]) -> [f32; 4] {
 }
 
 /// **What the theme hands out at draw time** - every value the viewer's Theme color and Rounded
-/// corners decide, derived once when either changes ([`publish`]) and read by the accent roles and
+/// corners decide, derived once when either changes ([`publish_themed`]) and read by the accent roles and
 /// the corner ladder through [`palette`]: a thread-local `Cell` copy, so a draw takes no lock and
 /// allocates nothing. The app publishes it once a frame from the cached session (`app::bridge`
 /// `capture_chrome`), on the frame thread every draw runs on; a test thread wears [`Self::DEFAULT`]
-/// unless it publishes its own. The surfaces stay constants: a theme mode would add its ground
-/// here, beside the accent it already carries.
+/// unless it publishes its own. The Theme Mode's ground rides in the same value ([`Ground`]), so
+/// one publish carries the accent and the surfaces it stands on.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Palette {
-    /// The accent these colours were derived from, as its code.
+    /// The Theme color picked, as its code; the accent is derived from it, or from the mode's
+    /// signature while Override Theme Color is on ([`Palette::themed`]).
     pub source: [u8; 3],
     accent: [f32; 4],
     /// Litefin's `accentHover` / `accentActive`: HSL lightness +10 / -10.
@@ -547,6 +606,15 @@ pub struct Palette {
     dark: [f32; 4],
     /// Rounded Corners: on, [`radius`]'s own rungs; off, square.
     pub rounded: bool,
+    // ---- theme-modes slice
+    /// Theme Mode, Lighter Background and Override Theme Color as picked; [`Self::ground`] is what
+    /// they decide.
+    pub mode: Mode,
+    pub lighter: bool,
+    pub signature: bool,
+    /// The mode's page, surfaces and inks ([`Ground::of`]).
+    pub(crate) ground: Ground,
+    // ---- end theme-modes slice
 }
 
 impl Palette {
@@ -563,6 +631,10 @@ impl Palette {
         border: VIOLET_200,
         dark: VIOLET_950,
         rounded: true,
+        mode: Mode::Black,
+        lighter: false,
+        signature: false,
+        ground: Ground::BLACK,
     };
 
     /// The palette of accent `c`, by Litefin's own formulas (`ThemeUtils.getAccentVariants`,
@@ -594,33 +666,53 @@ impl Palette {
             border: swatch(if bright { lf::rgb(h, s.min(15.0), 82.0) } else { picked }),
             dark: swatch(lf::rgb(h, (s * 0.5).min(40.0).max(15.0), 10.0)),
             rounded,
+            mode: Mode::Black,
+            lighter: false,
+            signature: false,
+            ground: Ground::BLACK,
         }
+    }
+
+    /// theme-modes slice: [`Self::of`] standing on Theme Mode `mode`'s ground. With Override
+    /// Theme Color on, a mode that has a signature colour derives the accent from it instead of
+    /// from `c` (`LayoutManager._applyDynamicTheme`'s `effectiveColor`), and the tinted ground is
+    /// derived from that same accent; Lighter Background acts only where the mode offers it.
+    pub fn themed(c: [u8; 3], rounded: bool, mode: Mode, lighter: bool, signature: bool) -> Palette {
+        let accent = mode.signature().filter(|_| signature).unwrap_or(c);
+        Palette { source: c, mode, lighter, signature, ground: Ground::of(mode, accent, lighter), ..Palette::of(accent, rounded) }
     }
 }
 
 thread_local! {
-    /// What this thread's draws wear ([`publish`]).
+    /// What this thread's draws wear ([`publish_themed`]).
     static PALETTE: std::cell::Cell<Palette> = const { std::cell::Cell::new(Palette::DEFAULT) };
 }
 
-/// The palette this thread's draws wear: the last one [`publish`]ed on it, else the default.
+/// The palette this thread's draws wear: the last one [`publish_themed`] put on it, else the default.
 #[inline]
 pub fn palette() -> Palette {
     PALETTE.with(std::cell::Cell::get)
 }
 
-/// Wear accent `c` and Rounded Corners `rounded` for every draw on this thread after it; `true`
-/// when that changed what they draw. Derives only on a change, so publishing every frame is a
-/// compare.
-pub fn publish(c: [u8; 3], rounded: bool) -> bool {
+/// Wear [`Palette::themed`] of these choices for every draw on this thread after it (and hand the
+/// renderer its page colour, `gfx::tokens::set_clear_rgb`); `true` when that changed what they
+/// draw. Derives only on a change, so publishing every frame is a compare.
+pub fn publish_themed(c: [u8; 3], rounded: bool, mode: Mode, lighter: bool, signature: bool) -> bool {
     PALETTE.with(|cell| {
         let now = cell.get();
-        if now.source == c && now.rounded == rounded {
+        if (now.source, now.rounded, now.mode, now.lighter, now.signature) == (c, rounded, mode, lighter, signature) {
             return false;
         }
-        cell.set(Palette::of(c, rounded));
+        wear(cell, Palette::themed(c, rounded, mode, lighter, signature));
         true
     })
+}
+
+/// Put `p` on this thread, the renderer's own copy of the page colour with it.
+fn wear(cell: &std::cell::Cell<Palette>, p: Palette) {
+    cell.set(p);
+    let [r, g, b, _] = p.ground.page;
+    nj_gfx::gfx::tokens::set_clear_rgb((r, g, b));
 }
 
 /// Litefin's `ThemeUtils` colour arithmetic, transcribed as measurements in doubles: HSL in degrees
@@ -772,14 +864,19 @@ pub mod swatches {
 pub(crate) struct WornForTest(Palette);
 #[cfg(test)]
 pub(crate) fn wear_for_test(c: [u8; 3], rounded: bool) -> WornForTest {
+    wear_mode_for_test(c, rounded, Mode::Black, false, false)
+}
+/// theme-modes slice: [`wear_for_test`] on Theme Mode `mode`'s ground.
+#[cfg(test)]
+pub(crate) fn wear_mode_for_test(c: [u8; 3], rounded: bool, mode: Mode, lighter: bool, signature: bool) -> WornForTest {
     let before = palette();
-    publish(c, rounded);
+    publish_themed(c, rounded, mode, lighter, signature);
     WornForTest(before)
 }
 #[cfg(test)]
 impl Drop for WornForTest {
     fn drop(&mut self) {
-        PALETTE.with(|cell| cell.set(self.0));
+        PALETTE.with(|cell| wear(cell, self.0));
     }
 }
 
@@ -787,6 +884,17 @@ impl Drop for WornForTest {
 #[path = "theme_accent_tests.rs"]
 mod accent_tests;
 // ---- end theme-accent slice
+
+// ---- theme-modes slice: Settings > Display's Theme Mode, Lighter Background and Override Theme
+// Color (`docs/litefin-settings.md` 1); the roles that read the ground are functions where their
+// constants stood.
+#[path = "theme_modes.rs"]
+mod modes;
+pub use modes::{Ground, Mode};
+#[cfg(test)]
+#[path = "theme_modes_tests.rs"]
+mod modes_tests;
+// ---- end theme-modes slice
 
 /// **Litefin's left rail** (`docs/litefin-look.md` 3, modern-collapsed): a transparent 100px icon
 /// rail on every page, the label shown only as a tooltip pill beside the focused item. Geometry
@@ -910,13 +1018,20 @@ pub mod sidebar {
     pub fn icon_accent() -> [f32; 4] {
         super::brand_fill()
     }
-    pub const ICON_GREY: [f32; 4] = super::TEXT_SECONDARY;
+    #[inline]
+    pub fn icon_grey() -> [f32; 4] {
+        super::text_secondary()
+    }
     pub const ICON_BLACK: [f32; 4] = super::BLACK;
     /// Sidebar Icon Shadows' ink, black .45.
     pub const ICON_SHADOW: [f32; 4] = with_a(super::BLACK, 0.45);
     /// Collapsed Sidebar Color's plates: the theme's sidebar ground (`--sidebar-bg` `#101010`, on
-    /// the nearest stop), black, that ground at .4, and the accent's dark shade at .85.
-    pub const PLATE_THEME: [f32; 4] = super::GREY_12;
+    /// the nearest stop, in Black; the Theme Mode's own `--sidebar-bg` in the others), black, the
+    /// black theme's ground at .4, and the accent's dark shade at .85.
+    #[inline]
+    pub fn plate_theme() -> [f32; 4] {
+        super::palette().ground.rail
+    }
     pub const PLATE_BLACK: [f32; 4] = super::BLACK;
     pub const PLATE_SEMI: [f32; 4] = with_a(super::GREY_12, 0.40);
     /// Tinted is the accent's dark panel role itself, so it follows the accent.
@@ -1138,7 +1253,7 @@ pub mod osd {
 // (`[data-ground="unkeyed"]` in `tokens/colors.css`), which is why these are tokens and not
 // call-site literals.
 
-/// The idle control face on the **unkeyed** ground — a LIGHT FILM where [`CONTROL_IDLE_FILL`] is a
+/// The idle control face on the **unkeyed** ground - a LIGHT FILM where [`control_idle_fill`] is a
 /// dark plate, and the polarity is settled the hard way round.
 ///
 /// A control over video does NOT float on a bare frame: the HUD lays its own black ramp over the
@@ -1150,7 +1265,7 @@ pub mod osd {
 ///
 /// **Legal only under that ramp.** A control on bare video would have to bring the scrim itself.
 ///
-/// Same stop as [`HAIRLINE`] and deliberately its own role — retuning a divider must not restyle
+/// Same stop as [`hairline`] and deliberately its own role - retuning a divider must not restyle
 /// every control the player draws.
 pub const CONTROL_IDLE_FILL_UNKEYED: [f32; 4] = with_a(WHITE, 0.10);
 /// The idle film's edge on the unkeyed ground. The keyed card constant ([`CARD_SHEEN`], .22 at
@@ -1205,25 +1320,52 @@ pub const CONTROL_CAST_FOCUS: [(f32, f32, f32); 2] = [(5.0, 32.0, 0.34), (1.0, 6
 /// Flat shelf/app base (both gradient stops) - Litefin's black theme page `#000000`
 /// (`docs/litefin-look.md` 2.1; also its sidebar and navbar background). Upstream's was Apple TV's
 /// shelf gray `#2C2C2E`, chosen so a focused card's drop shadow had something to darken; Litefin
-/// focuses with a ring instead and draws no shadow at all (2.6).
-pub const SURFACE_APP: [f32; 4] = NEUTRAL_500;
+/// focuses with a ring instead and draws no shadow at all (2.6). The Theme Mode's
+/// `--jf-background` in the other modes ([`Ground::page`]).
+#[inline]
+pub fn surface_app() -> [f32; 4] {
+    palette().ground.page
+}
 /// Opaque sheet drawn over the hardware video plane when a detail page scrolls the hero away.
-/// Same stop as [`SURFACE_APP`] so the rising page and the cover are one surface. Different role:
+/// Same colour as [`surface_app`] so the rising page and the cover are one surface. Different role:
 /// this hides the plane. It is not atmosphere, so [`scrim`] is the wrong token.
-pub const PLANE_COVER: [f32; 4] = SURFACE_APP;
-// GL clear color — 3-float (`frame_clear` takes r,g,b, no alpha): [`SURFACE_APP`] itself (both are
-// the `NEUTRAL_500` stop), defined in `gfx::tokens` because `gfx` clears with it.
-pub use nj_gfx::gfx::tokens::CLEAR_RGB;
+#[inline]
+pub fn plane_cover() -> [f32; 4] {
+    palette().ground.page
+}
+/// The GL clear colour as three floats (`frame_clear` takes r,g,b, no alpha): [`surface_app`] itself. The
+/// renderer keeps its own copy (`gfx::tokens::clear_rgb`), which [`publish_themed`] hands it.
+#[inline]
+pub fn clear_rgb() -> (f32, f32, f32) {
+    let [r, g, b, _] = palette().ground.page;
+    (r, g, b)
+}
+/// Clear the frame to the page ([`clear_rgb`]): a browsing screen's base.
+#[inline]
+pub fn clear_to_page() {
+    let (r, g, b) = clear_rgb();
+    nj_gfx::gfx::frame_clear(r, g, b);
+}
 /// Opaque menu panel / fade mask / badge knockout interior. Litefin's one floating panel in the black
 /// theme, the sidebar's libraries popover `#18191c` (`docs/litefin-look.md` 3); flat, because the
-/// black theme has no gradient surface anywhere (2.1).
-pub const SURFACE_PANEL: [f32; 4] = COOL_870;
-/// Near-opaque sheet/card gradient — top stop. [`SURFACE_PANEL`]'s own stop at .985, so the sheet
+/// black theme has no gradient surface anywhere (2.1). The other Theme Modes' is their surface over
+/// their alternate shade ([`Ground::panel`]).
+#[inline]
+pub fn surface_panel() -> [f32; 4] {
+    palette().ground.panel
+}
+/// Near-opaque sheet/card gradient, top stop: [`surface_panel`] at .985, so the sheet
 /// and its opaque twin are one material rather than two greys a hair apart.
-pub const PANEL_TOP: [f32; 4] = with_a(COOL_870, 0.985);
+#[inline]
+pub fn panel_top() -> [f32; 4] {
+    with_a(palette().ground.panel, 0.985)
+}
 /// Near-opaque sheet gradient - bottom stop. The same stop as the top in the Litefin fork: the
 /// black theme's surfaces are flat fills (`docs/litefin-look.md` 2.1).
-pub const PANEL_BOT: [f32; 4] = with_a(COOL_870, 0.985);
+#[inline]
+pub fn panel_bot() -> [f32; 4] {
+    with_a(palette().ground.panel, 0.985)
+}
 /// **The material scale, named rather than numbered — SwiftUI's `Material` is the vocabulary.**
 ///
 /// Every glass surface in this app used to be described by two unrelated numbers written at its own
@@ -1384,7 +1526,7 @@ mod material_tests {
     }
 
 }
-/// The FROSTED sheet's gradient — top stop: the same two greys as [`PANEL_TOP`]/[`PANEL_BOT`] at
+/// The FROSTED sheet's gradient - top stop: the same two greys as [`panel_top`]/[`panel_bot`] at
 /// a lower alpha, and the same material as far as the palette is concerned. The alpha actually
 /// drawn is [`PANEL_MATERIAL`]'s `frost()` (`widgets::panel_frost`); this pair supplies the hue.
 ///
@@ -1394,14 +1536,20 @@ mod material_tests {
 /// (`underlay::UnderlayField::draw_panel`), or on the chrome a live backdrop blur. A panel that
 /// draws it over neither is a translucent hole onto whatever the page had there;
 /// [`widgets::panel_ground`](crate::ui::widgets::panel_ground) is what keeps the two paired, and
-/// falls back to [`PANEL_TOP`]/[`PANEL_BOT`] when the field is not latched.
+/// falls back to [`panel_top()`]/[`panel_bot()`] when the field is not latched.
 ///
 /// The floor is legibility, not taste: the fine print's contrast over the composite at a white and
 /// a black underlay is graded in `underlay_tests.rs`
 /// (`text_contrast_floors_hold_over_a_bright_and_a_dark_underlay`).
-pub const PANEL_FROST_TOP: [f32; 4] = with_a(COOL_870, 0.72);
-/// The frosted sheet's bottom stop - see [`PANEL_FROST_TOP`] (flat, as [`PANEL_BOT`] is).
-pub const PANEL_FROST_BOT: [f32; 4] = with_a(COOL_870, 0.72);
+#[inline]
+pub fn panel_frost_top() -> [f32; 4] {
+    with_a(palette().ground.panel, 0.72)
+}
+/// The frosted sheet's bottom stop - see [`panel_frost_top`] (flat, as [`panel_bot`] is).
+#[inline]
+pub fn panel_frost_bot() -> [f32; 4] {
+    with_a(palette().ground.panel, 0.72)
+}
 /// The sign-in **QR card's** quiet-zone plate (`login.rs`) — a bright cool-white whose job is SCAN
 /// CONTRAST for a phone camera, not focus. It is a SURFACE, not a control fill, which is the whole
 /// reason it outlived the second control white it used to be (`FILL_PRIMARY`): a plate under a
@@ -1410,35 +1558,69 @@ pub const PANEL_FROST_BOT: [f32; 4] = with_a(COOL_870, 0.72);
 pub const SURFACE_QR_PLATE: [f32; 4] = COOL_0;
 /// Poster/thumb skeleton flat placeholder: Litefin's `--jf-surface` `#0a0a0a`, the card image's
 /// background while it loads (`docs/litefin-look.md` 2.1, 4.2).
-pub const CARD_PLACEHOLDER: [f32; 4] = GREY_0A;
-/// Loading-skeleton gradient - top. The same stop as [`CARD_PLACEHOLDER`]: a card whose artwork is
-/// on the way and one with none to load are the same object at rest.
-pub const SKELETON_TOP: [f32; 4] = GREY_0A;
+#[inline]
+pub fn card_placeholder() -> [f32; 4] {
+    palette().ground.surface
+}
+/// Loading-skeleton gradient - top. The same colour as [`card_placeholder`]: a card whose artwork
+/// is on the way and one with none to load are the same object at rest.
+#[inline]
+pub fn skeleton_top() -> [f32; 4] {
+    palette().ground.surface
+}
 /// Loading-skeleton gradient - bottom. Flat like the top: Litefin's loading fill is one code (4.2).
-pub const SKELETON_BOT: [f32; 4] = GREY_0A;
+#[inline]
+pub fn skeleton_bot() -> [f32; 4] {
+    palette().ground.surface
+}
 /// A card's own box under its image - the details poster's loading fill and any card body: Litefin's
 /// `--jf-card-bg` `#080808` (`docs/litefin-look.md` 2.1, 5 Poster).
-pub const CARD_BG: [f32; 4] = GREY_08;
-/// [`CARD_BG`] under a pointer hover, `#121212`; also the focused secondary login button (2.1, 8).
-pub const CARD_BG_HOVER: [f32; 4] = GREY_12;
+#[inline]
+pub fn card_bg() -> [f32; 4] {
+    palette().ground.card
+}
+/// [`card_bg`] under a pointer hover, `#121212`; also the focused secondary login button (2.1, 8).
+#[inline]
+pub fn card_bg_hover() -> [f32; 4] {
+    palette().ground.card_hover
+}
 
 // Litefin's flat control surfaces (`docs/litefin-look.md` 2.1), for the slices that restyle buttons,
-// inputs and toggles. Overlays stay weights on the white ramp, as everywhere in this file.
+// inputs and toggles. Overlays stay weights on the white ramp, as everywhere in this file. Each
+// follows the Theme Mode; the codes named are Black's.
 /// The black theme's border `#222222` (2.1 Border); also an input's border (2.1 Input bg / border).
-pub const BORDER: [f32; 4] = GREY_22;
+#[inline]
+pub fn border() -> [f32; 4] {
+    palette().ground.input_border
+}
 /// The lighter border `#2a2a2a` (2.1 Border light); also a solid button's hover fill (2.1 Button
 /// bg / hover).
-pub const BORDER_LIGHT: [f32; 4] = GREY_2A;
+#[inline]
+pub fn border_light() -> [f32; 4] {
+    palette().ground.control_hover
+}
 /// A text input's fill, `#181818` (2.1 Input bg).
-pub const INPUT_FILL: [f32; 4] = GREY_18;
+#[inline]
+pub fn input_fill() -> [f32; 4] {
+    palette().ground.input
+}
 /// An action button at rest - the details icon circles, library tabs and controls, the search
 /// field: white .10 with a 2px white .20 border and a white label (2.1 Action button, 5, 6, 7).
-pub const ACTION_FILL: [f32; 4] = with_a(WHITE, 0.10);
-pub const ACTION_BORDER: [f32; 4] = with_a(WHITE, 0.20);
-/// The border [`ACTION_BORDER`] is drawn at (5 Actions row, 7 Input: 2px).
+#[inline]
+pub fn action_fill() -> [f32; 4] {
+    palette().ground.action
+}
+#[inline]
+pub fn action_border() -> [f32; 4] {
+    palette().ground.action_border
+}
+/// The border [`action_border`] is drawn at (5 Actions row, 7 Input: 2px).
 pub const ACTION_BORDER_W: f32 = 2.0;
 /// A toggle's track while off, white .15 (2.1 Switch track, 9 Toggle).
-pub const SWITCH_TRACK_OFF: [f32; 4] = with_a(WHITE, 0.15);
+#[inline]
+pub fn switch_track_off() -> [f32; 4] {
+    palette().ground.switch_off
+}
 /// A full-screen overlay's black, `rgba(0,0,0,.95)` (2.1 Overlay bg), as a dim weight.
 pub const OVERLAY_DIM_A: f32 = 0.95;
 
@@ -1449,7 +1631,7 @@ pub use nj_gfx::gfx::tokens::SCRIM_INK;
 pub const SCRIM_BLACK_INK: [f32; 3] = [BLACK[0], BLACK[1], BLACK[2]];
 
 /// The **text-legibility floor** for copy drawn straight onto ARTWORK: the scrim alpha at which
-/// [`TEXT_PRIMARY`]/[`TEXT_SECONDARY`] hold ≥4.5:1 over a bright backdrop (an encoded 0.85
+/// [`text_primary`]/[`text_secondary`] hold >= 4.5:1 over a bright backdrop (an encoded 0.85
 /// highlight, brighter than essentially any fanart pixel) and ≥3:1 over a blown-white one.
 ///
 /// MEASURED, not chosen. The panel is plain 888 with no sRGB framebuffer anywhere in the tree, so a
@@ -1544,7 +1726,7 @@ pub mod underlay {
 // it is how a role spells a stop on the white/black alpha ramps: `with_a(WHITE, 0.20)`.
 pub use nj_gfx::gfx::tokens::with_a;
 /// Blend `a` toward `b` by `t` (rgb only; keeps `a`'s alpha) — for a token that is a *mix* of two
-/// roles rather than one of them, e.g. an ambient wash sitting `t` of the way from [`SURFACE_APP`]
+/// roles rather than one of them, e.g. an ambient wash sitting `t` of the way from [`surface_app()`]
 /// to an item's artwork colour. A screen that lerps channels in a loop wants this instead. `const`
 /// so a ROLE can be spelled as a mix of two primitives ([`CONTROL_SPENT_FILL`]) — the design
 /// project's `color-mix(in srgb, …)`.
@@ -1666,7 +1848,7 @@ pub fn ink_on_resume() -> [f32; 4] {
 /// FOCUSED row's near-white pill. One step behind the label so the label is what you read and the
 /// value is what you check — and an ALPHA of the pill's own ink rather than a grey, because a grey
 /// over near-white goes muddy where black at a weight stays clean. Unfocused rows use
-/// [`TEXT_SECONDARY`] (and [`TEXT_TERTIARY`] when quietened), which need no token of their own,
+/// [`text_secondary()`] (and [`TEXT_TERTIARY`] when quietened), which need no token of their own,
 /// and [`ROW_VALUE_INK_DIM`] on a dim row.
 pub const ROW_VALUE_INK_ON: [f32; 4] = with_a(BLACK, 0.60);
 /// The same read-out a further step back — see [`ROW_VALUE_INK_ON`]. Derived from [`ACCENT_INK`]
@@ -1708,13 +1890,13 @@ pub const SUCCESS: [f32; 4] = GREEN_450;
 pub const INFO: [f32; 4] = BLUE_500;
 /// How much [`DANGER`] a destructive control's IDLE plate carries — the design's 16%.
 ///
-/// Named rather than written into [`CONTROL_DANGER_IDLE_FILL`] because it is the one number that
+/// Named rather than written into [`control_danger_idle_fill()`] because it is the one number that
 /// decides whether the tint is a *hue* or an *alarm*: the plate has to read as tinted at ten feet
 /// and still not compete with the focused face, which is the whole fill. Retuning the destructive
 /// family is this line.
 pub const DANGER_IDLE_TINT: f32 = 0.16;
 /// The idle plate of a **destructive** control ([`ControlStyle::Danger`](crate::ui::widgets::ControlStyle::Danger)):
-/// the app's ordinary [`CONTROL_IDLE_FILL`] carrying [`DANGER_IDLE_TINT`] of [`DANGER`].
+/// the app's ordinary [`control_idle_fill()`] carrying [`DANGER_IDLE_TINT`] of [`DANGER`].
 ///
 /// A derived token and not a palette stop, deliberately — the destructive plate IS the neutral one
 /// with a hue leaned into it, so retuning either the neutral or the danger stop moves this with
@@ -1724,10 +1906,13 @@ pub const DANGER_IDLE_TINT: f32 = 0.16;
 ///
 /// The colour is a property of the ACTION and is worn while nothing is focused, so the label is
 /// named before the remote reaches it; the FILL is still a property of FOCUS
-/// ([`DANGER`] whole, under [`TEXT_PRIMARY`]). That split is what keeps a destructive control a
+/// ([`DANGER`] whole, under [`text_primary()`]). That split is what keeps a destructive control a
 /// PlxNative control rather than a red button borrowed from somewhere else.
-pub const CONTROL_DANGER_IDLE_FILL: [f32; 4] = mix(CONTROL_IDLE_FILL, DANGER, DANGER_IDLE_TINT);
-/// The label over [`CONTROL_DANGER_IDLE_FILL`] — the danger ink itself. The hue is stated twice on
+#[inline]
+pub fn control_danger_idle_fill() -> [f32; 4] {
+    mix(control_idle_fill(), DANGER, DANGER_IDLE_TINT)
+}
+/// The label over [`control_danger_idle_fill`] - the danger ink itself. The hue is stated twice on
 /// an idle destructive control (a tinted plate AND a tinted label) because at ten feet the plate
 /// alone is a shade of grey; the label is what names the action.
 pub const CONTROL_DANGER_IDLE_INK: [f32; 4] = DANGER;
@@ -1751,7 +1936,10 @@ pub const DIAG_NETWORK_MEAN: [f32; 4] = AMBER_300;
 /// camera's chroma subsampling, which is the output format of this surface.
 pub const DIAG_SWEEP_CURSOR: [f32; 4] = COOL_0;
 /// Section divider hairline: Litefin's `--jf-divider`, white .05 (`docs/litefin-look.md` 2.1).
-pub const HAIRLINE: [f32; 4] = with_a(WHITE, 0.05);
+#[inline]
+pub fn hairline() -> [f32; 4] {
+    palette().ground.divider
+}
 /// A glass container's **perimeter line** — the design system's `--glass-rim`, one notch under the
 /// tiles' own [`CARD_SHEEN`] (.22) because a sheet's edge is quieter than a card's.
 ///
@@ -1831,7 +2019,7 @@ pub const GLASS_RIM_MAX: f32 = 0.4;
 // (`ui::testpat`) rather than on whatever poster happened to be up, and three of four lenses said
 // delete it. The measurements that decided it:
 //
-//   * with a brighter idle ink (`TEXT_READING` rather than `TEXT_TERTIARY`) the dark material sits
+//   * with a brighter idle ink (`text_reading()` rather than `TEXT_TERTIARY`) the dark material sits
 //     at or near its floor for every ground up to L* 73, so the light one is not rescuing the common
 //     case — the two are BIT-IDENTICAL on 8 of 14 graded grounds;
 //   * on the real heroes it differs on, the light material wins only where the hero is uniformly
@@ -1863,7 +2051,7 @@ pub const OVERLAY_FOCUS_PILL: [f32; 4] = with_a(WHITE, 0.14);
 ///
 /// The design project flattens the pair to one opaque code (`--tab-track-fill`, Neutral 900
 /// `#0c0c0d`) because CSS cannot say "black at .72 over whatever happens to be behind it". That code
-/// IS this stop composited over [`SURFACE_APP`] (44 × 0.28 ≈ 12), which is what makes the two
+/// IS this stop composited over Black's [`surface_app`] (44 x 0.28, about 12), which is what makes the two
 /// descriptions one material rather than two decisions.
 pub const TAB_TRACK_TOP: [f32; 4] = scrim_black(TAB_TRACK_A_TOP);
 /// The track's bottom stop — see [`TAB_TRACK_TOP`].
@@ -1997,7 +2185,7 @@ pub const PILL_KEYLINE: [f32; 4] = with_a(WHITE, 0.38);
 /// PLEX PASS capsule use.) This pill sits over LIVE VIDEO, where a hollow ring would leave the
 /// label on whatever frame happens to be under it; the interior is a translucent near-black that
 /// keeps the scrimmed credits part of the surface instead of punching an opaque hole in them (and
-/// doubles as the quiet plate [`TEXT_HEADING`] ink needs).
+/// doubles as the quiet plate [`text_heading()`] ink needs).
 pub const PILL_KEYLINE_BG: [f32; 4] = scrim_black(0.55);
 /// Filled metadata chip (the About column's CC/SDH/AD accessibility badges). A COOL tint rather than
 /// plain white at a weight, so a chip reads as a plate rather than as a gap in the panel.
@@ -2074,10 +2262,16 @@ pub const EP_CARD_FOCUS_LIFT: f32 = 6.0;
 
 /// The episode label block's inks. They never change with focus (Apple dims nothing, and the
 /// dimmed variants were rejected on the TV); focus is marked by the `ui::text_lift` plate instead.
-pub const EP_TITLE_INK: [f32; 4] = TEXT_PRIMARY;
+#[inline]
+pub fn ep_title_ink() -> [f32; 4] {
+    text_primary()
+}
 
-/// The episode summary's ink — [`TEXT_SECONDARY`] mixed slightly toward [`TEXT_PRIMARY`].
-pub const EP_SUMMARY_INK: [f32; 4] = mix(TEXT_SECONDARY, TEXT_PRIMARY, 0.03);
+/// The episode summary's ink: [`text_secondary`] mixed slightly toward [`text_primary`].
+#[inline]
+pub fn ep_summary_ink() -> [f32; 4] {
+    mix(text_secondary(), text_primary(), 0.03)
+}
 
 /// The episode number / air date / rating chip's ink.
 pub const EP_META_INK: [f32; 4] = TEXT_TERTIARY;
@@ -2281,7 +2475,7 @@ pub mod home_lf {
 
 /// **Litefin's library and search surfaces** (`docs/litefin-look.md` 6, 7) that no shared role
 /// names. The browse slice reads these; every other control there takes the shared Litefin roles
-/// ([`ACTION_FILL`], [`brand_fill`], [`selected_fill`] and their inks).
+/// ([`action_fill()`], [`brand_fill`], [`selected_fill`] and their inks).
 pub mod browse_lf {
     use super::{palette, with_a, WHITE};
 
@@ -2332,10 +2526,17 @@ pub mod cards_lf {
 pub mod details_lf {
     use super::{rgb8, with_a, AMBER_300, VIOLET_500, WHITE};
 
-    /// The backdrop gradient, top to bottom, as `(fraction of the screen height, black alpha)`:
-    /// .35 at the top, .60 at 45%, .90 at 75%, solid from 88% (5 Backdrop, `.backdrop-gradient`).
+    /// The backdrop gradient, top to bottom, as `(fraction of the screen height, alpha)` of
+    /// [`backdrop`]: .35 at the top, .60 at 45%, .90 at 75%, solid from 88% (5 Backdrop,
+    /// `.backdrop-gradient`).
     pub const BACKDROP_RAMP: [(f32, f32); 5] =
         [(0.0, 0.35), (0.45, 0.60), (0.75, 0.90), (0.88, 1.0), (1.0, 1.0)];
+    /// The ramp's ink at alpha `a`: the page's own colour (`rgba(var(--jf-background-rgb), a)`),
+    /// black in Black (OLED).
+    #[inline]
+    pub fn backdrop(a: f32) -> [f32; 4] {
+        with_a(super::surface_app(), a)
+    }
     /// The official rating badge: white .15 under `#e0e0e0` text (5 Meta row).
     pub const RATING_BADGE_FILL: [f32; 4] = with_a(WHITE, 0.15);
     pub const RATING_BADGE_INK: [f32; 4] = rgb8(0xe0, 0xe0, 0xe0);
@@ -2351,17 +2552,23 @@ pub mod details_lf {
     pub const CHIP_FILL: [f32; 4] = with_a(WHITE, 0.05);
     pub const CHIP_BORDER: [f32; 4] = with_a(WHITE, 0.10);
     /// The 1px rule between the table's rows, white .05 (`--jf-divider`).
-    pub const DIVIDER: [f32; 4] = with_a(WHITE, 0.05);
+    #[inline]
+    pub fn divider() -> [f32; 4] {
+        super::hairline()
+    }
 }
 
 /// **Litefin's sign-in screens** (`docs/litefin-look.md` 8, modern layout): the roles its brand
 /// pane, inputs, buttons and who's-watching tiles need that no shared role covers.
 pub mod settings_lf {
-    use super::{palette, with_a, GREY_0A, WHITE};
+    use super::{palette, with_a, WHITE};
 
     /// An input's and a secondary button's fill, and the ground under a who's-watching avatar:
     /// Litefin's `--jf-surface` `#0a0a0a` (8 Buttons, Inputs, User picker).
-    pub const LOGIN_FILL: [f32; 4] = GREY_0A;
+    #[inline]
+    pub fn login_fill() -> [f32; 4] {
+        palette().ground.surface
+    }
     /// The 4px ring of a focused input, secondary button or avatar: the accent (8).
     #[inline]
     pub fn login_ring() -> [f32; 4] {

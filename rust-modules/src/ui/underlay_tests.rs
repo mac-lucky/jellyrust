@@ -231,7 +231,7 @@ fn a_corner_envelope_reproduces_the_bilinear_wash_it_stands_in_for() {
     let mut field = UnderlayField::new();
     field.latch_from_corners(corners, Grade::Ground);
 
-    let mut wash = AmbientWash::flat(theme::SURFACE_APP);
+    let mut wash = AmbientWash::flat(theme::surface_app());
     wash.jump(AmbientWash::keyed(corners, [AmbientWash::GROUND_W; 4]));
 
     for &u in &[0.05f32, 0.25, 0.5, 0.75, 0.95] {
@@ -428,7 +428,7 @@ fn a_panels_field_window_is_its_screen_rect_over_the_screen_size() {
 /// **Unlatched is the FLAT sheet, never a blank.** The first frame a panel is up may have no
 /// field (the latch is taken inside that frame's page pass, and a video plane refuses it
 /// outright), and a `false` from `draw_panel` is what makes `widgets::panel_ground` lay down
-/// `PANEL_TOP`/`PANEL_BOT`.
+/// `panel_top()`/`panel_bot()`.
 #[test]
 fn an_unlatched_field_draws_the_flat_panel_material() {
     let f = UnderlayField::new();
@@ -512,11 +512,11 @@ fn text_contrast_floors_hold_over_a_bright_and_a_dark_underlay() {
             panic!("latched");
         };
         let field = [0, 1, 2].map(|i| under[i] * tint[i]);
-        for stop in [theme::PANEL_FROST_TOP, theme::PANEL_FROST_BOT] {
+        for stop in [theme::panel_frost_top(), theme::panel_frost_bot()] {
             let ground = [0, 1, 2].map(|i| stop[i] * a + field[i] * (1.0 - a));
             for (ink, floor, name) in [
-                (theme::TEXT_PRIMARY, 4.5, "primary"),
-                (theme::TEXT_SECONDARY, 4.5, "secondary"),
+                (theme::text_primary(), 4.5, "primary"),
+                (theme::text_secondary(), 4.5, "secondary"),
                 (theme::TEXT_TERTIARY, 3.0, "tertiary"),
             ] {
                 let c = ratio(rgb(ink), ground);

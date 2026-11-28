@@ -677,7 +677,7 @@ pub(crate) mod host {
         fn draw(&self, alpha: f32, clear: bool) {
             if !self.valid() { return; }
             if clear {
-                let c = crate::ui::theme::CLEAR_RGB;
+                let c = crate::ui::theme::clear_rgb();
                 nj_gfx::gfx::frame_clear(c.0, c.1, c.2);
             }
             unsafe { (*std::ptr::addr_of!(CACHE)).draw_alpha(alpha); }

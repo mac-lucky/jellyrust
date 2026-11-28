@@ -353,7 +353,7 @@ impl SeerrTitleScreen {
         let h = crate::ui::consts::SCR_H;
         for w in ramp.windows(2) {
             let ((y0, a0), (y1, a1)) = (w[0], w[1]);
-            p.rect(Rect::new(0.0, y0 * h, crate::ui::consts::SCR_W, (y1 - y0) * h), 0.0, theme::scrim_black(a0), theme::scrim_black(a1), 0.0);
+            p.rect(Rect::new(0.0, y0 * h, crate::ui::consts::SCR_W, (y1 - y0) * h), 0.0, theme::details_lf::backdrop(a0), theme::details_lf::backdrop(a1), 0.0);
         }
     }
 
@@ -362,7 +362,7 @@ impl SeerrTitleScreen {
         let chain = self.chain(measure);
         Self::draw_backdrop(p, t);
         let poster = Rect::new(lay::SPLIT_X, lay::SPLIT_TOP, lay::POSTER_W, lay::PosterShape::Portrait.h());
-        p.rrect(poster, theme::radius::base(), theme::radius::base(), theme::CARD_BG);
+        p.rrect(poster, theme::radius::base(), theme::radius::base(), theme::card_bg());
         if let Some(url) = &t.poster {
             let (tex, w, h) = crate::ui::widgets::resolve_tex_wh_on(crate::seerr::ART_SRV, url, lay::POSTER_W as i32, poster.h as i32, 0);
             if tex != 0 {
@@ -375,7 +375,7 @@ impl SeerrTitleScreen {
         let mut x = lay::INFO_X;
         for run in meta_runs(self.kind, t) {
             if let Ok(c) = std::ffi::CString::new(run) {
-                x += p.text(c.as_ptr(), x, ty, META_SZ, theme::TEXT_SECONDARY, 0, 0) + 20.0;
+                x += p.text(c.as_ptr(), x, ty, META_SZ, theme::text_secondary(), 0, 0) + 20.0;
             }
         }
         // Seerr's status, then the genres.
@@ -390,7 +390,7 @@ impl SeerrTitleScreen {
         if let Some(line) = outcome_line(self.outcome, self.viewer) {
             let run = measure.fit_line(line, lay::INFO_W, NOTE_SZ, false);
             let ty = nj_gfx::text::text_vcenter_y(NOTE_SZ, 0, chain.tagline_y + lay::TAGLINE_H * 0.5);
-            p.text(run.as_ptr(), lay::INFO_X, ty, NOTE_SZ, theme::TEXT_PRIMARY, 0, 0);
+            p.text(run.as_ptr(), lay::INFO_X, ty, NOTE_SZ, theme::text_primary(), 0, 0);
         }
         if !t.overview.is_empty() {
             overview_view(&t.overview, measure).draw(p, Rect::new(lay::INFO_X, chain.overview_y, lay::INFO_W, 0.0));
@@ -411,7 +411,7 @@ impl SeerrTitleScreen {
                 .draw(&Env::inert(), p);
             let rect = rest.scaled(scale);
             if focused == Some(i) {
-                Label::new(ctl.name().as_ptr(), NAME_SZ, theme::TEXT_PRIMARY).bold().h(HAlign::Center).v(VAlign::CapTop)
+                Label::new(ctl.name().as_ptr(), NAME_SZ, theme::text_primary()).bold().h(HAlign::Center).v(VAlign::CapTop)
                     .draw(p, Rect::new(rect.cx() - 200.0, rect.y + rect.h + lay::ACTION_LABEL_DY, 400.0, 0.0));
             }
             if f.records_stops() {
@@ -423,12 +423,12 @@ impl SeerrTitleScreen {
 }
 
 fn title_view<'a>(title: &'a str, measure: &'a dyn nj_machine::machine::Measure) -> crate::ui::text_view::TextView<'a> {
-    crate::ui::text_view::TextView::new(title, theme::size::lf::S56, theme::TEXT_PRIMARY)
+    crate::ui::text_view::TextView::new(title, theme::size::lf::S56, theme::text_primary())
         .with_measure(measure).bold().leading(lay::TITLE_LEAD).max_lines(lay::TITLE_LINES)
 }
 
 fn overview_view<'a>(overview: &'a str, measure: &'a dyn nj_machine::machine::Measure) -> crate::ui::text_view::TextView<'a> {
-    crate::ui::text_view::TextView::new(overview, theme::size::lf::S24, theme::TEXT_SECONDARY)
+    crate::ui::text_view::TextView::new(overview, theme::size::lf::S24, theme::text_secondary())
         .with_measure(measure).leading(lay::OVERVIEW_LEAD).max_lines(OVERVIEW_LINES)
 }
 
@@ -498,7 +498,7 @@ impl<H: ContentLike> Screen<H> for SeerrTitleScreen {
     fn crumb(&self, _: &Cx<'_, H>) -> Option<Cow<'_, str>> { None }
     fn prepare(&mut self, _: &mut Budget, _: &Cx<'_, H>) {}
     fn draw(&mut self, f: &mut DrawFrame<'_, '_, H>) {
-        nj_gfx::gfx::frame_clear(theme::CLEAR_RGB.0, theme::CLEAR_RGB.1, theme::CLEAR_RGB.2);
+        theme::clear_to_page();
         let p = f.painter.alpha(f.page_alpha);
         use nj_platform::i18n::msg;
         match &self.load {
@@ -558,7 +558,6 @@ pub(crate) enum Pick {
 
 /// The confirm row's key: season numbers are 1 and up.
 const CONFIRM: RowKey = RowKey(0);
-const PANEL_RAD: f32 = 20.0;
 
 /// **The picker's rows** (PURE): every season with its status, the ones still to ask for ticked
 /// when chosen, the rest dimmed and inert; then the confirm row naming how many are chosen. A
@@ -756,7 +755,7 @@ impl<H: AppLike<Memory = PageMemory>> Screen<H> for SeerrSeasonsScreen {
         let appear = f.page_alpha;
         let r = self.frame(f.measure);
         let p = f.painter.alpha(appear).translate(0.0, crate::ui::popover::Popover::RISE * (1.0 - appear));
-        crate::ui::widgets::panel_ground(p, r, PANEL_RAD, f.underlay);
+        crate::ui::widgets::panel_ground(p, r, theme::radius::menu(), f.underlay);
         if self.pending.is_some() {
             crate::ui::widgets::Spinner::new(r.cx(), r.cy(), crate::ui::widgets::Spinner::R_PAGE).phase(f.cx.tick.ms).draw(&Env::inert(), p);
             return;

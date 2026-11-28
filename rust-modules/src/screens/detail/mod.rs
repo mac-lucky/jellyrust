@@ -2275,7 +2275,7 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Screen<H> for Deta
         if preview_punch_through(preview.picture) {
             nj_gfx::gfx::frame_clear_through();
         } else {
-            nj_gfx::gfx::frame_clear(theme::CLEAR_RGB.0, theme::CLEAR_RGB.1, theme::CLEAR_RGB.2);
+            theme::clear_to_page();
         }
         let p = f.painter;
         let d = self.detail(meta);
@@ -2338,7 +2338,7 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Screen<H> for Deta
                                 26.0,
                             )
                             .phase(self.spin_ms as u32)
-                            .tint(theme::TEXT_PRIMARY)
+                            .tint(theme::text_primary())
                             .draw(&Env::inert(), below_hero);
                         }
                     }
@@ -2409,7 +2409,7 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Screen<H> for Deta
                 26.0,
             )
             .phase(self.spin_ms as u32)
-            .tint(theme::TEXT_SECONDARY)
+            .tint(theme::text_secondary())
             .draw(&Env::inert(), p);
         }
 
@@ -2561,14 +2561,14 @@ impl DetailScreen {
             p.rect(
                 Rect::new(0.0, y0 * h, crate::ui::consts::SCR_W, (y1 - y0) * h),
                 0.0,
-                theme::scrim_black(a0 * strength),
-                theme::scrim_black(a1 * strength),
+                theme::details_lf::backdrop(a0 * strength),
+                theme::details_lf::backdrop(a1 * strength),
                 0.0,
             );
         }
         if self.scroll.pos > 0.0 && preview.picture {
             let a = (self.scroll.pos / crate::player::preview::COVER_SCROLL).clamp(0.0, 1.0);
-            let cover = theme::with_a(theme::PLANE_COVER, a);
+            let cover = theme::with_a(theme::plane_cover(), a);
             p.rect(Rect::FULL, 0.0, cover, cover, 0.0);
         }
     }
@@ -2600,7 +2600,7 @@ impl DetailScreen {
 
         let (path, shape) = Self::poster_of(d, self.selected());
         let poster = Rect::new(lay::SPLIT_X, lay::SPLIT_TOP, lay::POSTER_W, shape.h());
-        prose.rrect(poster, theme::radius::base(), theme::radius::base(), theme::CARD_BG);
+        prose.rrect(poster, theme::radius::base(), theme::radius::base(), theme::card_bg());
         let sid = d.map(|d| d.sid).unwrap_or(self.sid);
         let (tex, tw, th) = if path.is_empty() {
             (0, 0.0, 0.0)
@@ -2636,7 +2636,7 @@ impl DetailScreen {
                 let sz = theme::size::lf::S28;
                 let run = measure.fit_line(original, lay::TITLE_W, sz, false);
                 let ty = nj_gfx::text::text_vcenter_y(sz, 0, chain.original_y + lay::ORIGINAL_H * 0.5);
-                prose.text(run.as_ptr(), lay::INFO_X, ty, sz, theme::TEXT_SECONDARY, 0, 0);
+                prose.text(run.as_ptr(), lay::INFO_X, ty, sz, theme::text_secondary(), 0, 0);
             }
             if let Some(line) = hero::episode_line(d) {
                 if let Ok(c) = std::ffi::CString::new(line) {
@@ -2666,7 +2666,7 @@ impl DetailScreen {
             if let Ok(c) = std::ffi::CString::new(d.tagline.as_str()) {
                 let sz = theme::size::lf::S22;
                 let ty = nj_gfx::text::text_vcenter_y(sz, 0, chain.tagline_y + crate::ui::detail_layout::TAGLINE_H * 0.5);
-                synopsis.text(c.as_ptr(), lay::INFO_X, ty, sz, theme::TEXT_SECONDARY, 0, 0);
+                synopsis.text(c.as_ptr(), lay::INFO_X, ty, sz, theme::text_secondary(), 0, 0);
             }
         }
         let overview = hero_blurb(d, self.selected());
@@ -2732,7 +2732,7 @@ impl DetailScreen {
         if let Some((ctl, r)) = named.filter(|(ctl, _)| !(*ctl == hero::HeroCtl::Play && set.restart)) {
             let name = hero::ctl_name(ctl, set.restart, self.named_show(meta));
             let top = r.y + r.h + crate::ui::detail_layout::ACTION_LABEL_DY;
-            crate::ui::label::Label::new(name.as_ptr(), hero::NAME_SZ, theme::TEXT_PRIMARY)
+            crate::ui::label::Label::new(name.as_ptr(), hero::NAME_SZ, theme::text_primary())
                 .bold()
                 .h(HAlign::Center)
                 .v(crate::ui::label::VAlign::CapTop)
@@ -2887,7 +2887,7 @@ const SHOW_MORE_SZ: std::os::raw::c_int = theme::size::lf::S18;
 
 /// The posterLeft title: 56/700, line-height 1.1, at most two lines in 60% of the column (5).
 fn hero_title<'a>(title: &'a str, measure: &'a dyn nj_machine::machine::Measure) -> crate::ui::text_view::TextView<'a> {
-    crate::ui::text_view::TextView::new(title, theme::size::lf::S56, theme::TEXT_PRIMARY)
+    crate::ui::text_view::TextView::new(title, theme::size::lf::S56, theme::text_primary())
         .with_measure(measure)
         .bold()
         .leading(crate::ui::detail_layout::TITLE_LEAD)
@@ -2897,7 +2897,7 @@ fn hero_title<'a>(title: &'a str, measure: &'a dyn nj_machine::machine::Measure)
 /// The overview: 24px secondary, line-height 1.5, clamped to `lines` (Overview Max Lines, six by
 /// default; 0 is the whole text) (5).
 fn hero_overview<'a>(overview: &'a str, lines: usize, measure: &'a dyn nj_machine::machine::Measure) -> crate::ui::text_view::TextView<'a> {
-    crate::ui::text_view::TextView::new(overview, theme::size::lf::S24, theme::TEXT_SECONDARY)
+    crate::ui::text_view::TextView::new(overview, theme::size::lf::S24, theme::text_secondary())
         .with_measure(measure)
         .leading(crate::ui::detail_layout::OVERVIEW_LEAD)
         .max_lines(lines)

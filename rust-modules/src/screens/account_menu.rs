@@ -98,8 +98,6 @@ impl Action {
     }
 }
 
-/// The pinned ~24px corner radius.
-const PANEL_RAD: f32 = 24.0;
 
 pub(crate) const SHAPE: &str =
     "AccountMenu{header:str,rows:[u32],sel:u32,table:TableViewMotion}";
@@ -494,7 +492,7 @@ impl<H: AuthLike> Screen<H> for AccountMenuScreen {
         let p = f.painter.alpha(f.page_alpha);
         let measure = f.measure;
         let r = self.frame(measure);
-        crate::ui::widgets::panel_ground(p, r, PANEL_RAD, f.underlay);
+        crate::ui::widgets::panel_ground(p, r, crate::ui::theme::radius::sheet(), f.underlay);
         crate::ui::profile::phase("glass.foreground", || {
             self.form.table.draw(p, r, measure);
         });

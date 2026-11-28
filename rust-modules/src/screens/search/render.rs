@@ -143,7 +143,7 @@ fn count_keys(shelves: &[crate::search::Shelf]) -> [Option<(Kind, usize)>; 5] {
 }
 
 pub(super) fn draw<H: SearchLike>(screen: &SearchScreen, f: &mut DrawFrame<'_, '_, H>) {
-    nj_gfx::gfx::frame_clear(theme::CLEAR_RGB.0, theme::CLEAR_RGB.1, theme::CLEAR_RGB.2);
+    theme::clear_to_page();
     let p = f.painter.alpha(f.page_alpha);
     field(screen, f, p);
     let p = p.alpha(screen.fade.alpha());
@@ -220,9 +220,9 @@ fn field<H: SearchLike>(screen: &SearchScreen, f: &mut DrawFrame<'_, '_, H>, p: 
     );
     let blank = data.query.trim().is_empty();
     // Two draws: a rim in the same pass as this white film would be added to its white ink.
-    p.rect(rect, theme::radius::lg(), theme::ACTION_FILL, theme::ACTION_FILL, 0.0);
+    p.rect(rect, theme::radius::lg(), theme::action_fill(), theme::action_fill(), 0.0);
     p.rring(rect, theme::radius::lg(), theme::ACTION_BORDER_W, field_border(screen.hot.pos));
-    let ink = if blank { theme::TEXT_TERTIARY } else { theme::TEXT_PRIMARY };
+    let ink = if blank { theme::TEXT_TERTIARY } else { theme::text_primary() };
     let text = Rect::new(rect.x + FIELD_PAD, rect.y, rect.w - 2.0 * FIELD_PAD, rect.h);
     let (run_dx, caret_dx) = run_layout(
         data.run_w,
@@ -245,8 +245,8 @@ fn field<H: SearchLike>(screen: &SearchScreen, f: &mut DrawFrame<'_, '_, H>, p: 
                     cap_base - cap_top,
                 ),
                 0.0,
-                theme::TEXT_PRIMARY,
-                theme::TEXT_PRIMARY,
+                theme::text_primary(),
+                theme::text_primary(),
                 0.0,
             );
         }
@@ -324,7 +324,7 @@ fn recents<H: SearchLike>(screen: &SearchScreen, f: &mut DrawFrame<'_, '_, H>, p
             if focused {
                 theme::ACCENT_INK
             } else {
-                theme::TEXT_PRIMARY
+                theme::text_primary()
             },
         )
         .bold()
@@ -379,9 +379,9 @@ fn empty<H: SearchLike>(screen: &SearchScreen, f: &DrawFrame<'_, '_, H>, p: Pain
     let top = rect.y + (rect.h - icon - text_h) * 0.5;
     if empty == EmptyState::NotYet {
         crate::ui::icons::draw(p, crate::ui::icons::Icon::Search,
-            Rect::new(rect.cx() - EMPTY_ICON * 0.5, top, EMPTY_ICON, EMPTY_ICON), theme::TEXT_PRIMARY);
+            Rect::new(rect.cx() - EMPTY_ICON * 0.5, top, EMPTY_ICON, EMPTY_ICON), theme::text_primary());
     }
-    Label::new(statement.as_ptr(), EMPTY_TEXT, theme::TEXT_PRIMARY)
+    Label::new(statement.as_ptr(), EMPTY_TEXT, theme::text_primary())
         .h(HAlign::Center)
         .v(VAlign::CapTop)
         .draw(p, Rect::new(rect.x, top + icon, rect.w, 0.0));
@@ -555,7 +555,7 @@ fn caret_shown(editing: bool, phase_on: bool) -> bool {
 
 /// The field's border at focus heat `hot`: the action border at rest, the accent focused.
 fn field_border(hot: f32) -> [f32; 4] {
-    theme::cross(theme::ACTION_BORDER, theme::browse_lf::search_border_focus(), hot)
+    theme::cross(theme::action_border(), theme::browse_lf::search_border_focus(), hot)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -590,7 +590,7 @@ fn heading_flow(
         0.0,
         theme::size::HEADLINE,
         1,
-        theme::TEXT_HEADING,
+        theme::text_heading(),
         false,
     );
     if !count.is_empty() {
@@ -837,7 +837,7 @@ mod tests {
     #[test]
     fn focus_turns_the_fields_border_from_the_action_border_to_the_accent() {
         let near = |a: [f32; 4], b: [f32; 4]| a.iter().zip(b).all(|(a, b)| (a - b).abs() < 1.0e-6);
-        assert!(near(field_border(0.0), theme::ACTION_BORDER));
+        assert!(near(field_border(0.0), theme::action_border()));
         assert!(near(field_border(1.0), theme::browse_lf::search_border_focus()));
         assert!(!near(field_border(0.5), field_border(0.0)));
     }
@@ -1198,7 +1198,7 @@ mod tests {
         let bare = runs("Movies", "12 results", "");
         assert_eq!(bare.len(), 2);
         assert_eq!((bare[0].2, bare[0].3), (theme::size::HEADLINE, 1));
-        assert_eq!(bare[0].4, theme::TEXT_HEADING);
+        assert_eq!(bare[0].4, theme::text_heading());
         assert_eq!((bare[1].2, bare[1].3), (theme::size::BODY, 0));
         assert_eq!(bare[1].4, theme::TEXT_TERTIARY);
         assert_eq!(bare[1].1, w("Movies", theme::size::HEADLINE) + COUNT_GAP);

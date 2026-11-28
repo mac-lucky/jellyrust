@@ -31,12 +31,24 @@ kill. Full design + migration status: `docs/ui-system-migration.md`.
    `home_lf`, `browse_lf`, `cards_lf` and `settings_lf` accent roles too), and the corner ladder
    `theme::radius::base()`/`lg()` with `card_ring_rad()`, read one `theme::Palette` that Settings >
    Display's Theme color and Rounded corners decide (Litefin's own derivations, `Palette::of`). The
-   app publishes it once a frame from the session (`app::bridge` `capture_chrome`, `theme::publish`)
+   app publishes it once a frame from the session (`app::bridge` `capture_chrome`, `theme::publish_themed`)
    into a thread-local the draw thread reads without a lock or an allocation. Call them at DRAW
    time: a `const`, a `static` or a field filled at mount would freeze the accent (`table.rs`'
    `Metrics` hold `fn` pointers for that reason). At the default accent with corners on every one
    of them is bit for bit the constant it replaced (`theme::accent_tests`); a test that needs
    another palette wears it with `theme::wear_for_test`, which puts back what was worn on drop.
+   **The ground is the viewer's too** (Settings > Display > Theme Mode, Lighter Background and
+   Override Theme Color, `theme::Mode`): the page and every surface and ink a mode changes are
+   functions over the same palette's `theme::Ground` - `surface_app()` (and the GL clear,
+   `clear_rgb()`, which `publish_themed` hands the renderer), `surface_panel()`/`panel_*()`,
+   `card_placeholder()`, `card_bg()`, `text_primary()`, `text_heading()`, `text_secondary()`,
+   `text_reading()`, `text_faint()`, `control_idle_fill()`, `hairline()`, `action_fill()` and the
+   rest, where the capitalised constants of those names stood (the names in this rule's examples
+   are those functions now). Black (OLED) is the default and draws every one of them bit for bit
+   as the constant did (`theme::modes_tests`); `TEXT_TERTIARY` stays one constant, as it sits on
+   artwork. A test wears a mode with `theme::wear_mode_for_test`. Panel and still corners that
+   are not `base()`/`lg()` take their own rungs (`radius::menu()`, `sheet()`, `alert()`,
+   `thumb()`), so Rounded corners off squares them too.
 
 2. **Never write a raw text size — every text size in the UI is a `theme::size` token.** The named
    rungs are `size::HERO` 72 / `size::DISPLAY` 48 / `size::TITLE` 40 / `size::HEADLINE` 32 /
@@ -293,10 +305,10 @@ presentation in a design pass.
    is independent of automatic Up Next. They must not become FF/REW controls.
 
 4. **Failure read-outs are never red — the app does not scold.** A failed verdict is inked bold at
-   `size::TITLE` in `theme::TEXT_SECONDARY`, per the design system's `StatusOverlay` contract.
+   `size::TITLE` in `theme::text_secondary()`, per the design system's `StatusOverlay` contract.
    Home, Library, sign-in and the player's failure read-outs share ONE placement: the verdict hangs
    from `FULL_ANCHOR_TOP` with the reason and action row stacked directly under it, and a 112 px
-   `theme::TEXT_SECONDARY` glyph above the verdict (`StatusOverlay::page`'s `glyph` argument). A
+   `theme::text_secondary()` glyph above the verdict (`StatusOverlay::page`'s `glyph` argument). A
    read-out centred in its own container instead lands visibly off that verdict line and reads as a
    different component.
 

@@ -1,0 +1,17 @@
+{
+  "settings.theme_modes.mode": "Theme mode",
+  "settings.theme_modes.mode.detail": "Choose the base visual style of the app.",
+  "settings.theme_modes.black": "Black (OLED)",
+  "settings.theme_modes.ambient": "Ambient Glow",
+  "settings.theme_modes.ember": "Ember",
+  "settings.theme_modes.sunset": "Sunset",
+  "settings.theme_modes.nocturne": "Nocturne",
+  "settings.theme_modes.abyss": "Abyss",
+  "settings.theme_modes.cyberpunk": "Cyberpunk",
+  "settings.theme_modes.tinted": "Tinted",
+  "settings.theme_modes.classic_dark": "Dark Classic",
+  "settings.theme_modes.lighter": "Lighter background",
+  "settings.theme_modes.lighter.detail": "Swap the background for its lighter shade.",
+  "settings.theme_modes.signature": "Override theme color",
+  "settings.theme_modes.signature.detail": "Use this theme's own signature color instead."
+}

@@ -88,7 +88,7 @@ pub(crate) fn avatar_disc(p: Painter, rect: Rect, name: &str, id: &str, focused:
     }
     let initial: String = name.trim().chars().next().map(|c| c.to_uppercase().collect()).unwrap_or_default();
     let text = CString::new(initial).unwrap_or_default();
-    Label::new(text.as_ptr(), size, theme::TEXT_PRIMARY).bold().h(HAlign::Center).v(VAlign::Middle).draw(p, rect);
+    Label::new(text.as_ptr(), size, theme::text_primary()).bold().h(HAlign::Center).v(VAlign::Middle).draw(p, rect);
 }
 
 /// Which of [`theme::AVATAR_TONES`] belongs to the person `id` — a stable hash, never their
@@ -117,8 +117,8 @@ pub(crate) fn avatar_tone(id: &str) -> usize {
 /// bar above it still read as one family of object.
 ///
 /// `field` is `None`, or not latched yet (the first frame, a refused sample, a panel over the video
-/// plane): the flat near-opaque sheet ([`theme::PANEL_TOP`]/[`theme::PANEL_BOT`]) with the same rim.
-/// Never a blank, and never the frost alone — [`theme::PANEL_FROST_TOP`] is only legal over the
+/// plane): the flat near-opaque sheet ([`theme::panel_top()`]/[`theme::panel_bot()`]) with the same rim.
+/// Never a blank, and never the frost alone - [`theme::panel_frost_top()`] is only legal over the
 /// field it is frosting.
 ///
 /// **Glass is chrome-only now**: the top bar's standing track and the profile chip's capsule still
@@ -137,7 +137,7 @@ pub(crate) fn panel_ground(
     let (top, bot) = if drew {
         panel_frost()
     } else {
-        (theme::PANEL_TOP, theme::PANEL_BOT)
+        (theme::panel_top(), theme::panel_bot())
     };
     crate::ui::profile::phase("panel.frost", || {
         p.rect_rimmed(r, radius, top, bot, theme::GLASS_RIM, boost);
@@ -180,8 +180,8 @@ fn panel_material() -> theme::Material {
 fn panel_frost() -> ([f32; 4], [f32; 4]) {
     let a = frost_sweep().unwrap_or(panel_material().frost());
     (
-        theme::with_a(theme::PANEL_FROST_TOP, a),
-        theme::with_a(theme::PANEL_FROST_BOT, a),
+        theme::with_a(theme::panel_frost_top(), a),
+        theme::with_a(theme::panel_frost_bot(), a),
     )
 }
 
@@ -261,7 +261,7 @@ pub(crate) fn warm_tex_on(
 /// Source art for a [`card`]: a catalog poster (resolved at [`POSTER_RES`]), a catalog still, any
 /// keyed thumbnail at an explicit resolution, or a person's headshot (the same thumbnail, but its
 /// EMPTY case draws a person glyph rather than a blank tile). All load on Litefin's flat
-/// [`theme::CARD_PLACEHOLDER`].
+/// [`theme::card_placeholder()`].
 pub(crate) enum Art<'a> {
     /// The facts a poster tile reads of its catalog row — see [`TileFacts`], which the caller (a
     /// screen) fills from the row; the library never names the row's own type.
@@ -469,7 +469,7 @@ pub(crate) fn card_named(p: Painter, frame: Rect, art: Art, fan_name: Option<&st
         if t != 0 {
             p.tex_uv(t, art_uv(&art, tw, th, r), r, rad, theme::TINT_WHITE);
         } else {
-            p.rrect(r, rad, rad, theme::CARD_PLACEHOLDER);
+            p.rrect(r, rad, rad, theme::card_placeholder());
         }
     };
     match art {
@@ -1193,7 +1193,7 @@ pub(crate) fn keyline_chip_w(text: &str, measure: &dyn nj_machine::machine::Meas
 /// the mock's `box-shadow: inset 0 0 0 1.5px …` with no `background`. It used to be a KNOCKOUT
 /// (stroke colour, then the interior repainted in a `bg` the caller named), which is exact on a
 /// flat panel and wrong over artwork: on the detail hero's identity line the ground is a backdrop
-/// plus two scrim ramps, so a chip claiming `SURFACE_APP` read as a dark box over a bright still
+/// plus two scrim ramps, so a chip claiming `surface_app()` read as a dark box over a bright still
 /// instead of a hairline. The parameter is gone rather than defaulted — there was no honest value
 /// for it, which is the point.
 /// The ring takes the LABEL'S OWN INK, and the mock's `rgba(255,255,255,.34)` deliberately does
@@ -1433,7 +1433,7 @@ impl<'a> KeyHint<'a> {
     /// All three read-only alerts drew `PAD` 48 here, which is what the design states
     /// (`Alert Views.dc.html`'s content div is `padding:48px` all round, and nothing follows the
     /// footer row). Against the PANEL FRAME that is exactly symmetric — the eyebrow's cap top is 48
-    /// below the top edge and the key cap's ring is 48 above the bottom one. Against the HAIRLINE,
+    /// below the top edge and the key cap's ring is 48 above the bottom one. Against the hairline(),
     /// which is the edge the eye actually measures this line from, it is 24 over and 48 under.
     ///
     /// And it is worse than 2:1 on the ink, which is the number that settles it: the reserved band
@@ -1458,7 +1458,7 @@ impl<'a> KeyHint<'a> {
         let ty = nj_gfx::text::text_vcenter_y(sz, 0, cy);
         let layout = self.layout(measure);
         p.text(self.pre.as_ptr(), x, ty, sz, theme::TEXT_TERTIARY, 0, 0);
-        key_cap(p, x + layout.key_x, cy, self.key, theme::TEXT_SECONDARY, measure);
+        key_cap(p, x + layout.key_x, cy, self.key, theme::text_secondary(), measure);
         p.text(
             self.post.as_ptr(),
             x + layout.post_x,
@@ -1500,7 +1500,7 @@ pub(crate) const HAIRLINE_H: f32 = 1.0;
 
 /// One full-width HAIRLINE divider — the alert family's rule, in one place.
 ///
-/// **A `theme::HAIRLINE` rect, never a 1px `rrect` with a radius nobody can see.** That sentence
+/// **A `theme::hairline()` rect, never a 1px `rrect` with a radius nobody can see.** That sentence
 /// was already written down, in `screens::tracks_panel`'s private copy of this function, while a third
 /// panel drew exactly the `rrect` it forbids — which is what three private drawers of one line
 /// buy you. The height is 1.0 and is not a parameter: a divider that is two pixels somewhere is a
@@ -1509,8 +1509,8 @@ pub(crate) fn hairline(p: Painter, x: f32, y: f32, w: f32) {
     p.rect(
         Rect::new(x, y, w, HAIRLINE_H),
         0.0,
-        theme::HAIRLINE,
-        theme::HAIRLINE,
+        theme::hairline(),
+        theme::hairline(),
         0.0,
     );
 }
@@ -1687,7 +1687,7 @@ pub(crate) fn skeleton_bar(p: Painter, r: Rect, phase: f32) {
 /// missing poster, plus the sweep. Same geometry and same resting card edge as the real tile, which
 /// is the whole point: the placeholder is the card, without the picture.
 pub(crate) fn skeleton_sheet(p: Painter, r: Rect, rad: f32, phase: f32) {
-    p.rect(r, rad, theme::SKELETON_TOP, theme::SKELETON_BOT, 0.0);
+    p.rect(r, rad, theme::skeleton_top(), theme::skeleton_bot(), 0.0);
     skeleton_sheen(p, r, rad, phase);
     // the resting card edge, so the placeholder holds its own boundary exactly as the real tile does
     p.rring(r, rad, theme::CARD_SHEEN_W, theme::CARD_SHEEN);
@@ -1751,7 +1751,7 @@ pub(crate) fn hero_backdrop(p: Painter, layers: &[HeroArt]) {
     }
     if let Some(zoom) = zoom {
         let b = art_box(zoom);
-        let ground = |a: f32| theme::with_a(theme::SURFACE_APP, 1.0 - a);
+        let ground = |a: f32| theme::with_a(theme::surface_app(), 1.0 - a);
         for w in MASK_X.windows(2) {
             let (l, r) = (ground(w[0].1), ground(w[1].1));
             p.grad4(Rect::new(b.x + w[0].0 * b.w, b.y, (w[1].0 - w[0].0) * b.w, end - b.y), [l, r, r, l]);
@@ -1826,7 +1826,7 @@ fn fill_ground(corners: [[f32; 3]; 4], x: f32, y: f32) -> [f32; 4] {
     let lerp = |a: [f32; 3], b: [f32; 3], t: f32| [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
     let [tl, tr, br, bl] = corners;
     let c = lerp(lerp(tl, tr, u), lerp(bl, br, u), v);
-    let canvas = theme::mix(theme::SURFACE_APP, [c[0], c[1], c[2], 1.0], mask(&FILL_FEATHER, v));
+    let canvas = theme::mix(theme::surface_app(), [c[0], c[1], c[2], 1.0], mask(&FILL_FEATHER, v));
     theme::mix(canvas, theme::scrim(1.0), mask(&FILL_SHADE, u))
 }
 
@@ -2436,11 +2436,11 @@ impl View for Spinner {
 /// toward its target and keep drawing at full strength. That is twelve springs, and a screen that
 /// hand-rolls them ends up doing index arithmetic over a flat array. Fading a wash toward the app's
 /// own GROUND is the one case the cascade *does* handle, and it belongs to the cascade: an alpha
-/// below 1 mixes the corners toward [`theme::SURFACE_APP`] inside `Painter::ambient`, which is what
+/// below 1 mixes the corners toward [`theme::surface_app()`] inside `Painter::ambient`, which is what
 /// lets a whole page — wash included — dip for [`ui::nav`](crate::ui::nav)'s route transition.
 ///
 /// Blend the corners toward a base surface with [`theme::mix`] before handing them over: a wash
-/// keyed at full strength is a photograph, not a wash, and mixing toward [`theme::SURFACE_APP`]
+/// keyed at full strength is a photograph, not a wash, and mixing toward [`theme::surface_app()`]
 /// means "no artwork" is simply the app's own flat ground with no special case.
 #[derive(Clone, Copy)]
 pub(crate) struct AmbientWash {
@@ -2493,13 +2493,13 @@ impl AmbientWash {
     ///
     /// The bound is what makes it safe to be the page's ground everywhere: with the source capped at
     /// [`GROUND_LUMA`], the brightest ground is ≈60/255 and the darkest (black corners) ≈33/255 —
-    /// clear of the near-black 25/255 that [`theme::SURFACE_APP`]'s own doc rejects as too dark for
+    /// clear of the near-black 25/255 that [`theme::surface_app()`]'s own doc rejects as too dark for
     /// a card shadow to read against. No floor constant is needed; `GROUND_W ≤ 0.26` IS the floor.
     pub(crate) const GROUND_W: f32 = 0.26;
 
     /// How close a wash must be to the colour it is drawn over before a screen stops drawing it —
     /// [`is_flat`](Self::is_flat)'s epsilon, ONE 8-bit code, below which the panel cannot show a
-    /// difference. ([`theme::SURFACE_APP`] is snapped to exact 8-bit codes for the `GL_DITHER`
+    /// difference. ([`theme::surface_app()`] is snapped to exact 8-bit codes for the `GL_DITHER`
     /// reason in its own doc, so that is the unit this is reasoned in.)
     ///
     /// It lives beside the type rather than in a screen because the skip is worth ~2.07M fragments
@@ -2507,13 +2507,13 @@ impl AmbientWash {
     /// simply lacked the test — one value here is what stops the two from drifting apart again.
     pub(crate) const FLAT_EPS: f32 = 1.0 / 255.0;
 
-    /// A dissolve target: corner `i` mixed from [`theme::SURFACE_APP`] toward `src[i]` by `w[i]`
+    /// A dissolve target: corner `i` mixed from [`theme::surface_app()`] toward `src[i]` by `w[i]`
     /// ("how much of this source shows through at that corner"). The mix is the TYPE's contract (see
     /// the docs above) rather than a loop each screen writes, so "no artwork" is the app's own flat
     /// ground on every page **by construction** — `w = 0` returns exactly the surface. Colours that
     /// came from ARTWORK go through [`keyed`](Self::keyed), which caps them first.
     pub(crate) fn target(src: [[f32; 4]; 4], w: [f32; 4]) -> [[f32; 4]; 4] {
-        std::array::from_fn(|i| theme::mix(theme::SURFACE_APP, src[i], w[i]))
+        std::array::from_fn(|i| theme::mix(theme::surface_app(), src[i], w[i]))
     }
 
     /// [`target`](Self::target) for corners taken from an item's `UltraBlurColors` envelope
@@ -2533,7 +2533,7 @@ impl AmbientWash {
     /// the legibility contract `widgets_ambient_ground_tests.rs` grades; nothing may reach them by
     /// re-writing this line.
     pub(crate) fn keyed_one(c: [f32; 3], w: f32) -> [f32; 4] {
-        theme::mix(theme::SURFACE_APP, ground_capped(c), w)
+        theme::mix(theme::surface_app(), ground_capped(c), w)
     }
 
     /// A wash resting flat on one colour — what a page opens as before any item keys it.
@@ -2563,7 +2563,7 @@ impl AmbientWash {
     /// Is this wash within `eps` of the flat colour `c` on every corner channel? A wash that has
     /// resolved to the app's own clear colour is a ~2M-fragment full-screen fill that changes
     /// nothing, and a screen must be able to skip it. (`eps` is naturally one 8-bit code —
-    /// [`theme::SURFACE_APP`] is snapped to exact codes for the `GL_DITHER` reason in its own doc,
+    /// [`theme::surface_app()`] is snapped to exact codes for the `GL_DITHER` reason in its own doc,
     /// so that is the unit this value is reasoned in.) Its own method because the corner springs are
     /// private.
     pub(crate) fn is_flat(&self, c: [f32; 4], eps: f32) -> bool {
@@ -2834,10 +2834,10 @@ impl PageGround {
 
     /// A ground resting on the app's own surface — what a screen mounts with, and what it stays
     /// until something focused hands it colours.
-    pub(crate) const fn new() -> Self {
+    pub(crate) fn new() -> Self {
         PageGround {
-            wash: AmbientWash::flat(theme::SURFACE_APP),
-            target: [theme::SURFACE_APP; 4],
+            wash: AmbientWash::flat(theme::surface_app()),
+            target: [theme::surface_app(); 4],
         }
     }
 
@@ -2880,7 +2880,7 @@ impl PageGround {
     /// this type DOES keep is the one above it: a ground that has resolved to the clear colour is
     /// not drawn at all, so the frames it costs nothing are the frames it shows nothing.
     pub(crate) fn draw(&self, p: Painter, r: Rect) {
-        if self.wash.is_flat(theme::SURFACE_APP, AmbientWash::FLAT_EPS) {
+        if self.wash.is_flat(theme::surface_app(), AmbientWash::FLAT_EPS) {
             return;
         }
         self.wash.draw(p, r);
@@ -2890,7 +2890,7 @@ impl PageGround {
     /// path asks it for itself.
     #[cfg(test)]
     pub(crate) fn is_flat(&self) -> bool {
-        self.wash.is_flat(theme::SURFACE_APP, AmbientWash::FLAT_EPS)
+        self.wash.is_flat(theme::surface_app(), AmbientWash::FLAT_EPS)
     }
 
     /// The ground's live corners, for a test that wants to see WHERE it got to.
@@ -2932,7 +2932,7 @@ pub enum StatusKind {
     Working,
     /// terminal failure — no spinner, and **no warning colour**: the design system's
     /// `StatusOverlay` contract ("the app does not scold") draws a failed verdict bold at
-    /// `size::TITLE` in `TEXT_SECONDARY`, the reason regular at `size::BODY` in `TEXT_SECONDARY`.
+    /// `size::TITLE` in `text_secondary()`, the reason regular at `size::BODY` in `text_secondary()`.
     /// See [`StatusOverlay::verdict_face`].
     Failed,
     /// nothing to show, and that is the server's honest ANSWER rather than a fault — no spinner,
@@ -3130,23 +3130,23 @@ impl<'a> StatusOverlay<'a> {
     }
     /// **The verdict's face — rung, weight and ink — by kind**, the design system's
     /// `StatusOverlay` contract in one place: a `Failed` verdict is bold `size::TITLE` in
-    /// `TEXT_SECONDARY` ("the app does not scold": a failure is never tinted a warning colour);
+    /// `text_secondary()` ("the app does not scold": a failure is never tinted a warning colour);
     /// `Working` is `size::BODY` secondary and `Empty` `size::BODY` tertiary, as they always were.
     /// Every `Failed` read-out uses this face, the player's full-screen failure included: it is a
     /// page-placed read-out (`page`, spec "1A") like Home's and sign-in's, with the same 112px
-    /// `TEXT_SECONDARY` glyph drawn by this widget.
+    /// `text_secondary()` glyph drawn by this widget.
     pub(crate) fn verdict_face(kind: StatusKind) -> (c_int, bool, [f32; 4]) {
         match kind {
-            StatusKind::Working => (STATUS_CAP_SZ, false, theme::TEXT_SECONDARY),
-            StatusKind::Failed => (STATUS_FAILED_VERDICT_SZ, true, theme::TEXT_SECONDARY),
+            StatusKind::Working => (STATUS_CAP_SZ, false, theme::text_secondary()),
+            StatusKind::Failed => (STATUS_FAILED_VERDICT_SZ, true, theme::text_secondary()),
             StatusKind::Empty => (STATUS_CAP_SZ, false, theme::TEXT_TERTIARY),
         }
     }
     /// The reason's rung and ink by kind: a `Failed` reason is regular `size::BODY` in
-    /// `TEXT_SECONDARY` (the design system's), the others keep the quiet caption line.
+    /// `text_secondary()` (the design system's), the others keep the quiet caption line.
     pub(crate) fn reason_face(kind: StatusKind) -> (c_int, [f32; 4]) {
         match kind {
-            StatusKind::Failed => (STATUS_FAILED_REASON_SZ, theme::TEXT_SECONDARY),
+            StatusKind::Failed => (STATUS_FAILED_REASON_SZ, theme::text_secondary()),
             StatusKind::Working | StatusKind::Empty => (STATUS_REASON_SZ, theme::TEXT_TERTIARY),
         }
     }
@@ -3511,7 +3511,7 @@ impl<'a> StatusOverlay<'a> {
         }
         if let Some(icon) = self.glyph.filter(|_| self.page_placed()) {
             if let Some(rect) = Self::glyph_rect(self.frame, self.glyph_ceiling) {
-                crate::ui::icons::draw(p, icon, rect, theme::TEXT_SECONDARY);
+                crate::ui::icons::draw(p, icon, rect, theme::text_secondary());
             }
         }
         let verdict = Label::new(self.caption.as_ptr(), cap_sz, tint).h(HAlign::Center);
@@ -3748,7 +3748,7 @@ impl View for TransportButton {
         let fill = if self.focused {
             filled.then_some(look.palette.focus_fill)
         } else if self.ground == ControlGround::Keyed {
-            Some(theme::ACTION_FILL)
+            Some(theme::action_fill())
         } else {
             // a toggle that is on keeps a bare face whatever the rest style (`:not(.active)`)
             (look.rest == TransportRest::SemiTransparent && !self.active).then_some(osd::BUTTON_REST_FILL)
@@ -3837,7 +3837,7 @@ impl View for OsdPill {
         let rad = theme::radius::base();
         let (fill, ink, border) = match (self.focused, self.primary) {
             (true, true) => (osd::button_focus_fill(), osd::button_focus_ink(), osd::button_focus_fill()),
-            (true, false) => (osd::PILL_FOCUS_FILL, theme::TEXT_PRIMARY, osd::PILL_FOCUS_BORDER),
+            (true, false) => (osd::PILL_FOCUS_FILL, theme::text_primary(), osd::PILL_FOCUS_BORDER),
             _ => (osd::PILL_FILL, osd::PILL_INK, osd::PILL_BORDER),
         };
         p.rrect(r, rad, rad, fill);
@@ -4009,7 +4009,7 @@ pub(crate) const LOGIN_INPUT_PAD_R: f32 = 21.0;
 pub(crate) const LOGIN_BUTTON_POP: f32 = 1.02;
 pub(crate) const LOGIN_INPUT_POP: f32 = 1.01;
 pub(crate) const LOGIN_AVATAR_POP: f32 = 1.08;
-/// A who's-watching tile: 215 wide with 20 either side, a 208 circle on [`theme::settings_lf::LOGIN_FILL`]
+/// A who's-watching tile: 215 wide with 20 either side, a 208 circle on [`theme::settings_lf::login_fill()`]
 /// holding the 200 avatar, and the name 24 below it at 25.6/600 (8 User picker).
 pub(crate) const LOGIN_PERSON_W: f32 = 215.0;
 pub(crate) const LOGIN_PERSON_GAP: f32 = 40.0;
@@ -4035,13 +4035,13 @@ pub(crate) fn login_pane() -> Rect {
 pub(crate) fn draw_login_brand(p: Painter, measure: &dyn nj_machine::machine::Measure) {
     let safe = crate::ui::consts::SAFE;
     let pane = Rect::new(0.0, 0.0, LOGIN_BRAND_W, crate::ui::consts::SCR_H);
-    p.rect(pane, 0.0, theme::SURFACE_APP, theme::SURFACE_APP, 0.0);
-    p.rect(Rect::new(pane.w - 1.0, 0.0, 1.0, pane.h), 0.0, theme::HAIRLINE, theme::HAIRLINE, 0.0);
+    p.rect(pane, 0.0, theme::surface_app(), theme::surface_app(), 0.0);
+    p.rect(Rect::new(pane.w - 1.0, 0.0, 1.0, pane.h), 0.0, theme::hairline(), theme::hairline(), 0.0);
     let x = LOGIN_BRAND_PAD.max(safe.x);
     // the left padding grows to the safe edge; the right keeps half of Litefin's 80 so the name
     // stays one line in Poppins' bold cut, which runs wider than Litefin's synthetic bold
     let w = pane.w - LOGIN_BRAND_PAD * 0.5 - x;
-    let brand = TextView::new(nj_platform::i18n::msg::settings_login_brand(), LOGIN_BRAND_SZ, theme::TEXT_PRIMARY)
+    let brand = TextView::new(nj_platform::i18n::msg::settings_login_brand(), LOGIN_BRAND_SZ, theme::text_primary())
         .bold()
         .leading(LOGIN_BRAND_SZ as f32 * 1.05)
         .with_measure(measure);
@@ -4082,10 +4082,10 @@ impl LoginKind {
     /// The ink of a label or mark on this face.
     pub(crate) fn ink(self, focused: bool) -> [f32; 4] {
         match (self, focused) {
-            (LoginKind::Primary, false) => theme::TEXT_PRIMARY,
+            (LoginKind::Primary, false) => theme::text_primary(),
             (LoginKind::Primary, true) => theme::selected_ink(),
-            (LoginKind::Secondary, false) => theme::TEXT_SECONDARY,
-            (LoginKind::Secondary | LoginKind::Input, true) | (LoginKind::Input, false) => theme::TEXT_PRIMARY,
+            (LoginKind::Secondary, false) => theme::text_secondary(),
+            (LoginKind::Secondary | LoginKind::Input, true) | (LoginKind::Input, false) => theme::text_primary(),
         }
     }
 }
@@ -4098,12 +4098,12 @@ pub(crate) fn login_popped(rect: Rect, kind: LoginKind, focus: f32) -> Rect {
 
 /// **A sign-in control's face** at `rect` (already popped): its fill and, focused, its 4px ring.
 pub(crate) fn draw_login_face(p: Painter, rect: Rect, kind: LoginKind, focused: bool) {
-    use theme::settings_lf::{login_ring, LOGIN_FILL, LOGIN_RAD, LOGIN_RING_W};
+    use theme::settings_lf::{login_fill, login_ring, LOGIN_RAD, LOGIN_RING_W};
     let (fill, ring) = match (kind, focused) {
         (LoginKind::Primary, false) => (theme::brand_fill(), None),
         (LoginKind::Primary, true) => (theme::selected_fill(), Some(theme::focus_border())),
-        (LoginKind::Secondary, false) | (LoginKind::Input, _) => (LOGIN_FILL, (focused).then(login_ring)),
-        (LoginKind::Secondary, true) => (theme::CARD_BG_HOVER, Some(login_ring())),
+        (LoginKind::Secondary, false) | (LoginKind::Input, _) => (login_fill(), (focused).then(login_ring)),
+        (LoginKind::Secondary, true) => (theme::card_bg_hover(), Some(login_ring())),
     };
     p.rrect(rect, LOGIN_RAD, LOGIN_RAD, fill);
     if let Some(ring) = ring {
@@ -4133,7 +4133,7 @@ pub(crate) fn draw_login_button(p: Painter, rect: Rect, label: &CStr, kind: Logi
 pub(crate) fn draw_login_input(p: Painter, rect: Rect, mark: crate::ui::icons::Icon, focused: bool, focus: f32) -> Rect {
     let r = login_popped(rect, LoginKind::Input, focus);
     draw_login_face(p, r, LoginKind::Input, focused);
-    let ink = if focused { theme::TEXT_PRIMARY } else { theme::TEXT_SECONDARY };
+    let ink = if focused { theme::text_primary() } else { theme::text_secondary() };
     crate::ui::icons::draw(p, mark, Rect::new(r.x + LOGIN_INPUT_MARK_X, r.cy() - LOGIN_INPUT_MARK * 0.5, LOGIN_INPUT_MARK, LOGIN_INPUT_MARK), ink);
     r
 }
@@ -4157,13 +4157,13 @@ pub(crate) fn login_name_span(circle: Rect, pitch: f32) -> (f32, f32) {
 /// name turns white.
 pub(crate) fn draw_login_person(p: Painter, circle: Rect, pitch: f32, who: LoginPerson<'_>, label: &str,
     sub: Option<&str>, focused: bool, scale: f32) {
-    use theme::settings_lf::{login_ring, LOGIN_FILL, LOGIN_RING_W};
+    use theme::settings_lf::{login_fill, login_ring, LOGIN_RING_W};
     let r = Rect::new(circle.cx() - circle.w * scale * 0.5, circle.cy() - circle.h * scale * 0.5, circle.w * scale, circle.h * scale);
     let rad = r.w * 0.5;
-    p.rrect(r, rad, rad, LOGIN_FILL);
+    p.rrect(r, rad, rad, login_fill());
     let inner = r.w * LOGIN_AVATAR_IMG / LOGIN_AVATAR;
     let img = Rect::new(r.cx() - inner * 0.5, r.cy() - inner * 0.5, inner, inner);
-    let ink = if focused { theme::TEXT_PRIMARY } else { theme::TEXT_SECONDARY };
+    let ink = if focused { theme::text_primary() } else { theme::text_secondary() };
     match who {
         LoginPerson::Person { name, id } => avatar_disc(p, img, name, id, false, theme::size::HERO),
         LoginPerson::Mark(icon) => {
@@ -4358,7 +4358,7 @@ impl View for FieldList<'_> {
                     // A heading differs from a key by POSITION (full width, left-aligned, where a
                     // key is right-aligned into its gutter) and by weight — not by a separate size.
                     if let Ok(cs) = CString::new(f.key) {
-                        Label::new(cs.as_ptr(), FIELD_VAL_SZ, theme::TEXT_SECONDARY)
+                        Label::new(cs.as_ptr(), FIELD_VAL_SZ, theme::text_secondary())
                             .bold()
                             .draw(p, Rect::new(self.frame.x, y, self.frame.w, FIELD_ROW_H));
                     }
@@ -4372,7 +4372,7 @@ impl View for FieldList<'_> {
                     let ink = if f.tone == Tone::Fault {
                         theme::DANGER
                     } else {
-                        theme::TEXT_PRIMARY
+                        theme::text_primary()
                     };
                     // WRAP, never elide: this read-out is support evidence, and a hidden suffix
                     // can be the exact fact the photograph was taken to capture. Every line the
@@ -4536,7 +4536,7 @@ impl TabPill {
         self
     }
     /// The ink a strip-driven pill wears at mixes `(focus, selected)` — `TEXT_TERTIARY` →
-    /// `TEXT_PRIMARY` as the selection capsule arrives, then all the way to `ACCENT_INK` as the focus
+    /// `text_primary()` as the selection capsule arrives, then all the way to `ACCENT_INK` as the focus
     /// capsule covers it. Nested in that order because focus OUTRANKS selection, which is the order
     /// the boolean arms below are written in.
     ///
@@ -4547,7 +4547,7 @@ impl TabPill {
     /// says the labels "dim when I move", shaping this one call (`focus.powi(2)`, a smoothstep) is the
     /// whole fix — but do it HERE, not with a second spring, or the ink starts leading the fill.
     pub(crate) fn mixed_ink(focus: f32, selected: f32) -> [f32; 4] {
-        // **The idle ink is `TEXT_READING`, one rung brighter than the `TEXT_TERTIARY` this row wore
+        // **The idle ink is `text_reading()`, one rung brighter than the `TEXT_TERTIARY` this row wore
         // for most of its life, and it is what pays for the whole material.** The scrim is solved so
         // this ink clears [`TRACK_INK_CONTRAST`]: a muted grey needs .61 of black over the Office
         // hero and .56 over a cyan sky, which is a band laid across the picture, while this one needs
@@ -4556,8 +4556,8 @@ impl TabPill {
         // reference does too.
         theme::mix(
             theme::mix(
-                theme::TEXT_READING,
-                theme::TEXT_PRIMARY,
+                theme::text_reading(),
+                theme::text_primary(),
                 selected.clamp(0.0, 1.0),
             ),
             crate::ui::ACCENT_INK,
@@ -4613,7 +4613,7 @@ impl TabPill {
                 TabStyle::Button if self.selected => {
                     // Both standalone neighbours already have a resting plate. Use the shared
                     // plated-selection tint so the active mode stays visible beside that ground.
-                    (Some(theme::TAB_PLATE_SELECTED), theme::TEXT_PRIMARY, 1.0)
+                    (Some(theme::TAB_PLATE_SELECTED), theme::text_primary(), 1.0)
                 }
                 // The standalone pill is a CONTROL FACE, so its idle fill is the one the GROUND
                 // supplies — the light film over video, the dark plate on a page. See
@@ -4623,15 +4623,15 @@ impl TabPill {
                     (Some(crate::ui::ACCENT), crate::ui::ACCENT_INK, 1.0)
                 }
                 TabStyle::Segment { selected: true } if self.plated => {
-                    (Some(theme::TAB_PLATE_SELECTED), theme::TEXT_PRIMARY, 1.0)
+                    (Some(theme::TAB_PLATE_SELECTED), theme::text_primary(), 1.0)
                 }
                 TabStyle::Segment { .. } if self.plated => {
                     (Some(theme::TAB_PLATE_IDLE), theme::TEXT_TERTIARY, 0.0)
                 }
                 TabStyle::Segment { selected: true } => {
-                    (Some(theme::OVERLAY_FOCUS_PILL), theme::TEXT_PRIMARY, 1.0)
+                    (Some(theme::OVERLAY_FOCUS_PILL), theme::text_primary(), 1.0)
                 }
-                // `TEXT_TERTIARY` and not the standing track's brighter `TEXT_READING`, on purpose:
+                // `TEXT_TERTIARY` and not the standing track's brighter `text_reading()`, on purpose:
                 // this arm draws on a CONTROLLED ground (the detail page's season row) where nothing
                 // is solved, so the muted idle ink costs nothing and is the design-system default.
                 // See `a_settled_mixed_pill_is_the_boolean_look_it_replaced`.
@@ -5323,7 +5323,7 @@ pub(crate) enum RailPlate {
 impl RailLook {
     pub(crate) fn selected_ink(self) -> [f32; 4] {
         use theme::sidebar as sb;
-        match self.selected { RailInk::White => sb::ICON_ACTIVE, RailInk::Accent => sb::icon_accent(), RailInk::Grey => sb::ICON_GREY, RailInk::Black => sb::ICON_BLACK }
+        match self.selected { RailInk::White => sb::ICON_ACTIVE, RailInk::Accent => sb::icon_accent(), RailInk::Grey => sb::icon_grey(), RailInk::Black => sb::ICON_BLACK }
     }
     pub(crate) fn idle_ink(self) -> [f32; 4] {
         use theme::sidebar as sb;
@@ -5331,7 +5331,7 @@ impl RailLook {
     }
     pub(crate) fn plate_fill(self) -> Option<[f32; 4]> {
         use theme::sidebar as sb;
-        match self.plate { RailPlate::Theme => Some(sb::PLATE_THEME), RailPlate::Black => Some(sb::PLATE_BLACK), RailPlate::Semi => Some(sb::PLATE_SEMI),
+        match self.plate { RailPlate::Theme => Some(sb::plate_theme()), RailPlate::Black => Some(sb::PLATE_BLACK), RailPlate::Semi => Some(sb::PLATE_SEMI),
             RailPlate::TintedSemi => Some(sb::plate_tinted()), RailPlate::Transparent => None }
     }
 }
@@ -5780,11 +5780,11 @@ pub enum ControlStyle {
     ///
     /// Idle it states the hue TWICE: the plate is [`Accent`]'s local idle face carrying
     /// [`theme::DANGER_IDLE_TINT`] of [`theme::DANGER`] (the static fallback is
-    /// [`theme::CONTROL_DANGER_IDLE_FILL`]) and
+    /// [`theme::control_danger_idle_fill()`]) and
     /// the label is drawn in the danger ink itself. That is not belt-and-braces — at ten feet a
     /// 16% tint on a dark plate is a shade of grey, and the point of the pair is that the action
     /// is NAMED as destructive before the remote ever reaches it. Focused, the hue takes the whole
-    /// face: [`theme::DANGER`] fill under [`theme::TEXT_PRIMARY`] ink.
+    /// face: [`theme::DANGER`] fill under [`theme::text_primary()`] ink.
     ///
     /// **There is no keyline, and that is a decision rather than an omission.** A danger-tinted
     /// perimeter was a third signal saying what the plate and the label already say, and the
@@ -5796,7 +5796,7 @@ pub enum ControlStyle {
     /// and this one must not become a button that is filled by rank (the reason `Primary` went).
     Danger,
     /// **Litefin's action control** (`docs/litefin-look.md` 5 Actions row, 2.6 Primary buttons):
-    /// idle a [`theme::ACTION_FILL`] film inside a [`theme::ACTION_BORDER_W`] [`theme::ACTION_BORDER`]
+    /// idle a [`theme::action_fill()`] film inside a [`theme::ACTION_BORDER_W`] [`theme::action_border()`]
     /// ring under a white glyph, focused the accent [`theme::brand_fill`] under a
     /// [`theme::brand_ink`] glyph with no ring. `active` is a toggle that is ON (watched,
     /// favourite): its idle glyph is the accent instead ([`theme::brand_active_ink`]).
@@ -5860,9 +5860,9 @@ pub struct ControlPalette {
 impl Default for ControlPalette {
     fn default() -> Self {
         Self::ambient([
-            theme::SURFACE_APP[0],
-            theme::SURFACE_APP[1],
-            theme::SURFACE_APP[2],
+            theme::surface_app()[0],
+            theme::surface_app()[1],
+            theme::surface_app()[2],
         ])
     }
 }
@@ -5899,7 +5899,7 @@ impl ControlPalette {
         );
         let spent = theme::mix(
             focus_top,
-            theme::SURFACE_APP,
+            theme::surface_app(),
             1.0 - theme::CONTROL_SPENT_FOCUS_W,
         );
         Self {
@@ -5912,6 +5912,11 @@ impl ControlPalette {
 
     fn focus_face(self) -> ([f32; 4], [f32; 4]) {
         (self.focus_top, self.focus_body)
+    }
+    /// The idle face (theme-modes slice): what a test expects a control at rest to stand on.
+    #[cfg(test)]
+    pub(crate) fn idle_for_test(self) -> [f32; 4] {
+        self.idle
     }
 }
 
@@ -5981,7 +5986,7 @@ impl ControlGround {
     /// widget can never hand-pick the wrong one.
     fn idle_fill(self) -> [f32; 4] {
         match self {
-            ControlGround::Keyed => theme::CONTROL_IDLE_FILL,
+            ControlGround::Keyed => theme::control_idle_fill(),
             ControlGround::Unkeyed => theme::CONTROL_IDLE_FILL_UNKEYED,
         }
     }
@@ -6175,17 +6180,17 @@ impl ControlStyle {
             }
             ControlStyle::Keyline => flat(
                 theme::PILL_KEYLINE_BG,
-                theme::TEXT_HEADING,
+                theme::text_heading(),
                 theme::CONTROL_SPENT_FILL,
             ),
             ControlStyle::Danger if focused => {
-                flat(theme::DANGER, theme::TEXT_PRIMARY, theme::DANGER)
+                flat(theme::DANGER, theme::text_primary(), theme::DANGER)
             }
             ControlStyle::Danger => {
                 let idle = if ground == ControlGround::Keyed {
                     theme::mix(palette.idle, theme::DANGER, theme::DANGER_IDLE_TINT)
                 } else {
-                    theme::CONTROL_DANGER_IDLE_FILL
+                    theme::control_danger_idle_fill()
                 };
                 flat(idle, theme::CONTROL_DANGER_IDLE_INK, theme::DANGER)
             }
@@ -6193,7 +6198,7 @@ impl ControlStyle {
                 flat(theme::brand_fill(), theme::brand_ink(), theme::brand_fill_active())
             }
             ControlStyle::Action { active } => flat(
-                theme::ACTION_FILL,
+                theme::action_fill(),
                 if active { theme::brand_active_ink() } else { theme::CONTROL_IDLE_INK },
                 theme::brand_fill_active(),
             ),
@@ -6412,7 +6417,7 @@ impl Button {
             let rad = r.h * 0.5;
             p.rrect(r, rad, rad, face.top);
             if !self.focused {
-                p.rring(r, rad, theme::ACTION_BORDER_W, theme::ACTION_BORDER);
+                p.rring(r, rad, theme::ACTION_BORDER_W, theme::action_border());
             }
             return;
         }
@@ -6569,7 +6574,7 @@ pub(crate) enum BadgeStyle {
     /// The ring is its OWN colour because the design system makes it one: a table row's chip is
     /// `border: 2px solid (focused ? --accent-ink : --overlay-border)` with `color: ink`, i.e. the
     /// stroke is a keyline and only the label carries the row's ink. Both callers passed `col` for
-    /// both, so every chip off a focus pill outlined at full [`theme::TEXT_PRIMARY`] — nearly twice
+    /// both, so every chip off a focus pill outlined at full [`theme::text_primary()`] - nearly twice
     /// the ink the contract gives it, which is what made a FORCED/SDH tag read as loud as the track
     /// name beside it. [`theme::OVERLAY_BORDER`] is the value, and its own doc has said
     /// "outlined-badge / meta-badge border" the whole time it had no consumer.
@@ -6578,10 +6583,10 @@ pub(crate) enum BadgeStyle {
         border: [f32; 4],
         bg: [f32; 4],
     },
-    /// solid translucent fill ([`theme::BADGE_FILL`]), label in [`theme::TEXT_HEADING`] — the
+    /// solid translucent fill ([`theme::BADGE_FILL`]), label in [`theme::text_heading()`] - the
     /// About column's accessibility chips.
     Filled,
-    /// A CAPSULE that rides on ARTWORK: the idle-control pair ([`theme::CONTROL_IDLE_FILL`] face,
+    /// A CAPSULE that rides on ARTWORK: the idle-control pair ([`theme::control_idle_fill()`] face,
     /// [`theme::CONTROL_IDLE_INK`] ink) and fully rounded ends — the same surface
     /// [`watched_badge`]'s disc wears, so a chip and a disc laid over the same still read as one
     /// family. Deliberately NOT [`BadgeStyle::Filled`]: that chip's translucent light fill is
@@ -6764,11 +6769,11 @@ pub(crate) fn badge(
         }
         BadgeStyle::Filled => {
             p.rrect(r, 7.0, 7.0, theme::BADGE_FILL);
-            theme::TEXT_HEADING
+            theme::text_heading()
         }
         BadgeStyle::OverArt => {
             let rad = r.h * 0.5;
-            p.rrect(r, rad, rad, theme::CONTROL_IDLE_FILL);
+            p.rrect(r, rad, rad, theme::control_idle_fill());
             theme::CONTROL_IDLE_INK
         }
     };
@@ -6927,7 +6932,7 @@ pub(crate) fn rating_group(
                 bx,
                 ty,
                 theme::size::LABEL,
-                theme::TEXT_PRIMARY,
+                theme::text_primary(),
                 0,
                 1,
             );
@@ -7042,7 +7047,7 @@ impl LfPlate {
                     p.rect(r, rad, top, bot, 0.0);
                 }
                 p.rring(r, rad, self.border(), lf::TECH_PILL_BORDER);
-                theme::TEXT_PRIMARY
+                theme::text_primary()
             }
             LfPlate::Chip { focused: true } => {
                 p.rrect(r, rad, rad, theme::brand_fill());
@@ -7051,7 +7056,7 @@ impl LfPlate {
             LfPlate::Chip { focused: false } => {
                 p.rrect(r, rad, rad, lf::CHIP_FILL);
                 p.rring(r, rad, self.border(), lf::CHIP_BORDER);
-                theme::TEXT_PRIMARY
+                theme::text_primary()
             }
         };
         let ty = nj_gfx::text::text_vcenter_y(self.sz(), c_int::from(self.bold()), cy);

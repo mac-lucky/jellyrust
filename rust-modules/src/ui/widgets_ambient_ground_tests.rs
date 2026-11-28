@@ -30,9 +30,9 @@ fn hostile_sources() -> Vec<[f32; 3]> {
             theme::WASH_WARM[2],
         ],
         [
-            theme::TEXT_PRIMARY[0],
-            theme::TEXT_PRIMARY[1],
-            theme::TEXT_PRIMARY[2],
+            theme::text_primary()[0],
+            theme::text_primary()[1],
+            theme::text_primary()[2],
         ],
     ]
 }
@@ -40,7 +40,7 @@ fn hostile_sources() -> Vec<[f32; 3]> {
 /// **The legibility contract, executable.** Every corner of an artwork-keyed ground at
 /// [`AmbientWash::GROUND_W`] must clear 3:1 against [`theme::TEXT_TERTIARY`] — the dimmest ink
 /// the app puts on a ground (cast roles, unfocused episode summaries, the About column's labels,
-/// all at `size::CAPTION`) — and 7:1 against [`theme::TEXT_PRIMARY`]. This is the test that would
+/// all at `size::CAPTION`) - and 7:1 against [`theme::text_primary()`]. This is the test that would
 /// have caught the UNCAPPED version (a white corner lands tertiary at 1.98:1), and it is the one
 /// that fails the day someone raises `GROUND_W` or `GROUND_LUMA` past what a page can carry. It
 /// guards the person page and the detail page at once, because both go through `keyed`.
@@ -51,8 +51,8 @@ fn a_ground_never_outshines_the_fine_print_that_sits_on_it() {
         for (i, corner) in g.iter().enumerate() {
             let t = contrast(theme::TEXT_TERTIARY, *corner);
             assert!(t >= 3.0, "corner {i} of {src:?}: TEXT_TERTIARY at {t:.2}:1, under the 3:1 large-text floor");
-            let p = contrast(theme::TEXT_PRIMARY, *corner);
-            assert!(p >= 7.0, "corner {i} of {src:?}: TEXT_PRIMARY at {p:.2}:1");
+            let p = contrast(theme::text_primary(), *corner);
+            assert!(p >= 7.0, "corner {i} of {src:?}: text_primary() at {p:.2}:1");
         }
     }
 }
@@ -66,7 +66,7 @@ fn the_darkest_ground_is_the_page_black() {
     let floor = AmbientWash::keyed([[0.0; 3]; 4], [AmbientWash::GROUND_W; 4]);
     for corner in floor {
         for ch in 0..3 {
-            let want = theme::SURFACE_APP[ch] * (1.0 - AmbientWash::GROUND_W);
+            let want = theme::surface_app()[ch] * (1.0 - AmbientWash::GROUND_W);
             assert!(
                 (corner[ch] - want).abs() < 1e-6,
                 "the darkest ground is the surface scaled by 1-GROUND_W"
@@ -85,7 +85,7 @@ fn no_artwork_is_the_apps_own_ground() {
         let quad = [[src[0], src[1], src[2], 1.0]; 4];
         assert_eq!(
             AmbientWash::target(quad, [0.0; 4]),
-            [theme::SURFACE_APP; 4],
+            [theme::surface_app(); 4],
             "src {src:?}"
         );
     }
@@ -142,7 +142,7 @@ fn the_corners_keep_their_ring_order() {
     for i in 0..4 {
         assert_eq!(
             plain[i],
-            theme::mix(theme::SURFACE_APP, quad[i], w[i]),
+            theme::mix(theme::surface_app(), quad[i], w[i]),
             "target moved corner {i}"
         );
     }
@@ -155,9 +155,9 @@ fn the_corners_keep_their_ring_order() {
 #[test]
 fn a_wash_that_has_resolved_to_the_ground_is_flat() {
     const EPS: f32 = AmbientWash::FLAT_EPS;
-    let mut w = AmbientWash::flat(theme::SURFACE_APP);
+    let mut w = AmbientWash::flat(theme::surface_app());
     assert!(
-        w.is_flat(theme::SURFACE_APP, EPS),
+        w.is_flat(theme::surface_app(), EPS),
         "a wash mounted on the ground is already flat"
     );
 
@@ -166,15 +166,15 @@ fn a_wash_that_has_resolved_to_the_ground_is_flat() {
         w.step(away, AmbientWash::K, 1.0 / 60.0);
     }
     assert!(
-        !w.is_flat(theme::SURFACE_APP, EPS),
+        !w.is_flat(theme::surface_app(), EPS),
         "a wash on its way to a colour is not the ground"
     );
 
     for _ in 0..60 {
-        w.step([theme::SURFACE_APP; 4], AmbientWash::K, 1.0 / 60.0);
+        w.step([theme::surface_app(); 4], AmbientWash::K, 1.0 / 60.0);
     }
     assert!(
-        w.is_flat(theme::SURFACE_APP, EPS),
+        w.is_flat(theme::surface_app(), EPS),
         "a second of dissolve must land back on the ground"
     );
 }
@@ -261,7 +261,7 @@ fn a_ground_keyed_to_nothing_is_a_pass_the_screen_can_skip() {
     }
     assert!(!g.is_flat(), "a keyed ground is drawn");
     for _ in 0..60 {
-        g.key_target([theme::SURFACE_APP; 4], 1.0 / 60.0);
+        g.key_target([theme::surface_app(); 4], 1.0 / 60.0);
     }
     assert!(g.is_flat(), "a second of dissolve back to the surface is skippable again");
 }
@@ -309,7 +309,7 @@ fn the_ambient_wash_reports_the_colour_the_shader_puts_at_a_point() {
     let tr = [0.0, 1.0, 0.0];
     let br = [0.0, 0.0, 1.0];
     let bl = [1.0, 1.0, 0.0];
-    let mut w = AmbientWash::flat(theme::SURFACE_APP);
+    let mut w = AmbientWash::flat(theme::surface_app());
     w.jump([
         [tl[0], tl[1], tl[2], 1.0],
         [tr[0], tr[1], tr[2], 1.0],

@@ -290,7 +290,7 @@ fn the_danger_face_tints_when_idle_and_takes_the_whole_hue_when_focused() {
     // FOCUSED: the hue is the face, under primary ink — the same substitution `Accent` makes
     // with its near-white, so focus reads identically across the whole control family.
     assert_eq!(foc_fill, theme::DANGER);
-    assert_eq!(foc_ink, theme::TEXT_PRIMARY);
+    assert_eq!(foc_ink, theme::text_primary());
 
     // IDLE: the neutral plate with the hue leaned into it, and the label in the hue itself —
     // the action is NAMED before the remote reaches it.
@@ -408,7 +408,7 @@ fn the_unkeyed_idle_face_is_the_one_whose_polarity_cannot_flip() {
         let frame = i as f32 / 10.0;
         let ground = frame * (1.0 - ramp); // the frame, under the HUD's ramp
         let film = over(theme::CONTROL_IDLE_FILL_UNKEYED, ground);
-        let plate = over(theme::CONTROL_IDLE_FILL, ground);
+        let plate = over(theme::control_idle_fill(), ground);
         assert!(
             film > ground,
             "frame {frame}: the film has to be the lighter of the two on EVERY frame"
@@ -508,7 +508,7 @@ fn the_ground_reaches_the_standalone_pill_and_stops_at_a_segment() {
     };
     assert_eq!(
         pill(ControlGround::Keyed, false).0,
-        Some(theme::CONTROL_IDLE_FILL)
+        Some(theme::control_idle_fill())
     );
     assert_eq!(
         pill(ControlGround::Unkeyed, false).0,
@@ -612,7 +612,7 @@ fn a_selected_player_tab_keeps_a_quiet_face_until_it_owns_focus() {
     let pill = || TabPill::new(c"Chapters".as_ptr(), theme::size::BODY, Rect::new(0.0, 0.0, 200.0, 64.0))
         .ground(ControlGround::Unkeyed).selected(true);
     let selected = pill().face();
-    assert_eq!(selected, (Some(theme::TAB_PLATE_SELECTED), theme::TEXT_PRIMARY, 1.0));
+    assert_eq!(selected, (Some(theme::TAB_PLATE_SELECTED), theme::text_primary(), 1.0));
     assert_ne!(selected.0, Some(crate::ui::ACCENT));
     let focused = pill().focused(true).face();
     assert_eq!(focused, (Some(crate::ui::ACCENT), crate::ui::ACCENT_INK, 1.0));
@@ -629,8 +629,8 @@ fn the_action_face_is_litefins_and_ignores_the_ground() {
             let idle = ControlStyle::Action { active: false }.face(false, ground, palette);
             let on = ControlStyle::Action { active: true }.face(false, ground, palette);
             let focused = ControlStyle::Action { active: true }.face(true, ground, palette);
-            assert_eq!((idle.top, idle.body, idle.ink), (theme::ACTION_FILL, theme::ACTION_FILL, theme::CONTROL_IDLE_INK));
-            assert_eq!((on.top, on.ink), (theme::ACTION_FILL, theme::brand_active_ink()));
+            assert_eq!((idle.top, idle.body, idle.ink), (theme::action_fill(), theme::action_fill(), theme::CONTROL_IDLE_INK));
+            assert_eq!((on.top, on.ink), (theme::action_fill(), theme::brand_active_ink()));
             assert_eq!((focused.top, focused.body, focused.ink), (theme::brand_fill(), theme::brand_fill(), theme::brand_ink()));
         }
     }

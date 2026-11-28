@@ -901,15 +901,15 @@ impl JfLoginScreen {
 
     fn title_view<'t>(&self, title: &'t str) -> TextView<'t> {
         let align = if self.stage == Stage::QuickConnect { HAlign::Center } else { HAlign::Left };
-        TextView::new(title, TITLE_SZ, theme::TEXT_PRIMARY).bold().leading(TITLE_SZ as f32 * 1.15).h(align)
+        TextView::new(title, TITLE_SZ, theme::text_primary()).bold().leading(TITLE_SZ as f32 * 1.15).h(align)
     }
 
     fn copy_view<'t>(&self, copy: &'t str) -> TextView<'t> {
         if self.stage == Stage::QuickConnect {
             // Litefin's tertiary ink is legal here: this is the bare page
-            TextView::new(copy, QC_COPY_SZ, theme::TEXT_FAINT).leading(QC_COPY_SZ as f32 * 1.5).h(HAlign::Center)
+            TextView::new(copy, QC_COPY_SZ, theme::text_faint()).leading(QC_COPY_SZ as f32 * 1.5).h(HAlign::Center)
         } else {
-            TextView::new(copy, COPY_SZ, theme::TEXT_SECONDARY).leading(COPY_SZ as f32 * 1.45)
+            TextView::new(copy, COPY_SZ, theme::text_secondary()).leading(COPY_SZ as f32 * 1.45)
         }
     }
 
@@ -1139,7 +1139,7 @@ impl JfLoginScreen {
         } else {
             (buf.text().to_owned(), buf.text()[..buf.caret()].to_owned())
         };
-        let ink = if editing { theme::FIELD_EDITING_INK } else { theme::TEXT_PRIMARY };
+        let ink = if editing { theme::FIELD_EDITING_INK } else { theme::text_primary() };
         let mut caret_x = inner.x;
         if shown.is_empty() {
             if field == SERVER && !editing {
@@ -1199,7 +1199,7 @@ impl JfLoginScreen {
     fn draw_status(&self, p: Painter, rect: Rect, measure: &dyn Measure) {
         if self.stage == Stage::QuickConnect && self.waiting() && self.busy.is_none() {
             // Litefin's status line: quiet, centred, breathing while the server waits
-            TextView::new(msg::jellyfin_login_waiting(), QC_STATUS_SZ, theme::TEXT_FAINT)
+            TextView::new(msg::jellyfin_login_waiting(), QC_STATUS_SZ, theme::text_faint())
                 .h(HAlign::Center)
                 .max_lines(1)
                 .draw(p.alpha(self.pulse()), Rect::new(rect.x, rect.y + theme::space::SM, rect.w, rect.h));
@@ -1217,9 +1217,9 @@ impl JfLoginScreen {
             let row = Rect::new(x, rect.y, rect.w - (x - rect.x), rect.h);
             Spinner::leading(row.x, row.cy())
                 .phase(self.spin_ms as u32)
-                .tint(theme::TEXT_SECONDARY)
+                .tint(theme::text_secondary())
                 .draw(&Env::inert(), p);
-            Label::new(line.as_ptr(), STATUS_SZ, theme::TEXT_SECONDARY)
+            Label::new(line.as_ptr(), STATUS_SZ, theme::text_secondary())
                 .v(VAlign::Middle)
                 .draw(p, Rect::new(row.x + gutter, row.y, row.w - gutter, row.h));
         } else if let Some(error) = &self.error {
@@ -1231,7 +1231,7 @@ impl JfLoginScreen {
             let mx = rect.x + pad;
             let tx = mx + mark + pad;
             let tw = rect.x + rect.w - pad - tx;
-            let view = TextView::new(error, STATUS_SZ, theme::TEXT_PRIMARY)
+            let view = TextView::new(error, STATUS_SZ, theme::text_primary())
                 .with_measure(measure)
                 .max_lines(2);
             let th = view.measure_h(tw);
@@ -1262,7 +1262,7 @@ impl JfLoginScreen {
         crate::ui::widgets::avatar_disc(p, disc, &person.name, &person.id, false, theme::size::HEADLINE);
         let tx = disc.x + disc.w + theme::space::MD;
         let tw = (change_x - theme::space::MD - tx).max(0.0);
-        TextView::new(&person.name, theme::size::lf::S26, theme::TEXT_PRIMARY)
+        TextView::new(&person.name, theme::size::lf::S26, theme::text_primary())
             .bold()
             .max_lines(1)
             .draw(p, Rect::new(tx, rect.y + 2.0, tw, rect.h * 0.5));
@@ -1294,17 +1294,17 @@ impl JfLoginScreen {
 
     /// The server card: the server's mark, its name and its address, *Change server* beside them.
     fn draw_card(&self, p: Painter, rect: Rect, change_x: f32) {
-        let disc = Self::disc(p, rect.x + CARD_DISC * 0.5, rect.cy(), CARD_DISC, theme::settings_lf::LOGIN_FILL);
+        let disc = Self::disc(p, rect.x + CARD_DISC * 0.5, rect.cy(), CARD_DISC, theme::settings_lf::login_fill());
         let mark = CARD_DISC * 0.5;
         crate::ui::icons::draw(
             p,
             crate::ui::icons::Icon::Server,
             Rect::new(disc.cx() - mark * 0.5, disc.cy() - mark * 0.5, mark, mark),
-            theme::TEXT_PRIMARY,
+            theme::text_primary(),
         );
         let tx = disc.x + disc.w + theme::space::MD;
         let tw = (change_x - theme::space::MD - tx).max(0.0);
-        TextView::new(&self.server_name, theme::size::lf::S26, theme::TEXT_PRIMARY)
+        TextView::new(&self.server_name, theme::size::lf::S26, theme::text_primary())
             .bold()
             .max_lines(1)
             .draw(p, Rect::new(tx, rect.y + 2.0, tw, rect.h * 0.5));
@@ -1336,9 +1336,9 @@ impl JfLoginScreen {
             (crate::ui::icons::Icon::Info, msg::jellyfin_login_consent_settings()),
         ];
         for (&rect, (icon, text)) in rects.iter().zip(lines) {
-            crate::ui::icons::draw(p, icon, Rect::new(rect.x, rect.y + 4.0, BULLET_MARK, BULLET_MARK), theme::TEXT_SECONDARY);
+            crate::ui::icons::draw(p, icon, Rect::new(rect.x, rect.y + 4.0, BULLET_MARK, BULLET_MARK), theme::text_secondary());
             let tx = rect.x + BULLET_MARK + theme::space::MD;
-            TextView::new(text, COPY_SZ, theme::TEXT_READING)
+            TextView::new(text, COPY_SZ, theme::text_reading())
                 .with_measure(measure)
                 .max_lines(2)
                 .draw(p, Rect::new(tx, rect.y, rect.w - (tx - rect.x), rect.h));
@@ -1360,9 +1360,9 @@ impl JfLoginScreen {
             p,
             crate::ui::icons::Icon::Server,
             Rect::new(x, rect.cy() - mark * 0.5, mark, mark),
-            theme::TEXT_FAINT,
+            theme::text_faint(),
         );
-        TextView::new(&line, sz, theme::TEXT_FAINT)
+        TextView::new(&line, sz, theme::text_faint())
             .max_lines(1)
             .draw(p, Rect::new(x + mark + gap, rect.cy() - measure.cap_h(sz) * 0.5, tw + 1.0, rect.h));
     }
@@ -1374,7 +1374,7 @@ impl JfLoginScreen {
         let r = login_popped(rect, LoginKind::Secondary, focus);
         draw_login_face(p, r, LoginKind::Secondary, focused);
         let ink = LoginKind::Secondary.ink(focused);
-        let disc = Self::disc(p, r.x + theme::space::MD + RECENT_DISC * 0.5, r.cy(), RECENT_DISC, theme::CARD_BG_HOVER);
+        let disc = Self::disc(p, r.x + theme::space::MD + RECENT_DISC * 0.5, r.cy(), RECENT_DISC, theme::card_bg_hover());
         let mark = RECENT_DISC * 0.5;
         crate::ui::icons::draw(
             p,
@@ -1403,14 +1403,14 @@ impl JfLoginScreen {
     /// centre ("or").
     fn draw_rule(p: Painter, rect: Rect, word: Option<&CStr>, measure: &dyn Measure) {
         match word {
-            None => p.rrect(Rect::new(rect.x, rect.y, rect.w, 1.0), 0.0, 0.0, theme::HAIRLINE),
+            None => p.rrect(Rect::new(rect.x, rect.y, rect.w, 1.0), 0.0, 0.0, theme::hairline()),
             Some(word) => {
                 let ww = measure.width(word, LABEL_SZ, false);
                 let gap = theme::space::MD;
                 let side = ((rect.w - ww) * 0.5 - gap).max(0.0);
                 let y = rect.cy();
-                p.rrect(Rect::new(rect.x, y, side, 1.0), 0.0, 0.0, theme::HAIRLINE);
-                p.rrect(Rect::new(rect.x + rect.w - side, y, side, 1.0), 0.0, 0.0, theme::HAIRLINE);
+                p.rrect(Rect::new(rect.x, y, side, 1.0), 0.0, 0.0, theme::hairline());
+                p.rrect(Rect::new(rect.x + rect.w - side, y, side, 1.0), 0.0, 0.0, theme::hairline());
                 Label::new(word.as_ptr(), LABEL_SZ, theme::TEXT_TERTIARY)
                     .h(HAlign::Center)
                     .v(VAlign::Middle)
@@ -1647,7 +1647,7 @@ impl<H: AppLike> Screen<H> for JfLoginScreen {
         use crate::ui::widgets::{draw_login_button, pop_progress, LoginKind, LOGIN_AVATAR_POP};
         let p = f.painter;
         // Litefin's sign-in stands on the flat black page (`docs/litefin-look.md` 2.1, 8)
-        Painter::root().rect(Rect::FULL, 0.0, theme::SURFACE_APP, theme::SURFACE_APP, 0.0);
+        Painter::root().rect(Rect::FULL, 0.0, theme::surface_app(), theme::surface_app(), 0.0);
         crate::ui::widgets::draw_login_brand(p, f.measure);
 
         let form = self.form(f.measure);
@@ -1665,7 +1665,7 @@ impl<H: AppLike> Screen<H> for JfLoginScreen {
         }
         self.draw_bullets(p, &form.bullets, f.measure);
         for &(field, rect) in &form.labels {
-            Label::new(field_label(field).as_ptr(), LABEL_SZ, theme::TEXT_SECONDARY)
+            Label::new(field_label(field).as_ptr(), LABEL_SZ, theme::text_secondary())
                 .bold()
                 .v(VAlign::Middle)
                 .draw(p, rect);
@@ -1675,7 +1675,7 @@ impl<H: AppLike> Screen<H> for JfLoginScreen {
             self.draw_field(p, field, rect, focused, if focused { 1.0 } else { 0.0 }, f.measure);
         }
         if let Some(rect) = form.hint {
-            TextView::new(msg::jellyfin_login_port_hint(), LABEL_SZ, theme::TEXT_FAINT)
+            TextView::new(msg::jellyfin_login_port_hint(), LABEL_SZ, theme::text_faint())
                 .max_lines(1)
                 .draw(p, Rect::new(rect.x, rect.y + 2.0, rect.w, rect.h));
         }

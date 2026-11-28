@@ -128,7 +128,7 @@ impl RailPart {
                 (theme::size::lf::S22, theme::brand_ink())
             } else if current == Some(index) {
                 (theme::size::lf::S22, theme::brand_active_ink())
-            } else { (theme::size::lf::S18, theme::TEXT_SECONDARY) };
+            } else { (theme::size::lf::S18, theme::text_secondary()) };
             crate::ui::label::Label::new(label.as_ptr(), size, ink).bold()
                 .h(crate::ui::label::HAlign::Center).draw(p, slot);
         }

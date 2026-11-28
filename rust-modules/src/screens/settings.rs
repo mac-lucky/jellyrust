@@ -883,7 +883,7 @@ impl<H: DirectoryLike> Screen<H> for RouteSurface {
                 root.rect(Rect::FULL, 0.0, dim, dim, 0.0);
                 // Litefin's Settings is a page on the flat #000000 ground (`docs/litefin-look.md`
                 // 2.1, 9): no wash keyed off the host
-                root.alpha(a).rect(Rect::FULL, 0.0, theme::SURFACE_APP, theme::SURFACE_APP, 0.0);
+                root.alpha(a).rect(Rect::FULL, 0.0, theme::surface_app(), theme::surface_app(), 0.0);
             }
         }
         self.ground_ready = a >= 0.995;
@@ -2056,6 +2056,11 @@ mod composed_tests;
 #[cfg(test)]
 #[path = "settings_nav_structure_tests.rs"]
 mod nav_structure_tests;
+
+// theme-modes slice
+#[cfg(test)]
+#[path = "settings_theme_modes_tests.rs"]
+mod theme_modes_tests;
 
 // The picker persists an installation preference, while the immutable LocaleContext continues
 // to render the current session. Choosing a language never remounts a screen or resets playback.

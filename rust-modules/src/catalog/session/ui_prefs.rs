@@ -422,6 +422,19 @@ pub(crate) struct UiPrefs {
     #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
     pub(crate) audio_fallbacks: [String; 3],
     // ---- end playback-features slice
+    // ---- theme-modes slice: Settings > Display's Theme Mode, Lighter Background and Override
+    // Theme Color (`docs/litefin-settings.md` 1), each defaulting to what every build before it drew.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) theme_mode: ThemeMode,
+    /// Lighter Background (`litefin:lighterBackground`): the page swapped with its alternate shade
+    /// in the modes that offer it.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) lighter_background: bool,
+    /// Override Theme Color (`litefin:signatureAccent`): the mode's signature colour in place of
+    /// the Theme color, in the modes that have one.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) signature_accent: bool,
+    // ---- end theme-modes slice
     #[serde(flatten)]
     pub(crate) extensions: BTreeMap<String, Value>,
 }
@@ -1320,6 +1333,36 @@ impl UiPrefs {
     }
 }
 // ---- end theme-accent slice
+
+// ---- theme-modes slice
+/// Theme Mode as Litefin stores it (`litefin:themeMode`): its dark modes, in its picker's order
+/// ([`ThemeMode::LADDER`]), then its light modes. Those are a later slice: a stored one is kept as
+/// stored, so a build that draws them gets the pick back, but it is drawn as Black and the picker
+/// does not offer it.
+#[derive(Serialize, Deserialize, Default, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum ThemeMode {
+    #[default]
+    Black,
+    Ambient,
+    Ember,
+    Sunset,
+    Nocturne,
+    Abyss,
+    Cyberpunk,
+    Tinted,
+    ClassicDark,
+    TintedLight,
+    Frost,
+    Paper,
+    ClassicLight,
+}
+
+impl ThemeMode {
+    pub(crate) const LADDER: [Self; 9] = [Self::Black, Self::Ambient, Self::Ember, Self::Sunset, Self::Nocturne, Self::Abyss,
+        Self::Cyberpunk, Self::Tinted, Self::ClassicDark];
+}
+// ---- end theme-modes slice
 
 // osd-look slice: its option types live beside this file (after `ladder!`, which they use)
 mod osd_look;

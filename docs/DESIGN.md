@@ -22,7 +22,7 @@ that number is a couch measurement rather than a taste call.
 
 From `ui/CLAUDE.md` rule 1, enforced in `rust-modules/src/ui/theme.rs`:
 
-- A **role** says what a colour is for: `theme::TEXT_PRIMARY`, `theme::CONTROL_IDLE_FILL`,
+- A **role** says what a colour is for: `theme::text_primary()`, `theme::control_idle_fill()`,
   `theme::scrim(a)`. Roles are what call sites use.
 - A **primitive** is a stop on the palette, private to `theme.rs`, added as an exact 8-bit code via
   `rgb8` and only when the palette genuinely has no such shade.

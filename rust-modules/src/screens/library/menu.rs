@@ -20,8 +20,6 @@ use crate::ui::table::MENU_MAX_W;
 use crate::ui::Rect;
 use std::borrow::Cow;
 
-// The compact Library menu's existing corner geometry.
-const PANEL_RADIUS: f32 = 20.0;
 
 pub(crate) const SHAPE: [&str; 2] = [
     "LibraryMenu{arg:LibraryMenuArg,kind:u32,desired_unwatched:Option<bool>,identities:[str],dependencies:[u8],rows:[{key:u32,table_index:i32}],table:TableViewMotion}",
@@ -518,7 +516,7 @@ impl<H: LibraryLike> Screen<H> for LibraryMenu {
         let field = f.underlay;
         let frame = self.frame(measure);
         crate::ui::profile::phase("lb.menu", || {
-            crate::ui::widgets::panel_ground(p, frame, PANEL_RADIUS, field);
+            crate::ui::widgets::panel_ground(p, frame, crate::ui::theme::radius::menu(), field);
             self.form.table.draw(p, frame, measure);
         });
         for index in 0..self.form.table.n_rows() as usize {

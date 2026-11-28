@@ -7,7 +7,7 @@
 //!
 //! OK on a swatch writes it through the row's `PreferenceCmd::Ui` and pops on the durable receipt,
 //! exactly as the shared list does (OK on the current one pops without a write); the app wears
-//! the new accent from the next frame (`theme::publish`). Litefin's modal also has a Cancel
+//! the new accent from the next frame (`theme::publish_themed`). Litefin's modal also has a Cancel
 //! button: here BACK is that, and the crumb says where it goes, as on every Settings page; LEFT
 //! off the first column is BACK too (the family's crumb rule, `ui::table_screen`).
 //!
@@ -125,7 +125,7 @@ impl SwatchPage {
         p.rrect(dot, dot.w * 0.5, dot.w * 0.5, theme::swatch(SWATCHES[selected.min(SWATCHES.len() - 1)]));
         p.rring(dot, dot.w * 0.5, 2.0, sw::PREVIEW_DOT_RIM);
         let text = CString::new(name).unwrap_or_default();
-        Label::new(text.as_ptr(), PREVIEW_SZ, theme::TEXT_PRIMARY)
+        Label::new(text.as_ptr(), PREVIEW_SZ, theme::text_primary())
             .draw(p, Rect::new(dot.x + dot.w + sw::PREVIEW_DOT_GAP, pill.y, text_w, pill.h));
         let focused = f.cx.focus.current.filter(|k| k.entry == self.entry).map(|k| k.elem as usize);
         for (i, &code) in SWATCHES.iter().enumerate() {

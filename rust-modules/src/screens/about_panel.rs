@@ -309,7 +309,7 @@ impl AboutPanelScreen {
             synopsis: 0.0,
             tagline: if tagline.is_empty() { 0.0 } else { FINE_LEAD },
         };
-        let syn = TextView::new(summary, theme::size::BODY, theme::TEXT_READING)
+        let syn = TextView::new(summary, theme::size::BODY, theme::text_reading())
             .h(theme::alert::TEXT_ALIGN)
             .leading(SYN_LEAD)
             .max_lines(syn_lines(b));
@@ -322,7 +322,7 @@ impl AboutPanelScreen {
         let r = panel_rect(s.h);
 
         // ---- ground ----
-        crate::ui::widgets::panel_ground(p, r, theme::ALERT_PANEL_RAD, field);
+        crate::ui::widgets::panel_ground(p, r, theme::radius::alert(), field);
 
         // ---- content ----
         let cx = r.x + PAD;

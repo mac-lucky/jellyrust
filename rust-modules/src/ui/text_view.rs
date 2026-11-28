@@ -258,7 +258,7 @@ impl<'a> TextView<'a> {
     /// it (opaque at `y0`, 0 by `y1`). Either may be `None`.
     ///
     /// **This replaced `widgets::edge_feather`, and the reason is what that widget got wrong**: it
-    /// painted an OPAQUE `SURFACE_PANEL`-tinted gradient over the glass panel at the viewport's
+    /// painted an OPAQUE `surface_panel()`-tinted gradient over the glass panel at the viewport's
     /// edge, which is a legible trick over an opaque sheet but reads as a distinct GREY BAND over a
     /// frosted one — the fade is supposed to be the TEXT disappearing, not a patch of different
     /// background. `draw` decides PER LINE whether it actually intersects a band (only those pay
@@ -510,10 +510,10 @@ impl<'a> TextView<'a> {
     }
 
     /// Draw the [`more_mark`] pinned right on the last line of this block, drawn at `x`/`top` in a
-    /// `w`-wide column to `drawn_h`: `TEXT_SECONDARY` while `marked` (the block holds a pressed
+    /// `w`-wide column to `drawn_h`: `text_secondary()` while `marked` (the block holds a pressed
     /// focus), `TEXT_TERTIARY` otherwise. The pair to [`fade_for_more`](Self::fade_for_more).
     pub(crate) fn draw_more(&self, p: Painter, x: f32, top: f32, w: f32, drawn_h: f32, marked: bool) {
-        let ink = if marked { crate::ui::theme::TEXT_SECONDARY } else { crate::ui::theme::TEXT_TERTIARY };
+        let ink = if marked { crate::ui::theme::text_secondary() } else { crate::ui::theme::TEXT_TERTIARY };
         Label::new(more_mark().as_ptr(), self.sz, ink).bold().h(HAlign::Right).v(VAlign::CapTop)
             .draw(p, Rect::new(x, self.last_line_cap_y(top, drawn_h), w, 0.0));
     }
@@ -697,7 +697,7 @@ mod tests {
         }
         let _guard = ForbidLive::enter();
         let word = "Фільмаграфія";
-        let view = TextView::new(word, theme::size::HERO, theme::TEXT_PRIMARY)
+        let view = TextView::new(word, theme::size::HERO, theme::text_primary())
             .with_measure(&Measure).break_long_words();
         let full = view.wrap(50.0);
         assert!(!full.truncated);
@@ -707,7 +707,7 @@ mod tests {
         let shortened = view.max_lines(2).wrap(50.0);
         assert!(shortened.truncated, "a real line limit must still report hidden text");
         assert_eq!(shortened.lines.len(), 2);
-        let prose = TextView::new("A Фільмаграфія Z", theme::size::BODY, theme::TEXT_PRIMARY)
+        let prose = TextView::new(&format!("A {word} Z"), theme::size::BODY, theme::text_primary())
             .with_measure(&Measure).break_long_words().wrap(50.0);
         assert_eq!(prose.lines.iter().map(|s| s.to_str().unwrap()).collect::<Vec<_>>(),
             ["A", "Фільм", "аграф", "ія Z"]);
@@ -753,8 +753,8 @@ mod tests {
         }
         let samples = ["one two three four five six seven eight nine", "abcdefghijklmnopqrstuvw", "éclair 漢字 first second third"];
         for text in samples {
-            let build = || TextView::new(text, theme::size::BODY, theme::TEXT_PRIMARY)
-                .leading(34.0).max_lines(2).lead_quiet("Prefix", theme::TEXT_SECONDARY);
+            let build = || TextView::new(text, theme::size::BODY, theme::text_primary())
+                .leading(34.0).max_lines(2).lead_quiet("Prefix", theme::text_secondary());
             let live = build().wrap(180.0);
             let _forbid = ForbidLive::enter();
             let measured = build().with_measure(&Fallback);
@@ -795,7 +795,7 @@ mod tests {
         // A text no other test wraps, so the process memo cannot already hold it.
         let text = "zq-live-memo alpha beta gamma delta epsilon zeta eta theta iota";
         let frame = || {
-            TextView::new(text, theme::size::BODY, theme::TEXT_PRIMARY)
+            TextView::new(text, theme::size::BODY, theme::text_primary())
                 .max_lines(2)
                 .with_measure(&font)
                 .wrap(211.0)
@@ -827,7 +827,7 @@ mod tests {
         for live in [false, true] {
             let font = Counting(Cell::new(0), live);
             let view = || TextView::new("zq-width-memo alpha beta gamma delta epsilon",
-                theme::size::BODY, theme::TEXT_PRIMARY).max_lines(2).with_measure(&font);
+                theme::size::BODY, theme::text_primary()).max_lines(2).with_measure(&font);
             let first = view();
             let wrapped = first.wrap(211.0);
             let expected = wrapped.lines.last().unwrap().as_bytes().len() as f32
@@ -845,7 +845,7 @@ mod tests {
     #[test]
     fn a_forbidden_live_wrap_traps_even_a_warm_global_memo() {
         let _serial = nj_base::testlock::serial();
-        let view = || TextView::new("warm live wrap", theme::size::BODY, theme::TEXT_PRIMARY);
+        let view = || TextView::new("warm live wrap", theme::size::BODY, theme::text_primary());
         view().measure_h(200.0);
         let _forbid = ForbidLive::enter();
         assert!(std::panic::catch_unwind(|| view().measure_h(200.0)).is_err());
@@ -882,8 +882,8 @@ mod tests {
     /// came last is the one that survives, in both orders.
     #[test]
     fn the_two_truncation_affordances_cannot_be_stacked() {
-        let faded = TextView::new("x", theme::size::BODY, theme::TEXT_PRIMARY)
-            .trailing("MORE", theme::TEXT_PRIMARY)
+        let faded = TextView::new("x", theme::size::BODY, theme::text_primary())
+            .trailing("MORE", theme::text_primary())
             .fade_last(120.0);
         assert!(
             faded.trailing.is_none(),
@@ -891,9 +891,9 @@ mod tests {
         );
         assert_eq!(faded.fade_last, 120.0);
 
-        let inline = TextView::new("x", theme::size::BODY, theme::TEXT_PRIMARY)
+        let inline = TextView::new("x", theme::size::BODY, theme::text_primary())
             .fade_last(120.0)
-            .trailing("MORE", theme::TEXT_PRIMARY);
+            .trailing("MORE", theme::text_primary());
         assert!(inline.trailing.is_some());
         assert_eq!(
             inline.fade_last, 0.0,
@@ -917,13 +917,13 @@ mod tests {
         let close = |a: f32, b: f32| (a - b).abs() < 0.1;
         for lines in 1..=5 {
             let n = lines as f32;
-            let led = TextView::new("x", theme::size::BODY, theme::TEXT_PRIMARY).leading(40.0);
+            let led = TextView::new("x", theme::size::BODY, theme::text_primary()).leading(40.0);
             let (got, want) = (led.last_line_cap_y(top, n * 40.0), top + (n - 1.0) * 40.0);
             assert!(
                 close(got, want),
                 "explicit leading: {lines} line(s) put the mark at {got}, not {want}"
             );
-            let derived = TextView::new("x", theme::size::BODY, theme::TEXT_PRIMARY);
+            let derived = TextView::new("x", theme::size::BODY, theme::text_primary());
             let lh = theme::size::BODY as f32 * 1.32;
             let (got, want) = (derived.last_line_cap_y(top, n * lh), top + (n - 1.0) * lh);
             assert!(
@@ -937,7 +937,7 @@ mod tests {
     /// About card, the one tuning this number ever had, must still come out to the pixel it did.
     #[test]
     fn the_fade_band_is_ink_relative_and_reproduces_the_about_card() {
-        let band = |sz| TextView::new("x", sz, theme::TEXT_PRIMARY).fade_band();
+        let band = |sz| TextView::new("x", sz, theme::text_primary()).fade_band();
         assert_eq!(
             band(theme::size::CAPTION),
             150.0,

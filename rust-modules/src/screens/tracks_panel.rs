@@ -831,7 +831,7 @@ fn pair(f: &mut Flow, pr: &Pair, x: f32, w: f32) {
         VALUE_H,
         theme::size::LABEL,
         true,
-        theme::TEXT_HEADING,
+        theme::text_heading(),
         theme::alert::TEXT_ALIGN,
     );
 }
@@ -852,7 +852,7 @@ fn track_line(f: &mut Flow, row: &TrackRow, x: f32, w: f32) {
             if let Ok(cs) = CString::new(nj_gfx::text::elide_by(&row.name, nw, false, |t| {
                 f.tm.width_str(t, theme::size::LABEL, true)
             })) {
-                Label::new(cs.as_ptr(), theme::size::LABEL, theme::TEXT_HEADING)
+                Label::new(cs.as_ptr(), theme::size::LABEL, theme::text_heading())
                     .bold()
                     .v(VAlign::CapTop)
                     .draw(pa, Rect::new(x, f.y, nw, VALUE_H));
@@ -990,7 +990,7 @@ impl TracksPanelScreen {
         let r = panel_rect();
         let slide = RISE * (1.0 - appear);
         let p = Painter::root().alpha(appear).translate(0.0, slide);
-        crate::ui::widgets::panel_ground(p, r, theme::ALERT_PANEL_RAD, field);
+        crate::ui::widgets::panel_ground(p, r, theme::radius::alert(), field);
 
         // ---- header ------------------------------------------------------------------------------
         let cx = r.x + PAD;
@@ -1005,7 +1005,7 @@ impl TracksPanelScreen {
         if let Ok(cs) = CString::new(nj_gfx::text::elide_by(&d.title, cw, false, |t| {
             measure.width_str(t, theme::size::TITLE, true)
         })) {
-            Label::new(cs.as_ptr(), theme::size::TITLE, theme::TEXT_PRIMARY).h(theme::alert::TEXT_ALIGN)
+            Label::new(cs.as_ptr(), theme::size::TITLE, theme::text_primary()).h(theme::alert::TEXT_ALIGN)
                 .bold()
                 .v(VAlign::CapTop)
                 .draw(p, Rect::new(cx, y, cw, TITLE_H));
@@ -1289,7 +1289,7 @@ impl<H: crate::screens::registry::AppLike + crate::screens::registry::MetadataLi
 }
 
 /// The panel's one-pixel divider — `widgets::hairline`, which carries the rule this file wrote
-/// down (a `theme::HAIRLINE` rect, never a 1px `rrect`) and now enforces for the whole family.
+/// down (a `theme::hairline()` rect, never a 1px `rrect`) and now enforces for the whole family.
 fn rule(p: Painter, x: f32, y: f32, w: f32) {
     widgets::hairline(p, x, y, w);
 }

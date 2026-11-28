@@ -3,10 +3,12 @@
 Mapped 2026-11-20 at upstream 116bff91 (read-only survey). Line numbers drift; symbols do not.
 
 Superseded since by the theme/telemetry/Polish lanes (trust these over the sections below):
-- Ground is #000000. Litefin's accent is NEW roles in theme.rs (brand_*, focus_ring 3px,
+- Ground is #000000 in Black (OLED), the default Theme Mode; the other dark modes are
+  `theme::Ground`, read through functions (surface_app(), text_primary(), ...). Litefin's accent
+  is NEW roles in theme.rs (brand_*, focus_ring 3px,
   focus_border, selected_*, resume_fill, the accent roles of `theme::sidebar` and `theme::osd`),
   FUNCTIONS of the viewer's Theme color over `theme::palette()` (#6b6ede by default), beside the
-  constant CARD_BG and TEXT_FAINT; ACCENT stays the white control focus fill on purpose.
+  ground roles card_bg() and text_faint(); ACCENT stays the white control focus fill on purpose.
   radius::{base(), lg()} and card_ring_rad() (9: image clip inside a 3px ring; ring outer
   corner 12) follow Rounded corners.
   `consts::CONTENT_LEFT` (100, the rail width) is the content left edge; MARGIN_X is unchanged.

@@ -8,6 +8,10 @@ use nj_machine::machine::{
 };
 use crate::ui::screen::{ScreenArg, ScreenEvent};
 
+// theme-modes slice: Home on another Theme Mode's ground
+#[path = "theme_modes_tests.rs"]
+mod theme_modes_tests;
+
 /// How many rows the layout sweeps cover: past the data layer's own cap, which is not Home's.
 const SWEEP_ROWS: usize = 40;
 
@@ -832,7 +836,7 @@ fn each_heading_run_carries_its_own_size_weight_and_ink() {
     );
     assert_eq!(
         runs[0].ink,
-        theme::TEXT_HEADING,
+        theme::text_heading(),
         "…in the shared section-heading ink"
     );
     assert_eq!(runs[1].text, "\u{b7}");

@@ -153,8 +153,6 @@ impl Action {
     }
 }
 
-/// The pinned ~20px corner radius.
-const PANEL_RAD: f32 = 20.0;
 /// Air between the focused card's drawn edge and the panel — one `space` rung, like every other gap.
 const CARD_GAP: f32 = theme::space::MD;
 /// Keep-out from the screen edges, so a shelf near the bottom still gets a fully-visible panel.
@@ -725,7 +723,7 @@ impl<H: AppLike + crate::screens::registry::MetadataLike> Screen<H> for ItemMenu
     fn draw(&mut self, f: &mut DrawFrame<'_, '_, H>) {
         let p = f.painter.alpha(f.page_alpha);
         let r = self.frame(f.measure);
-        crate::ui::widgets::panel_ground(p, r, PANEL_RAD, f.underlay);
+        crate::ui::widgets::panel_ground(p, r, theme::radius::menu(), f.underlay);
         self.form.table.draw(p, r, f.measure);
         for elem in self.focusable().collect::<Vec<_>>() {
             if let Some(placed) = <Self as Focusable<H>>::place(self, &elem, f.cx, At::Drawn) {

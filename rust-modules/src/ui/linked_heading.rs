@@ -222,7 +222,7 @@ impl<'a> LinkedHeading<'a> {
                 if focused {
                     ACCENT
                 } else {
-                    theme::CONTROL_IDLE_FILL
+                    theme::control_idle_fill()
                 },
                 focused,
                 ControlGround::Keyed,
@@ -244,7 +244,7 @@ impl<'a> LinkedHeading<'a> {
                     if focused {
                         ACCENT_INK
                     } else {
-                        theme::TEXT_PRIMARY
+                        theme::text_primary()
                     },
                 );
                 if !self.count.is_empty() {
@@ -315,7 +315,7 @@ impl<'a> LinkedHeading<'a> {
             ),
             match (self.presentation, focused) {
                 (_, true) => ACCENT_INK,
-                (Presentation::Entry, false) => theme::TEXT_PRIMARY,
+                (Presentation::Entry, false) => theme::text_primary(),
                 (Presentation::Heading, false) => theme::TEXT_TERTIARY,
             },
         );

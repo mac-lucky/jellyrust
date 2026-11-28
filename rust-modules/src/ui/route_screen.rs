@@ -275,14 +275,14 @@ impl RouteGround {
     /// line; laying this colour over the cut at a falling alpha dissolves it instead. The constant
     /// a caller would otherwise guess cannot work here — the ground is keyed to the host page's
     /// artwork, so it is a different colour on every person's page. Before the first latch this is
-    /// `theme::SURFACE_APP` everywhere, the same flat answer an unlatched field's own [`Role::Ground`]
+    /// `theme::surface_app()` everywhere, the same flat answer an unlatched field's own [`Role::Ground`]
     /// draw falls back to — [`UnderlayField::sample`] has no such guard of its own (an unlatched
     /// field's cells are zero, not the surface), so it belongs here rather than being forwarded raw.
     pub(crate) fn sample(&self, x: f32, y: f32) -> [f32; 3] {
         if self.field.is_latched() {
             self.field.sample(x, y)
         } else {
-            SURFACE_APP_RGB
+            surface_app_rgb()
         }
     }
 
@@ -290,7 +290,7 @@ impl RouteGround {
         ControlPalette::ambient(if self.field.is_latched() {
             self.field.key()
         } else {
-            SURFACE_APP_RGB
+            surface_app_rgb()
         })
     }
 
@@ -299,11 +299,10 @@ impl RouteGround {
     }
 }
 
-const SURFACE_APP_RGB: [f32; 3] = [
-    theme::SURFACE_APP[0],
-    theme::SURFACE_APP[1],
-    theme::SURFACE_APP[2],
-];
+fn surface_app_rgb() -> [f32; 3] {
+    let [r, g, b, _] = theme::surface_app();
+    [r, g, b]
+}
 
 /// The one nested-route transition of the Settings family: the surface's page push
 /// (`screens::settings::RouteSurface`) drives this for every Settings drill-down, the preference
@@ -1038,7 +1037,7 @@ impl RouteLayout {
     /// **A Panel's subtitle, as [`Self::draw_narrative`] draws it** — for the tests that grade
     /// whether a page's copy fits its [`panel::SUB_LINES`] (`truncates` at the header's width).
     pub(crate) fn panel_subtitle(copy: &str) -> TextView<'_> {
-        TextView::new(copy, panel::SUB_SZ, theme::TEXT_SECONDARY)
+        TextView::new(copy, panel::SUB_SZ, theme::text_secondary())
             .leading(panel::SUB_LEADING)
             .max_lines(panel::SUB_LINES)
     }
@@ -1049,23 +1048,23 @@ impl RouteLayout {
             self.draw_crumb(p, self.narrative.y, back_to, measure);
         }
         let top = self.narrative_top(true);
-        TextView::new(title, panel::TITLE_SZ, theme::TEXT_PRIMARY)
+        TextView::new(title, panel::TITLE_SZ, theme::text_primary())
             .max_lines(1)
             .leading(panel::TITLE_H)
             .draw(p, Rect::new(self.narrative.x, top, self.narrative.w, panel::TITLE_H));
         let sub = self.narrative_copy_frame(true, title, self.action.y, measure);
         Self::panel_subtitle(copy).draw(p, sub);
         let rule_y = sub.y + sub.h + panel::RULE_GAP;
-        p.rect(Rect::new(self.narrative.x, rule_y, self.narrative.w, panel::RULE_W), 0.0, theme::HAIRLINE, theme::HAIRLINE, 0.0);
+        p.rect(Rect::new(self.narrative.x, rule_y, self.narrative.w, panel::RULE_W), 0.0, theme::hairline(), theme::hairline(), 0.0);
     }
 
     /// **The category list's ground** ([`RouteKind::Panel`]): Litefin's `#000000` panel between two
     /// 1px divider lines (9 Left category list).
     pub(crate) fn draw_menu_ground(self, p: Painter) {
         let m = self.menu;
-        p.rect(m, 0.0, theme::SURFACE_APP, theme::SURFACE_APP, 0.0);
+        p.rect(m, 0.0, theme::surface_app(), theme::surface_app(), 0.0);
         for x in [m.x, m.x + m.w - 1.0] {
-            p.rect(Rect::new(x, m.y, 1.0, m.h), 0.0, theme::HAIRLINE, theme::HAIRLINE, 0.0);
+            p.rect(Rect::new(x, m.y, 1.0, m.h), 0.0, theme::hairline(), theme::hairline(), 0.0);
         }
     }
 
@@ -1085,7 +1084,7 @@ impl RouteLayout {
     /// constant grades the constant. Building the view here lets it grade the thing that is drawn.
     /// App-owned titles and questions wrap completely; following content uses their measured height.
     pub(crate) fn narrative_title(title: &str) -> TextView<'_> {
-        TextView::new(title, theme::size::HERO, theme::TEXT_HEADING)
+        TextView::new(title, theme::size::HERO, theme::text_heading())
             .bold()
             .break_long_words()
             .leading(TITLE_LEADING)
@@ -1122,7 +1121,7 @@ impl RouteLayout {
 
         let copy_top = top + title_h + theme::space::MD;
         let copy_bottom = self.action.y - theme::space::XL;
-        TextView::new(copy, copy_size, theme::TEXT_READING)
+        TextView::new(copy, copy_size, theme::text_reading())
             .leading(copy_size as f32 + theme::space::XS)
             .max_lines(12)
             .draw(
@@ -1160,7 +1159,7 @@ mod tests {
 
     #[test]
     fn a_pre_home_ground_is_latched_from_its_explicit_seed_before_drawing() {
-        let rgb = [super::theme::SURFACE_APP[0], super::theme::SURFACE_APP[1], super::theme::SURFACE_APP[2]];
+        let rgb = [super::theme::surface_app()[0], super::theme::surface_app()[1], super::theme::surface_app()[2]];
         let seed = [rgb; 4];
         let ground = super::RouteGround::for_home(Some(seed));
         assert!(ground.is_latched());
@@ -1822,13 +1821,13 @@ mod tests {
 
     /// **The regression this fallback shipped with**: a device capture of first-run consent read as
     /// "no ambient light" because three of the four authored stops sat within ~15 8-bit codes of
-    /// `theme::SURFACE_APP` in both hue and luminance — a wash with almost no wash in it. A real
+    /// `theme::surface_app()` in both hue and luminance - a wash with almost no wash in it. A real
     /// keyed hero ground gets its contrast from an actual photograph; this one has to author its
     /// own, so it is pinned directly: the brightest and darkest corners must differ by a real
     /// multiple (not `AmbientWash`'s own ~1.8x floor, which a near-uniform fallback could still
     /// clear), and every corner must still hold the same legibility floors
     /// `a_ground_never_outshines_the_fine_print_that_sits_on_it` holds a real keyed hero to, since
-    /// the crumb caption and the copy paragraph both read in `TEXT_TERTIARY`/`TEXT_READING` over
+    /// the crumb caption and the copy paragraph both read in `TEXT_TERTIARY`/`text_reading()` over
     /// this exact ground with no further dimming.
     #[test]
     fn the_pre_home_fallback_reads_as_a_directional_wash() {
@@ -1849,13 +1848,13 @@ mod tests {
                 t >= 3.0,
                 "corner {i}: TEXT_TERTIARY at {t:.2}:1, under the 3:1 floor the crumb caption reads at"
             );
-            let p = contrast(theme::TEXT_PRIMARY, *corner);
-            assert!(p >= 7.0, "corner {i}: TEXT_PRIMARY at {p:.2}:1");
+            let p = contrast(theme::text_primary(), *corner);
+            assert!(p >= 7.0, "corner {i}: text_primary() at {p:.2}:1");
         }
     }
 
     /// The fallback must not merely be brighter — it must stay materially distinct from a flat
-    /// `SURFACE_APP` fill, which is the specific failure mode the correction fixed (three of four
+    /// `surface_app()` fill, which is the specific failure mode the correction fixed (three of four
     /// stops used to sit within ~15 8-bit codes of it in both hue AND luminance). Measured as raw
     /// mean per-channel distance (display-encoded, not WCAG-linearized) rather than luminance
     /// alone: WCAG luminance compresses the shadow end sharply, so a corner that is UNMISTAKABLY
@@ -1866,7 +1865,7 @@ mod tests {
     fn every_fallback_corner_is_visibly_apart_from_the_app_surface() {
         for (i, corner) in theme::ROUTE_GROUND_FALLBACK.iter().enumerate() {
             let d: f32 = (0..3)
-                .map(|ch| (corner[ch] - theme::SURFACE_APP[ch]).abs())
+                .map(|ch| (corner[ch] - theme::surface_app()[ch]).abs())
                 .sum::<f32>()
                 / 3.0;
             assert!(

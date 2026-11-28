@@ -1192,10 +1192,10 @@ impl Painter {
     }
     /// Bilinear 4-corner gradient. The written pixels stay OPAQUE — this primitive REPLACES what is
     /// under it (see [`AmbientWash`](crate::ui::widgets::AmbientWash)) — but it is no longer blind
-    /// to the cascade: an alpha below 1 mixes every corner toward [`theme::SURFACE_APP`] instead of
+    /// to the cascade: an alpha below 1 mixes every corner toward [`theme::surface_app()`] instead of
     /// being ignored. That is the only reading of "fade this out" an opaque full-screen field HAS,
     /// and it is the right one: the app's ground is what lies behind a page (`gfx::frame_clear` lays
-    /// down `theme::CLEAR_RGB`, the same colour), so at alpha 0 the wash IS the ground and
+    /// down `theme::clear_rgb()`, the same colour), so at alpha 0 the wash IS the ground and
     /// [`ui::nav`](crate::ui::nav)'s page dip has no seam where the framebuffer was cleared and the
     /// next screen takes over.
     ///
@@ -1305,11 +1305,11 @@ impl Painter {
     }
     /// A wash's corners through the cascade — [`ambient`](Self::ambient)'s rule, which
     /// [`ambient_art`](Self::ambient_art) must apply identically: the wash stays OPAQUE, so an alpha
-    /// below 1 mixes it toward [`theme::SURFACE_APP`] rather than thinning it, and the rgb gain
+    /// below 1 mixes it toward [`theme::surface_app()`] rather than thinning it, and the rgb gain
     /// scales what is left.
     fn wash_corners(self, k: [[f32; 3]; 4]) -> [[f32; 3]; 4] {
         let a = self.a.clamp(0.0, 1.0);
-        let g = theme::SURFACE_APP; // `theme::mix` is rgba; a wash corner is rgb
+        let g = theme::surface_app(); // `theme::mix` is rgba; a wash corner is rgb
         let k = if a >= 1.0 {
             k
         } else {
@@ -1370,7 +1370,7 @@ impl Painter {
     }
     /// [`field`](Self::field) as an OPAQUE GROUND — the field counterpart of
     /// [`ambient`](Self::ambient), and it reads a fade the same way that one does: an alpha below 1
-    /// mixes the ground toward [`theme::SURFACE_APP`], never toward transparency, because the app's
+    /// mixes the ground toward [`theme::surface_app()`], never toward transparency, because the app's
     /// own ground is what lies behind a page and "fade this out" has no other reading for an opaque
     /// full-screen field.
     ///
@@ -1391,7 +1391,7 @@ impl Painter {
         // The cascade's alpha is spent HERE, on the mix, so neither draw may take it again.
         let full = Self { a: 1.0, ..self };
         if a < 1.0 {
-            let g = theme::SURFACE_APP;
+            let g = theme::surface_app();
             full.rect(r, 0.0, g, g, 0.0);
         }
         full.field(r, tex, theme::with_a(theme::TINT_WHITE, a));
@@ -1514,7 +1514,7 @@ impl Painter {
     /// width. `None` leaves a band off.
     ///
     /// This is what replaced `widgets::edge_feather` in `screens::person_bio`'s bio panel: that widget
-    /// painted an OPAQUE `SURFACE_PANEL`-coloured gradient over the glass, which read as a distinct
+    /// painted an OPAQUE `surface_panel()`-coloured gradient over the glass, which read as a distinct
     /// grey band rather than the text itself dissolving — the report this method exists to fix.
     /// See `ui::text_view::TextView::edge_fade` for the caller that decides, per line, which lines
     /// actually need this program (every ordinary glyph stays on the cheaper plain one).
@@ -1638,8 +1638,8 @@ pub fn hero_syn_h(lines: usize) -> f32 {
 
 /// **The ONE hero synopsis** — the rung, the leading, the ink and the line cap, in one place,
 /// because BOTH full-bleed heroes draw this same role and for one release they did not agree about
-/// any of it: home was `size::MICRO` 22 / leading 29 / [`theme::TEXT_SECONDARY`] while detail was
-/// `size::LABEL` 26 / 36 / [`theme::TEXT_READING`]. They were identical until `aa598bf2` ("ui: the
+/// any of it: home was `size::MICRO` 22 / leading 29 / [`theme::text_secondary()`] while detail was
+/// `size::LABEL` 26 / 36 / [`theme::text_reading()`]. They were identical until `aa598bf2` ("ui: the
 /// detail screen, redrawn from the design project's mockup") moved detail alone.
 ///
 /// **Detail's values won, and they are these.** The detail screen is the mock-derived side — the
@@ -1657,13 +1657,13 @@ pub fn hero_syn_h(lines: usize) -> f32 {
 /// either — that was already this function's job on the detail page, and it is now the same
 /// function.
 pub fn hero_synopsis<'a>(summary: &'a str, lead: &'a str) -> text_view::TextView<'a> {
-    let v = text_view::TextView::new(summary, theme::size::LABEL, theme::TEXT_READING)
+    let v = text_view::TextView::new(summary, theme::size::LABEL, theme::text_reading())
         .leading(HERO_SYN_LEAD)
         .max_lines(HERO_SYN_MAXLINES);
     if lead.is_empty() {
         v
     } else {
-        v.lead(lead, theme::TEXT_PRIMARY)
+        v.lead(lead, theme::text_primary())
     }
 }
 
@@ -1982,7 +1982,7 @@ mod tests {
         }
 
         let r = Rect::new(400.0, 250.0, 80.0, 40.0);
-        let rect = |p: Painter| one(draw_census::capture(|| p.rrect(r, 8.0, 8.0, theme::TEXT_PRIMARY)));
+        let rect = |p: Painter| one(draw_census::capture(|| p.rrect(r, 8.0, 8.0, theme::text_primary())));
         assert_eq!(rect(Painter::recording()), r);
         assert_eq!(rect(Painter::recording().zoomed(zoom)), zoom.map(r));
         assert_eq!(

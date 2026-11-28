@@ -273,7 +273,7 @@ impl JfUsersScreen {
             let y = rest.y + rest.h + LOGIN_NAME_GAP + LOGIN_NAME_H + theme::space::MD;
             crate::ui::widgets::Spinner::leading(rest.cx() - gutter * 0.5, y)
                 .phase(self.spin_ms as u32)
-                .tint(theme::TEXT_SECONDARY)
+                .tint(theme::text_secondary())
                 .draw(&crate::ui::Env::inert(), p);
         }
     }
@@ -378,9 +378,9 @@ impl<H: AppLike> Screen<H> for JfUsersScreen {
     fn draw(&mut self, f: &mut DrawFrame<'_, '_, H>) {
         let p = f.painter;
         // Litefin's sign-in stands on the flat black page (`docs/litefin-look.md` 2.1, 8)
-        Painter::root().rect(Rect::FULL, 0.0, theme::SURFACE_APP, theme::SURFACE_APP, 0.0);
+        Painter::root().rect(Rect::FULL, 0.0, theme::surface_app(), theme::surface_app(), 0.0);
         crate::ui::widgets::draw_login_brand(p, f.measure);
-        TextView::new(msg::settings_profiles_title(), TITLE_SZ, theme::TEXT_HEADING)
+        TextView::new(msg::settings_profiles_title(), TITLE_SZ, theme::text_heading())
             .bold()
             .h(HAlign::Center)
             .max_lines(1)

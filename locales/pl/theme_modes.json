@@ -1,0 +1,17 @@
+{
+  "settings.theme_modes.mode": "Tryb motywu",
+  "settings.theme_modes.mode.detail": "Wybierz podstawowy styl wizualny aplikacji.",
+  "settings.theme_modes.black": "Czarny (OLED)",
+  "settings.theme_modes.ambient": "Ambientowa po\u015bwiata",
+  "settings.theme_modes.ember": "\u017bar",
+  "settings.theme_modes.sunset": "Zach\u00f3d s\u0142o\u0144ca",
+  "settings.theme_modes.nocturne": "Nokturn",
+  "settings.theme_modes.abyss": "Otch\u0142a\u0144",
+  "settings.theme_modes.cyberpunk": "Cyberpunk",
+  "settings.theme_modes.tinted": "Barwiony",
+  "settings.theme_modes.classic_dark": "Ciemny klasyczny",
+  "settings.theme_modes.lighter": "Ja\u015bniejsze t\u0142o",
+  "settings.theme_modes.lighter.detail": "Zamie\u0144 t\u0142o na jego ja\u015bniejszy odcie\u0144.",
+  "settings.theme_modes.signature": "Zast\u0105p kolor motywu",
+  "settings.theme_modes.signature.detail": "U\u017cyj w\u0142asnego koloru tego motywu."
+}

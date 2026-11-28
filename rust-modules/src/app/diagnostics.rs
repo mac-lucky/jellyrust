@@ -1636,13 +1636,13 @@ pub(crate) fn draw(&self) {
     // Its own opaque ground. On the player route the UI plane is cleared fully TRANSPARENT, so a
     // scrim would leave the picture showing through the text — the one condition a photograph of
     // this has to survive.
-    p.rect(frame, 24.0, theme::PANEL_TOP, theme::PANEL_BOT, 0.0);
+    p.rect(frame, 24.0, theme::panel_top(), theme::panel_bot(), 0.0);
 
     let layout = self.header_layout();
     let inner = frame.x + PAD;
     let iw = frame.w - 2.0 * PAD;
     if let Ok(cs) = CString::new(nj_platform::i18n::msg::browse_diagnostics_title()) {
-        Label::new(cs.as_ptr(), theme::size::BODY, theme::TEXT_PRIMARY)
+        Label::new(cs.as_ptr(), theme::size::BODY, theme::text_primary())
             .bold()
             .draw(p, Rect::new(inner, frame.y + 10.0, iw, 30.0));
     }
@@ -1650,7 +1650,7 @@ pub(crate) fn draw(&self) {
     let verdict_ink = if self.head[1].starts_with(nj_platform::i18n::msg::browse_diagnostics_error()) {
         theme::DANGER
     } else {
-        theme::TEXT_PRIMARY
+        theme::text_primary()
     };
     for (lines, y, ink, bold) in [
         (&self.head_lines[0], HEAD_IDENTITY_Y, theme::TEXT_TERTIARY, false),
@@ -1668,7 +1668,7 @@ pub(crate) fn draw(&self) {
     let top = frame.y + layout.fields_y;
     if self.idle {
         if let Ok(cs) = CString::new("DEVICE / SERVER") {
-            Label::new(cs.as_ptr(), theme::size::DIAGNOSTIC, theme::TEXT_SECONDARY)
+            Label::new(cs.as_ptr(), theme::size::DIAGNOSTIC, theme::text_secondary())
                 .bold()
                 .draw(p, Rect::new(inner, frame.y + layout.sections_y, FIELD_COL_W, 24.0));
         }
@@ -1683,7 +1683,7 @@ pub(crate) fn draw(&self) {
     let right_x = inner + FIELD_COL_W + COL_GAP;
     for (title, x) in [("STREAM / OUTPUT", inner), ("DELIVERY / CONTROL", right_x)] {
         if let Ok(cs) = CString::new(title) {
-            Label::new(cs.as_ptr(), theme::size::DIAGNOSTIC, theme::TEXT_SECONDARY)
+            Label::new(cs.as_ptr(), theme::size::DIAGNOSTIC, theme::text_secondary())
                 .bold()
                 .draw(p, Rect::new(x, frame.y + layout.sections_y, FIELD_COL_W, 24.0));
         }

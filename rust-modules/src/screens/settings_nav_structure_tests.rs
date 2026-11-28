@@ -146,7 +146,8 @@ fn every_moved_row_is_reachable_under_its_category() {
         t.set(category_form(c, &inputs), None);
         (0..t.table.n_rows() as usize).filter_map(|i| t.id_at(i).cloned()).collect()
     };
-    assert_eq!(rows_of(C::Display), [RowId::Language, RowId::Ui("theme_color"), RowId::Ui("rounded_corners"), RowId::Ui("time_format")]);
+    assert_eq!(rows_of(C::Display), [RowId::Language, RowId::Ui("theme_mode"), RowId::Ui("theme_color"), RowId::Ui("rounded_corners"),
+        RowId::Ui("time_format")]);
     let ui = |c: C| super::super::ui_pref_rows::rows_in(UI_PREF_ROWS, c).map(|(_, r)| RowId::Ui(r.key));
     assert_eq!(rows_of(C::Home), [RowId::Favourites].into_iter().chain(ui(C::Home)).collect::<Vec<_>>());
     assert_eq!(rows_of(C::Details), [RowId::TrailerAutoplay].into_iter().chain(ui(C::Details)).collect::<Vec<_>>());

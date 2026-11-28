@@ -778,9 +778,12 @@ impl Bridge {
         if crate::screens::registry::tile_facts::publish(&session.ui_prefs) {
             nj_machine::idle::invalidate();
         }
-        // theme-accent slice: the Theme color and Rounded corners every draw wears (`theme::palette`)
-        let accent = crate::ui::theme::SWATCHES[crate::screens::ui_pref_rows::theme_swatch(&session.ui_prefs)];
-        if crate::ui::theme::publish(accent, !session.ui_prefs.rounded_corners_off) {
+        // theme-accent slice: the Theme color and Rounded corners every draw wears (`theme::palette`),
+        // on the Theme Mode's ground (theme-modes slice)
+        let prefs = &session.ui_prefs;
+        let accent = crate::ui::theme::SWATCHES[crate::screens::ui_pref_rows::theme_swatch(prefs)];
+        let mode = crate::screens::ui_pref_rows::theme_mode(prefs.theme_mode);
+        if crate::ui::theme::publish_themed(accent, !prefs.rounded_corners_off, mode, prefs.lighter_background, prefs.signature_accent) {
             nj_machine::idle::invalidate();
         }
         let rail = crate::ui::dispatch::rail_entry(&d.nav).and_then(|id| d.nav.entry(id)).map(|e| e.arg.clone());

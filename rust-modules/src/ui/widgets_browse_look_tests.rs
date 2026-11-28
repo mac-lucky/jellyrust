@@ -89,7 +89,7 @@ fn the_blurhash_fill_grounds_the_slide_in_its_colours() {
     let top_right = g(crate::ui::consts::SCR_W, 0.0);
     assert!((top_right[0] - 0.8).abs() < 1e-3, "unshaded and unfeathered at the top right: the colour itself");
     assert!(g(0.0, 0.0)[0] < 0.1, "shaded on the text side");
-    assert_eq!(g(1800.0, crate::ui::landing_hero::HEIGHT)[..3], theme::SURFACE_APP[..3], "feathered into the page at the foot");
+    assert_eq!(g(1800.0, crate::ui::landing_hero::HEIGHT)[..3], theme::surface_app()[..3], "feathered into the page at the foot");
     assert!(g(1800.0, 300.0)[0] > 0.7 && g(1800.0, 800.0)[0] < g(1800.0, 600.0)[0], "whole to 42% from the foot, fading below");
 }
 
@@ -114,12 +114,12 @@ fn the_rail_inks_and_plate_follow_their_settings() {
     let d = RailLook::default();
     assert_eq!((d.selected_ink(), d.idle_ink(), d.plate_fill()), (sb::ICON_ACTIVE, sb::ICON_IDLE, None));
     let inks = [RailInk::White, RailInk::Accent, RailInk::Grey, RailInk::Black].map(|selected| RailLook { selected, ..d }.selected_ink());
-    assert_eq!(inks, [sb::ICON_ACTIVE, sb::icon_accent(), sb::ICON_GREY, sb::ICON_BLACK]);
+    assert_eq!(inks, [sb::ICON_ACTIVE, sb::icon_accent(), sb::icon_grey(), sb::ICON_BLACK]);
     let idle = [RailIdleInk::Grey, RailIdleInk::White, RailIdleInk::Black, RailIdleInk::Accent].map(|idle| RailLook { idle, ..d }.idle_ink());
     assert_eq!(idle, [sb::ICON_IDLE, sb::ICON_ACTIVE, sb::ICON_BLACK, sb::icon_accent()]);
     let plates = [RailPlate::Theme, RailPlate::Black, RailPlate::Semi, RailPlate::TintedSemi, RailPlate::Transparent]
         .map(|plate| RailLook { plate, ..d }.plate_fill());
-    assert_eq!(plates, [Some(sb::PLATE_THEME), Some(sb::PLATE_BLACK), Some(sb::PLATE_SEMI), Some(sb::plate_tinted()), None]);
+    assert_eq!(plates, [Some(sb::plate_theme()), Some(sb::PLATE_BLACK), Some(sb::PLATE_SEMI), Some(sb::plate_tinted()), None]);
     // the plate is drawn behind the whole rail, and only when one is picked
     let plate = |look| capture(|| draw_rail_plate(Painter::recording(), look));
     assert!(plate(d).is_empty());

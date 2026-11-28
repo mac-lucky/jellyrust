@@ -439,7 +439,7 @@ pub(crate) fn original_title<'d>(d: &'d Detail, prefs: &UiPrefs) -> Option<&'d s
 /// The episode line's ink: the accent, which is what Litefin's Use Secondary Color for Episode Info
 /// paints (on by default), else the title's primary.
 pub(crate) fn episode_ink(prefs: &UiPrefs) -> [f32; 4] {
-    if prefs.episode_info_plain { theme::TEXT_PRIMARY } else { theme::brand_fill() }
+    if prefs.episode_info_plain { theme::text_primary() } else { theme::brand_fill() }
 }
 
 pub(crate) fn episode_line(d: &Detail) -> Option<String> {
@@ -539,18 +539,18 @@ pub(crate) fn meta_runs(d: &Detail, ends_at: Option<&str>, art: &ScoreArt, prefs
     // An episode the library lacks says so first, as its season card does: Play has nothing to start.
     if d.missing {
         let mark = if d.unaired { nj_platform::i18n::msg::details_episode_unaired() } else { nj_platform::i18n::msg::details_episode_missing() };
-        out.push(MetaRun::Text(mark.to_string(), theme::TEXT_PRIMARY));
+        out.push(MetaRun::Text(mark.to_string(), theme::text_primary()));
     }
     if d.year > 0 {
-        out.push(MetaRun::Text(d.year.to_string(), theme::TEXT_PRIMARY));
+        out.push(MetaRun::Text(d.year.to_string(), theme::text_primary()));
     }
     if d.is_show {
         let seasons = d.seasons.len() as i64;
         if seasons > 0 {
-            out.push(MetaRun::Text(nj_platform::i18n::msg::browse_detail_seasons(seasons), theme::TEXT_PRIMARY));
+            out.push(MetaRun::Text(nj_platform::i18n::msg::browse_detail_seasons(seasons), theme::text_primary()));
         }
     } else if let Some(rt) = runtime(d.dur_ms) {
-        out.push(MetaRun::Text(rt, theme::TEXT_PRIMARY));
+        out.push(MetaRun::Text(rt, theme::text_primary()));
     }
     if !d.rating.is_empty() {
         out.push(MetaRun::Rating(d.rating.clone()));
@@ -568,7 +568,7 @@ pub(crate) fn meta_runs(d: &Detail, ends_at: Option<&str>, art: &ScoreArt, prefs
         out.push(MetaRun::Critic(crate::ui::fmt::rating_score((art.scale)(r.art), r.value), (art.mark)(r.art)));
     }
     if let Some(at) = ends_at {
-        out.push(MetaRun::Text(nj_platform::i18n::msg::details_ends_at(at), theme::TEXT_SECONDARY));
+        out.push(MetaRun::Text(nj_platform::i18n::msg::details_ends_at(at), theme::text_secondary()));
     }
     let date = |iso: &str, on: bool| if on { crate::ui::fmt::short_date(iso, prefs.dates_include_year) } else { String::new() };
     let aired = match hero_episode(d) {
@@ -584,10 +584,10 @@ pub(crate) fn meta_runs(d: &Detail, ends_at: Option<&str>, art: &ScoreArt, prefs
     .flatten()
     .collect();
     if !dates.is_empty() {
-        out.push(MetaRun::Text(dates.join(" · "), theme::TEXT_SECONDARY));
+        out.push(MetaRun::Text(dates.join(" \u{b7} "), theme::text_secondary()));
     }
     if let Some(credit) = crate::ui::fmt::shared_by(&d.source()) {
-        out.push(MetaRun::Text(credit, theme::TEXT_SECONDARY));
+        out.push(MetaRun::Text(credit, theme::text_secondary()));
     }
     out
 }
@@ -632,13 +632,13 @@ pub(crate) fn draw_meta(p: Painter, runs: &[MetaRun], x: f32, cy: f32, right: f3
             }
             MetaRun::Star(s) => {
                 crate::ui::icons::draw(p, crate::ui::icons::Icon::Star, mark, theme::RATING_STAR);
-                text(p, s, bx + META_MARK_D + META_MARK_GAP, theme::TEXT_PRIMARY);
+                text(p, s, bx + META_MARK_D + META_MARK_GAP, theme::text_primary());
             }
             MetaRun::Critic(s, layers) => {
                 for &(icon, ink) in layers.iter() {
                     crate::ui::icons::draw(p, icon, mark, ink);
                 }
-                text(p, s, bx + META_MARK_D + META_MARK_GAP, theme::TEXT_PRIMARY);
+                text(p, s, bx + META_MARK_D + META_MARK_GAP, theme::text_primary());
             }
         }
         bx += w + META_ITEM_GAP;
@@ -1227,13 +1227,13 @@ mod tests {
             ..Default::default()
         };
         let runs = meta_runs(&d, Some("21:40"), &art, &UiPrefs { dates_include_year: true, ..Default::default() });
-        assert_eq!(runs[0], MetaRun::Text("2012".into(), theme::TEXT_PRIMARY));
-        assert_eq!(runs[1], MetaRun::Text("12m".into(), theme::TEXT_PRIMARY));
+        assert_eq!(runs[0], MetaRun::Text("2012".into(), theme::text_primary()));
+        assert_eq!(runs[1], MetaRun::Text("12m".into(), theme::text_primary()));
         assert_eq!(runs[2], MetaRun::Rating("PG-13".into()));
         assert_eq!(runs[3], MetaRun::Star(crate::ui::fmt::decimal(7.1, 1)));
         assert!(matches!(&runs[4], MetaRun::Critic(s, _) if s == "73%"));
-        assert_eq!(runs[5], MetaRun::Text("Ends at 21:40".into(), theme::TEXT_SECONDARY));
-        assert!(matches!(&runs[6], MetaRun::Text(s, ink) if s.starts_with("Aired ") && *ink == theme::TEXT_SECONDARY));
+        assert_eq!(runs[5], MetaRun::Text("Ends at 21:40".into(), theme::text_secondary()));
+        assert!(matches!(&runs[6], MetaRun::Text(s, ink) if s.starts_with("Aired ") && *ink == theme::text_secondary()));
         // the household shows the added date before the aired one, in one run (spec 0)
         let added = meta_runs(&Detail { added: "2025-11-20".into(), ..d.clone() }, Some("21:40"), &art, &UiPrefs::default());
         assert!(matches!(&added[6], MetaRun::Text(s, _) if s.starts_with("Added ") && s.contains(" · Aired ")), "{:?}", added[6]);
@@ -1286,7 +1286,7 @@ mod tests {
         assert!(!short("2012-09-26").contains("2012") && full("2012-09-26").contains("2012"));
         assert_eq!(short("2012-13-40"), "", "an impossible date draws nothing");
         assert_eq!(episode_ink(&UiPrefs::default()), theme::brand_fill(), "the accent by default");
-        assert_eq!(episode_ink(&UiPrefs { episode_info_plain: true, ..Default::default() }), theme::TEXT_PRIMARY);
+        assert_eq!(episode_ink(&UiPrefs { episode_info_plain: true, ..Default::default() }), theme::text_primary());
     }
 
     /// A missing episode's page leads its meta row with the season card's mark (Unaired when it
@@ -1296,9 +1296,9 @@ mod tests {
         let _locale = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
         let art = ScoreArt { scale: |_| crate::ui::fmt::RatingScale::Percent, mark: |_| &[] };
         let d = Detail { kind: "episode".into(), year: 2024, missing: true, ..Default::default() };
-        assert_eq!(meta_runs(&d, None, &art, &UiPrefs::default())[0], MetaRun::Text("Missing".into(), theme::TEXT_PRIMARY));
-        assert_eq!(meta_runs(&Detail { unaired: true, ..d.clone() }, None, &art, &UiPrefs::default())[0], MetaRun::Text("Unaired".into(), theme::TEXT_PRIMARY));
-        assert_eq!(meta_runs(&Detail { missing: false, ..d }, None, &art, &UiPrefs::default())[0], MetaRun::Text("2024".into(), theme::TEXT_PRIMARY));
+        assert_eq!(meta_runs(&d, None, &art, &UiPrefs::default())[0], MetaRun::Text("Missing".into(), theme::text_primary()));
+        assert_eq!(meta_runs(&Detail { unaired: true, ..d.clone() }, None, &art, &UiPrefs::default())[0], MetaRun::Text("Unaired".into(), theme::text_primary()));
+        assert_eq!(meta_runs(&Detail { missing: false, ..d }, None, &art, &UiPrefs::default())[0], MetaRun::Text("2024".into(), theme::text_primary()));
     }
 
     /// A show's Play runs out on the on-deck episode, so its end is that episode's; an untouched

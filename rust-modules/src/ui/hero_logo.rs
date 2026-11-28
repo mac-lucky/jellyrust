@@ -199,7 +199,7 @@ impl<'a> HeroLogo<'a> {
     }
 
     /// Draw into `band` — `band.w` is the column the logo is contained to, `band.y + band.h` the
-    /// anchor line, and `band.h` should be [`band_h`] of the same rung. Ink is [`theme::TEXT_PRIMARY`]
+    /// anchor line, and `band.h` should be [`band_h`] of the same rung. Ink is [`theme::text_primary()`]
     /// for both the logo tint and the fallback text (the value all three sites passed already).
     /// Draws only through `p`, so the caller's cascade alpha fades logo and fallback identically.
     pub fn draw(&self, p: Painter, band: Rect, measure: &dyn Measure) {
@@ -207,7 +207,7 @@ impl<'a> HeroLogo<'a> {
             if let Some((tex, sw, sh)) = crate::ui::tex::logo_src(self.sid, self.rk) {
                 let (w, h) = contain(sw, sh, band.w, band.h);
                 let r = place(band, w, h, self.align);
-                p.tex(tex, Rect::new(r.x, band.y + (band.h - h) * 0.5, w, h), 0.0, theme::TEXT_PRIMARY);
+                p.tex(tex, Rect::new(r.x, band.y + (band.h - h) * 0.5, w, h), 0.0, theme::text_primary());
             }
             return;
         }
@@ -226,14 +226,14 @@ impl<'a> HeroLogo<'a> {
             let (w, h) = fit(self.rung, sw, sh, band.w);
             // NOT pixel-snapped: a logo is SCALED content, and the crispness contract snaps
             // 1:1-texel content only (see the note above `theme.rs`'s size ladder).
-            p.tex(tex, place(band, w, h, self.align), 0.0, theme::TEXT_PRIMARY);
+            p.tex(tex, place(band, w, h, self.align), 0.0, theme::text_primary());
             return;
         }
         // `cs` must outlive the draw — `Label` holds a non-owning pointer (ui/CLAUDE.md's first gotcha)
         let Ok(cs) = std::ffi::CString::new(line) else {
             return;
         };
-        Label::new(cs.as_ptr(), sz, theme::TEXT_PRIMARY)
+        Label::new(cs.as_ptr(), sz, theme::text_primary())
             .bold()
             .h(self.align)
             .v(VAlign::Baseline)

@@ -112,6 +112,16 @@ Inverted marks, the focus border) keeps Litefin's own pick, so it stays light on
 There is no blur, glass or gradient surface anywhere in the black theme. Surfaces are flat fills on
 #000000.
 
+The page, its surfaces and its inks above are Black (OLED)'s, the default Theme Mode. The viewer
+picks another of Litefin's dark modes in Settings > Display (Theme Mode; Lighter Background and
+Override Theme Color where the mode offers them): `ui/theme_modes.rs` holds each mode's values from
+`LM _applyDynamicTheme` and `themes/<mode>.css` (`docs/litefin-settings.md` "Theme modes"), and
+every page, surface and ink role follows it. A value Litefin states translucent over its page is
+composited over the mode's page where the role was opaque here (Ember's surface
+`rgba(255,158,84,.05)` is `#19100a`). The details backdrop gradient is the page colour
+(`rgba(var(--jf-background-rgb), a)`), black in Black. Not drawn: the atmosphere layers some modes
+paint under the page (Ember's firelight, Ambient's glow, Tinted's corner wash) and the light modes.
+
 ### 2.2 Typography
 
 - Family: **Poppins**, one file only, `assets/fonts/Poppins.woff2`: Poppins Regular, usWeightClass
@@ -184,7 +194,9 @@ to nothing on Litefin's legacy tier, whose engines drop the variables (its stati
 for corners on). Every corner computed from them moves with them; the corners Litefin writes in
 pixels (squircle, tooltip pill, popover, alphabet bar, toggle, login 14) and the 50% circles stay.
 JellyRust's Settings > Display > Rounded corners squares the ladder when off: both rungs, the card
-image and its focus ring are 0 (`ui/theme.rs` `radius`, `card_ring_rad`).
+image and its focus ring are 0 (`ui/theme.rs` `radius`, `card_ring_rad`), and so are the panels and
+stills that keep a corner of their own while it is on (`radius::menu` 20, `sheet` 24, `alert` 32 and
+`thumb` 10, as Litefin's `.library-modal`, `.modal-content` and `.chapter-row__thumb-wrap` follow it).
 
 ### 2.4 Spacing scale
 
@@ -554,8 +566,9 @@ All em values resolve against 16px (`.player-osd` sets no font size). Sources:
 
 1. **Navigation is a left rail, not a top bar.** A transparent 100px icon rail on every page,
    content starts at x=100, labels only as an accent tooltip pill next to the focused icon.
-2. **No glass.** No blur, no live-backdrop panels, no frosted bars. Pure #000000 canvas, flat
-   white-alpha fills (0.05 to 0.15), and the hero fades into black through alpha masks.
+2. **No glass.** No blur, no live-backdrop panels, no frosted bars. Pure #000000 canvas (Black, the
+   default Theme Mode; the other dark modes their own flat page), flat white-alpha fills (0.05 to
+   0.15), and the hero fades into the page through alpha masks.
 3. **Focus is scale plus a flat 3px accent ring (artwork) or an accent fill (controls), never a
    glow or shadow.** Cards pop only 1.02; controls pop 1.05 to 1.2 with a spring overshoot.
 4. **One accent, derived.** The Theme color, `#6b6ede` by default, with its derived ink

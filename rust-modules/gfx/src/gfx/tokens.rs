@@ -4,8 +4,8 @@
 //!
 //! They lived in `ui/theme.rs` and moved here (module-layers step L5) because `gfx` and `text` read
 //! them and the `gfx` layer may not name `ui`. `ui::theme` imports `rgb8` and the two stops for its
-//! private palette and re-exports everything else (`theme::CLEAR_RGB`, `theme::size::BODY`,
-//! `theme::with_a`, `theme::CARD_GLOW_A`, …), so every screen still names the token in the place
+//! private palette and re-exports everything else (`theme::size::BODY`, `theme::with_a`,
+//! `theme::CARD_GLOW_A`, ...), so every screen still names the token in the place
 //! `ui/CLAUDE.md` tells it to look: `theme.rs` stays the one palette, and a token's VALUE is written
 //! down once, here.
 //!
@@ -28,20 +28,38 @@ pub const fn rgb8(r: u8, g: u8, b: u8) -> [f32; 4] {
 // Neutral — achromatic. These two stops are the ones the renderer paints with directly; the rest of
 // the palette is `ui::theme`'s private primitive layer, which imports these so a code is still
 // written down in exactly one place.
-/// The app ground (`theme::SURFACE_APP`'s stop): Litefin's black theme page background `#000000`
+/// Black (OLED)'s app ground (`theme::surface_app()`'s stop there): Litefin's page background `#000000`
 /// (`docs/litefin-look.md` 2.1, OLED black). It was Apple TV's shelf gray `#2c2c2e` upstream.
 pub const NEUTRAL_500: [f32; 4] = rgb8(0x00, 0x00, 0x00);
 /// The scrim ink (`theme::scrim`'s stop): black, because every Litefin gradient over artwork is
 /// `rgba(0,0,0,a)` (`docs/litefin-look.md` 5, 10). It was a near-black `#050508` upstream.
 pub const NEUTRAL_1000: [f32; 4] = rgb8(0x00, 0x00, 0x00);
 
-/// GL clear color — 3-float (`frame_clear` takes r,g,b, no alpha). The app's DEFAULT base, and
-/// `theme::SURFACE_APP` itself rather than a second copy of its code (both are [`NEUTRAL_500`]):
-/// browsing screens clear to the page black, which is what makes a route change read as a
-/// seamless dip. Home overdraws it with `SURFACE_APP` (the identical black). Two punches through to
+/// GL clear color - 3-float (`frame_clear` takes r,g,b, no alpha): Black (OLED)'s page,
+/// [`NEUTRAL_500`] rather than a second copy of its code, and the clear until `ui::theme` hands the
+/// renderer another Theme Mode's page ([`clear_rgb`]). Browsing screens clear to the page colour,
+/// which is what makes a route change read as a seamless dip; Home overdraws it with
+/// `theme::surface_app()`, the same colour. Two punches through to
 /// the hardware video plane use transparent black instead: the player route, and the detail page
 /// while a trailer preview has presented a frame (`gfx::frame_clear_through`).
 pub const CLEAR_RGB: (f32, f32, f32) = (NEUTRAL_500[0], NEUTRAL_500[1], NEUTRAL_500[2]);
+
+thread_local! {
+    /// The page colour this thread's renderer clears to: [`CLEAR_RGB`] until `ui::theme` publishes
+    /// another Theme Mode's page (theme-modes slice), on the frame thread every draw runs on.
+    static GROUND: std::cell::Cell<(f32, f32, f32)> = const { std::cell::Cell::new(CLEAR_RGB) };
+}
+
+/// The page colour the renderer's own clears use (the blur chain's replay, its ground uniform).
+#[inline]
+pub fn clear_rgb() -> (f32, f32, f32) {
+    GROUND.with(std::cell::Cell::get)
+}
+
+/// Clear to `c` from now on, on this thread: `ui::theme::publish_themed` hands it the page.
+pub fn set_clear_rgb(c: (f32, f32, f32)) {
+    GROUND.with(|g| g.set(c));
+}
 
 /// Hero/scroll scrim ink; use via `theme::scrim`.
 pub const SCRIM_INK: [f32; 3] = [NEUTRAL_1000[0], NEUTRAL_1000[1], NEUTRAL_1000[2]];

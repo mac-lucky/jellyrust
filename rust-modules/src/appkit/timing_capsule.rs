@@ -244,9 +244,9 @@ impl TimingCapsule {
         let w = CHEVRON_SZ * 2.0 + CAPSULE_GAP * 2.0 + CAPSULE_TEXT_W + CAPSULE_PAD_X * 2.0;
         let cx = crate::ui::consts::SCR_W * 0.5 + self.shake.pos;
         let r = Rect::new(cx - w * 0.5, bottom_y - CAPSULE_H, w, CAPSULE_H);
-        p.rect(r, CAPSULE_H * 0.5, theme::PANEL_TOP, theme::PANEL_BOT, 0.0);
-        let left_ink = if self.at_lo() { theme::INK_DISABLED } else { theme::TEXT_PRIMARY };
-        let right_ink = if self.at_hi() { theme::INK_DISABLED } else { theme::TEXT_PRIMARY };
+        p.rect(r, CAPSULE_H * 0.5, theme::panel_top(), theme::panel_bot(), 0.0);
+        let left_ink = if self.at_lo() { theme::INK_DISABLED } else { theme::text_primary() };
+        let right_ink = if self.at_hi() { theme::INK_DISABLED } else { theme::text_primary() };
         icons::draw(
             p,
             Icon::ChevronLeft,
@@ -263,7 +263,7 @@ impl TimingCapsule {
         // Centred on its block: figure cells hold the sentence still while the offset steps
         // (Poppins' digits are proportional).
         crate::ui::widgets::draw_figures(p, self.caption.to_str().unwrap_or_default(), text_x + CAPSULE_TEXT_W * 0.5,
-            r.cy(), theme::size::TITLE, theme::TEXT_PRIMARY, 1, true, &crate::ui::widgets::LegacyMeasure);
+            r.cy(), theme::size::TITLE, theme::text_primary(), 1, true, &crate::ui::widgets::LegacyMeasure);
     }
 }
 

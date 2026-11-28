@@ -287,7 +287,7 @@ fn bio_view<'a>(bio: &'a str, a: f32, measure: &'a dyn Measure) -> TextView<'a> 
     TextView::new(
         bio,
         theme::size::BODY,
-        theme::with_a(theme::TEXT_READING, a),
+        theme::with_a(theme::text_reading(), a),
     )
     .with_measure(measure)
     .leading(BIO_LEAD)
@@ -1240,7 +1240,7 @@ impl PersonScreen {
         Label::new(
             self.name_c.as_ptr(),
             theme::size::DISPLAY,
-            theme::TEXT_PRIMARY,
+            theme::text_primary(),
         )
         .bold()
         .v(VAlign::CapTop)
@@ -1269,7 +1269,7 @@ impl PersonScreen {
                     col_x_,
                     y - cap_top,
                     sz,
-                    theme::TEXT_SECONDARY,
+                    theme::text_secondary(),
                     theme::space::XS,
                 );
             }
@@ -1305,7 +1305,7 @@ impl PersonScreen {
             if focused {
                 // Beside the circle, not under it: the shelf heading sits right below the header.
                 let r = r.scaled(scale);
-                Label::new(nj_platform::i18n::msg::details_favorite_c().as_ptr(), FAVORITE_NAME_SZ, theme::TEXT_PRIMARY)
+                Label::new(nj_platform::i18n::msg::details_favorite_c().as_ptr(), FAVORITE_NAME_SZ, theme::text_primary())
                     .bold()
                     .v(VAlign::Middle)
                     .draw(p, Rect::new(r.x + r.w + crate::ui::widgets::ACTION_GAP, r.y, 0.0, r.h));
@@ -1321,7 +1321,7 @@ impl PersonScreen {
         Label::new(
             shelf_title()[kind].as_ptr(),
             theme::size::HEADLINE,
-            theme::TEXT_HEADING,
+            theme::text_heading(),
         )
         .bold()
         .v(VAlign::CapTop)
@@ -1789,7 +1789,7 @@ impl<H: ContentLike + PersonLike> Screen<H> for PersonScreen {
     fn draw(&mut self, f: &mut DrawFrame<'_, '_, H>) {
         // Litefin's flat black page (`docs/litefin-look.md` 2.1): the wash that used to cover the
         // frame is gone, so the page clears it as Detail and Home do.
-        nj_gfx::gfx::frame_clear(theme::CLEAR_RGB.0, theme::CLEAR_RGB.1, theme::CLEAR_RGB.2);
+        theme::clear_to_page();
         let p = f.painter.alpha(f.page_alpha);
         let cur = f.focus.current.map(|k| k.elem);
         let env = Env::inert();

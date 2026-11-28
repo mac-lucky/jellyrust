@@ -53,8 +53,8 @@ pub(crate) fn draw(stats: Option<Rect>) {
         return;
     }
     let (title, ink) = match upload::phase() {
-        upload::PHASE_SENDING => (nj_platform::i18n::msg::widgets_diagnostics_uploading(), theme::TEXT_PRIMARY),
-        upload::PHASE_OK => (nj_platform::i18n::msg::widgets_diagnostics_uploaded(), theme::TEXT_PRIMARY),
+        upload::PHASE_SENDING => (nj_platform::i18n::msg::widgets_diagnostics_uploading(), theme::text_primary()),
+        upload::PHASE_OK => (nj_platform::i18n::msg::widgets_diagnostics_uploaded(), theme::text_primary()),
         _ => (nj_platform::i18n::msg::widgets_diagnostics_failed(), theme::DANGER),
     };
     let r = frame_for(stats);
@@ -62,7 +62,7 @@ pub(crate) fn draw(stats: Option<Rect>) {
     // Its own opaque ground, like the diagnostics read-out's: on the player route the UI plane is cleared fully
     // transparent, so a scrim would leave the picture showing through the text — and this read-out
     // has to survive being looked at over a bright frame of video.
-    p.rect(r, 20.0, theme::PANEL_TOP, theme::PANEL_BOT, 0.0);
+    p.rect(r, 20.0, theme::panel_top(), theme::panel_bot(), 0.0);
     if let Ok(cs) = CString::new(title) {
         Label::new(cs.as_ptr(), theme::size::BODY, ink).bold().draw(
             p,
@@ -74,7 +74,7 @@ pub(crate) fn draw(stats: Option<Rect>) {
     let detail = upload::detail();
     if !detail.is_empty() {
         if let Ok(cs) = CString::new(detail) {
-            Label::new(cs.as_ptr(), theme::size::CAPTION, theme::TEXT_SECONDARY)
+            Label::new(cs.as_ptr(), theme::size::CAPTION, theme::text_secondary())
                 .draw(p, Rect::new(r.x + PAD, r.y + 56.0, r.w - 2.0 * PAD, 28.0));
         }
     }

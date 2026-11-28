@@ -184,8 +184,10 @@ says `/Users/Me` named the signed-in user a server administrator.
   reads Sidebar Order and Initial Sidebar Focus each frame it is captured (`app::chrome`).
   Display's Theme color is the one Choice whose picker is not the shared list: its
   `PickerKind::Ui("theme_color")` mounts Litefin's swatch grid (`screens::preferences::swatches`),
-  which records as the picker and writes the same way; it and Rounded corners reach every draw
-  through `ui::theme::palette`, published once a frame (`ui/CLAUDE.md` rule 1).
+  which records as the picker and writes the same way; it, Rounded corners and Theme mode (with the
+  Lighter background and Override theme color switches, listed only where the mode offers them,
+  `ui_pref_rows::theme_mode_offers`) reach every draw through `ui::theme::palette`, published once a
+  frame (`ui/CLAUDE.md` rule 1).
 - A page's parent is `SettingsPage::parent` (a picker's, `PickerKind::parent`), which a boot
   target's trail walks: `nativejelly-settings=<value>` (`SettingsPage::boot_target`) takes every
   value a release accepted, `cat-<category>` for each category, `picker-<key>` for a UI

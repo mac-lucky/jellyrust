@@ -333,12 +333,12 @@ impl DecisionAlert {
     /// A character-count budget cannot prove wrapping: the richer report disclosure fit that
     /// budget but exceeded the former eight-line cap and lost its final privacy sentence.
     pub(crate) fn body_view(text: &str) -> TextView<'_> {
-        TextView::new(text, theme::size::BODY, theme::TEXT_READING)
+        TextView::new(text, theme::size::BODY, theme::text_reading())
             .h(theme::alert::TEXT_ALIGN)
             .break_long_words()
     }
     pub(crate) fn question_view(text: &str) -> TextView<'_> {
-        TextView::new(text, theme::size::TITLE, theme::TEXT_PRIMARY)
+        TextView::new(text, theme::size::TITLE, theme::text_primary())
             .bold()
             .h(theme::alert::TEXT_ALIGN)
             .break_long_words()
@@ -418,7 +418,7 @@ impl DecisionAlert {
         let _live = crate::ui::popover::host::live();
         let l = self.measured(measure);
         let p = self.pop.content_painter(Popover::RISE);
-        crate::ui::profile::phase("da.panel", || self.pop.panel(p, l.panel, theme::ALERT_PANEL_RAD, Some(&self.field)));
+        crate::ui::profile::phase("da.panel", || self.pop.panel(p, l.panel, theme::radius::alert(), Some(&self.field)));
         crate::ui::profile::phase("da.text", || {
             let scroll = self.scroll.pos.clamp(0.0, l.scroll_max);
             if l.scroll_max > 0.0 { p.clip(l.text_viewport); }

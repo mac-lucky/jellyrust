@@ -186,7 +186,7 @@ impl InfoPanelState {
         let (card, pad) = card_geometry();
         let (cx, cyt, _cw, ch) = (card.x, card.y, card.w, card.h);
         // near-opaque dark card keeps the title/synopsis legible over any scene
-        let cardbg = theme::PANEL_TOP;
+        let cardbg = theme::panel_top();
         p.rrect(card, 28.0, 28.0, cardbg);
 
         // still (16:9), left — the *episode's* thumbnail (or the movie's landscape art). `ch` is sized
@@ -210,16 +210,16 @@ impl InfoPanelState {
                 // aspect comes back at its own shape (`minSize=1` covers the box, it does not fit it)
                 let still = Rect::new(sx, sy, sw, sh);
                 let uv = still.cover_uv(tw, th, crate::ui::Crop::Centre);
-                p.tex_uv(t, uv, still, 16.0, theme::TINT_WHITE);
+                p.tex_uv(t, uv, still, theme::radius::lg(), theme::TINT_WHITE);
                 drawn = true;
             }
         }
         if !drawn {
             p.rrect(
                 Rect::new(sx, sy, sw, sh),
-                16.0,
-                16.0,
-                theme::CARD_PLACEHOLDER,
+                theme::radius::lg(),
+                theme::radius::lg(),
+                theme::card_placeholder(),
             );
         }
 
@@ -249,8 +249,8 @@ impl InfoPanelState {
         let tx = sx + sw + 34.0;
         let tright = bx - 34.0;
         let tw = tright - tx;
-        let white = theme::TEXT_PRIMARY;
-        let dim = theme::TEXT_SECONDARY;
+        let white = theme::text_primary();
+        let dim = theme::text_secondary();
 
         let info_title = if is_ep {
             ep_name.clone()
@@ -654,7 +654,7 @@ fn audio_badge(codec: &str) -> Option<String> {
     .then(|| metadata::friendly_codec(codec))
 }
 
-/// the shared outlined chip in this panel's colours (TEXT_HEADING border/label over the card)
+/// the shared outlined chip in this panel's colours (text_heading() border/label over the card)
 fn meta_badge(
     p: Painter,
     x: f32,
@@ -669,9 +669,9 @@ fn meta_badge(
         text,
         None,
         BadgeStyle::Outlined {
-            col: theme::TEXT_HEADING,
+            col: theme::text_heading(),
             border: theme::OVERLAY_BORDER,
-            bg: theme::SURFACE_PANEL,
+            bg: theme::surface_panel(),
         },
         measure,
     )
@@ -846,7 +846,7 @@ mod tests {
     fn chip_gap_matches_this_rows_fixed_spacing_rule() {
         let text = ChipKind::Text {
             bold: 0,
-            col: crate::ui::theme::TEXT_PRIMARY,
+            col: crate::ui::theme::text_primary(),
         };
         // whichever chip ends up first pays nothing, regardless of its own kind
         assert_eq!(chip_gap(None, text), 0.0);

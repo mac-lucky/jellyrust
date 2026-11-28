@@ -26,7 +26,6 @@ const CH_W: f32 = 288.0;
 const CH_H: f32 = 162.0; // 16:9 still
 const CH_GAP: f32 = 24.0;
 const CH_TOP: f32 = 684.0; // thumbnail top — name/time fit above the tabs (SCR_H-128)
-const CH_RAD: f32 = 10.0;
 /// Focus rim on the selected chapter. The card family's resting sheen ([`theme::CARD_SHEEN`] .22 /
 /// 1px) washes out over the hardware video plane the same way an unkeyed control's edge did — pure
 /// white and a thicker stroke are what keep "which chapter" readable from the couch while scrolling.
@@ -131,7 +130,7 @@ impl ChaptersState {
         // timecode uses SECONDARY (not the dim TERTIARY): it's drawn straight over the video, where the
         // dim grey washed out even up close. SECONDARY matches the (readable) chapter-name grey; the
         // name still leads by size (LABEL vs CAPTION) + bold.
-        let dimc = theme::TEXT_SECONDARY;
+        let dimc = theme::text_secondary();
         for (i, ch) in chs.iter().enumerate() {
             let x = MARGIN_X + i as f32 * (CH_W + CH_GAP);
             if !crate::ui::on_axis(x - scroll, CH_W, SCR_W, 0.0) {
@@ -145,7 +144,7 @@ impl ChaptersState {
                 crate::route::item_sid(crate::route::cur_sid(ps)).raw(),
                 &ch.thumb,
                 (480, 270),
-                CH_RAD,
+                theme::radius::thumb(),
                 focused,
                 scale,
             );
@@ -155,7 +154,7 @@ impl ChaptersState {
                 // geometry; fading the rim with it would blank the selection mark on every LEFT/RIGHT.
                 p.rring(
                     card.scaled(scale),
-                    CH_RAD,
+                    theme::radius::thumb(),
                     CH_FOCUS_RING_W,
                     theme::CONTROL_RIM_FOCUS_UNKEYED,
                 );
@@ -163,9 +162,9 @@ impl ChaptersState {
             // name + timestamp beneath the card
             let ty = CH_TOP + CH_H + 26.0;
             let titc = if focused {
-                theme::TEXT_PRIMARY
+                theme::text_primary()
             } else {
-                theme::TEXT_SECONDARY
+                theme::text_secondary()
             };
             let name = if ch.title.trim().is_empty() {
                 nj_platform::i18n::msg::widgets_chapters_number(ch.index as i64)

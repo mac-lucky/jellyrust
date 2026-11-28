@@ -53,5 +53,5 @@ pub(crate) const HEADING_SZ: std::os::raw::c_int = crate::ui::theme::size::lf::S
 
 /// A row's title with its cap top at `y`.
 pub(crate) fn heading(p: crate::ui::Painter, title: &std::ffi::CStr, y: f32) {
-    p.text(title.as_ptr(), ROW_X, y, HEADING_SZ, crate::ui::theme::TEXT_HEADING, 0, 1);
+    p.text(title.as_ptr(), ROW_X, y, HEADING_SZ, crate::ui::theme::text_heading(), 0, 1);
 }

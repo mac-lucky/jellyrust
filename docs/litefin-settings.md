@@ -37,7 +37,8 @@ How to read the columns:
     OSD, Player, Subtitles, Performance and Controls. `new: S5` Seerr, `new: S6` MDBList, `new: S7`
     the admin Libraries tab, `new: S8` the Details page's Seerr rows (the seerr-discover slice,
     over S5's client), `new: S9` accent colour and rounded corners (the theme-accent slice;
-    both exist now), `new: S10` theme modes and the signature accent that only they carry. `(today: ...)` after an S tag says what JellyRust does now.
+    both exist now), `new: S10` theme modes and the signature accent that only they carry (the
+    theme-modes slice; its dark modes exist now), `new: S10b` the light theme modes. `(today: ...)` after an S tag says what JellyRust does now.
   - `feature: <name>` the setting needs drawing or behaviour JellyRust does not have; settings of
     one feature share the name (see Feature groups). A setting whose other values need new
     drawing is a feature even when JellyRust already draws the household's value.
@@ -75,16 +76,16 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 | Icon Variant Preference | `pref:iconVariant` | dynamic, outlined, filled | dynamic | - | fixed: dynamic, outline idle and filled when current or focused (`app/chrome.rs`) |
 | Image Quality | `pref:imageQuality` | low, medium-low, medium, medium-high, high, very-high, ultra, original | medium | - | fixed: every image is sized to the box it fills, quality 90 (`jf/images.rs`) |
 | Details Image Quality | `pref:detailsImageQuality` | default, then the eight presets | very-high | - | fixed: same rule as every image (`jf/images.rs`) |
-| Theme Mode | `litefin:themeMode` | black, ambient, ember, sunset, nocturne, abyss, cyberpunk, tinted, tinted-light, classic-dark, frost, paper, classic-light | black | - | new: S10 (today black, `gfx/src/gfx/tokens.rs` `NEUTRAL_500`) |
+| Theme Mode | `litefin:themeMode` | black, ambient, ember, sunset, nocturne, abyss, cyberpunk, tinted, tinted-light, classic-dark, frost, paper, classic-light | black | - | exists: Settings > Display > Theme mode (Litefin's nine dark modes in its picker's order, Black (OLED) the default and every build before it; each mode's page, alternate shade, surface, card, panel, inks, divider and control films from `LM _applyDynamicTheme` and its stylesheet, `ui/theme_modes.rs`, a colour Litefin states translucent composited over the mode's page where the JellyRust role was opaque, and Tinted derived from the accent by `getTintedColors`; the details backdrop gradient is the page colour; not drawn: the atmosphere layers some modes paint under the page; the light options tinted-light, frost, paper and classic-light are `new: S10b`, as they flip every ink; one a later build stored is kept as stored and drawn as Black) |
 | Theme Color (modal) | `litefin:themeColor` | the 50 swatches listed below | `#6b6ede` | - | exists: Settings > Display > Theme color (Litefin's 50 swatches in its picker's ten-a-row grid, the one under focus named in a pill on the title line and the current one marked, `screens/preferences/swatches.rs`; every accent role and the shades Litefin derives from it follow the pick, `ui/theme.rs` `Palette::of`, by Litefin's own formulas, except that a swatch whose Litefin ink would read under Litefin's own default pair's 2.99:1 takes Litefin's ink of the other polarity on the accent, while what stands on the page, such as the selected plate and the OSD's Theme Inverted marks, keeps Litefin's pick) |
-| Lighter Background (tinted, tinted-light, classic-dark, classic-light only) | `litefin:lighterBackground` | on, off | off | - | new: S10 |
-| Override Theme Color (ember, sunset, frost, paper, nocturne, abyss, cyberpunk only) | `litefin:signatureAccent` | on, off | off | - | new: S10 (it swaps the Theme color for the theme mode's own signature colour, so it only acts once those seven modes exist) |
+| Lighter Background (tinted, tinted-light, classic-dark, classic-light only) | `litefin:lighterBackground` | on, off | off | - | exists: Settings > Display > Lighter background (listed only in Tinted and Dark Classic, where it swaps the page with its alternate shade, `ui/theme_modes.rs`; Light Tinted and Light Classic arrive with S10b) |
+| Override Theme Color (ember, sunset, frost, paper, nocturne, abyss, cyberpunk only) | `litefin:signatureAccent` | on, off | off | - | exists: Settings > Display > Override theme color (listed only in Ember, Sunset, Nocturne, Abyss and Cyberpunk, Frost and Paper arriving with S10b; every accent role and the shades derived from it take the mode's signature colour in place of the Theme color, `ui/theme.rs` `Palette::themed`) |
 | Loading Indicator Style (modal) | `litefin:loaderStyle` | dots, ring, dual-ring, orbit, satellite, triple-ring, dotted-ring, eclipse-sweep, sonar-ring, push-pulse, horizontal-dots, pulsing-grid | ring | - | fixed: a ring of fading dots (`ui/widgets.rs` `Spinner`) |
 | Button Style | `litefin:buttonStyle` | theme-default, theme-inverted, monochrome-bw, monochrome-wb, white-accent, black-accent, accent-white, accent-black | theme-default | - | fixed: theme-default, accent fill (`ui/theme.rs` `brand_fill`) |
-| Hide Unfocused Borders | `litefin:hideUnfocusedBorders` | on, off | off | - | fixed: idle controls are a `#222222` fill (`ui/theme.rs` `CONTROL_IDLE_FILL`) |
+| Hide Unfocused Borders | `litefin:hideUnfocusedBorders` | on, off | off | - | fixed: idle controls are the theme mode's button fill, `#222222` in Black (`ui/theme.rs` `control_idle_fill`) |
 | Focus Border Style | `litefin:focusBorderStyle` | hidden, follow-theme, inverted, white, black | hidden | - | fixed: hidden on primary buttons, lavender border on buttons, inputs and episode cards (`ui/theme.rs` `focus_border`, the accent's ink, or its soft light on a bright accent) |
 | Hover Border Style | `litefin:hoverBorderStyle` | white, follow-theme, inverted, black, hidden | white | - | none: a pointer hover is focus in JellyRust's one focus engine |
-| Rounded Corners | `litefin:roundedCorners` | on, off | on | - | exists: Settings > Display > Rounded corners (on, 12 and 16 as every build drew; off, square: both rungs, a card image and its 3px ring are 0, `ui/theme.rs` `radius`, `card_ring_rad`, where Litefin's own off is `base.css` 4 until a details page loads its `:root` 8 and 12, and 0 on its legacy tier; circles by shape and the corners Litefin writes in pixels, such as the rail's squircle, the alphabet bar and the toggle, stay) |
+| Rounded Corners | `litefin:roundedCorners` | on, off | on | - | exists: Settings > Display > Rounded corners (on, 12 and 16 as every build drew; off, square: both rungs, a card image and its 3px ring are 0, as are the menus, alerts and chapter stills that keep their own corner while it is on, `ui/theme.rs` `radius`, `card_ring_rad`, where Litefin's own off is `base.css` 4 until a details page loads its `:root` 8 and 12, and 0 on its legacy tier; circles by shape and the corners Litefin writes in pixels, such as the rail's squircle, the alphabet bar and the toggle, stay) |
 | Time Format | `player:timeFormat` | 12h, 24h, none | 12h | `24h` | new: S1 (today 24h, `ui/widgets.rs` `clock_text`, `appkit/player_hud.rs` `clock_24h`) |
 | Time Source | `player:timeSource` | browser, os, server | browser | - | fixed: the TV's local time (`app/chrome.rs` `local_minute`) |
 | Timezone Offset (server time only) | `player:timeZoneOffset` | auto, UTC-12:00 to UTC+14:00 (38 offsets) | auto | - | none: only applies to the server time source |
@@ -757,8 +758,11 @@ background-alt in the four modes that offer it.
 | `paper` (Paper) | `#f2ead9` | `#e9dfca` | `#faf5ea` | `#f9f3e6` | `#332a1f` | `#8a5a33` |
 | `classic-light` (Light Classic) | `#fdfdfd` | `#f5f5f5` | `#ffffff` | `#ffffff` | `#101010` | - |
 
-The tinted modes derive every surface from the accent (`themeUtils.getTintedColors`,
-`getTintedLightColors`), which this catalogue did not read.
+The tinted modes derive every surface from the accent. Tinted (`themeUtils.getTintedColors`): the
+accent's hue at 45 % of its saturation, kept within 20 to 45, at lightness 7 (background), 11
+(background-alt), 15 (surface), 19 (card), 26 (card hover) and 22 (divider), with `tinted.css`' white,
+white .7 and white .5 text. Light Tinted (`getTintedLightColors`): 55 % of the saturation within 18 to
+40, at lightness 26, 20, 22, 31, 38 and 35, its primary text the hue at lightness 93.
 
 ## Counts
 
@@ -766,10 +770,9 @@ Rows per status, across all sixteen tables (361 rows):
 
 | Status | Rows |
 |---|---|
-| `exists` | 177 |
+| `exists` | 180 |
 | `fixed` | 34 |
 | `new: S1` | 1 |
-| `new: S10` | 3 |
 | `feature` | 87 |
 | `out` | 15 |
 | `none` | 44 |
@@ -778,7 +781,7 @@ Per category:
 
 | Category | Rows | exists | fixed | new | feature | out | none |
 |---|---|---|---|---|---|---|---|
-| 1. Display | 40 | 3 | 14 | 4 | 13 | 0 | 6 |
+| 1. Display | 40 | 6 | 14 | 1 | 13 | 0 | 6 |
 | 2. Layout | 26 | 17 | 0 | 0 | 7 | 2 | 0 |
 | 3. Home | 39 | 29 | 0 | 0 | 7 | 2 | 1 |
 | 4. Details Page | 25 | 14 | 0 | 0 | 9 | 2 | 0 |

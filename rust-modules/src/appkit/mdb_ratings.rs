@@ -150,7 +150,7 @@ pub(crate) fn draw_row(p: Painter, marks: &[Mark], x: f32, top: f32, right: f32,
             }
         }
         if let Ok(c) = CString::new(text.as_str()) {
-            p.text(c.as_ptr(), at + mark_w + ROW_MARK_GAP, ty, ROW_SZ, theme::TEXT_PRIMARY, 0, 0);
+            p.text(c.as_ptr(), at + mark_w + ROW_MARK_GAP, ty, ROW_SZ, theme::text_primary(), 0, 0);
         }
     }
     laid.len()
@@ -195,12 +195,12 @@ pub(crate) fn draw_pills(p: Painter, marks: &[Mark], x: f32, top: f32, line_h: f
             }
             Badge::Name(name) => {
                 if let Ok(c) = CString::new(name.as_str()) {
-                    p.text(c.as_ptr(), mx, ty, PILL_SZ, theme::TEXT_SECONDARY, 0, 1);
+                    p.text(c.as_ptr(), mx, ty, PILL_SZ, theme::text_secondary(), 0, 1);
                 }
             }
         }
         if let Ok(c) = CString::new(text.as_str()) {
-            p.text(c.as_ptr(), mx + mark_w + PILL_MARK_GAP, ty, PILL_SZ, theme::TEXT_PRIMARY, 0, 1);
+            p.text(c.as_ptr(), mx + mark_w + PILL_MARK_GAP, ty, PILL_SZ, theme::text_primary(), 0, 1);
         }
     }
     laid.last().map_or(0.0, |(at, w, ..)| at + w - x)

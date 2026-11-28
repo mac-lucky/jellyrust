@@ -1543,7 +1543,7 @@ impl HomeScreen {
     }
 
     fn draw_page<H: HomeLike>(&mut self, f: &mut DrawFrame<'_, '_, H>) {
-        nj_gfx::gfx::frame_clear(theme::CLEAR_RGB.0, theme::CLEAR_RGB.1, theme::CLEAR_RGB.2);
+        theme::clear_to_page();
         let view = H::hubs(f.cx);
         let visible_focus = self.visible_focus(f.focus.current);
         let env = self.env(0.0);
@@ -2899,7 +2899,7 @@ fn draw_meta(p: Painter, runs: &[MetaItem], x: f32, top: f32, measure: &dyn Meas
                 let h = badge_sz as f32 * 1.5 + 2.0 * BADGE_PAD.1;
                 let r = Rect::new(x + dx, top + (META_LH - h) * 0.5, w, h);
                 p.rrect(r, BADGE_RAD, BADGE_RAD, theme::home_lf::BADGE_FILL);
-                Label::new(cs.as_ptr(), badge_sz, theme::TEXT_PRIMARY).bold().h(crate::ui::label::HAlign::Center).draw(p, r);
+                Label::new(cs.as_ptr(), badge_sz, theme::text_primary()).bold().h(crate::ui::label::HAlign::Center).draw(p, r);
                 dx += w;
             }
             MetaItem::Star(_) => {
@@ -2977,7 +2977,7 @@ fn hero_content(hero: &PmsMovie, source: &str, text_title: bool, mdb: Option<&[c
     } else {
         &hero.title
     };
-    let synopsis = TextView::new(&hero.summary, theme::size::lf::S20, theme::TEXT_SECONDARY)
+    let synopsis = TextView::new(&hero.summary, theme::size::lf::S20, theme::text_secondary())
         .leading(SYN_LH)
         .max_lines(SYN_LINES);
     let lines = if hero.summary.is_empty() {

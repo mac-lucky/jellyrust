@@ -33,6 +33,8 @@ use crate::catalog::session::{ForceState, PgsMode, SubtitleBurnIn, TrueHdForce};
 use crate::catalog::session::ui_prefs::{RecoRowCount, TrendingCollection};
 // playback-features slice
 use crate::catalog::session::SegmentSource;
+// theme-modes slice
+use crate::catalog::session::ui_prefs::ThemeMode;
 use super::family::HomeRowsList;
 use crate::ui::form::RowKind;
 use crate::ui::table::Row;
@@ -641,6 +643,17 @@ choice!("segment_source", Player, msg::settings_playback_features_segment_source
     segment_source: SegmentSource, [msg::settings_playback_features_segment_source_both,
     msg::settings_playback_features_segment_source_server, msg::settings_playback_features_segment_source_chapters]),
 // ---- end playback-features slice
+// ---- theme-modes slice: Litefin's Theme Mode and the two switches only some modes offer
+// (`theme_mode_offers`); `THEME_MODES_PLACES` seats them in Litefin's order.
+choice!("theme_mode", Display, msg::settings_theme_modes_mode, msg::settings_theme_modes_mode_detail, theme_mode: ThemeMode, [
+    msg::settings_theme_modes_black, msg::settings_theme_modes_ambient, msg::settings_theme_modes_ember,
+    msg::settings_theme_modes_sunset, msg::settings_theme_modes_nocturne, msg::settings_theme_modes_abyss,
+    msg::settings_theme_modes_cyberpunk, msg::settings_theme_modes_tinted, msg::settings_theme_modes_classic_dark]),
+switch!("lighter_background", Display, msg::settings_theme_modes_lighter, msg::settings_theme_modes_lighter_detail,
+    lighter_background),
+switch!("signature_accent", Display, msg::settings_theme_modes_signature, msg::settings_theme_modes_signature_detail,
+    signature_accent),
+// ---- end theme-modes slice
 ];
 
 // ---- osd-look slice: the Player OSD and Subtitles pages in Litefin's order. A page lists its
@@ -756,6 +769,28 @@ pub(crate) const SWATCH_NAMES: &[fn() -> &'static str] = &[
 ];
 // ---- end theme-accent slice
 
+// ---- theme-modes slice
+/// Theme Mode leads the Display page and its two switches follow Theme color, in Litefin's
+/// order. No mode offers both, so neither needs the other as its anchor.
+const THEME_MODES_PLACES: [(&str, Option<&str>); 3] =
+    [("theme_mode", None), ("lighter_background", Some(THEME_COLOR)), ("signature_accent", Some(THEME_COLOR))];
+/// The theme's mode for the stored one (the two lists share Litefin's order).
+pub(crate) fn theme_mode(m: ThemeMode) -> crate::ui::theme::Mode {
+    crate::ui::theme::Mode::DARK[ThemeMode::LADDER.iter().position(|x| *x == m).unwrap_or(0)]
+}
+/// Whether the viewer's Theme Mode offers the switch `key`, as Litefin shows it: Lighter
+/// Background where the mode has a lighter shade, Override Theme Color where it has a signature
+/// colour; `None` for any other row.
+fn theme_mode_offers(key: &str) -> Option<bool> {
+    let mode = || theme_mode(crate::catalog::session::peek().ui_prefs.theme_mode);
+    match key {
+        "lighter_background" => Some(mode().offers_lighter()),
+        "signature_accent" => Some(mode().signature().is_some()),
+        _ => None,
+    }
+}
+// ---- end theme-modes slice
+
 // ---- subtitles-osd slice: the option labels its rows share. Numbers and units are not translated,
 // as Litefin's sliders print them.
 /// `Percent::LADDER`'s labels.
@@ -774,6 +809,7 @@ const SEERR_ROWS: [&str; 3] = ["seerr_recommendations", "watch_providers", "watc
 pub(crate) fn listed(r: &UiPrefRow) -> bool {
     #[cfg(test)]
     if SEERR_LISTED.with(std::cell::Cell::get) { return true; }
+    if let Some(offered) = theme_mode_offers(r.key) { return offered; } // theme-modes slice
     !SEERR_ROWS.contains(&r.key) || crate::seerr::live::connected()
 }
 #[cfg(test)]
@@ -884,7 +920,8 @@ pub(crate) fn row(key: &str) -> Option<&'static UiPrefRow> {
 pub(crate) fn rows_in(table: &'static [UiPrefRow], category: SettingsCategory) -> impl Iterator<Item = (usize, &'static UiPrefRow)> {
     let mut rows: Vec<_> = table.iter().enumerate().filter(|(_, r)| r.category == category && listed(r)).collect();
     rows.sort_by_key(|(_, r)| LITEFIN_ORDER.iter().chain(PLAYBACK_ORDER).position(|k| *k == r.key).unwrap_or(usize::MAX));
-    seat_home_rows(seat_browse_look(seat_browse_look(rows, &BROWSE_LOOK_PLACES), &THEME_ACCENT_PLACES)).into_iter()
+    let rows = seat_browse_look(seat_browse_look(rows, &BROWSE_LOOK_PLACES), &THEME_ACCENT_PLACES);
+    seat_home_rows(seat_browse_look(rows, &THEME_MODES_PLACES)).into_iter()
 }
 
 impl UiPrefRow {
@@ -1397,9 +1434,13 @@ pub(crate) mod tests {
     /// defaults read out as every build before them drew, and a pick stores Litefin's code.
     #[test]
     fn the_theme_accent_rows_lead_the_display_page() {
+        // theme-modes slice: the page lists Theme Mode's switches by the session's mode
+        // (`theme_mode_offers`), so it reads a scratch session no other test is writing
+        let _serial = nj_base::testlock::serial();
+        let _session = crate::catalog::session::TempSession::new("theme-accent-display");
         let _language = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
         let keys = rows_in(UI_PREF_ROWS, SettingsCategory::Display).map(|(_, r)| r.key).collect::<Vec<_>>();
-        assert_eq!(keys, ["theme_color", "rounded_corners", "time_format"]);
+        assert_eq!(keys, ["theme_mode", "theme_color", "rounded_corners", "time_format"], "Theme Mode leads (theme-modes slice)");
         let read = |p: &UiPrefs, key| {
             let t = row(key).unwrap().table_row(p);
             t.value.map(|v| v.to_string()).or(t.toggle.map(|on| on.to_string())).unwrap()

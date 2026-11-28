@@ -374,7 +374,7 @@ impl<H: ContentLike> Screen<H> for DiscoverScreen {
     fn crumb(&self, _: &Cx<'_, H>) -> Option<Cow<'_, str>> { None }
     fn prepare(&mut self, _: &mut Budget, _: &Cx<'_, H>) {}
     fn draw(&mut self, f: &mut DrawFrame<'_, '_, H>) {
-        nj_gfx::gfx::frame_clear(theme::CLEAR_RGB.0, theme::CLEAR_RGB.1, theme::CLEAR_RGB.2);
+        theme::clear_to_page();
         let p = f.painter.alpha(f.page_alpha);
         if let Some(overlay) = self.overlay(f.cx.tick.ms) {
             overlay.draw(&Env::inert(), p);

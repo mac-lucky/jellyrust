@@ -395,11 +395,11 @@ pub(crate) fn layout(r: Rect, name_w: f32, name_h: f32) -> (Rect, Rect) {
 /// behind it is merely still loading and keeps the ordinary skeleton.
 pub(crate) fn draw(p: Painter, rest: Rect, r: Rect, rad: f32, name: &str) {
     // flat, like every Litefin card: the loading fill with no edge sheen (`docs/litefin-look.md` 2.6)
-    p.rrect(r, rad, rad, theme::CARD_PLACEHOLDER);
+    p.rrect(r, rad, rad, theme::card_placeholder());
     let fit = fitted(name, &NEUTRAL_NAME, rest, neutral_band(rest));
     let (glyph, column) = layout(r, fit.column, fit.height());
     icons::draw(p, Icon::Collection, glyph, theme::TEXT_TERTIARY);
-    draw_lines(p, &fit, column.cx(), column.y + NAME_CAP_DROP * fit.sz as f32, theme::TEXT_SECONDARY);
+    draw_lines(p, &fit, column.cx(), column.y + NAME_CAP_DROP * fit.sz as f32, theme::text_secondary());
 }
 
 // ── The name on a baked fan: G1's `.art b`, set by [`fit_name`] and centred under the fan.
