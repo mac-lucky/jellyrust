@@ -17,10 +17,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::RwLock;
 
 /// Names a person may not set: the Jellyfin credential headers (Litefin's reserved list) and the
-/// ones the transports frame the request with, which a second copy would contradict.
-const RESERVED: [&str; 8] = [
+/// ones the transports frame the request with, which a second copy would contradict (`range` is
+/// how a seek asks for its bytes).
+const RESERVED: [&str; 9] = [
     "authorization", "x-emby-authorization", "x-emby-token", "x-mediabrowser-token",
-    "host", "content-length", "transfer-encoding", "connection",
+    "host", "content-length", "transfer-encoding", "connection", "range",
 ];
 
 /// A header name is an RFC 7230 token, and not one of [`RESERVED`].
@@ -131,7 +132,7 @@ mod tests {
         for good in ["CF-Access-Client-Id", "P-Access-Token", "X_Custom.1", "a!#$%&'*+-.^_`|~z"] {
             assert!(valid_name(good), "{good}");
         }
-        for bad in ["", "Has Space", "Colon:", "Bad\r\nName", "\u{dc}nicode", "(paren)", "Authorization", "HOST", "x-emby-token"] {
+        for bad in ["", "Has Space", "Colon:", "Bad\r\nName", "\u{dc}nicode", "(paren)", "Authorization", "HOST", "x-emby-token", "Range"] {
             assert!(!valid_name(bad), "{bad}");
         }
         assert!(valid_value("abc def\t123") && valid_value(""));
