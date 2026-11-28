@@ -1,0 +1,16 @@
+{
+  "settings.playback_features.prewarm": "Natychmiastowe odtwarzanie",
+  "settings.playback_features.prewarm.detail": "Strona szczegółów pobiera strumień przed Odtwórz, więc start jest szybszy.",
+  "settings.playback_features.prefer_audio": "Preferuj dźwięk bez konwersji",
+  "settings.playback_features.prefer_audio.detail": "Ścieżka, którą telewizor odtworzy bez zmian, ma pierwszeństwo przed tą do konwersji.",
+  "settings.playback_features.segment_source": "Źródło segmentów",
+  "settings.playback_features.segment_source.detail": "Czołówka, napisy i podsumowanie: z serwera, rozdziałów lub obu.",
+  "settings.playback_features.segment_source.both": "Serwer i rozdziały",
+  "settings.playback_features.segment_source.server": "Tylko serwer",
+  "settings.playback_features.segment_source.chapters": "Tylko rozdziały",
+  "settings.playback_features.fallbacks": "Zapasowe języki dźwięku",
+  "settings.playback_features.fallback_1": "Język zapasowy 1",
+  "settings.playback_features.fallback_2": "Język zapasowy 2",
+  "settings.playback_features.fallback_3": "Język zapasowy 3",
+  "settings.playback_features.fallback.copy": "Używane po kolei, gdy film nie ma ścieżki w preferowanym języku dźwięku. Zapisane na tym telewizorze."
+}

@@ -176,8 +176,10 @@ fn every_moved_row_is_reachable_under_its_category() {
         .filter(|(_, r)| r.choice().is_some() && r.key != "skip_back").map(|(_, r)| p(K::Ui(r.key))).collect();
     let local = [p(K::Quality), p(K::DirectPlay), p(K::NextEpisode), p(K::SkipInterval), p(K::Ui("skip_back")),
         p(K::InstantDpadSeeking), p(K::EpisodeNavigation), p(K::Voice)];
+    // playback-features slice: then the three fallback languages, under a header of their own
     assert_eq!(pickers(Kind::Player, Some(&prefs)),
-        [&local[..], &ui, &[p(K::AudioLanguage), p(K::DefaultAudioTrack), p(K::RememberAudio)]].concat());
+        [&local[..], &ui, &[p(K::AudioLanguage), p(K::DefaultAudioTrack), p(K::RememberAudio)],
+            &[p(K::AudioFallback(0)), p(K::AudioFallback(1)), p(K::AudioFallback(2))]].concat());
     assert!(ui.contains(&p(K::Ui("resume_rewind"))) && ui.contains(&p(K::Ui("transcode_audio_codec"))), "{ui:?}");
     // subtitles-osd slice: Custom size and Absolute position under the picks they stand in for,
     // the Subtitles page's other UI preference pickers after them, then the account's
@@ -271,7 +273,9 @@ fn every_pickers_parent_is_the_page_that_lists_it() {
     let mut all = vec![K::Quality, K::DirectPlay, K::SubtitleSize, K::SubtitlePosition, K::NextEpisode, K::SkipInterval,
         K::AudioLanguage, K::SubtitleMode, K::SubtitleLanguage, K::DefaultAudioTrack, K::RememberAudio,
         K::RememberSubtitles, K::InstantDpadSeeking, K::EpisodeNavigation, K::Voice,
-        K::HidePlayedInLatest, K::DisplayMissingEpisodes, K::LibraryPosition(0), K::LibraryPosition(1)];
+        K::HidePlayedInLatest, K::DisplayMissingEpisodes, K::LibraryPosition(0), K::LibraryPosition(1),
+        // playback-features slice
+        K::AudioFallback(0), K::AudioFallback(1), K::AudioFallback(2)];
     // every Choice UI preference row opens its picker from its own category's page
     all.extend(UI_PREF_ROWS.iter().filter(|r| r.choice().is_some()).map(|r| K::Ui(r.key)));
     for &field in &all {
@@ -318,8 +322,9 @@ fn every_playback_field_pushes_its_picker() {
     let _g = nj_base::testlock::serial();
     let _sess = scratch_session("nav-structure-playback");
     let items = super::super::preferences::nav_items_for_test(super::super::preferences::Kind::Player, None);
-    assert_eq!(items.len(), 7 + 11 + 8,
-        "the seven local rows, the player-settings slice's eleven pickers and the playback-look slice's eight: {items:?}");
+    assert_eq!(items.len(), 7 + 11 + 8 + 1,
+        "the seven local rows, the player-settings slice's eleven pickers, the playback-look slice's eight and the \
+        playback-features slice's one (signed out, the fallback languages have no culture list to pick from): {items:?}");
     assert_every_nav_item_pushes_exactly_its_dest("playback", &items, &|| surface_opened(SettingsPage::Category(SettingsCategory::Player)));
 }
 

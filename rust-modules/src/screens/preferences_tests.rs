@@ -379,7 +379,10 @@ fn the_account_rows_are_headed_by_where_they_are_saved() {
         let mut form: FormTable<RowId, Action, SettingsPage> = FormTable::new(BAND);
         form.set(field_form(&inputs(Some(&prefs))), None);
         let headers: Vec<&str> = form.table.sections.iter().map(|s| s.header.as_str()).collect();
-        assert_eq!(headers, ["", nj_platform::i18n::msg::settings_account_section()], "{kind:?}");
+        // playback-features slice: the Playback page's fallback languages, saved on this TV, follow
+        let fallbacks = (kind == Kind::Player).then(nj_platform::i18n::msg::settings_playback_features_fallbacks);
+        assert_eq!(headers, [&["", nj_platform::i18n::msg::settings_account_section()][..], fallbacks.as_slice()].concat(),
+            "{kind:?}");
         assert_eq!(form.table.sections[1].rows.len(), account_fields(kind).len(), "{kind:?}");
         form.set(field_form(&inputs(None)), None);
         assert_eq!(form.table.sections.len(), 1, "{kind:?}: no account, no header");

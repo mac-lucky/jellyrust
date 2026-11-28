@@ -89,6 +89,9 @@ fn body(entry: EntryId, rk: &str) -> DetailScreen {
         spot_facts: SpotFacts::default(),
         prefs: Default::default(),
         mdb_row: std::cell::Cell::new(None),
+        prewarmed: None,
+        suspended: false,
+        prewarm_after: None,
     }
 }
 struct Mount;

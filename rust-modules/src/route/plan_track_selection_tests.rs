@@ -565,3 +565,113 @@ fn a_hand_picked_track_is_carried_whatever_the_preference() {
     assert_eq!(encode_audio_id(1, 9, &household(), voice(VoicePreference::NoAiLektor)), 9);
     assert_eq!(encode_audio_id(1, 2, &household(), voice(VoicePreference::DubbingNoLektor)), 2);
 }
+
+// ---- playback-features slice: Prefer Direct Play Audio and the audio fallback languages ----
+
+/// What these tests take for "the TV plays it as it is": AC-3, E-AC-3 and AAC.
+fn plays(codec: &str, _channels: i64) -> bool {
+    matches!(codec, "ac3" | "eac3" | "aac")
+}
+
+/// Prefer Direct Play Audio on (Litefin's default): a conversion of a track the TV cannot play as
+/// it is carries a same-language track it can, so the server copies the audio rather than encoding
+/// it. Never another language, never commentary for the film, never a track the voice preference
+/// ranks lower, never in place of a sidecar or of a track that already plays.
+#[test]
+fn prefer_direct_play_audio_has_a_conversion_carry_the_playable_track_in_its_language() {
+    let tracks = [trk(1, "truehd", "eng", true), trk(2, "ac3", "eng", false), trk(3, "ac3", "fre", false)];
+    let ranked = encode_audio_id(0, 0, &tracks, AudioLangPrefs::default());
+    assert_eq!(ranked, 1, "the ranking names the TrueHD default");
+    assert_eq!(playable_sibling(&tracks, ranked, AudioLangPrefs::default(), plays), Some(2), "the English AC-3, not the French");
+    assert_eq!(playable_sibling(&tracks, 2, AudioLangPrefs::default(), plays), None, "a playable track needs nothing");
+    let only_other = [trk(1, "dca", "hun", true), trk(2, "ac3", "eng", false)];
+    assert_eq!(playable_sibling(&only_other, 1, AudioLangPrefs::default(), plays), None, "another language is no sibling");
+    let commentary = [trk(1, "dca", "eng", true), titled("Director's Commentary", trk(2, "ac3", "eng", false))];
+    assert_eq!(playable_sibling(&commentary, 1, AudioLangPrefs::default(), plays), None);
+    let dub = [titled("Dubbing", trk(1, "dca", "pol", true)), titled("Lektor", trk(2, "ac3", "pol", false))];
+    assert_eq!(playable_sibling(&dub, 1, voice(VoicePreference::DubbingFirst), plays), None, "a lektor ranks below the dub");
+    assert_eq!(playable_sibling(&dub, 1, voice(VoicePreference::Any), plays), Some(2));
+    let side = [crate::metadata::Stream { codec: "dca".into(), ..sidecar(9) }, trk(2, "ac3", "pol", false)];
+    assert_eq!(playable_sibling(&side, 9, voice(VoicePreference::Any), plays), None, "a sidecar is the conversion's to carry");
+}
+
+/// Of several playable tracks in the language, the conversion carries the one Litefin's
+/// `pickBestTrack` scores best (channels first, then the codec), not the first in file order.
+#[test]
+fn prefer_direct_play_audio_takes_the_best_scored_playable_sibling() {
+    let ch = |mut s: crate::metadata::Stream, n| { s.channels = n; s };
+    let tracks = [ch(trk(1, "truehd", "eng", true), 8), ch(trk(2, "ac3", "eng", false), 2), ch(trk(3, "eac3", "eng", false), 6)];
+    assert_eq!(playable_sibling(&tracks, 1, AudioLangPrefs::default(), plays), Some(3), "the E-AC-3 5.1, not the AC-3 2.0");
+    let same = [ch(trk(1, "dca", "eng", true), 6), ch(trk(2, "ac3", "eng", false), 6), ch(trk(3, "eac3", "eng", false), 6)];
+    assert_eq!(playable_sibling(&same, 1, AudioLangPrefs::default(), plays), Some(3), "at equal channels the better codec");
+    let tie = [ch(trk(1, "dca", "eng", true), 6), ch(trk(2, "ac3", "eng", false), 6), ch(trk(3, "ac3", "eng", false), 6)];
+    assert_eq!(playable_sibling(&tie, 1, AudioLangPrefs::default(), plays), Some(2), "a tie goes to file order");
+    let dub = [titled("Dubbing", ch(trk(1, "dca", "pol", true), 6)), titled("Lektor", ch(trk(2, "eac3", "pol", false), 6)),
+        titled("Dubbing", ch(trk(3, "ac3", "pol", false), 2))];
+    assert_eq!(playable_sibling(&dub, 1, voice(VoicePreference::DubbingFirst), plays), Some(3), "the voice preference ranks first");
+}
+
+/// An untagged track (no language, or `und`) is one language with the other untagged ones, as
+/// Litefin reads them, so an untagged rip's playable sibling is carried too; never a tagged one.
+#[test]
+fn prefer_direct_play_audio_treats_untagged_tracks_as_one_language() {
+    let tracks = [trk(1, "truehd", "", true), trk(2, "ac3", "", false)];
+    assert_eq!(playable_sibling(&tracks, 1, AudioLangPrefs::default(), plays), Some(2));
+    let und = [trk(1, "truehd", "und", true), trk(2, "ac3", "", false)];
+    assert_eq!(playable_sibling(&und, 1, AudioLangPrefs::default(), plays), Some(2), "und and no tag are one");
+    let tagged = [trk(1, "truehd", "", true), trk(2, "ac3", "eng", false)];
+    assert_eq!(playable_sibling(&tagged, 1, AudioLangPrefs::default(), plays), None, "an untagged track has no English sibling");
+}
+
+/// Prefer Direct Play Audio off: the ranking's own track plays, direct when the TV plays it as it
+/// is, else converted; on, the smart direct play ladder takes a playable track (today's pick).
+#[test]
+fn prefer_direct_play_audio_off_plays_the_ranked_track_whatever_its_codec() {
+    let tracks = [trk(1, "ac3", "eng", true), trk(2, "dca", "hun", false)];
+    assert_eq!(ranked_dp_pick(&tracks, lang("hun"), plays), Some(None), "off: the Hungarian DTS converts");
+    assert_eq!(pick_dp_audio_pref(&tracks, "ac3", lang("hun")).map(|(_, _, id)| id), Some(1),
+        "on: the English AC-3 direct-plays, as before");
+    let tracks = [trk(1, "truehd", "eng", true), trk(2, "ac3", "eng", false)];
+    assert_eq!(ranked_dp_pick(&tracks, AudioLangPrefs::default(), plays), Some(None), "off: the TrueHD default converts");
+    assert_eq!(ranked_dp_pick(&tracks, lang("eng"), |c, _| c == "truehd"), Some(Some((0, "truehd".into(), 1))),
+        "a ranked track the TV plays direct-plays");
+    let unnamed = [trk(1, "ac3", "eng", false), trk(2, "ac3", "fre", false)];
+    assert_eq!(ranked_dp_pick(&unnamed, AudioLangPrefs::default(), plays), None, "nothing ranked: the usual ladder decides");
+}
+
+/// The fallback languages rank after the account's one language: with no track in the account's
+/// language the first fallback with one wins, ahead of the file's default whatever Play default
+/// audio track says (Litefin's chain never reads it); a track in the account's language or a
+/// remembered pick outranks them.
+#[test]
+fn audio_fallbacks_rank_after_the_account_language() {
+    let fallbacks = |l: &[&str]| l.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    let pol = AudioLangPrefs { language: Some("pol"), prefer_default: false, ..Default::default() };
+    let tracks = [server_selected(trk(1, "ac3", "eng", true)), trk(2, "ac3", "ger", false), trk(3, "ac3", "fre", false)];
+    let picked = |t: Option<Vec<crate::metadata::Stream>>| t.map(|t| t.iter().filter(|s| s.selected).map(|s| s.id).collect::<Vec<_>>());
+    assert_eq!(picked(with_fallback_pick(&tracks, pol, &fallbacks(&["fra", "ger"]))), Some(vec![3]), "fallback 1");
+    assert_eq!(picked(with_fallback_pick(&tracks, pol, &fallbacks(&["ita", "ger"]))), Some(vec![2]), "fallback 2 when 1 has none");
+    assert_eq!(picked(with_fallback_pick(&tracks, pol, &fallbacks(&["ita"]))), None, "no fallback has a track: the server's pick");
+    assert_eq!(picked(with_fallback_pick(&tracks, pol, &[])), None);
+    let none = AudioLangPrefs { language: None, ..pol };
+    assert_eq!(picked(with_fallback_pick(&tracks, none, &fallbacks(&["ger"]))), Some(vec![2]), "no account language");
+    let with_pol = [server_selected(trk(1, "ac3", "eng", true)), trk(4, "ac3", "pol", false), trk(3, "ac3", "fre", false)];
+    assert_eq!(picked(with_fallback_pick(&with_pol, pol, &fallbacks(&["fre"]))), None, "the account's language has a track");
+    let remembered = [trk(1, "ac3", "eng", true), server_selected(trk(2, "ac3", "ger", false)), trk(3, "ac3", "fre", false)];
+    assert_eq!(picked(with_fallback_pick(&remembered, pol, &fallbacks(&["fre"]))), None, "a remembered pick stands");
+    // Jellyfin's default account: the server's pick is the flagged English default, which the
+    // account's language alone would rank first as well, so the fallback takes over.
+    let default_first = AudioLangPrefs { prefer_default: true, ..pol };
+    let flagged = [server_selected(trk(1, "ac3", "eng", true)), trk(3, "ac3", "fre", false)];
+    assert_eq!(picked(with_fallback_pick(&flagged, default_first, &fallbacks(&["fre"]))), Some(vec![3]),
+        "a fallback outranks Play default audio track's default");
+    assert_eq!(picked(with_fallback_pick(&flagged, default_first, &fallbacks(&["ita"]))), None, "no fallback track: the default");
+    let remembered_default_first = [trk(1, "ac3", "eng", true), server_selected(trk(2, "ac3", "ger", false)), trk(3, "ac3", "fre", false)];
+    assert_eq!(picked(with_fallback_pick(&remembered_default_first, default_first, &fallbacks(&["fre"]))), None,
+        "a remembered pick still stands");
+    let moved = with_fallback_pick(&flagged, default_first, &fallbacks(&["fre"])).unwrap();
+    assert_eq!(picks(&moved, default_first), (3, 3), "both cold paths play the French");
+    // Both cold paths then take the fallback's track.
+    let moved = with_fallback_pick(&tracks, pol, &fallbacks(&["fre"])).unwrap();
+    assert_eq!(picks(&moved, pol), (3, 3));
+}

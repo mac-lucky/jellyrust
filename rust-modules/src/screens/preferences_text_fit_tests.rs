@@ -160,6 +160,8 @@ fn every_picker_level_fits_its_column_in_every_language() {
             let mut fields = fields_of(&account(kind, Some(&prefs)));
             // every UI preference's picker, whichever category lists it
             fields.extend(UI_PREF_ROWS.iter().filter(|r| r.choice().is_some() && kind == Kind::Player).map(|r| PickerKind::Ui(r.key)));
+            // playback-features slice: the fallback languages' pickers
+            if kind == Kind::Player { fields.extend(FALLBACKS); }
             for field in fields {
                 let current = resolve_value(field, Quality::Original, DirectPlayMode::Auto, Some(&prefs));
                 let section = field_options(field, Quality::Original, DirectPlayMode::Auto, Some(&prefs)).into_iter()
@@ -255,6 +257,7 @@ fn every_explanation_under_a_title_fits_the_column_in_every_language() {
         let mut subjects = vec![Subject::Page(Kind::Player), Subject::Page(Kind::Subtitles)];
         subjects.extend(all_fields.map(Subject::Picker));
         subjects.extend(UI_PREF_ROWS.iter().map(|r| Subject::Picker(PickerKind::Ui(r.key))));
+        subjects.extend(FALLBACKS.map(Subject::Picker));
         for subject in subjects {
             for direct_play in [DirectPlayMode::Auto, DirectPlayMode::Forced] {
                 for status in ["", nj_platform::i18n::msg::settings_playback_save_failed()] {

@@ -193,6 +193,9 @@ pub(crate) enum PreferenceCmd {
     HomeCollections { reply: std::sync::mpsc::Sender<Option<Vec<crate::catalog::session::ui_prefs::CollectionPick>>> },
     /// One of those pickers' writes to the local UI preferences.
     HomeRows { edit: crate::catalog::session::ui_prefs::HomeRowsEdit, reply: std::sync::mpsc::Sender<bool> },
+    // playback-features slice
+    /// Settings > Playback's audio fallback language `slot` (0 to 2) set to `language` (`""` none).
+    AudioFallback { slot: u8, language: String, reply: std::sync::mpsc::Sender<bool> },
 }
 
 /// **What the item context menu asks of the loop**, once its own `step` has resolved the pressed
@@ -980,6 +983,13 @@ pub(crate) enum ContentReq {
     /// "page-owned panels"). The page names WHICH and supplies whatever the panel needs to place
     /// itself; the loop knows the style and the page's identity, so neither is on this request.
     Panel(ContentPanel),
+    // playback-features slice
+    /// Instant Playback: negotiate this Play's PlaybackInfo ahead of the press (`route::prewarm`);
+    /// the fields are [`ContentReq::Play`]'s.
+    Prewarm { play: PlayIntent, resume_ns: i64, tracks: Option<crate::metadata::TrackChoice> },
+    /// Drop the prewarm made for the item `(sid, rk)` would play: the page left, or the app went to
+    /// the background.
+    PrewarmClear { sid: crate::catalog::ServerId, rk: String },
 }
 
 /// **Which page-owned panel [`ContentReq::Panel`] asks for** — any content page's, not one

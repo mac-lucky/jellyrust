@@ -13,7 +13,7 @@ use crate::catalog::ServerId;
 use std::sync::atomic::Ordering;
 
 use super::decision::{
-    auto_bitrate_kbps, resolve_playqueue, ActiveEncoderState, AutomaticRouteIntent, PlayerControl,
+    auto_bitrate_kbps, auto_bitrate_measured, resolve_playqueue, ActiveEncoderState, AutomaticRouteIntent, PlayerControl,
     ENCODER_GENERATION,
 };
 
@@ -839,6 +839,19 @@ pub(crate) struct ResolveEnv {
     /// force) and narrowed only by a recovery of this request. Every local gate below and the
     /// Jellyfin DeviceProfile read this value, so the two cannot disagree about one attempt.
     pub caps: std::sync::Arc<nj_platform::devcaps::Caps>,
+    // ---- playback-features slice: captured at the press like the quality
+    /// Settings > Playback's Prefer Direct Play Audio, switched off.
+    pub prefer_dp_audio_off: bool,
+    /// Settings > Playback's audio fallback languages, in order.
+    pub audio_fallbacks: Vec<String>,
+    /// This resolve is the details page's prewarm (`route::prewarm`): it asks no PlayQueue, runs no
+    /// bitrate test of its own, and stops at the PlaybackInfo answer, which it returns in
+    /// [`Plan::prewarmed`].
+    pub prewarm: bool,
+    /// The prewarmed answer handed to this Play at the press with its age in ms, used only when the
+    /// ask it was negotiated under is this play's (`prewarm::AskKey`).
+    pub prewarmed: Option<(std::sync::Arc<super::prewarm::Prewarmed>, u64)>,
+    // ---- end playback-features slice
     /// Test-only replacement for the process cache. Capability is an explicit policy input in
     /// regressions; no test mutates the production `OnceLock` or makes the whole host a DV set.
     #[cfg(test)]
@@ -1050,6 +1063,9 @@ pub(crate) struct Plan {
     pub up_next: Option<UpNext>,
     /// that same PlayQueue's whole returned window, projected on the worker (see `queue`)
     pub queue: Vec<crate::catalog::QueueRow>,
+    /// playback-features slice: a prewarm's negotiated answer ([`ResolveEnv::prewarm`]), which its
+    /// worker files for Play (`route::prewarm`); `None` on every other plan.
+    pub prewarmed: Option<super::prewarm::Prewarmed>,
 }
 
 
@@ -1061,7 +1077,7 @@ fn queue_and_playing(
     env: &ResolveEnv,
 ) -> (Option<super::decision::QueueInfo>, Option<crate::metadata::PlayingItem>) {
     std::thread::scope(|s| {
-        let queue = (!rk.is_empty() && !env.preview).then(|| {
+        let queue = (!rk.is_empty() && !env.preview && !env.prewarm).then(|| {
             nj_base::task::beside(s, "play-queue", || {
                 resolve_playqueue(client, rk, &env.machine_id, !env.omit_queue_continuous)
             })
@@ -1111,7 +1127,7 @@ pub(super) fn build_stream(rk: &str, part: &str, vcodec: &str, acodec: &str, env
     };
     // Fresh per-playback session string: the negotiated PlaySessionId is filed under it, and
     // every report and the encoder stop name the playback through it.
-    let session = new_sess(rk);
+    let mut session = new_sess(rk);
     plan.sess = session.clone();
     // The queue and the playing item's OWN track lists (menu + audio pick + esInfo fps read them —
     // the loaded detail can be a different item: show page, straight-from-Home play) need nothing
@@ -1205,6 +1221,10 @@ pub(super) fn build_stream(rk: &str, part: &str, vcodec: &str, acodec: &str, env
         prefer_default: user_prefs.as_ref().is_none_or(|p| p.play_default_audio_track),
         voice: env.voice,
     };
+    // playback-features slice: Settings > Playback's fallback languages re-point the server's pick
+    // when the item has no track in the account's language.
+    let fallback_tracks = with_fallback_pick(tracks, audio_prefs, &env.audio_fallbacks);
+    let tracks = fallback_tracks.as_deref().unwrap_or(tracks);
     // A carried sidecar (a retry or quality change while it plays) is converted in again like a
     // chosen track: smart direct play would swap it for a different voice the file holds.
     let carried_sidecar = tracks.iter().any(|t| t.id == env.audio_sid && t.external);
@@ -1219,7 +1239,15 @@ pub(super) fn build_stream(rk: &str, part: &str, vcodec: &str, acodec: &str, env
     } else {
         pick_dp_audio_mode(caps, tracks, acodec, prefs, env.direct_play_mode)
     };
-    let audio_sel = dp_audio(audio_prefs);
+    // playback-features slice: Prefer Direct Play Audio off plays the ranking's own track.
+    let eligible = |codec: &str, channels| audio_direct_plays_with(caps, env.direct_play_mode, codec, channels);
+    let ranked = (env.prefer_dp_audio_off && !forced && env.audio_sid <= 0 && !rk.is_empty())
+        .then(|| ranked_dp_pick(tracks, audio_prefs, eligible)).flatten();
+    if let Some(pick) = &ranked {
+        crate::player::log(&format!("route: prefer direct play audio off, the ranked track {}",
+            pick.as_ref().map_or_else(|| "converts".to_string(), |(_, codec, id)| format!("{id} {codec} plays as it is"))));
+    }
+    let audio_sel = ranked.unwrap_or_else(|| dp_audio(audio_prefs));
     if let Some(lang) = audio_prefs.language {
         let hit = audio_sel
             .as_ref()
@@ -1253,6 +1281,14 @@ pub(super) fn build_stream(rk: &str, part: &str, vcodec: &str, acodec: &str, env
     } else {
         encode_audio_id(audio_id, env.audio_sid, tracks, audio_prefs)
     };
+    // playback-features slice: Prefer Direct Play Audio has a conversion carry a track the TV plays
+    // as it is, in the ranked track's language, so the server copies the audio rather than encoding.
+    let sibling = (!direct_candidate && !forced && !env.prefer_dp_audio_off && env.audio_sid <= 0)
+        .then(|| playable_sibling(tracks, ask_audio, audio_prefs, eligible)).flatten();
+    if let Some(id) = sibling {
+        crate::player::log(&format!("route: prefer direct play audio, the conversion carries {id}, which plays as it is, in place of {ask_audio}"));
+    }
+    let ask_audio = sibling.unwrap_or(ask_audio);
     if audio_prefs.voice != VoicePreference::Any {
         let any = AudioLangPrefs { voice: VoicePreference::Any, ..audio_prefs };
         let any_dp = dp_audio(any).map_or(0, |(_, _, id)| id);
@@ -1332,6 +1368,12 @@ pub(super) fn build_stream(rk: &str, part: &str, vcodec: &str, acodec: &str, env
     // verified LAN needs no proof; a fixed rung is its own ceiling; Original asks for no bound.
     let (max_w, max_h) = caps.hevc_max;
     let ceiling = match playback_quality {
+        // playback-features slice: a prewarm runs no bitrate test of its own
+        Quality::Auto if location != Some(crate::catalog::probe::Location::Local) && env.prewarm
+            && !auto_bitrate_measured(client) => {
+            crate::player::log("prewarm: skipped, the remote connection is measured at Play");
+            return plan;
+        }
         Quality::Auto if location != Some(crate::catalog::probe::Location::Local) && !env.preview => {
             auto_bitrate_kbps(client).map(|kbps| crate::catalog::Ceiling {
                 max_kbps: kbps.max(1),
@@ -1364,7 +1406,7 @@ pub(super) fn build_stream(rk: &str, part: &str, vcodec: &str, acodec: &str, env
         .or_else(|| plan.playing.as_ref().and_then(crate::metadata::server_selected_sidecar).map(|s| s.id))
         .or((!direct_candidate && retry_sub_sid > 0).then_some(retry_sub_sid))
         .unwrap_or(0);
-    let negotiation = client.negotiate(&crate::catalog::PlaybackAsk {
+    let ask = crate::catalog::PlaybackAsk {
         rk,
         session: &session,
         media_source_id: crate::jf::convert::media_source_id(part),
@@ -1378,7 +1420,37 @@ pub(super) fn build_stream(rk: &str, part: &str, vcodec: &str, acodec: &str, env
         burn: false,
         hls_segment_secs: None,
         caps,
+    };
+    // playback-features slice: Instant Playback. A prewarm files its answer and goes no further;
+    // a Play starts from the prewarmed answer when the ask it was negotiated under is this one.
+    let key = super::prewarm::AskKey::of(env.sid, &ask);
+    if env.prewarm {
+        if let crate::catalog::Negotiation::Playable(n) = client.negotiate(&ask) {
+            plan.prewarmed = Some(super::prewarm::Prewarmed::new(key, session.clone(), n));
+        }
+        return plan;
+    }
+    let prewarmed = env.prewarmed.as_ref().filter(|(p, _)| match p.key.stale_for(&key) {
+        None => true,
+        Some(why) => {
+            crate::player::log(&format!("prewarm: not used ({why}); negotiating"));
+            super::prewarm::release_now(p);
+            false
+        }
     });
+    let negotiation = match prewarmed {
+        Some((p, age_ms)) => {
+            crate::player::log(&format!("prewarm: Play starts from the PlaybackInfo the details page negotiated {age_ms} ms ago \
+                (play_session={})", p.negotiated.play_session_id));
+            crate::catalog::Negotiation::Playable(p.negotiated.clone())
+        }
+        None => client.negotiate(&ask),
+    };
+    if let Some((p, _)) = prewarmed {
+        // its PlaySessionId is filed under the prewarm's session string
+        session = p.session.clone();
+        plan.sess = session.clone();
+    }
     let n = match negotiation {
         crate::catalog::Negotiation::Playable(n) => n,
         crate::catalog::Negotiation::Refused(why) => {
@@ -1862,6 +1934,115 @@ pub(super) fn encode_audio_id(
         .unwrap_or(dp_audio_id)
 }
 
+// ---- playback-features slice: Prefer Direct Play Audio and the audio fallback languages
+
+/// Jellyfin's own audio ranking (`MediaStreamSelector.GetDefaultAudioStreamIndex`) over `langs`:
+/// a track in an earlier language first, then the file's default, then an external one, then file
+/// order; under `PlayDefaultAudioTrack` the first default-flagged track in that order wins.
+fn jellyfin_ranked(tracks: &[crate::metadata::Stream], langs: &[&str], prefer_default: bool) -> Option<usize> {
+    let mut order: Vec<(usize, &crate::metadata::Stream)> = tracks.iter().enumerate().collect();
+    order.sort_by_key(|(i, s)| {
+        (langs.iter().position(|l| lang_matches(l, &s.lang_code)).unwrap_or(usize::MAX), !s.default, !s.external, *i)
+    });
+    order.iter().find(|(_, s)| prefer_default && s.default).or(order.first()).map(|(i, _)| *i)
+}
+
+/// `tracks` with the server's pick re-pointed by the fallback languages, or `None` to keep them:
+/// Jellyfin stores one audio language, so when the item has no track in it the pick becomes the
+/// track of the first fallback language that has one, ranked within it as Jellyfin ranks (the
+/// file's default first). It outranks the file's default track in another language even under
+/// `PlayDefaultAudioTrack`, as Litefin's chain (account language, then fallbacks 1 to 3) never
+/// reads that flag. A pick that Jellyfin's ranking of the account's language alone would not make
+/// is the film's remembered track, and stands.
+///
+/// shortcut: a remembered track that is also the one the ranking makes cannot be told apart (the
+/// server does not say which it sent) and gives way to the fallback; read `AudioIndexSource` if a
+/// server ever sends it.
+pub(super) fn with_fallback_pick(
+    tracks: &[crate::metadata::Stream], prefs: AudioLangPrefs<'_>, fallbacks: &[String],
+) -> Option<Vec<crate::metadata::Stream>> {
+    let account = prefs.language.map(str::trim).filter(|l| !l.is_empty());
+    if fallbacks.is_empty() || account.is_some_and(|l| tracks.iter().any(|s| lang_matches(l, &s.lang_code))) {
+        return None;
+    }
+    let selected = tracks.iter().position(|s| s.selected);
+    if selected.is_some() && selected != jellyfin_ranked(tracks, account.as_slice(), prefs.prefer_default) {
+        return None;
+    }
+    let langs: Vec<&str> = fallbacks.iter().map(String::as_str).collect();
+    let pick = jellyfin_ranked(tracks, &langs, false)
+        .filter(|&i| Some(i) != selected && langs.iter().any(|l| lang_matches(l, &tracks[i].lang_code)))?;
+    crate::player::log(&format!("route: no audio track in the preferred language; the fallback languages rank track {}",
+        tracks[pick].id));
+    let mut out = tracks.to_vec();
+    for (i, s) in out.iter_mut().enumerate() {
+        s.selected = i == pick;
+    }
+    Some(out)
+}
+
+/// Prefer Direct Play Audio switched off: the track the ranking names ([`encode_audio_id`] with no
+/// codec limit) is the direct-play pick when the TV plays it as it is, else nothing (a conversion
+/// carries it). `None` when the ranking names nothing, which leaves the pick to the usual ladder.
+pub(super) fn ranked_dp_pick(
+    tracks: &[crate::metadata::Stream], prefs: AudioLangPrefs<'_>, eligible: impl Fn(&str, i64) -> bool,
+) -> Option<Option<(i32, String, i64)>> {
+    let id = encode_audio_id(0, 0, tracks, prefs);
+    let i = tracks.iter().position(|t| id > 0 && t.id == id)?;
+    let t = &tracks[i];
+    Some((!t.external && eligible(&t.codec, t.channels)).then(|| (i as i32, t.codec.to_lowercase(), t.id)))
+}
+
+/// Litefin's `pickBestTrack` score, by which it takes one of several same-language tracks:
+/// channels (2 when unknown) weigh 20 each, then the codec's fidelity, the file's default and the
+/// bitrate (kbps / 100, at most 10).
+fn track_score(s: &crate::metadata::Stream) -> i64 {
+    let c = s.codec.to_ascii_lowercase();
+    let codec = if c == "truehd" {
+        95
+    } else if ["dts-hd", "dtshd", "dts-ma", "dts-x", "dtsx"].iter().any(|d| c.contains(d)) {
+        90
+    } else if c == "flac" || c == "alac" {
+        80
+    } else if c.contains("dts") || c == "dca" {
+        70
+    } else {
+        match c.as_str() { "eac3" => 50, "ac3" => 40, "opus" => 35, "aac" => 30, "mp3" => 20, _ => 10 }
+    };
+    let channels = if s.channels > 0 { s.channels } else { 2 };
+    channels * 20 + codec + if s.default { 5 } else { 0 } + (s.bitrate / 100).clamp(0, 10)
+}
+
+/// Two tracks in one language, where an untagged track (no tag, or `und`) is one language with
+/// every other untagged one, as Litefin reads them ([`lang_matches`] matches no empty tag).
+fn same_language(a: &str, b: &str) -> bool {
+    let untagged = |l: &str| l.trim().is_empty() || l.trim().eq_ignore_ascii_case("und");
+    lang_matches(a, b) || (untagged(a) && untagged(b))
+}
+
+/// Prefer Direct Play Audio (Litefin's default): the track a conversion would carry in place of
+/// `id` when `id` is one the TV cannot play as it is: an embedded track in the same language the TV
+/// plays, ranked no lower by the voice preference, commentary only for commentary, and of several
+/// the best by Litefin's score ([`track_score`]: the most channels first). A sidecar is never
+/// swapped (the conversion is what carries it).
+pub(super) fn playable_sibling(
+    tracks: &[crate::metadata::Stream], id: i64, prefs: AudioLangPrefs<'_>, eligible: impl Fn(&str, i64) -> bool,
+) -> Option<i64> {
+    let t = tracks.iter().find(|t| id > 0 && t.id == id)?;
+    if t.external || eligible(&t.codec, t.channels) {
+        return None;
+    }
+    let voice = Voice::of(prefs.voice, tracks);
+    let at = voice.rank(t)?;
+    let commentary = |s: &crate::metadata::Stream| s.title.to_lowercase().contains("commentary");
+    tracks.iter().enumerate()
+        .filter(|(_, s)| s.id > 0 && !s.external && eligible(&s.codec, s.channels) && same_language(&s.lang_code, &t.lang_code)
+            && commentary(s) == commentary(t))
+        .filter_map(|(i, s)| voice.rank(s).filter(|&r| r <= at).map(|r| (r, std::cmp::Reverse(track_score(s)), i)))
+        .min()
+        .map(|(_, _, i)| tracks[i].id)
+}
+
 
 /// Whether the client can render this embedded subtitle codec.
 fn embedded_subtitle_renderable(codec: &str) -> bool {
@@ -2132,7 +2313,13 @@ pub(crate) fn playback_preview_of(
     }
     let video = video_direct_plays(vcodec, width, height, dv, &crate::catalog::capabilities::start_caps());
     let prefs = AudioLangPrefs { language: None, prefer_default: true, voice };
-    let audio = pick_dp_audio_eligible(audio_streams, "", prefs, crate::catalog::is_dp_audio_track, true).is_some();
+    // playback-features slice: Prefer Direct Play Audio off plays the ranked track or converts.
+    let ranked = crate::catalog::session::peek().ui_prefs.prefer_dp_audio_off
+        .then(|| ranked_dp_pick(audio_streams, prefs, crate::catalog::is_dp_audio_track)).flatten();
+    let audio = match ranked {
+        Some(pick) => pick.is_some(),
+        None => pick_dp_audio_eligible(audio_streams, "", prefs, crate::catalog::is_dp_audio_track, true).is_some(),
+    };
     // Mirrors `build_stream`'s own ladder: the video gate decides whether an ENCODER runs at all,
     // and only once it has passed do the container and the audio decide between pulling the file
     // ourselves and asking the server to repackage it.

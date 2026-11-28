@@ -17,3 +17,5 @@ mod plan;
 
 pub(crate) use decision::*;
 pub(crate) use plan::*;
+// playback-features slice: Instant Playback's prewarmed PlaybackInfo
+pub(crate) mod prewarm;

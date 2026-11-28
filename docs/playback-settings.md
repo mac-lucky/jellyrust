@@ -4,7 +4,7 @@ Settings has **Playback** and **Subtitles** categories (`docs/settings-form.md`,
 Playback lists Quality, Direct Play, Next episode, Skip forward length, Skip back length, Instant
 D-pad seeking, Episode navigation and Dubbing and voice-over, then Litefin's other player rows
 (below), then the
-account's audio rows; Subtitles lists Subtitle
+account's audio rows, then the fallback audio languages (below); Subtitles lists Subtitle
 size and position, then the account's subtitle rows. The local rows are saved on this
 television; the account rows are saved to the signed-in Jellyfin user on the server and are
 shared with that user's other Jellyfin clients, under a header that says so (Home and the Details
@@ -48,6 +48,8 @@ Litefin's Playback tab, in its order, as `UiPrefs` fields on this television
 
 | Row | Options (default first unless marked) | What it changes |
 |---|---|---|
+| Instant playback | On, Off | on, a details page negotiates its Play's PlaybackInfo once, ahead of the press, and Play starts from that answer (`route/prewarm.rs`, below) |
+| Prefer direct play audio | On, Off | on, a conversion carries a same-language track the TV plays as it is in place of the one the server would encode, so the audio is copied (of several, the most channels, then the better codec, as Litefin scores them; untagged tracks count as one language); off, the language ranking's own track plays whatever its codec, direct only when the TV plays it as it is (`route/plan.rs` `playable_sibling`, `ranked_dp_pick`) |
 | Confirm before exiting player | Off, On | on, BACK and STOP on the player ask "Exit playback?" first, Cancel focused, and BACK on the question cancels it (`screens/player/mod.rs` `exit_prompt`) |
 | Accelerate seek speed | On, Off | a held Left/Right ramps 10x to 140x, or stays at 10x (`appkit/player_hud.rs` `scrub_speed`) |
 | Skip back length | 5, 10, 15, 20, 30, 60 s; the Skip forward length until either is moved | one Left press (`scrub_step_ns`); moving the forward length first pins the old value as the back one, so an install with one saved Skip interval reads it for both |
@@ -59,6 +61,7 @@ Litefin's Playback tab, in its order, as `UiPrefs` fields on this television
 | Maximum audio channels | Auto, 7.1, 5.1, 2.0, 1.0 | the request's `MaxAudioChannels` under the probed count, and a channel bound on every direct-play codec except under Force Direct Play (`jf/playback.rs` `apply_audio_prefs`) |
 | Transcoding max audio channels | Match maximum, 7.1, 5.1, 2.0, 1.0 | the transcoding profiles' `MaxAudioChannels` |
 | Disable VBR audio encoding | Off, On | `EnableAudioVbrEncoding: false` on every transcoding profile, which the server copies into the TranscodingUrl (`apply_audio_prefs`) |
+| Segment data source | Server and chapters, Server only, Chapters only | where the segments below come from: the server's MediaSegments, the segments chapter names mark (`jf/convert.rs` `chapter_segments`: "intro", "opening" or the word OP up to the next chapter, unless that is 3 minutes or more; "credit", "ending" or the word ED to the end; "recap" up to the next chapter; English names in any case, as Litefin reads them), or both, where a chapter segment joins only when the server has none of its kind; an episode's only, as Litefin's skip-intro plugin reads them, so a film or other video keeps the server's segments whatever the row says |
 | Intro, Credits segment | Show skip button (default), Disabled, Auto-skip | whether the segment offers its Skip button, or skips itself on its first offer; Credits disabled keeps the Up Next card |
 | Recap, Preview segment | Disabled (default), Show skip button, Auto-skip | the same for Jellyfin's Recap and Preview MediaSegments, which no build before offered |
 | HEVC (H.265), AV1 decode, VP9 decode, DTS passthrough force state | Auto, Enable, Disable | the attempt's capabilities (`catalog::capabilities::with_forces`), so the local direct-play gates, the Load and the DeviceProfile agree: Enable claims a decoder the device table does not list (DTS as 7.1), Disable withdraws one it lists, except that Force Direct Play, which takes the file as it is, still offers HEVC; a forced codec the TV cannot decode fails to play |
@@ -69,6 +72,22 @@ Litefin's Playback tab, in its order, as `UiPrefs` fields on this television
 | EAC3 (Dolby Digital Plus) force state | Auto, Enable, Disable | as the video force states, for E-AC3 |
 
 A force state applies from the next playback; Opus stays withheld whatever they say (`docs/opus.md`).
+
+**Instant playback** (Litefin's prewarm) changes what a details visit costs: one more PlaybackInfo
+(and a `/Users/Me` read) per details page, issued when the page knows what its Play button starts
+(a show's episode once its season is in, a refetched item once the refetch has landed); on a
+show's page also the episode's own `/Items` and `/MediaSegments` reads, which the page has not
+made and Play makes again; and none while a playback or trailer preview runs or
+resolves, while the app is in the background, for an item with nothing to play, or for a remote
+Auto quality whose bitrate test is no longer fresh (the prewarm runs none of its own). Play is
+handed the answer at the press and uses it only when the ask it would make is the one the answer
+was negotiated under (item, version, audio and subtitle tracks, start, quality and direct play
+flags, the TV's capabilities and every local setting) and the answer is under 3 minutes old;
+otherwise it negotiates as before. The event log says which: `prewarm: Play starts from the
+PlaybackInfo the details page negotiated N ms ago` or `prewarm: not used (<why>)`. An unused answer
+is dropped when the page is left or the app goes to the background, and a conversion's encoder
+the server was asked for is ended (`DELETE /Videos/ActiveEncodings`; the server starts no job
+before the stream is opened).
 
 Subtitles lists Litefin's Subtitle delivery (Client renders, Burn complex formats, Always burn in)
 and PGS subtitle engine (Client rendering, Server burn-in, Disable and hide) among its rows: a
@@ -104,6 +123,18 @@ Off as -1), which playback starts on (`docs/jellyfin-playback.md`, "Remembered t
 The values live on the server, per user, so every Jellyfin client of that user shares them, and
 nothing of them is stored on the television. Playback reads them from `/Users/Me` at each start
 (`Jf::language_prefs`), so a save applies from the next playback.
+
+**Fallback audio languages 1 to 3** (Litefin's), on Playback under the account's rows, are saved on
+this television (`UiPrefs::audio_fallbacks`) and pick from the same server language list. Jellyfin
+stores one audio language; when a film has no track in it, the track is the first fallback
+language's that has one, ranked within it as Jellyfin's own `MediaStreamSelector` ranks (the
+file's default first), in place of the server's pick (`route::plan::with_fallback_pick`). A pick
+that Jellyfin's ranking of the account's language alone would not make is the film's remembered
+track and stands. A fallback outranks the file's default track even with Default audio track on,
+as Litefin's chain (account language, then fallbacks 1 to 3) never reads that setting; the file's
+default still outranks the account's language under it, which is Jellyfin's own rule. A
+remembered track that is also the one the ranking makes cannot be told apart and gives way to the
+fallback.
 
 **Dubbing and voice-over**, on Playback beside the audio rows, is not a Jellyfin field: it is
 saved on this television (`Session::voice_preference`, captured into `ResolveEnv` at each play),

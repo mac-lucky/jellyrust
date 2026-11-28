@@ -500,15 +500,19 @@ impl<'a> Jf<'a> {
     }
 
     /// The full item, with its markers (MediaSegments) and — for a show — the next episode.
+    /// An episode's markers are what Settings > Playback's Segment data source makes of the
+    /// server's segments and the chapter-named ones; any other item's are the server's.
     pub fn metadata(&self, rk: &str) -> Option<Metadata> {
         let guid = self.guid(rk)?;
         let uid = self.user_id()?;
         let it: BaseItemDto = self.get(&Q::new(format!("/Items/{guid}")).s("userId", &uid).build())?;
         let mut m = convert::item(&it, 0);
         if matches!(it.kind.as_str(), "Movie" | "Episode" | "Video") {
-            if let Some(segs) = self.get::<QueryResult<MediaSegmentDto>>(&format!("/MediaSegments/{guid}")) {
-                m.marker = convert::markers(&segs.items, m.duration);
-            }
+            let source = convert::segment_source_for(&it.kind, crate::catalog::session::peek().ui_prefs.segment_source);
+            let server = source.server().then(|| self.get::<QueryResult<MediaSegmentDto>>(&format!("/MediaSegments/{guid}")))
+                .flatten().map(|s| s.items).unwrap_or_default();
+            let chapters = if source.chapters() { convert::chapter_segments(&it.chapters, it.run_time_ticks) } else { Vec::new() };
+            m.marker = convert::markers(&convert::segments_from(source, server, chapters), m.duration);
         }
         if it.kind == "Series" {
             if let Some(next) = self.items(Q::new("/Shows/NextUp").s("SeriesId", &guid).i("Limit", 1)

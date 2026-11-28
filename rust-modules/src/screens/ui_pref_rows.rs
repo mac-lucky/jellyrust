@@ -31,6 +31,8 @@ use crate::catalog::session::ui_prefs::{BadgeStyle, CardLabelAlign, CardLabelSca
 use crate::catalog::session::{ForceState, PgsMode, SubtitleBurnIn, TrueHdForce};
 // home-rows slice
 use crate::catalog::session::ui_prefs::{RecoRowCount, TrendingCollection};
+// playback-features slice
+use crate::catalog::session::SegmentSource;
 use super::family::HomeRowsList;
 use crate::ui::form::RowKind;
 use crate::ui::table::Row;
@@ -630,6 +632,15 @@ UiPrefRow { key: THEME_COLOR, category: SettingsCategory::Display, kind: UiPrefK
 switch!("rounded_corners", Display, msg::settings_theme_accent_rounded, msg::settings_theme_accent_rounded_detail,
     !rounded_corners_off),
 // ---- end theme-accent slice
+// ---- playback-features slice: Instant Playback, Prefer Direct Play Audio and Segment data source,
+// each at Litefin's place on the Playback page (`PLAYBACK_ORDER`)
+switch!("prewarm", Player, msg::settings_playback_features_prewarm, msg::settings_playback_features_prewarm_detail, !prewarm_off),
+switch!("prefer_direct_play_audio", Player, msg::settings_playback_features_prefer_audio,
+    msg::settings_playback_features_prefer_audio_detail, !prefer_dp_audio_off),
+choice!("segment_source", Player, msg::settings_playback_features_segment_source, msg::settings_playback_features_segment_source_detail,
+    segment_source: SegmentSource, [msg::settings_playback_features_segment_source_both,
+    msg::settings_playback_features_segment_source_server, msg::settings_playback_features_segment_source_chapters]),
+// ---- end playback-features slice
 ];
 
 // ---- osd-look slice: the Player OSD and Subtitles pages in Litefin's order. A page lists its
@@ -697,9 +708,9 @@ fn seat_browse_look(mut rows: Vec<(usize, &'static UiPrefRow)>, places: &[(&str,
 // ---- end browse-look slice
 // ---- playback-look slice: the Playback page's rows in Litefin's order, after the pages
 // `LITEFIN_ORDER` places (each key is on one page, so one list per page orders it)
-const PLAYBACK_ORDER: &[&str] = &["confirm_exit_player", "seek_acceleration", "skip_back", "resume_rewind",
-    "watched_threshold", "next_up_trigger", "trickplay", "pin_subtitle_offset", "max_audio_channels",
-    "transcode_audio_channels", "vbr_audio", "intro_segment", "credits_segment", "recap_segment", "preview_segment",
+const PLAYBACK_ORDER: &[&str] = &["prewarm", "prefer_direct_play_audio", "confirm_exit_player", "seek_acceleration",
+    "skip_back", "resume_rewind", "watched_threshold", "next_up_trigger", "trickplay", "pin_subtitle_offset",
+    "max_audio_channels", "transcode_audio_channels", "vbr_audio", "segment_source", "intro_segment", "credits_segment", "recap_segment", "preview_segment",
     "force_hevc", "force_hdr", "force_dolby_vision", "force_av_one", "force_vp_nine", "force_dts", "force_truehd",
     "transcode_audio_codec", "force_eac_three"];
 // ---- end playback-look slice
@@ -1344,9 +1355,10 @@ pub(crate) mod tests {
     #[test]
     fn the_playback_look_rows_sit_at_litefins_places_and_read_out_todays_behaviour() {
         let _language = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
-        assert_eq!(rows_in(UI_PREF_ROWS, SettingsCategory::Player).map(|(_, r)| r.key).collect::<Vec<_>>(), ["confirm_exit_player",
+        assert_eq!(rows_in(UI_PREF_ROWS, SettingsCategory::Player).map(|(_, r)| r.key).collect::<Vec<_>>(), ["prewarm",
+            "prefer_direct_play_audio", "confirm_exit_player",
             "seek_acceleration", "skip_back", "resume_rewind", "watched_threshold", "next_up_trigger", "trickplay",
-            "pin_subtitle_offset", "max_audio_channels", "transcode_audio_channels", "vbr_audio", "intro_segment",
+            "pin_subtitle_offset", "max_audio_channels", "transcode_audio_channels", "vbr_audio", "segment_source", "intro_segment",
             "credits_segment", "recap_segment", "preview_segment", "force_hevc", "force_hdr", "force_dolby_vision",
             "force_av_one", "force_vp_nine", "force_dts", "force_truehd", "transcode_audio_codec", "force_eac_three"]);
         let read = |p: &UiPrefs, key| {
@@ -1403,5 +1415,31 @@ pub(crate) mod tests {
         assert_eq!(theme_swatch(&p), 0, "a code the picker does not offer is drawn as the default accent");
         let activation = row(THEME_COLOR).unwrap().activation();
         assert_eq!(activation, RowKind::Nav(SettingsPage::Picker(PickerKind::Ui(THEME_COLOR))), "its picker is the swatch grid's page");
+    }
+
+    // ---- playback-features slice
+
+    /// Instant playback and Prefer direct play audio head the Playback page and Segment data source
+    /// stands before the segment actions, as in Litefin's tab; each reads out Litefin's default and
+    /// writes its own field (a switch that is on by default stored as its opposite).
+    #[test]
+    fn the_playback_features_rows_sit_at_litefins_places_with_litefins_defaults() {
+        let _language = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
+        let keys: Vec<&str> = rows_in(UI_PREF_ROWS, SettingsCategory::Player).map(|(_, r)| r.key).collect();
+        assert_eq!(keys[..2], ["prewarm", "prefer_direct_play_audio"]);
+        let at = |k: &str| keys.iter().position(|x| *x == k).unwrap();
+        assert_eq!(at("segment_source") + 1, at("intro_segment"));
+        assert_eq!(at("vbr_audio") + 1, at("segment_source"));
+        let p = UiPrefs::default();
+        let shown = |key| row(key).unwrap().table_row(&p);
+        assert_eq!((shown("prewarm").toggle, shown("prefer_direct_play_audio").toggle), (Some(true), Some(true)));
+        assert_eq!(shown("segment_source").value.as_deref(), Some("Server and chapters"));
+        assert_eq!(row("segment_source").unwrap().choice().unwrap().len(), SegmentSource::LADDER.len());
+        let mut p = UiPrefs::default();
+        (row("prewarm").unwrap().set)(&mut p, 0);
+        (row("prefer_direct_play_audio").unwrap().set)(&mut p, 0);
+        (row("segment_source").unwrap().set)(&mut p, 2);
+        assert!(p.prewarm_off && p.prefer_dp_audio_off);
+        assert_eq!(p.segment_source, SegmentSource::Chapters);
     }
 }

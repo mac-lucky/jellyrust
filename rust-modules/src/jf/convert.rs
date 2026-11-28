@@ -572,6 +572,86 @@ pub fn markers(segs: &[MediaSegmentDto], duration_ms: i64) -> Vec<Marker> {
         .collect()
 }
 
+// ---- playback-features slice: segments named by chapters (Litefin's skip-intro plugin rules)
+
+const TICKS_PER_SECOND: i64 = 10_000_000;
+
+/// Does `name` hold `word` as a whole word, as JavaScript's `/\bword\b/i` reads it (ASCII word
+/// characters only)?
+fn has_word(name: &str, word: &str) -> bool {
+    let is_word = |c: Option<char>| c.is_some_and(|c| c.is_ascii_alphanumeric() || c == '_');
+    let lower = name.to_ascii_lowercase();
+    lower.match_indices(word)
+        .any(|(i, _)| !is_word(lower[..i].chars().next_back()) && !is_word(lower[i + word.len()..].chars().next()))
+}
+
+/// Two segments of one kind are the same one: they overlap, or start within 5 seconds.
+fn same_segment(a: &MediaSegmentDto, b: &MediaSegmentDto) -> bool {
+    a.kind == b.kind
+        && (a.start_ticks.max(b.start_ticks) < a.end_ticks.min(b.end_ticks)
+            || (a.start_ticks - b.start_ticks).abs() < 5 * TICKS_PER_SECOND)
+}
+
+/// The segments a file's chapter NAMES mark, as MediaSegments: an intro chapter (its name holds
+/// "intro" or "opening", or the word "OP") up to the next chapter, unless that is 3 minutes or
+/// more; else a credits chapter ("credit", "ending" or the word "ED") to the end of the item; else
+/// a recap ("recap") up to the next chapter. A last chapter ends 2 minutes on as an intro, 1 as a
+/// recap; credits of an item with no runtime end 5 minutes on. English names in any case, as
+/// Litefin's skip-intro plugin reads them; two of one kind that are the same one merge.
+pub fn chapter_segments(chapters: &[ChapterInfo], run_ticks: Option<i64>) -> Vec<MediaSegmentDto> {
+    let mut sorted: Vec<&ChapterInfo> = chapters.iter().collect();
+    sorted.sort_by_key(|c| c.start_position_ticks);
+    let seg = |kind: &str, start, end| MediaSegmentDto { kind: kind.into(), start_ticks: start, end_ticks: end, ..Default::default() };
+    let found = sorted.iter().enumerate().filter_map(|(i, c)| {
+        let name = c.name.as_deref()?.to_lowercase();
+        let start = c.start_position_ticks;
+        let next = sorted.get(i + 1).map(|n| n.start_position_ticks);
+        if name.contains("intro") || name.contains("opening") || has_word(&name, "op") {
+            let end = next.unwrap_or(start + 120 * TICKS_PER_SECOND);
+            (end - start < 180 * TICKS_PER_SECOND).then(|| seg("Intro", start, end))
+        } else if name.contains("credit") || name.contains("ending") || has_word(&name, "ed") {
+            Some(seg("Outro", start, run_ticks.filter(|&t| t > 0).unwrap_or(start + 300 * TICKS_PER_SECOND)))
+        } else if name.contains("recap") {
+            Some(seg("Recap", start, next.unwrap_or(start + 60 * TICKS_PER_SECOND)))
+        } else {
+            None
+        }
+    });
+    let mut out: Vec<MediaSegmentDto> = Vec::new();
+    for s in found {
+        match out.iter_mut().rev().find(|o| same_segment(o, &s)) {
+            Some(o) => o.end_ticks = o.end_ticks.max(s.end_ticks),
+            None => out.push(s),
+        }
+    }
+    out
+}
+
+/// What `source` makes of the server's segments and the chapter-named ones: under `both` a
+/// chapter segment joins only when the server has no segment of its kind, so the server's always
+/// stand and one kind never comes from both.
+pub fn segments_from(
+    source: crate::catalog::session::SegmentSource, server: Vec<MediaSegmentDto>, chapters: Vec<MediaSegmentDto>,
+) -> Vec<MediaSegmentDto> {
+    use crate::catalog::session::SegmentSource;
+    match source {
+        SegmentSource::Server => server,
+        SegmentSource::Chapters => chapters,
+        SegmentSource::Both => {
+            let added: Vec<_> = chapters.into_iter().filter(|c| !server.iter().any(|s| s.kind == c.kind)).collect();
+            server.into_iter().chain(added).collect()
+        }
+    }
+}
+
+/// The Segment data source an item of Jellyfin type `kind` reads: Litefin's skip-intro plugin
+/// reads episodes only, so a film or any other video keeps the server's segments alone (a film's
+/// last chapter named "Ending" is its last scene, not its credits).
+pub fn segment_source_for(kind: &str, source: crate::catalog::session::SegmentSource) -> crate::catalog::session::SegmentSource {
+    if kind == "Episode" { source } else { crate::catalog::session::SegmentSource::Server }
+}
+// ---- end playback-features slice
+
 /// A user view → `LibrarySection`, or `None` for a view this client does not browse.
 pub fn section(view: &BaseItemDto) -> Option<LibrarySection> {
     let types = view_item_types(view)?;
@@ -827,6 +907,89 @@ mod tests {
         assert_eq!(finality(""), [0], "a scene after the credits");
         assert_eq!(finality(r#",{"Type":"Preview","StartTicks":13500000000,"EndTicks":13800000000}"#), [0],
             "a scene after the preview");
+    }
+
+    // ---- playback-features slice
+
+    fn chapter(secs: i64, name: &str) -> ChapterInfo {
+        ChapterInfo { start_position_ticks: secs * 10_000_000, name: Some(name.into()), image_tag: None }
+    }
+    /// (kind, start s, end s) of each segment.
+    fn spans(segs: &[MediaSegmentDto]) -> Vec<(String, i64, i64)> {
+        segs.iter().map(|s| (s.kind.clone(), s.start_ticks / 10_000_000, s.end_ticks / 10_000_000)).collect()
+    }
+
+    /// Litefin's names, in any case: "intro", "opening" or the word OP; "credit", "ending" or the
+    /// word ED; "recap". Intro runs to the next chapter, credits to the end, recap to the next.
+    #[test]
+    fn chapter_names_mark_intro_credits_and_recap_as_litefin_reads_them() {
+        let run = Some(1_500 * 10_000_000);
+        let ch = [chapter(0, "Previously: RECAP"), chapter(40, "Opening"), chapter(130, "Part A"), chapter(1_400, "End Credits")];
+        assert_eq!(spans(&chapter_segments(&ch, run)),
+            [("Recap".into(), 0, 40), ("Intro".into(), 40, 130), ("Outro".into(), 1_400, 1_500)]);
+        for name in ["Intro", "INTRODUCTION", "OP", "Ep. 3 - op", "OP 1", "Opening Theme"] {
+            assert_eq!(chapter_segments(&[chapter(0, name), chapter(90, "Story")], run)[0].kind, "Intro", "{name}");
+        }
+        for name in ["Credits", "ending", "ED", "ED 2", "Closing credit roll"] {
+            assert_eq!(chapter_segments(&[chapter(0, "Story"), chapter(1_300, name)], run)[0].kind, "Outro", "{name}");
+        }
+        for name in ["Chapter 1", "OPS", "Opera", "edit", "Pedro", "Topic", "Kapitel 2", "Napisy ko\u{144}cowe", "Czo\u{142}\u{f3}wka"] {
+            assert!(chapter_segments(&[chapter(0, name), chapter(90, "Story")], run).is_empty(), "{name}");
+        }
+        assert_eq!(spans(&chapter_segments(&[chapter(0, "Opening Credits"), chapter(60, "Story")], run)),
+            [("Intro".into(), 0, 60)], "an intro name wins over a credits one");
+    }
+
+    /// An intro of 3 minutes or more is a story chapter that happens to be named so; a last
+    /// chapter gets Litefin's fixed lengths; credits with no runtime end 5 minutes on.
+    #[test]
+    fn chapter_segments_take_litefins_lengths() {
+        assert!(chapter_segments(&[chapter(0, "Intro"), chapter(180, "Story")], None).is_empty());
+        assert_eq!(spans(&chapter_segments(&[chapter(0, "Intro"), chapter(179, "Story")], None)), [("Intro".into(), 0, 179)]);
+        assert_eq!(spans(&chapter_segments(&[chapter(100, "Story"), chapter(10, "Intro")], None)), [("Intro".into(), 10, 100)],
+            "chapters are read in time order");
+        assert_eq!(spans(&chapter_segments(&[chapter(0, "Story"), chapter(900, "Intro")], None)), [("Intro".into(), 900, 1_020)]);
+        assert_eq!(spans(&chapter_segments(&[chapter(0, "Story"), chapter(900, "Recap")], None)), [("Recap".into(), 900, 960)]);
+        assert_eq!(spans(&chapter_segments(&[chapter(1_200, "Credits")], None)), [("Outro".into(), 1_200, 1_500)]);
+        assert_eq!(spans(&chapter_segments(&[chapter(0, "Intro"), chapter(3, "OP"), chapter(80, "Story")], None)),
+            [("Intro".into(), 0, 80)], "two intro chapters starting within 5 seconds are one intro");
+        assert_eq!(chapter_segments(&[chapter(0, "Intro"), chapter(30, "OP part 2"), chapter(80, "Story")], None).len(), 2,
+            "two that only touch stay two, as Litefin keeps them");
+    }
+
+    /// Under `both` the server's segments stand and a chapter one joins only when the server has
+    /// none of its kind; `server` ignores chapters, `chapters` ignores the server.
+    #[test]
+    fn segment_sources_never_let_a_chapter_override_the_server() {
+        use crate::catalog::session::SegmentSource;
+        let seg = |kind: &str, s: i64, e: i64| MediaSegmentDto { kind: kind.into(), start_ticks: s * 10_000_000,
+            end_ticks: e * 10_000_000, id: "server".into(), ..Default::default() };
+        let server = vec![seg("Intro", 42, 125)];
+        let chapters = chapter_segments(&[chapter(40, "Opening"), chapter(130, "Story"), chapter(1_400, "Credits")], Some(1_500 * 10_000_000));
+        let both = segments_from(SegmentSource::Both, server.clone(), chapters.clone());
+        assert_eq!(spans(&both), [("Intro".into(), 42, 125), ("Outro".into(), 1_400, 1_500)],
+            "the server's intro stands, the chapter credits join");
+        assert_eq!(spans(&segments_from(SegmentSource::Server, server.clone(), chapters.clone())), [("Intro".into(), 42, 125)]);
+        assert_eq!(spans(&segments_from(SegmentSource::Chapters, server.clone(), chapters.clone())),
+            [("Intro".into(), 40, 130), ("Outro".into(), 1_400, 1_500)]);
+        assert_eq!(spans(&segments_from(SegmentSource::Both, vec![seg("Intro", 300, 380)], chapters.clone())),
+            [("Intro".into(), 300, 380), ("Outro".into(), 1_400, 1_500)], "no second intro elsewhere: the server has one");
+        assert_eq!(segments_from(SegmentSource::Both, Vec::new(), chapters.clone()).len(), 2, "no server segments: the chapters'");
+        // The player reads them as it reads the server's: the Skip pill's intro, the final credits.
+        let m = markers(&segments_from(SegmentSource::Both, Vec::new(), chapters), 1_500_000);
+        assert_eq!(m.iter().map(|m| (m.kind.as_str(), m.is_final)).collect::<Vec<_>>(), [("intro", 0), ("credits", 1)]);
+    }
+
+    /// Chapter names mark segments of an episode only, as Litefin's skip-intro plugin reads them:
+    /// a film or other video reads the server's segments whatever the source says.
+    #[test]
+    fn chapter_segments_are_an_episodes_only() {
+        use crate::catalog::session::SegmentSource;
+        for source in SegmentSource::LADDER {
+            assert_eq!(segment_source_for("Episode", source), source);
+            assert_eq!(segment_source_for("Movie", source), SegmentSource::Server, "{source:?}");
+            assert_eq!(segment_source_for("Video", source), SegmentSource::Server, "{source:?}");
+        }
     }
 
     #[test]

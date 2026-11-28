@@ -1,0 +1,58 @@
+{
+  "settings.playback_features.prewarm": {
+    "value": "Instant playback",
+    "description": "Settings row title on the Playback page (Litefin's Instant Playback (Prewarm)): a switch."
+  },
+  "settings.playback_features.prewarm.detail": {
+    "value": "Details pages fetch the stream before Play, so playback starts sooner.",
+    "description": "Settings row description under its title; at most two lines."
+  },
+  "settings.playback_features.prefer_audio": {
+    "value": "Prefer direct play audio",
+    "description": "Settings row title on the Playback page (Litefin's Prefer Direct Play Audio): a switch."
+  },
+  "settings.playback_features.prefer_audio.detail": {
+    "value": "A track the TV plays as it is goes before one the server would convert.",
+    "description": "Settings row description under its title; at most two lines."
+  },
+  "settings.playback_features.segment_source": {
+    "value": "Segment data source",
+    "description": "Settings row title on the Playback page (Litefin's Segment Data Source): where intro, credits and recap segments come from."
+  },
+  "settings.playback_features.segment_source.detail": {
+    "value": "Intro, credits and recap: from the server, chapters or both.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.playback_features.segment_source.both": {
+    "value": "Server and chapters",
+    "description": "One option of the Segment data source picker, also the row's read-out: the server's segments plus the chapter-named ones."
+  },
+  "settings.playback_features.segment_source.server": {
+    "value": "Server only",
+    "description": "One option of the Segment data source picker, also the row's read-out."
+  },
+  "settings.playback_features.segment_source.chapters": {
+    "value": "Chapters only",
+    "description": "One option of the Segment data source picker, also the row's read-out: segments from chapter names alone."
+  },
+  "settings.playback_features.fallbacks": {
+    "value": "Fallback audio languages",
+    "description": "Settings > Playback: the header over the three fallback language rows, saved on this TV."
+  },
+  "settings.playback_features.fallback_1": {
+    "value": "Fallback language 1",
+    "description": "Settings > Playback: the fallback audio language row 1 of three, also its picker's title."
+  },
+  "settings.playback_features.fallback_2": {
+    "value": "Fallback language 2",
+    "description": "Settings > Playback: the fallback audio language row 2 of three, also its picker's title."
+  },
+  "settings.playback_features.fallback_3": {
+    "value": "Fallback language 3",
+    "description": "Settings > Playback: the fallback audio language row 3 of three, also its picker's title."
+  },
+  "settings.playback_features.fallback.copy": {
+    "value": "Used in order when a film has no track in your preferred audio language. Saved on this TV.",
+    "description": "Settings > Playback > a fallback language: the text under the picker's title; at most three lines."
+  }
+}

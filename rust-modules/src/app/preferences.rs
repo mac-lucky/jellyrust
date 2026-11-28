@@ -120,6 +120,15 @@ pub(super) fn execute(command: PreferenceCmd) {
                 nj_machine::idle::invalidate();
             });
         }
+        // playback-features slice
+        PreferenceCmd::AudioFallback { slot, language, reply } => {
+            let _ = nj_base::storage_worker::submit_retained(move || {
+                let _ = reply.send(crate::catalog::session::ui_prefs::save(|prefs| {
+                    if let Some(l) = prefs.audio_fallbacks.get_mut(usize::from(slot)) { *l = language; }
+                }));
+                nj_machine::idle::invalidate();
+            });
+        }
         PreferenceCmd::Ui { key, value, reply } => {
             // An unknown key (a row a newer table had) writes nothing and reports a failure.
             let Some(row) = crate::screens::ui_pref_rows::row(key) else {
@@ -156,5 +165,24 @@ mod tests {
         nj_base::storage_worker::drain_for_test();
         assert_eq!(receipt.recv(), Ok(false));
         assert_eq!(crate::catalog::session::load().ui_prefs.time_format, TimeFormat::H12, "nothing else moved");
+    }
+
+    /// playback-features slice: a fallback language's pick is written to its own slot, durably;
+    /// "" clears it.
+    #[test]
+    fn an_audio_fallback_command_writes_its_slot_durably() {
+        let _g = nj_base::testlock::serial();
+        let _session = crate::catalog::session::TempSession::new("audio-fallback-command");
+        let set = |slot, language: &str| {
+            let (reply, receipt) = std::sync::mpsc::channel();
+            super::execute(super::PreferenceCmd::AudioFallback { slot, language: language.into(), reply });
+            nj_base::storage_worker::drain_for_test();
+            receipt.recv()
+        };
+        assert_eq!(set(1, "fre"), Ok(true));
+        assert_eq!(set(0, "eng"), Ok(true));
+        assert_eq!(crate::catalog::session::load().ui_prefs.audio_fallbacks, ["eng", "fre", ""]);
+        assert_eq!(set(0, ""), Ok(true));
+        assert_eq!(crate::catalog::session::peek().ui_prefs.audio_fallback_languages().collect::<Vec<_>>(), ["fre"]);
     }
 }

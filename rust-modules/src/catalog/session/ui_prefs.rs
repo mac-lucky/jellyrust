@@ -405,6 +405,23 @@ pub(crate) struct UiPrefs {
     #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
     pub(crate) rounded_corners_off: bool,
     // ---- end theme-accent slice
+    // ---- playback-features slice: Instant Playback, Prefer Direct Play Audio, Segment Data Source
+    // and the audio fallback languages (`docs/litefin-settings.md` 7). Each default is Litefin's; a
+    // switch whose default is on is stored as its opposite.
+    /// Instant Playback (Prewarm), switched off: Play negotiates its stream only when pressed.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) prewarm_off: bool,
+    /// Prefer Direct Play Audio, switched off: the track the language ranking names plays, whatever
+    /// its codec costs (`route::plan` `build_stream`).
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) prefer_dp_audio_off: bool,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) segment_source: SegmentSource,
+    /// Audio fallback languages 1 to 3, the codes the server's culture list stores (`""` is none),
+    /// ranked after the account's one audio language.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) audio_fallbacks: [String; 3],
+    // ---- end playback-features slice
     #[serde(flatten)]
     pub(crate) extensions: BTreeMap<String, Value>,
 }
@@ -1313,6 +1330,9 @@ pub(crate) use playback_look::*;
 // home-rows slice
 mod home_rows;
 pub(crate) use home_rows::*;
+// playback-features slice
+mod playback_features;
+pub(crate) use playback_features::*;
 
 #[cfg(test)]
 mod tests {

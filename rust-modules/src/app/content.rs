@@ -526,6 +526,11 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
     drain_item_menu_requests(&mut app.player.session, &mut app.adapters.player,
         &mut app.pages, &mut app.bridge, &mut super::playback::LivePlaybackResources);
     for (source, request, ret) in app.bridge.take_content_reqs() {
+        // playback-features slice: a page that has left (or been parked) still drops its prewarm.
+        if let ContentReq::PrewarmClear { sid, rk } = &request {
+            crate::route::prewarm_clear(*sid, rk);
+            continue;
+        }
         let MachineId::Instance(instance) = source else { continue };
         let Some(entry) = app.pages.nav.entry_of_instance(instance) else { continue };
         // A delayed effect cannot navigate for an instance that has already been covered.
@@ -604,6 +609,19 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
                 }
             }
             ContentReq::PreviewStop => halt_preview(app),
+            // playback-features slice: Instant Playback, only while nothing holds the player
+            ContentReq::Prewarm { play, resume_ns, tracks } => {
+                let playing = app.adapters.player.is_live() || crate::player::preview::occupies();
+                let (sid, rk, part, vcodec, acodec, context) = match &play {
+                    crate::screens::registry::PlayIntent::Item { sid, rk, part, vcodec, acodec, context, .. } =>
+                        (*sid, rk.as_str(), part.as_str(), vcodec.as_str(), acodec.as_str(), context.as_str()),
+                    crate::screens::registry::PlayIntent::Movie(m) =>
+                        (crate::route::item_sid(m.sid), m.rk.as_str(), m.part.as_str(), m.vcodec.as_str(), m.acodec.as_str(), ""),
+                };
+                crate::route::prewarm(&app.player.session, app.bridge.metadata_mut().view(), sid, rk, part, vcodec, acodec,
+                    context, resume_ns, tracks, playing);
+            }
+            ContentReq::PrewarmClear { .. } => {}
             // Full-trailer mode's transport. Unlike every neighbour here it does NOT halt the
             // preview — it is the one request whose whole point is that the session survives it.
             ContentReq::PreviewTransport(play) => {
@@ -1529,7 +1547,9 @@ mod library_publication_tests {
             detail_key(&mut pages, &mut rig, &mut frame_no, nj_machine::machine::Key::Ok,
                 nj_machine::machine::Edge::Up);
             for _ in 0..20 { frame(&mut pages, &mut rig, &mut frame_no); }
-            let requests = rig.take_content_reqs();
+            // playback-features slice: the page's Instant Playback request is not an activation
+            let requests: Vec<_> = rig.take_content_reqs().into_iter()
+                .filter(|(_, r, _)| !matches!(r, ContentReq::Prewarm { .. } | ContentReq::PrewarmClear { .. })).collect();
             assert_eq!(requests.len(), 1, "the Related press emits exactly one activation");
             let (_, request, ret) = requests.into_iter().next().unwrap();
             let ContentReq::Push(arg) = request else { panic!("Related activation must push Detail B") };

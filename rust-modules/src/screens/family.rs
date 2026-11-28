@@ -293,6 +293,9 @@ pub(crate) enum PickerKind {
     DisplayMissingEpisodes,
     /// The place of the view at this position of the Library order list (`OrderedViews`).
     LibraryPosition(u8),
+    // playback-features slice
+    /// Audio fallback language 1, 2 or 3 (`0` to `2`): local, over the server's culture list.
+    AudioFallback(u8),
 }
 
 impl SettingsPage {
@@ -372,6 +375,8 @@ impl SettingsPage {
             "home-rows-trending-movies" => SettingsPage::HomeRows(HomeRowsList::TrendingMovies),
             "home-rows-trending-series" => SettingsPage::HomeRows(HomeRowsList::TrendingSeries),
             "home-rows-collections" => SettingsPage::HomeRows(HomeRowsList::Collections),
+            // playback-features slice
+            "picker-audio-fallback" => SettingsPage::Picker(PickerKind::AudioFallback(0)),
             other => {
                 if let Some(word) = other.strip_prefix("cat-") {
                     return C::ALL.into_iter().find(|c| c.word() == word).map(C::page);
@@ -396,7 +401,8 @@ impl PickerKind {
             PickerKind::DisplayMissingEpisodes => C::Details,
             PickerKind::Quality | PickerKind::DirectPlay | PickerKind::NextEpisode | PickerKind::SkipInterval
                 | PickerKind::InstantDpadSeeking | PickerKind::EpisodeNavigation | PickerKind::AudioLanguage
-                | PickerKind::DefaultAudioTrack | PickerKind::RememberAudio | PickerKind::Voice => C::Player,
+                | PickerKind::DefaultAudioTrack | PickerKind::RememberAudio | PickerKind::Voice
+                | PickerKind::AudioFallback(_) => C::Player,
             PickerKind::SubtitleSize | PickerKind::SubtitlePosition | PickerKind::SubtitleMode
                 | PickerKind::SubtitleLanguage | PickerKind::RememberSubtitles => C::Subtitles,
             PickerKind::Ui(key) => super::ui_pref_rows::row(key).map_or(C::Display, |r| r.category),
@@ -426,6 +432,7 @@ impl PickerKind {
             PickerKind::HidePlayedInLatest => 16,
             PickerKind::DisplayMissingEpisodes => 17,
             PickerKind::LibraryPosition(_) => 18,
+            PickerKind::AudioFallback(_) => 19,
         }
     }
 }
@@ -501,7 +508,7 @@ impl LogicalState for SettingsPage {
         if let SettingsPage::Picker(PickerKind::Ui(key)) = self {
             w.str(key);
         }
-        if let SettingsPage::Picker(PickerKind::LibraryPosition(i)) = self {
+        if let SettingsPage::Picker(PickerKind::LibraryPosition(i) | PickerKind::AudioFallback(i)) = self {
             w.u8(*i);
         }
     }
@@ -530,7 +537,8 @@ impl LogicalState for SettingsPage {
         }
         match self {
             SettingsPage::Picker(PickerKind::Ui(key)) => out.push_str(&format!("[{}:{key}]", PickerKind::Ui(key).code())),
-            SettingsPage::Picker(PickerKind::LibraryPosition(i)) => out.push_str(&format!("[{}:{i}]", PickerKind::LibraryPosition(*i).code())),
+            SettingsPage::Picker(kind @ (PickerKind::LibraryPosition(i) | PickerKind::AudioFallback(i))) =>
+                out.push_str(&format!("[{}:{i}]", kind.code())),
             SettingsPage::Picker(kind) => out.push_str(&format!("[{}]", kind.code())),
             SettingsPage::Category(c) => out.push_str(&format!("[{}]", c.word())),
             SettingsPage::Libraries(list) => out.push_str(&format!("[{}]", *list as u8)),
@@ -814,6 +822,18 @@ mod category_tests {
         let hash = |p: SettingsPage| nj_machine::machine::LogicalState::hash(&p);
         assert_ne!(hash(SettingsPage::Picker(PickerKind::LibraryPosition(0))), hash(SettingsPage::Picker(PickerKind::LibraryPosition(1))));
         assert_ne!(hash(SettingsPage::Libraries(LibraryList::MyMedia)), hash(SettingsPage::Libraries(LibraryList::Latest)));
+    }
+
+    /// playback-features slice: the three audio fallback pickers hash and probe apart by slot.
+    #[test]
+    fn the_audio_fallback_pickers_hash_and_probe_apart() {
+        use nj_machine::machine::LogicalState;
+        let page = |slot| SettingsPage::Picker(PickerKind::AudioFallback(slot));
+        let probe = |p: SettingsPage| { let mut out = String::new(); p.probe(&mut out); out };
+        assert_ne!(LogicalState::hash(&page(0)), LogicalState::hash(&page(1)));
+        assert_ne!(LogicalState::hash(&page(1)), LogicalState::hash(&page(2)));
+        assert_eq!(probe(page(1)), "picker[19:1]");
+        assert_ne!(probe(page(0)), probe(page(2)));
     }
 }
 

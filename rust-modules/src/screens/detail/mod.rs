@@ -233,6 +233,15 @@ pub(crate) struct DetailScreen {
     /// answer landing later fills the room without moving the actions under it (`screens/CLAUDE.md`,
     /// a landing must not move ground). Render state, never hashed.
     mdb_row: Cell<Option<(u64, usize)>>,
+    /// playback-features slice: the item this page asked Instant Playback to prewarm (its one
+    /// prewarm), whose answer it drops on leaving; and whether the app is in the background, when
+    /// it asks for none. Request bookkeeping, never hashed.
+    prewarmed: Option<(ServerId, String)>,
+    suspended: bool,
+    /// playback-features slice: the detail generation before this page's own refetch was asked
+    /// for; until that refetch has landed the page prewarms nothing, so the cached copy it replaces
+    /// (an old resume, an old next episode) is never what is negotiated. Never hashed.
+    prewarm_after: Option<u32>,
 }
 
 /// Snapshot of every metadata-dependent read [`DetailScreen::spot`] needs, taken while a real
@@ -417,6 +426,9 @@ impl DetailScreen {
             spot_facts: SpotFacts::default(),
             prefs: crate::catalog::session::peek().ui_prefs.clone(),
             mdb_row: Cell::new(None),
+            prewarmed: None,
+            suspended: false,
+            prewarm_after: None,
         }
     }
 
@@ -1857,7 +1869,11 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Machine<H> for Det
                 if request && refresh != DetailRefreshPhase::None {
                     self.start_reconciliation(fx, meta);
                 }
+                if request {
+                    self.prewarm_after = Some(meta.detail_generation());
+                }
                 self.reveal_focus(cx.focus.current, cx.measure, meta);
+                self.prewarm(fx, meta);
                 fx.invalidate(Provenance::Input);
                 Handled::Yes
             }
@@ -1873,6 +1889,7 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Machine<H> for Det
                     }
                 }
                 self.pump_restore(meta, fx);
+                self.prewarm(fx, meta);
                 if self.free {
                     // the page stays where the pointer put it, inside what the landing left
                     self.scroll_target = self.scroll_target.clamp(0.0, self.max_scroll(meta, cx.measure));
@@ -2150,7 +2167,18 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Machine<H> for Det
                 self.seerr.uncovered(self.seerr_on, fx);
                 Handled::No
             }
+            // playback-features slice: the background takes the prewarm with it
+            ScreenEvent::Suspend => {
+                self.suspended = true;
+                self.drop_prewarm(fx);
+                Handled::No
+            }
+            ScreenEvent::Resume => {
+                self.suspended = false;
+                Handled::No
+            }
             ScreenEvent::WillLeave(Leave::ForGood) | ScreenEvent::Unmount => {
+                self.drop_prewarm(fx);
                 self.pending_season = None;
                 self.season_settle = 0.0;
                 self.preview_dwell = 0.0;
@@ -3949,51 +3977,93 @@ impl DetailScreen {
     fn play_hero<H: ContentLike>(&mut self, from_start: bool, fx: &mut Effects<'_, H>, meta: crate::metadata::MetadataView<'_>) -> bool {
         let Some(d) = self.detail(meta) else { return false };
         if d.is_show {
-            let i = hero::hero_episode(d).and_then(|ep| {
-                d.episodes
-                    .iter()
-                    .position(|candidate| candidate.rk == ep.rk)
-            });
-            match i {
-                Some(i) => self.play_episode_at(i, from_start, fx, meta),
-                None => self.play_episode_value(
-                    hero::hero_episode(d).or_else(|| d.first_playable_episode()),
-                    d,
-                    from_start,
-                    fx,
-                ),
+            let (ep, in_season) = hero_play_episode(d);
+            if in_season && meta.season_loading() {
+                return false;
             }
+            self.play_episode_value(ep, d, from_start, fx)
         } else if d.missing {
             // An episode the library lacks: its page has nothing to play.
             false
         } else {
-            let play = self.selected().map_or_else(
-                || PlayIntent::Item {
-                    sid: crate::route::item_sid(d.sid),
-                    rk: d.rk.clone(),
-                    part: d.part.clone(),
-                    vcodec: d.vcodec.clone(),
-                    acodec: d.acodec.clone(),
-                    title: d.title.clone(),
-                    context: String::new(),
-                },
-                // The card the page was opened from names the item; the LOADED item names its file.
-                // A shelf row is a list read without `MediaSources` (`jf::api` `LIST_FIELDS`), so
-                // its `part` is empty and `request_play_movie` refuses it silently; and even a row
-                // that has one names version 0, not the version the page describes.
-                |m| {
-                    let mut m = m.clone();
-                    m.part = d.part.clone();
-                    m.vcodec = d.vcodec.clone();
-                    m.acodec = d.acodec.clone();
-                    PlayIntent::Movie(m)
-                },
-            );
-            let resume_ns = play_resume_ns(from_start, d.resume_ms, d.dur_ms);
-            // The tracks chosen on this page (`track_choice`), for the version it describes.
-            let tracks = Some(d.tracks).filter(|t| !t.is_unset());
+            let (play, resume_ns, tracks) = self.movie_play(d, from_start);
             self.content(fx, ContentReq::Play { play, resume_ns, tracks });
             true
+        }
+    }
+
+    /// What the hero's Play starts for a movie page: the play, its resume and the tracks chosen here.
+    fn movie_play(&self, d: &Detail, from_start: bool) -> (PlayIntent, i64, Option<crate::metadata::TrackChoice>) {
+        let play = self.selected().map_or_else(
+            || PlayIntent::Item {
+                sid: crate::route::item_sid(d.sid),
+                rk: d.rk.clone(),
+                part: d.part.clone(),
+                vcodec: d.vcodec.clone(),
+                acodec: d.acodec.clone(),
+                title: d.title.clone(),
+                context: String::new(),
+            },
+            // The card the page was opened from names the item; the LOADED item names its file.
+            // A shelf row is a list read without `MediaSources` (`jf::api` `LIST_FIELDS`), so
+            // its `part` is empty and `request_play_movie` refuses it silently; and even a row
+            // that has one names version 0, not the version the page describes.
+            |m| {
+                let mut m = m.clone();
+                m.part = d.part.clone();
+                m.vcodec = d.vcodec.clone();
+                m.acodec = d.acodec.clone();
+                PlayIntent::Movie(m)
+            },
+        );
+        let resume_ns = play_resume_ns(from_start, d.resume_ms, d.dur_ms);
+        // The tracks chosen on this page (`track_choice`), for the version it describes.
+        let tracks = Some(d.tracks).filter(|t| !t.is_unset());
+        (play, resume_ns, tracks)
+    }
+
+    // ---- playback-features slice: Instant Playback
+
+    /// Ask, once per page, for the hero's Play to be negotiated ahead of the press, as soon as
+    /// the page knows what that Play starts (a show's episode once its season is in, an item the
+    /// page refetches once the refetch has landed). The loop refuses it while anything holds the
+    /// player (`route::prewarm`).
+    fn prewarm<H: ContentLike>(&mut self, fx: &mut Effects<'_, H>, meta: crate::metadata::MetadataView<'_>) {
+        // `prefs`: a Settings change applies from the next page, as the rest of the page's do
+        if self.prewarmed.is_some() || self.suspended || self.prefs.prewarm_off {
+            return;
+        }
+        if let Some(before) = self.prewarm_after {
+            if meta.detail_generation() <= before || meta.detail_request_status(self.sid, &self.rk) == Some(true) {
+                return;
+            }
+            self.prewarm_after = None;
+        }
+        let Some(d) = self.detail(meta) else { return };
+        let (play, resume_ns, tracks) = if d.is_show {
+            if meta.season_loading() {
+                return;
+            }
+            let Some(ep) = hero_play_episode(d).0.filter(|ep| !ep.missing) else { return };
+            let (play, resume_ns) = episode_play(ep, d, false);
+            (play, resume_ns, None)
+        } else if d.missing || d.part.is_empty() {
+            return;
+        } else {
+            self.movie_play(d, false)
+        };
+        let item = match &play {
+            PlayIntent::Item { sid, rk, .. } => (*sid, rk.clone()),
+            PlayIntent::Movie(m) => (crate::route::item_sid(m.sid), m.rk.clone()),
+        };
+        self.prewarmed = Some(item);
+        self.content(fx, ContentReq::Prewarm { play, resume_ns, tracks });
+    }
+
+    /// Drop this page's prewarm, if it made one that Play has not taken.
+    fn drop_prewarm<H: ContentLike>(&mut self, fx: &mut Effects<'_, H>) {
+        if let Some((sid, rk)) = self.prewarmed.clone() {
+            self.content(fx, ContentReq::PrewarmClear { sid, rk });
         }
     }
 
@@ -4023,18 +4093,7 @@ impl DetailScreen {
         // Clone the complete command/request payload before the store write. `Detail` and
         // `Episode` live in the metadata store's replaceable slot; no borrow of either may cross a
         // mutation, even when this particular command currently replaces only NowPlaying.
-        let sid = d.sid;
-        let play_rk = ep.rk.clone();
-        let part = ep.part.clone();
-        let vcodec = ep.vcodec.clone();
-        let acodec = ep.acodec.clone();
-        let title = if ep.title.is_empty() {
-            d.title.clone()
-        } else {
-            ep.title.clone()
-        };
-        let context = format!("{}  \u{b7}  {}", d.title, crate::ui::fmt::episode_ordinal(ep.season, ep.index));
-        let resume_ns = play_resume_ns(from_start, ep.resume_ms, ep.dur_ms);
+        let (play, resume_ns) = episode_play(ep, d, from_start);
         let now_playing = crate::metadata::NowPlaying {
             is_episode: true,
             is_real_episode: true,
@@ -4057,15 +4116,6 @@ impl DetailScreen {
             StoreId::Metadata,
             StoreCmd::Metadata(MetadataCmd::SetNowPlaying(Some(now_playing))),
         )));
-        let play = PlayIntent::Item {
-            sid: crate::route::item_sid(sid),
-            rk: play_rk,
-            part,
-            vcodec,
-            acodec,
-            title,
-            context,
-        };
         self.content(fx, ContentReq::Play { play, resume_ns, tracks: None });
         true
     }
@@ -4074,6 +4124,32 @@ impl DetailScreen {
         fx.push(Fx::App(AppFx::Content(req)));
     }
 
+}
+
+/// The episode a show page's hero Play starts, and whether it is the season's own record of it
+/// (which waits for a season still loading): that record of the hero's episode, else the hero's
+/// own record, else the first playable episode. The prewarm names the same one.
+fn hero_play_episode(d: &Detail) -> (Option<&crate::metadata::Episode>, bool) {
+    let hero = hero::hero_episode(d);
+    match hero.and_then(|h| d.episodes.iter().find(|e| e.rk == h.rk)) {
+        Some(ep) => (Some(ep), true),
+        None => (hero.or_else(|| d.first_playable_episode()), false),
+    }
+}
+
+/// What an episode's Play starts from a show's page: the play and its resume.
+fn episode_play(ep: &crate::metadata::Episode, d: &Detail, from_start: bool) -> (PlayIntent, i64) {
+    let title = if ep.title.is_empty() { d.title.clone() } else { ep.title.clone() };
+    let play = PlayIntent::Item {
+        sid: crate::route::item_sid(d.sid),
+        rk: ep.rk.clone(),
+        part: ep.part.clone(),
+        vcodec: ep.vcodec.clone(),
+        acodec: ep.acodec.clone(),
+        title,
+        context: format!("{}  \u{b7}  {}", d.title, crate::ui::fmt::episode_ordinal(ep.season, ep.index)),
+    };
+    (play, play_resume_ns(from_start, ep.resume_ms, ep.dur_ms))
 }
 
 /// A presented preview must leave the framebuffer transparent. The player route punches this

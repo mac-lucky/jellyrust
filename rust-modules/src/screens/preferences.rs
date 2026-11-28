@@ -67,6 +67,10 @@ impl PickerKind {
         Self::HidePlayedInLatest => nj_platform::i18n::msg::settings_account_hide_played(),
         Self::DisplayMissingEpisodes => nj_platform::i18n::msg::settings_account_missing_episodes(),
         Self::LibraryPosition(_) => nj_platform::i18n::msg::settings_account_library_order(),
+        // playback-features slice
+        Self::AudioFallback(0) => nj_platform::i18n::msg::settings_playback_features_fallback_1(),
+        Self::AudioFallback(1) => nj_platform::i18n::msg::settings_playback_features_fallback_2(),
+        Self::AudioFallback(_) => nj_platform::i18n::msg::settings_playback_features_fallback_3(),
     }}
     /// What this field's picker says about it under its title. The six account fields share the
     /// account note (it is about where those values are saved); each local one has its own.
@@ -84,6 +88,7 @@ impl PickerKind {
         Self::HidePlayedInLatest => nj_platform::i18n::msg::settings_account_hide_played_detail(),
         Self::DisplayMissingEpisodes => nj_platform::i18n::msg::settings_account_missing_episodes_detail(),
         Self::LibraryPosition(_) => nj_platform::i18n::msg::settings_account_library_position_copy(),
+        Self::AudioFallback(_) => nj_platform::i18n::msg::settings_playback_features_fallback_copy(),
         Self::AudioLanguage | Self::SubtitleMode | Self::SubtitleLanguage | Self::DefaultAudioTrack
             | Self::RememberAudio | Self::RememberSubtitles => nj_platform::i18n::msg::settings_audio_account_note(),
     }}
@@ -108,7 +113,12 @@ impl PickerKind {
     /// Its picker reads the account: an account field, and Next episode while signed in (its Off is
     /// the account's `EnableNextEpisodeAutoPlay`).
     fn uses_account(self) -> bool {
-        self.account() || (self == Self::NextEpisode && account_live())
+        self.account() || (self == Self::NextEpisode && account_live()) || self.lists_cultures()
+    }
+    /// playback-features slice: a local field whose options are the account's culture list, so
+    /// its picker loads the account to list them.
+    fn lists_cultures(self) -> bool {
+        matches!(self, Self::AudioFallback(_))
     }
 }
 impl Kind {
@@ -139,7 +149,10 @@ enum Value { Quality(Quality), DirectPlay(DirectPlayMode), SubtitleSize(Subtitle
     /// A UI preference's option: its row key and the option's position.
     Ui(&'static str, u8),
     /// A view's place in the Library order, from 0 (account slice).
-    Position(u8) }
+    Position(u8),
+    /// playback-features slice: an audio fallback language's save, its slot and code (its picker
+    /// lists [`Value::Language`]s).
+    Fallback(u8, String) }
 
 /// The hashed half of a transaction: what the page shows while a load or save is in flight.
 struct Io { busy: bool, status: String }
@@ -272,6 +285,7 @@ impl Txn {
             Value::SkipInterval(interval) => PreferenceCmd::SkipInterval { interval, reply },
             Value::Voice(value) => PreferenceCmd::VoicePreference { value, reply },
             Value::Ui(key, value) => PreferenceCmd::Ui { key, value, reply },
+            Value::Fallback(slot, language) => PreferenceCmd::AudioFallback { slot, language, reply },
             _ => return,
         };
         self.pending = Some(Pending::Local(rx)); io.busy = true; self.saving = true;
@@ -447,12 +461,18 @@ enum RowId { Field(PickerKind), Retry, UiToggle(&'static str) }
 /// The first focus key of a page's UI preference rows: past every field's code. A row's key is
 /// this plus its position in the row table, so it is unique on any page.
 const UI_KEY_BASE: u32 = 200;
+/// playback-features slice: the fallback language rows' keys, past every field's code and Retry.
+const FALLBACK_KEY_BASE: u32 = 190;
+/// playback-features slice: the Playback page's fallback language rows, under the account rows.
+const FALLBACKS: [PickerKind; 3] = [PickerKind::AudioFallback(0), PickerKind::AudioFallback(1), PickerKind::AudioFallback(2)];
 impl FormId for RowId {
     /// Hand-assigned: a field's key is its [`PickerKind::code`], unique across both pages, and Retry
     /// takes a number past them. A UI preference row is keyed by its table position (`item_keyed`).
     fn key(&self) -> RowKey {
         RowKey(match self {
             Self::Field(PickerKind::Ui(_)) | Self::UiToggle(_) => UI_KEY_BASE,
+            // playback-features slice: one code, three rows
+            Self::Field(PickerKind::AudioFallback(slot)) => FALLBACK_KEY_BASE + u32::from(*slot),
             Self::Field(kind) => u32::from(kind.code()),
             Self::Retry => 99,
         })
@@ -650,6 +670,8 @@ fn resolve_value(field: PickerKind, quality: Quality, direct_play: DirectPlayMod
         PickerKind::HidePlayedInLatest => Value::Remember(prefs.is_none_or(|p| p.hide_played_in_latest)),
         PickerKind::DisplayMissingEpisodes => Value::Remember(prefs.is_some_and(|p| p.display_missing_episodes)),
         PickerKind::LibraryPosition(i) => Value::Position(i),
+        PickerKind::AudioFallback(slot) => Value::Language(crate::catalog::session::peek().ui_prefs.audio_fallbacks
+            .get(usize::from(slot)).map(|l| l.trim().to_string()).unwrap_or_default()),
     }
 }
 /// The Next episode value Settings shows: the local style, or Off while the signed-in account has
@@ -706,7 +728,7 @@ fn field_options(field: PickerKind, quality: Quality, direct_play: DirectPlayMod
         PickerKind::Ui(key) => super::ui_pref_rows::row(key).and_then(|r| r.choice()).unwrap_or_default().iter()
             .enumerate().map(|(i, label)| (label().into(), Value::Ui(key, i as u8))).collect(),
         // The server's languages (`jf::preferences`), keyed by the code it stores.
-        PickerKind::AudioLanguage | PickerKind::SubtitleLanguage => {
+        PickerKind::AudioLanguage | PickerKind::SubtitleLanguage | PickerKind::AudioFallback(_) => {
             let mut result = vec![(nj_platform::i18n::msg::settings_audio_no_preference().into(), Value::Language(String::new()))];
             result.extend(prefs.into_iter().flat_map(|p| p.cultures.iter())
                 .map(|c| (c.name.clone(), Value::Language(c.code.clone()))));
@@ -773,7 +795,12 @@ fn field_form(inputs: &FieldListInputs<'_>) -> Form<RowId, Action, SettingsPage>
     let retry = !inputs.busy && inputs.show_retry;
     let saved = field_rows(account_section(!account.is_empty() || retry), inputs, account)
         .item_if(retry, RowId::Retry, RowKind::Button, Action::Retry, retry_row());
-    Form::new().section(section).section(saved)
+    // playback-features slice: the fallback languages pick over the account's culture list, so
+    // they are listed once it has loaded; they are saved on this TV, under a header of their own.
+    let listed = inputs.kind == Kind::Player && inputs.prefs.is_some();
+    let fallbacks = field_rows(FormSection::new(nj_platform::i18n::msg::settings_playback_features_fallbacks()).visible(listed),
+        inputs, if listed { &FALLBACKS } else { &[] });
+    Form::new().section(section).section(saved).section(fallbacks)
 }
 /// The section the account rows sit in, headed by where they are saved; dropped (header and all)
 /// while it has nothing to list.

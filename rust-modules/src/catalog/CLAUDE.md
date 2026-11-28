@@ -442,7 +442,9 @@ a dead source is **absent** from Home and states itself in its own library secti
   -1, which is what the server remembers; a playback with no subtitle nobody turned off sends none,
   or the server would remember Off for it on every client. There is no Plex-style `PUT
   /library/parts`.
-  `docs/jellyfin-playback.md`, "Remembered tracks".
+  `docs/jellyfin-playback.md`, "Remembered tracks". The local audio fallback languages re-point
+  the server's audio pick only when the item has no track in the account's language and the pick
+  is the server's own ranking rather than a remembered track (`route::plan::with_fallback_pick`).
 - **Subtitles: the client renders them, and a conversion burns only what it must.** Direct play
   draws the file's own track. A conversion asks for the selected subtitle and the PlaybackInfo
   answer says how it arrives (`MediaStream.DeliveryMethod` → `jf::playback::SubtitleDelivery`): a

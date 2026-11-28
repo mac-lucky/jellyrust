@@ -133,6 +133,9 @@ fn bare(sid: ServerId, rk: &str) -> DetailScreen {
         spot_facts: SpotFacts::default(),
         prefs: Default::default(),
         mdb_row: std::cell::Cell::new(None),
+        prewarmed: None,
+        suspended: false,
+        prewarm_after: None,
     };
     screen.sync_keys(test_store().view());
     screen

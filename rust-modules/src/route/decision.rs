@@ -5931,6 +5931,13 @@ fn apply_quality_choice(ps: &mut PlaybackSession, q: Quality) {
     crate::player::request_transcode_refresh(ps);
 }
 
+/// playback-features slice: [`auto_bitrate_kbps`] would answer `client` from its memo, with no
+/// test (a prewarm asks first: it runs none of its own).
+pub(super) fn auto_bitrate_measured(client: &crate::catalog::Client) -> bool {
+    AUTO_BITRATE.lock().unwrap_or_else(|e| e.into_inner())
+        .is_some_and(|(sid, at, _)| sid == client.id() && at.elapsed() < BITRATE_TTL)
+}
+
 /// Auto quality's one network input: time Jellyfin's `/Playback/BitrateTest` payload and turn
 /// it into the `MaxStreamingBitrate` the negotiation advertises. This is the jellyfin-web /
 /// apiclient convention — measure, then ask for 70% of it so the stream has headroom. Cached per
@@ -5953,7 +5960,6 @@ pub(super) fn auto_bitrate_kbps(client: &crate::catalog::Client) -> Option<i64> 
     const SETUP: std::time::Duration = std::time::Duration::from_secs(4);
     const BODY: std::time::Duration = std::time::Duration::from_millis(600);
     const SETTLE: std::time::Duration = std::time::Duration::from_millis(200);
-    const BITRATE_TTL: std::time::Duration = std::time::Duration::from_secs(60);
     let now = std::time::Instant::now();
     if let Some((sid, at, kbps)) = *AUTO_BITRATE.lock().unwrap_or_else(|e| e.into_inner()) {
         if sid == client.id() && now.duration_since(at) < BITRATE_TTL {
@@ -5984,6 +5990,8 @@ pub(super) fn auto_bitrate_kbps(client: &crate::catalog::Client) -> Option<i64> 
 
 /// The last Auto measurement: a server slot's sample stays good for a minute.
 static AUTO_BITRATE: Mutex<Option<(ServerId, std::time::Instant, i64)>> = Mutex::new(None);
+/// How long one bitrate test answers Auto's ceiling.
+const BITRATE_TTL: std::time::Duration = std::time::Duration::from_secs(60);
 
 #[cfg(test)]
 pub(super) fn forget_auto_bitrate() {
@@ -6125,6 +6133,11 @@ impl ResolveEnv {
             start_ns: 0,
             audio_enhancements: crate::player::audio_enhancements(),
             caps: crate::catalog::capabilities::start_caps(),
+            // playback-features slice
+            prefer_dp_audio_off: crate::catalog::session::peek().ui_prefs.prefer_dp_audio_off,
+            audio_fallbacks: crate::catalog::session::peek().ui_prefs.audio_fallback_languages().map(str::to_string).collect(),
+            prewarm: false,
+            prewarmed: None,
             #[cfg(test)]
             dv_capability: None,
         }
@@ -6522,15 +6535,7 @@ fn request_play_inner(
     // The viewer's pre-play choice. A retry already carries the selection the first attempt
     // installed (which is this choice), so it applies only to a fresh request.
     if let (None, Some(choice)) = (retry, request.tracks) {
-        if let Some(audio) = choice.audio {
-            env.audio_sid = audio;
-            env.audio_explicit = true;
-        }
-        if let Some(subtitle) = choice.subtitle {
-            env.sub_sid = subtitle;
-            env.subtitle_override = Some(subtitle);
-            env.subtitle_off = subtitle == 0;
-        }
+        apply_track_choice(&mut env, choice);
         crate::player::log(&format!(
             "route: viewer chose before play audio={} subtitle={}",
             choice.audio.map_or_else(|| "auto".to_string(), |a| a.to_string()),
@@ -6540,6 +6545,11 @@ fn request_play_inner(
                 Some(s) => s.to_string(),
             },
         ));
+    }
+    // playback-features slice: a fresh Play is handed whatever the details page prewarmed; the
+    // resolve uses it only if it answers this play's own ask (`plan::build_stream`).
+    if retry.is_none() && !request.preview {
+        env.prewarmed = super::prewarm::take();
     }
     let gen = PLAY_GEN.fetch_add(1, Ordering::SeqCst) + 1;
     if resume_ns > 0 {
@@ -6596,6 +6606,81 @@ fn request_play_inner(
         settle_failed_resolve_spawn(ps);
     }
     spawned
+}
+
+/// The viewer's pre-play track choice (`metadata::TrackChoice`) over a fresh request's environment.
+fn apply_track_choice(env: &mut ResolveEnv, choice: crate::metadata::TrackChoice) {
+    if let Some(audio) = choice.audio {
+        env.audio_sid = audio;
+        env.audio_explicit = true;
+    }
+    if let Some(subtitle) = choice.subtitle {
+        env.sub_sid = subtitle;
+        env.subtitle_override = Some(subtitle);
+        env.subtitle_off = subtitle == 0;
+    }
+}
+
+// ---- playback-features slice: Instant Playback (`super::prewarm`)
+
+/// Negotiate a details page's Play ahead of the press: the environment [`request_play_with`] would
+/// capture for that press, resolved on a worker that stops at the PlaybackInfo answer and files it
+/// for Play. Refused while Instant Playback is off, while `playing` (an engine or a trailer
+/// preview holds the player), while a playback resolves or is installed, and for a request with
+/// nothing to play.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn prewarm(
+    ps: &PlaybackSession,
+    meta: crate::metadata::MetadataView<'_>,
+    sid: ServerId,
+    rk: &str,
+    part: &str,
+    vcodec: &str,
+    acodec: &str,
+    ctx: &str,
+    resume_ns: i64,
+    tracks: Option<crate::metadata::TrackChoice>,
+    playing: bool,
+) -> bool {
+    if crate::catalog::session::peek().ui_prefs.prewarm_off || rk.is_empty() || part.is_empty()
+        || playing || play_pending() || has_url(ps) || is_preview(ps) {
+        return false;
+    }
+    let mut env = ResolveEnv::snapshot(ps, meta, sid, rk);
+    // a fresh request carries no track of the outgoing one (`request_play_inner` resets them)
+    env.audio_sid = 0;
+    env.sub_sid = 0;
+    env.cached_item = meta.cached_playing(sid, rk, part);
+    env.start_ns = resume_ns.max(0);
+    env.omit_queue_continuous = crate::metadata::context_omits_queue_continuous(ctx);
+    if let Some(choice) = tracks.filter(|t| !t.is_unset()) {
+        apply_track_choice(&mut env, choice);
+    }
+    env.prewarm = true;
+    let gen = super::prewarm::begin(sid, rk);
+    crate::player::log(&format!("prewarm: negotiating {rk} ahead of Play"));
+    let (rk, part, vc, ac) = (rk.to_owned(), part.to_owned(), vcodec.to_owned(), acodec.to_owned());
+    let spawned = nj_base::task::spawn_small("prewarm", move || {
+        let plan = std::panic::catch_unwind(|| build_stream(&rk, &part, &vc, &ac, &env)).ok();
+        match plan.and_then(|p| p.prewarmed) {
+            Some(p) => {
+                if let Some(unused) = super::prewarm::land(gen, p) {
+                    super::prewarm::release_now(&unused);
+                }
+            }
+            None => super::prewarm::abandon(gen),
+        }
+    });
+    if !spawned {
+        super::prewarm::abandon(gen);
+    }
+    spawned
+}
+
+/// Drop the prewarm the details page made for `(sid, rk)`: the page left, or the app went to the
+/// background.
+pub(crate) fn prewarm_clear(sid: ServerId, rk: &str) {
+    super::prewarm::clear(sid, rk);
 }
 
 /// Clear the outgoing item's live track selection for a play request. A retry is the SAME item
@@ -9228,3 +9313,8 @@ mod playback_navigation_settings_tests {
         assert_eq!(voice_preference(), VoicePreference::DubbingNoLektor, "a failed write publishes nothing");
     }
 }
+
+// playback-features slice: Instant Playback and Prefer Direct Play Audio at the resolve
+#[cfg(all(test, feature = "devtriggers"))]
+#[path = "prewarm_tests.rs"]
+mod prewarm_tests;

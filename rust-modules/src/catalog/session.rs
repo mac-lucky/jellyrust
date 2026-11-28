@@ -5869,6 +5869,8 @@ pub(crate) use ui_prefs::{OsdButtonShape, OsdButtonStyle, OsdFocusBorder, OsdGra
     SubtitleShadowColor, SubtitleWeight, UpNextScale, UpNextStyle};
 // playback-look slice
 pub(crate) use ui_prefs::{ForceState, PgsMode, SubtitleBurnIn, TrueHdForce};
+// playback-features slice
+pub(crate) use ui_prefs::SegmentSource;
 
 #[cfg(test)]
 mod direct_play_mode_tests {

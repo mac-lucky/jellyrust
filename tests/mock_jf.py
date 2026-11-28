@@ -212,6 +212,10 @@ MISSING = [(2011, 4, "Episode 4")]
 # Intro and credits segments, `(start ms, end ms)`, for the one demo episode that plays from a file
 # and has a successor (Caminandes S1E2, 180 s): the Skip button and the Up Next card's trigger.
 SEGMENTS = {2011002: {"Intro": (4_000, 20_000), "Outro": (150_000, 180_000)}}
+# playback-features slice: `--chapter-segments` serves that episode with no MediaSegments and its
+# intro and credits named by chapter instead, `(start ms, name)`, for the Segment data source.
+CHAPTER_SEGMENTS = False
+CHAPTERED = {2011002: [(0, "Prologue"), (4_000, "Opening"), (20_000, "Story"), (150_000, "Credits")]}
 # Routes the demo leaves to the synthetic handlers: sign-in, the user's configuration, cultures,
 # playback reports.
 SHARED = ("/Users/", "/Localization/", "/QuickConnect/", "/Sessions/")
@@ -438,6 +442,9 @@ class DemoJf:
             d["MediaSources"] = self.sources(it)
             d["Chapters"] = [{"StartPositionTicks": c["startTimeOffset"] * TICKS_PER_MS, "Name": c["tag"]}
                              for c in it.get("Chapter", [])]
+            if CHAPTER_SEGMENTS and int(it["ratingKey"]) in CHAPTERED:
+                d["Chapters"] = [{"StartPositionTicks": ms * TICKS_PER_MS, "Name": name}
+                                 for ms, name in CHAPTERED[int(it["ratingKey"])]]
         return d
 
     def user_data(self, it):
@@ -628,7 +635,7 @@ class DemoJf:
 
     def segments(self, guid):
         """`/MediaSegments/{id}` (Jellyfin 10.10): the item's intro and credits, in ticks."""
-        segs = SEGMENTS.get(rk_of(guid), {})
+        segs = {} if CHAPTER_SEGMENTS and rk_of(guid) in CHAPTERED else SEGMENTS.get(rk_of(guid), {})
         return {"Items": [{"Id": f"{guid[:-2]}{n + 1:02x}", "ItemId": guid, "Type": kind,
                            "StartTicks": a * TICKS_PER_MS, "EndTicks": b * TICKS_PER_MS}
                           for n, (kind, (a, b)) in enumerate(segs.items())], "TotalRecordCount": len(segs)}
@@ -911,6 +918,8 @@ def main():
                    help="serve a user who does not administer the server (refused the library refreshes)")
     p.add_argument("--home-rows", action="store_true",
                    help="with --demo: add a playlist named 'Trending Movies' (the Home collection rows)")
+    p.add_argument("--chapter-segments", action="store_true",
+                   help="with --demo: Caminandes S1E2 has no MediaSegments, its intro and credits named by chapter")
     args = p.parse_args()
     global ADMIN
     ADMIN = not args.no_admin
@@ -921,6 +930,8 @@ def main():
     CARD_BADGES = args.card_badges
     global HOME_ROWS
     HOME_ROWS = args.home_rows
+    global CHAPTER_SEGMENTS
+    CHAPTER_SEGMENTS = args.chapter_segments
     serve(args.host, args.port, args.demo)
 
 

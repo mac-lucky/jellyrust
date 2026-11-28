@@ -141,6 +141,9 @@ fn bare(_guard: &nj_base::testlock::Serial, sid: ServerId, rk: &str) -> DetailSc
         spot_facts: SpotFacts::default(),
         prefs: Default::default(),
         mdb_row: std::cell::Cell::new(None),
+        prewarmed: None,
+        suspended: false,
+        prewarm_after: None,
     };
     screen.sync_keys(test_store().view());
     screen
@@ -4226,5 +4229,165 @@ fn back_from_a_seerr_shelf_card_shows_what_its_page_did() {
     assert_eq!(cards.iter().map(|c| (c.tmdb_id, c.status)).collect::<Vec<_>>(),
         [(1, MediaStatus::Unknown), (2, MediaStatus::Processing)]);
     seerr_connected(false);
+    clear();
+}
+
+// ---- playback-features slice: Instant Playback's hook
+
+fn prewarms(effects: &[nj_machine::machine::Stamped<TestHost>]) -> Vec<(String, i64)> {
+    effects.iter().filter_map(|effect| match &effect.fx {
+        Fx::App(AppFx::Content(ContentReq::Prewarm { play: PlayIntent::Item { rk, .. }, resume_ns, .. })) => Some((rk.clone(), *resume_ns)),
+        Fx::App(AppFx::Content(ContentReq::Prewarm { play: PlayIntent::Movie(m), resume_ns, .. })) => Some((m.rk.clone(), *resume_ns)),
+        _ => None,
+    }).collect()
+}
+
+fn clears(effects: &[nj_machine::machine::Stamped<TestHost>]) -> Vec<String> {
+    effects.iter().filter_map(|effect| match &effect.fx {
+        Fx::App(AppFx::Content(ContentReq::PrewarmClear { rk, .. })) => Some(rk.clone()),
+        _ => None,
+    }).collect()
+}
+
+/// A movie page asks once for its Play to be prewarmed, at the resume its Play button would use,
+/// once its file is known; a second landing asks nothing more; the background and leaving the page
+/// drop it, and a parked page asks for none.
+#[test]
+fn a_details_page_prewarms_its_play_once_and_drops_it_when_left() {
+    let guard = install(Detail {
+        sid: ServerId::UNSET,
+        rk: "movie".into(),
+        kind: "movie".into(),
+        title: "Movie".into(),
+        part: "/library/parts/movie.mkv".into(),
+        resume_ms: 120_000,
+        dur_ms: 7_200_000,
+        ..Default::default()
+    });
+    let mut screen = bare(&guard, ServerId::UNSET, "movie");
+    let landed = ScreenEvent::StoreChanged(StoreId::Metadata.ord(), 0);
+    let (_, effects) = step(&mut screen, &landed, None);
+    let asked = prewarms(&effects);
+    assert_eq!(asked.len(), 1, "{asked:?}");
+    assert_eq!(asked[0].0, "movie");
+    assert_eq!(asked[0].1, play_resume_ns(false, 120_000, 7_200_000), "the Resume its Play button starts from");
+    let (_, effects) = step(&mut screen, &landed, None);
+    assert!(prewarms(&effects).is_empty(), "one prewarm per page");
+    let (_, effects) = step(&mut screen, &ScreenEvent::Suspend, None);
+    assert_eq!(clears(&effects), ["movie"], "the background drops it");
+    let (_, effects) = step(&mut screen, &ScreenEvent::Unmount, None);
+    assert_eq!(clears(&effects), ["movie"], "leaving drops it");
+    clear();
+    drop(guard);
+
+    let guard = install(Detail { sid: ServerId::UNSET, rk: "movie".into(), kind: "movie".into(), part: String::new(),
+        ..Default::default() });
+    let mut screen = bare(&guard, ServerId::UNSET, "movie");
+    let (_, effects) = step(&mut screen, &landed, None);
+    assert!(prewarms(&effects).is_empty(), "nothing to play yet");
+    let (_, effects) = step(&mut screen, &ScreenEvent::Unmount, None);
+    assert!(clears(&effects).is_empty(), "nothing was prewarmed");
+    let _ = step(&mut screen, &ScreenEvent::Suspend, None);
+    crate::metadata::set_current_for_test(test_store().state_mut(), Some(Detail { sid: ServerId::UNSET, rk: "movie".into(),
+        kind: "movie".into(), part: "/library/parts/movie.mkv".into(), ..Default::default() }));
+    let (_, effects) = step(&mut screen, &landed, None);
+    assert!(prewarms(&effects).is_empty(), "none while the app is in the background");
+    clear();
+}
+
+/// (rk, part, title, context) an item's play intent names.
+fn named(play: &PlayIntent) -> (String, String, String, String) {
+    match play {
+        PlayIntent::Item { rk, part, title, context, .. } => (rk.clone(), part.clone(), title.clone(), context.clone()),
+        PlayIntent::Movie(m) => panic!("a show's episode is an item, not {}", m.rk),
+    }
+}
+
+/// A show page prewarms exactly the Play its hero's Play button then asks for (the item, its
+/// file, its resume and its tracks): the season's own record of the hero's episode, not the hero's
+/// record of it; the hero's record when the season lacks it; the first playable episode for a
+/// show not yet started. A prewarm naming anything else would be thrown away at the press.
+#[test]
+fn a_show_page_prewarms_the_play_its_hero_starts() {
+    let prewarm_then_play = |d: Detail| {
+        let guard = install(d);
+        let mut screen = bare(&guard, ServerId::UNSET, "show");
+        let (_, landed) = step(&mut screen, &ScreenEvent::StoreChanged(StoreId::Metadata.ord(), 0), None);
+        let prewarm = landed.iter().find_map(|e| match &e.fx {
+            Fx::App(AppFx::Content(ContentReq::Prewarm { play, resume_ns, tracks })) => Some((named(play), *resume_ns, *tracks)),
+            _ => None,
+        });
+        let (_, pressed) = step(&mut screen, &ScreenEvent::Activate(hero::ELEM_PLAY), Some(hero::ELEM_PLAY));
+        let play = pressed.iter().find_map(|e| match &e.fx {
+            Fx::App(AppFx::Content(ContentReq::Play { play, resume_ns, tracks })) => Some((named(play), *resume_ns, *tracks)),
+            _ => None,
+        });
+        clear();
+        drop(guard);
+        (prewarm.expect("a prewarm"), play.expect("a Play"))
+    };
+    let show = || {
+        let mut d = detail(ServerId::UNSET, "show");
+        d.title = "Show".into();
+        for ep in &mut d.episodes {
+            ep.part = format!("/parts/{}", ep.rk);
+        }
+        d
+    };
+
+    let mut d = show();
+    d.on_deck = Some(crate::metadata::Episode { part: "/parts/hero-record".into(), resume_ms: 30_000, ..episode("e2", 2) });
+    d.episodes[1].resume_ms = 20_000;
+    let (prewarm, play) = prewarm_then_play(d);
+    assert_eq!(prewarm, play);
+    assert_eq!((prewarm.0.0.as_str(), prewarm.0.1.as_str()), ("e2", "/parts/e2"), "the season's own record");
+    assert_eq!(prewarm.1, play_resume_ns(false, 20_000, 60_000));
+
+    let mut d = show();
+    d.on_deck = Some(crate::metadata::Episode { part: "/parts/e5".into(), resume_ms: 30_000, ..episode("e5", 5) });
+    let (prewarm, play) = prewarm_then_play(d);
+    assert_eq!(prewarm, play);
+    assert_eq!(prewarm.0.0, "e5", "the hero's record when the season lacks it");
+
+    let (prewarm, play) = prewarm_then_play(show());
+    assert_eq!(prewarm, play);
+    assert_eq!(prewarm.0.0, "e1", "a show not yet started: its first playable episode");
+}
+
+/// A fresh open refetches the item, and the page prewarms the refetched answer, not the cached copy
+/// it replaces: nothing at Enter or while the refetch is in flight, the new resume once it lands.
+#[test]
+fn a_refetching_page_prewarms_once_the_refetch_has_landed() {
+    let guard = nj_base::testlock::serial();
+    test_store().run(MetadataCmd::Clear);
+    let movie = |resume_ms| Detail {
+        sid: ServerId::UNSET,
+        rk: "movie".into(),
+        kind: "movie".into(),
+        title: "Movie".into(),
+        part: "/library/parts/movie.mkv".into(),
+        resume_ms,
+        dur_ms: 7_200_000,
+        ..Default::default()
+    };
+    crate::metadata::set_current_for_test(test_store().state_mut(), Some(movie(120_000)));
+    let mut screen = bare(&guard, ServerId::UNSET, "movie");
+    let (_, entered) = step(&mut screen, &ScreenEvent::Enter(crate::ui::screen::Enter::Fresh {
+        focus: crate::ui::screen::FocusTarget::ContainerGroup(nj_machine::machine::GroupId(0)),
+    }), None);
+    assert!(prewarms(&entered).is_empty(), "the cached copy is being refetched");
+    let landed = ScreenEvent::StoreChanged(StoreId::Metadata.ord(), 0);
+    let (_, effects) = step(&mut screen, &landed, None);
+    assert!(prewarms(&effects).is_empty(), "the refetch is not admitted yet");
+    let generation = crate::metadata::begin_detail_for_test(test_store().adapter_ref(), ServerId::UNSET, "movie");
+    let (_, effects) = step(&mut screen, &landed, None);
+    assert!(prewarms(&effects).is_empty(), "the refetch is in flight");
+    {
+        let (state, adapter) = test_store().split_for_test();
+        crate::metadata::land_detail_for_test(state, adapter, ServerId::UNSET, "movie", generation, Some(movie(600_000)));
+    }
+    let (_, effects) = step(&mut screen, &landed, None);
+    assert_eq!(prewarms(&effects), [("movie".to_string(), play_resume_ns(false, 600_000, 7_200_000))], "the refetched resume");
+    test_store().run(MetadataCmd::Clear);
     clear();
 }

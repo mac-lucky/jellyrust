@@ -57,6 +57,18 @@ timeline reporter ─► Client::timeline ─► /Sessions/Playing at the first 
 stop ─► ScrobbleWork: join reporter, /Sessions/Playing/Stopped with the real position
 ```
 
+## Prewarm
+
+Settings > Playback's Instant playback (on by default, Litefin's prewarm) negotiates a details
+page's Play before the press (`route/prewarm.rs`): `route::prewarm` captures the `ResolveEnv` the
+press would, and `build_stream` with `ResolveEnv::prewarm` runs up to the PlaybackInfo answer, asks
+no PlayQueue and runs no bitrate test of its own, and files the answer with the ask it was made
+under (`prewarm::AskKey`). The press hands the filed answer to its resolve, which uses it in place
+of its own PlaybackInfo when the ask it builds is equal and the answer is under 3 minutes old, and
+adopts its session key, under which the `PlaySessionId` is filed. An unused answer is ended like an
+encoder that will not be opened (`transcode_stop`). One per details page, none while a playback or
+preview holds the player or the app is in the background: `docs/playback-settings.md`.
+
 ## PlaybackInfo request
 
 Fields sent (all in `PlaybackInfoDto`): `UserId`, `MaxStreamingBitrate`, `MaxAudioChannels`,
@@ -149,7 +161,15 @@ remembered Off are -1), else the server's own ranking of the user's language pre
 the same language first, when the panel cannot decode it on direct play; a conversion carries it
 whatever its codec; skipped when this television's Dubbing and voice-over preference excludes it,
 `docs/playback-settings.md`), the selected subtitle (embedded, or the sidecar restored at a
-direct-play landing), and no subtitle at all for a remembered Off. With nothing selected the client applies
+direct-play landing), and no subtitle at all for a remembered Off. Jellyfin stores one audio
+language, so when the item has no track in it and the server's audio pick is the one its own
+ranking of that language makes (not a remembered track), Settings > Playback's fallback languages
+re-point that pick to the first fallback language with a track, ranked within it as Jellyfin ranks,
+ahead of the file's default whatever `PlayDefaultAudioTrack` says, as Litefin's chain never reads it
+(`route::plan::with_fallback_pick`). Prefer Direct Play Audio (on by default) then has a conversion
+carry a same-language track the TV plays as it is in place of one the server would encode, of
+several the one Litefin's `pickBestTrack` scores best (channels, then codec), and untagged tracks
+counted as one language (`playable_sibling`); off, the ranked track plays whatever its codec. With nothing selected the client applies
 `SubtitleMode` itself over the tracks it can draw, external text tracks first as the server ranks
 them, except that `Always` takes the file's order unless Settings > Subtitles > Prefer external
 subtitles is on (Litefin's rule, off by default). Every progress report names the live audio track and the live subtitle, and an Off somebody
@@ -337,6 +357,10 @@ Automated (host, `make check`; loopback Jellyfin in `route/decision_test_support
 | Jellyfin playlists: `ApiKey`, first variant, start by time | `hls::tests::the_jellyfin_credential_…`, `several_variants_play_the_first`, `a_playlist_without_a_start_tag_…`, `ff::redirect_tests::a_jellyfin_playlist_starts_…`, `a_jellyfin_candidate_opens_at_the_handoff_boundary_…` |
 | Audio by language / PlayDefaultAudioTrack | `plan_tests::the_users_audio_language_preference_picks_the_track` |
 | Smart direct play sibling track | `plan_tests::smart_direct_play_asks_for_the_ac3_sibling_of_a_truehd_default` |
+| Prefer Direct Play Audio: a conversion carries the best-scored playable sibling, or the ranked track when off | `prewarm_tests::a_conversion_carries_the_playable_track_in_the_language_unless_switched_off`, `plan::track_selection_tests::prefer_direct_play_audio_*` |
+| Audio fallback languages | `plan::track_selection_tests::audio_fallbacks_rank_after_the_account_language` |
+| Prewarm: used when fresh, released when stale, none while playing | `prewarm_tests::play_starts_from_a_fresh_prewarm_without_asking_the_server_again`, `a_stale_prewarm_is_released_and_play_negotiates_as_before`, `a_prewarm_is_stale_for_each_input_play_asks_differently`, `the_slot_hands_one_fresh_answer_to_one_play`, `no_prewarm_while_a_playback_runs_or_for_nothing_to_play`, `a_details_page_prewarm_files_its_answer_for_play`, `only_a_fresh_play_takes_the_prewarm`; `screens::detail::tests::a_show_page_prewarms_the_play_its_hero_starts`, `a_refetching_page_prewarms_once_the_refetch_has_landed` |
+| Chapter-named segments and Segment data source | `jf::convert::tests::chapter_names_mark_intro_credits_and_recap_as_litefin_reads_them`, `chapter_segments_take_litefins_lengths`, `segment_sources_never_let_a_chapter_override_the_server`, `chapter_segments_are_an_episodes_only` |
 | SubtitleMode Always | `plan_tests::subtitle_mode_always_turns_on_the_preferred_language` |
 | Remembered tracks: the server's audio pick, a remembered sidecar, a remembered Off | `plan_tests::the_servers_audio_pick_beats_the_files_default_track`, `a_remembered_external_subtitle_is_restored_as_a_sidecar_on_direct_play`, `a_remembered_external_subtitle_rides_a_conversion_of_a_direct_play_candidate`, `a_remembered_off_keeps_subtitles_off_whatever_the_preferences`, `jf::convert::tests::the_servers_default_streams_are_the_selected_ones` |
 | Automatic external subtitle switched on as a sidecar; `Always` in the file's order | `plan_tests::an_automatic_external_subtitle_is_switched_on_as_a_sidecar`, `always_takes_the_files_order_without_prefer_external_subtitles` |

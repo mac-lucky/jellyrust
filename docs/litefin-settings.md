@@ -273,9 +273,9 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 | Setting (Litefin label) | Key | Values | Litefin default | Household | JellyRust |
 |---|---|---|---|---|---|
 | Player Backend | `player:playerBackend` | auto, webos (LG Native), html5 on webOS | auto (webos) | - | none: JellyRust has one player, the native Starfish/ACB video plane (`player/`, the repository's `src/starfish.c`), which is Litefin's auto and LG Native; html5 is a web media element a native app does not have |
-| Instant Playback (Prewarm) | `player:enablePrewarm` | on, off | on | - | feature: playback-prewarm |
+| Instant Playback (Prewarm) | `player:enablePrewarm` | on, off | on | - | exists: Playback > Instant playback (`route/prewarm.rs`): on, as in Litefin, a details page negotiates its Play's PlaybackInfo once, ahead of the press, and Play starts from that answer while the item, version, tracks, start, quality, force states and every local setting it was asked under hold, for Litefin's 3 minutes; never while a playback or trailer preview runs, in the background, or for nothing to play; a remote Auto quality is prewarmed only while its bitrate test is fresh |
 | Await Tracks Before Playback | `player:awaitTracksBeforePlayback` | on, off | off (on for Tizen) | - | none: the demuxer opens every track before the first Feed (`ff.rs`) and the loading read-out holds until the first picture |
-| Prefer Direct Play Audio | `player:preferDirectPlayAudio` | on, off | on | - | feature: prefer-playable-audio |
+| Prefer Direct Play Audio | `player:preferDirectPlayAudio` | on, off | on | - | exists: Playback > Prefer direct play audio (`route/plan.rs` `playable_sibling`, `ranked_dp_pick`): on, as in Litefin, a conversion carries a same-language track the TV plays as it is in place of one the server would encode (of several, the one Litefin's `pickBestTrack` scores best; untagged tracks are one language), and direct play keeps JellyRust's smart direct play (which, unlike Litefin, also takes a playable track in another language before converting the preferred one); off, the language ranking's own track plays, direct only when the TV plays it as it is |
 | Tunneled Video Playback (Android) | `player:enableTunneling` | on, off | off | - | none: Android only |
 | Audio Offload (Android) | `player:enableAudioOffload` | on, off | on | - | none: Android only |
 | Match Display Refresh Rate (Android) | `player:autoRefreshRate` | on, off | off | - | none: Android only |
@@ -286,7 +286,7 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 | Accelerate seek speed | `player:enableSeekAcceleration` | on, off | on | - | exists: Playback > Accelerate seek speed (`appkit/player_hud.rs` `scrub_speed`) |
 | Reset seek speed on direction change | `player:resetSeekSpeedOnDirectionChange` | on, off | off | - | feature: scrub-reversal |
 | Preferred audio language (modal) | `pref:audioLang` | none, the server's languages | none | `pol` | exists: Audio & subtitles > Preferred audio language (server `AudioLanguagePreference`, `jf/preferences.rs`) |
-| Audio fallback languages 1 to 3 (same modal) | `pref:audioLangFallback1`, `2`, `3` | none, the server's languages | none | - | feature: audio-fallbacks |
+| Audio fallback languages 1 to 3 (same modal) | `pref:audioLangFallback1`, `2`, `3` | none, the server's languages | none | - | exists: Playback > Fallback language 1 to 3, under the account's rows, over the server's culture list (`UiPrefs::audio_fallbacks`, `route/plan.rs` `with_fallback_pick`): with no track in the account's language, the first fallback with a track picks it, ahead of the file's default even with Default audio track on (Litefin's chain never reads that setting; Jellyfin's rule still ranks the file's default over the account's language); a remembered pick outranks them |
 | Skip forward length | `player:skipForwardLength` | 5, 10, 15, 20, 30, 60 s | 10 s | - | exists: Playback > Skip forward length (`catalog/session.rs` `SkipInterval`) |
 | Skip back length | `player:skipBackLength` | 5, 10, 15, 20, 30, 60 s | 10 s | - | exists: Playback > Skip back length (`UiPrefs::skip_back`, the forward length until either is moved) |
 | Resume rewind | `player:resumeRewindLength` | none, 5, 10, 15, 20, 30 s | none | - | exists: Playback > Resume rewind (`metadata.rs` `resume_ns`; the 5 s after an OS suspend stays, `player/lifecycle.rs` `RESUME_REWIND_NS`) |
@@ -303,7 +303,7 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 | Transcoding Max Audio Channels | `player:transcodeMaxAudioChannels` | auto, 7.1, 5.1, 2.0, 1.0 | auto | - | exists: Playback > Transcoding max audio channels (`jf/playback.rs` `apply_audio_prefs`) |
 | Disable VBR audio encoding (not on the Tizen backend) | `player:disableVbrAudio` | on, off | off | - | exists: Playback > Disable VBR audio encoding (`jf/playback.rs` `apply_audio_prefs`, on every transcoding profile) |
 | Audio Normalization (not on the Tizen backend) | `player:audioNormalization` | Off, TrackGain, AlbumGain | TrackGain | - | exists: player Audio menu > Normalize loudness (`catalog/params.rs` `AudioEnhancements`) |
-| Segment Data Source | `player:skipSegmentSource` | both (server plugin and chapters), server, chapters | both | - | feature: chapter-segments |
+| Segment Data Source | `player:skipSegmentSource` | both (server plugin and chapters), server, chapters | both | - | exists: Playback > Segment data source (`jf/convert.rs` `chapter_segments`, `segments_from`): both adds the intro, credits and recap segments chapter names mark (Litefin's English name rules) of each kind the server has no segment of, never beside or over one it has (Litefin also adds one elsewhere in the file); server is MediaSegments alone, as before; chapters skips the server; episodes only, as Litefin's skip-intro plugin, so a film or other video reads the server's segments whatever the row says |
 | Intro Segment | `player:skipActionIntro` | None, AskToSkip, Skip | AskToSkip | - | exists: Playback > Intro segment (`appkit/player_hud.rs` `row_slot`, `auto_skips`) |
 | Credits Segment | `player:skipActionOutro` | None, AskToSkip, Skip | AskToSkip | - | exists: Playback > Credits segment (Disabled keeps the Up Next card; Auto-Skip skips only a Skip button) |
 | Recap Segment | `player:skipActionRecap` | None, AskToSkip, Skip | None | - | exists: Playback > Recap segment (`jf/convert.rs` `markers` now keeps recaps) |
@@ -569,8 +569,6 @@ have (My Media lists only the libraries it opens, `jf/convert.rs` `view_item_typ
   the player to know the picture is HDR and switch inks while it plays.
 - `secondary-subtitles`: Secondary Text Size, Secondary Subtitle Position. Needs a second
   subtitle track rendered at once.
-- `audio-fallbacks`: audio fallback languages 1 to 3. Jellyfin stores one audio language, so the
-  fallbacks need local storage and a ranking step in track selection.
 - `profile-pin`: Require PIN for this profile, Change PIN. Needs a local PIN gate on Jellyfin
   profiles.
 - `proxy-headers`: Reverse Proxy Headers. Needs per-server extra request headers in the HTTP
@@ -580,10 +578,6 @@ have (My Media lists only the libraries it opens, `jf/convert.rs` `view_item_typ
   on-screen log overlay.
 - `device-info`: Device Specifications. Needs a page with the TV model, platform and codec
   support.
-- `playback-prewarm`: Instant Playback (Prewarm). Needs PlaybackInfo negotiated on the details
-  page ahead of Play, and rules for when that answer goes stale.
-- `prefer-playable-audio`: Prefer Direct Play Audio. Needs a track choice over the source's audio
-  streams before negotiation; `route/` picks by language and the server's default only.
 - `scrub-confirm`: Confirm seeking with OK. Needs a scrub preview that outlives the gesture until
   OK, with its own cancel rules (HUD auto-hide, BACK, focus leaving the bar).
 - `scrub-pause`: Pause playback while scrubbing. Needs the engine paused for the gesture and
@@ -604,8 +598,6 @@ have (My Media lists only the libraries it opens, `jf/convert.rs` `view_item_typ
   ladder, at the 2 s segments its rung changes and reserve budgets are built around
   (`route/decision.rs` `FixedHls`, `abr/`); a fixed quality is one progressive Matroska stream with
   no segments. Needs the adaptive ladder measured at other lengths.
-- `chapter-segments`: Segment Data Source. Needs intro and credits segments derived from chapter
-  names; JellyRust reads the server's MediaSegments only (`jf/convert.rs` `markers`).
 - `card-scaling`: Disable Card Scaling. Needs a focus-scale input through every card surface:
   Home, Library, Details, Person and Collection read `RowStyle::focus_scale` for both the pop and
   focus placement (`ui/card_row.rs`).
@@ -774,11 +766,11 @@ Rows per status, across all sixteen tables (361 rows):
 
 | Status | Rows |
 |---|---|
-| `exists` | 173 |
+| `exists` | 177 |
 | `fixed` | 34 |
 | `new: S1` | 1 |
 | `new: S10` | 3 |
-| `feature` | 91 |
+| `feature` | 87 |
 | `out` | 15 |
 | `none` | 44 |
 
@@ -792,7 +784,7 @@ Per category:
 | 4. Details Page | 25 | 14 | 0 | 0 | 9 | 2 | 0 |
 | 5. Sidebar | 19 | 9 | 0 | 0 | 9 | 0 | 1 |
 | 6. Player OSD | 30 | 21 | 0 | 0 | 9 | 0 | 0 |
-| 7. Playback | 62 | 35 | 0 | 0 | 11 | 0 | 16 |
+| 7. Playback | 62 | 39 | 0 | 0 | 7 | 0 | 16 |
 | 8. Subtitles | 44 | 32 | 0 | 0 | 9 | 0 | 3 |
 | 9. Performance | 22 | 0 | 15 | 0 | 2 | 0 | 5 |
 | 10. Controls | 8 | 1 | 1 | 0 | 6 | 0 | 0 |
@@ -809,10 +801,8 @@ Rows per feature group:
 |---|---|
 | `action-tooltips` | 1 |
 | `alpha-picker-right` | 1 |
-| `audio-fallbacks` | 1 |
 | `card-badges` | 1 |
 | `card-scaling` | 1 |
-| `chapter-segments` | 1 |
 | `debug-overlay` | 4 |
 | `details-layouts` | 3 |
 | `details-sections` | 2 |
@@ -842,8 +832,6 @@ Rows per feature group:
 | `osd-combined-skip` | 1 |
 | `osd-favorite-button` | 1 |
 | `osd-info-button` | 1 |
-| `playback-prewarm` | 1 |
-| `prefer-playable-audio` | 1 |
 | `profile-pin` | 2 |
 | `proxy-headers` | 1 |
 | `rail-library-icons` | 2 |

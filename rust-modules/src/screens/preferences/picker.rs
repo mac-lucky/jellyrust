@@ -50,6 +50,7 @@ impl LogicalState for PickerState {
             .bool(self.confirming).bool(self.affirmative).u32(self.alert_scroll);
         if let PickerKind::Ui(key) = self.field { c.str(key); }
         if let PickerKind::LibraryPosition(i) = self.field { c.u8(i); }
+        if let PickerKind::AudioFallback(slot) = self.field { c.u8(slot); }
     }
     fn probe(&self, out: &mut String) {
         out.push_str(&format!("picker {:?} sel={} busy={} confirm={}", self.field, self.selected, self.io.busy, self.confirming));
@@ -132,7 +133,7 @@ impl PickerPage {
     }
     fn account(&self) -> bool { self.state.field.uses_account() }
     fn start_initial_load(&mut self, fx: &mut Effects<'_, InnerHost>) -> bool {
-        if self.state.field.account() && self.txn.request.is_none() && self.txn.snapshot.is_none()
+        if (self.state.field.account() || self.state.field.lists_cultures()) && self.txn.request.is_none() && self.txn.snapshot.is_none()
             && self.txn.pending.is_none() && self.state.io.status.is_empty() {
             self.txn.load(&mut self.state.io, fx);
             true
@@ -208,6 +209,13 @@ impl PickerPage {
                 self.then = Some(Value::NextEpisode(mode));
                 let update = PreferenceUpdate::of(F::EnableNextEpisodeAutoPlay, FieldValue::Bool(true));
                 self.txn.start_account(&mut self.state.io, Some(update), fx);
+            }
+            // playback-features slice: a fallback language is saved on this TV (Retry saves it again)
+            (Value::Language(language), _) if matches!(self.state.field, PickerKind::AudioFallback(_)) => {
+                let PickerKind::AudioFallback(slot) = self.state.field else { return };
+                let value = Value::Fallback(slot, language);
+                self.then = Some(value.clone());
+                self.txn.save_local(&mut self.state.io, value, fx);
             }
             (value @ (Value::Quality(_) | Value::DirectPlay(_) | Value::NextEpisode(_) | Value::SkipInterval(_) | Value::InstantDpadSeeking(_) | Value::EpisodeNavigation(_) | Value::SubtitleSize(_) | Value::SubtitlePosition(_) | Value::Voice(_) | Value::Ui(..)), _) => {
                 // Next episode signed in shows Retry, which must save this style again.

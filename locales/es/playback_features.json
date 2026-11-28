@@ -1,0 +1,16 @@
+{
+  "settings.playback_features.prewarm": "Instant playback",
+  "settings.playback_features.prewarm.detail": "Details pages fetch the stream before Play, so playback starts sooner.",
+  "settings.playback_features.prefer_audio": "Prefer direct play audio",
+  "settings.playback_features.prefer_audio.detail": "A track the TV plays as it is goes before one the server would convert.",
+  "settings.playback_features.segment_source": "Segment data source",
+  "settings.playback_features.segment_source.detail": "Intro, credits and recap: from the server, chapters or both.",
+  "settings.playback_features.segment_source.both": "Server and chapters",
+  "settings.playback_features.segment_source.server": "Server only",
+  "settings.playback_features.segment_source.chapters": "Chapters only",
+  "settings.playback_features.fallbacks": "Fallback audio languages",
+  "settings.playback_features.fallback_1": "Fallback language 1",
+  "settings.playback_features.fallback_2": "Fallback language 2",
+  "settings.playback_features.fallback_3": "Fallback language 3",
+  "settings.playback_features.fallback.copy": "Used in order when a film has no track in your preferred audio language. Saved on this TV."
+}

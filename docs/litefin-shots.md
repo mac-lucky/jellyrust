@@ -78,7 +78,9 @@ full-width table seats the DOWN on the card under its centre: Vanja Rukavina, th
 from a file and has a successor: its intro is 4-20 s, its credits 150-180 s (`SEGMENTS` in
 `tests/mock_jf.py`). `marker=intro|credits` seeks 5 s before the segment once playback runs;
 `autopause=at=<ms>` then holds the frame inside it, which is what lets the harness call the
-screen still.
+screen still. `MOCK_JF_ARGS=--chapter-segments` serves that episode with no MediaSegments and
+chapters named "Opening" (4 s) and "Credits" (150 s) instead, for Segment data source's chapter
+rules (`jf/convert.rs` `chapter_segments`).
 
 It builds `make sim-macos` in the worktree it lives in (so every lane uses its own build tree),
 starts the mock on a free port, makes a fresh instance root, arms `jf`, `token` (the mock's

@@ -626,3 +626,30 @@ fn signed_in_next_episode_answers_before_the_account_loads() {
     assert_eq!(page.state.checked, key_of(&page, &Value::NextEpisode(NextEpisodeMode::Off)), "then the account's switch");
     crate::route::restore_next_episode_mode(previous);
 }
+
+/// playback-features slice: a fallback language's picker lists the account's culture list (with
+/// No preference first), opens on the stored code, and a pick is the local AudioFallback write
+/// for its slot, never a write to the account.
+#[test]
+fn a_fallback_language_picker_lists_the_cultures_and_writes_its_slot_locally() {
+    let _serial = nj_base::testlock::serial();
+    let _session = crate::catalog::session::TempSession::new("picker-audio-fallback");
+    let cultures = std::sync::Arc::new(vec![
+        crate::jf::preferences::Culture { code: "eng".into(), name: "English".into() },
+        crate::jf::preferences::Culture { code: "fre".into(), name: "French".into() },
+    ]);
+    let account = Account::new("picker-audio-fallback", 23, AudioPreferences { audio_language: Some("pol".into()), cultures,
+        ..Default::default() });
+    let mut page = audio_picker(&account, PickerKind::AudioFallback(1));
+    assert_eq!(page.title, nj_platform::i18n::msg::settings_playback_features_fallback_2());
+    assert_eq!(page.state.checked, key_of(&page, &Value::Language(String::new())), "none is stored");
+    let french = key_of(&page, &Value::Language("fre".into()));
+    let emitted = drive(&mut page, ScreenEvent::Activate(french), french);
+    let saved: Vec<_> = emitted.into_iter().filter_map(|e| match e.fx {
+        Fx::App(AppFx::Preferences(PreferenceCmd::AudioFallback { slot, language, .. })) => Some((slot, language)),
+        Fx::App(AppFx::Preferences(PreferenceCmd::Save { .. })) => panic!("a fallback is not the account's"),
+        _ => None,
+    }).collect();
+    assert_eq!(saved, [(1, "fre".to_string())]);
+    assert!(page.state.io.busy, "it pops on the durable receipt");
+}
