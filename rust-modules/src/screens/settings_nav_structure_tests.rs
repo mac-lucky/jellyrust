@@ -165,7 +165,7 @@ fn every_moved_row_is_reachable_under_its_category() {
     // mdblist slice: MDBList's door beside Seerr's; controls-debug slice: Skip Intro & Outro after them
     assert_eq!(rows_of(C::Plugins), [RowId::Seerr, RowId::MdbList, RowId::Ui("skip_intro_outro")]);
     // controls-debug slice: Litefin's Controls tab in its order, then the Debug tab's rows
-    assert_eq!(rows_of(C::Controls), [RowId::RootBack, RowId::Ui("profiles_on_resume"), RowId::Ui("scroll_navigation"),
+    assert_eq!(rows_of(C::Controls), [RowId::RootBack, RowId::Ui("confirm_exit"), RowId::Ui("profiles_on_resume"), RowId::Ui("scroll_navigation"),
         RowId::Ui("focus_first_item"), RowId::Ui("remote_red"), RowId::Ui("remote_green"), RowId::Ui("remote_yellow"),
         RowId::Ui("remote_blue")]);
     assert_eq!(rows_of(C::Debug), ["debug_logs", "debug_overlay", "debug_overlay_width", "debug_overlay_height",

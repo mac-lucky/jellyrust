@@ -817,9 +817,10 @@ const COLOUR_ACTIONS: &[fn() -> &'static str] = &[msg::settings_controls_debug_a
     msg::settings_controls_debug_action_show_osd, msg::settings_controls_debug_action_previous_chapter,
     msg::settings_controls_debug_action_next_chapter, msg::settings_controls_debug_action_send_wol,
     msg::settings_controls_debug_action_random_item];
-/// Litefin's Controls tab lists Show profiles and Scroll Navigation ahead of Focus first item in
-/// Library, and its Player OSD tab Colored Buttons Reveal OSD after OK Shows OSD Only.
-const CONTROLS_DEBUG_PLACES: [(&str, Option<&str>); 3] = [("profiles_on_resume", None),
+/// Litefin's Controls tab lists Show profiles and Scroll Navigation after Confirm on Exit, ahead of
+/// Focus first item in Library, and its Player OSD tab Colored Buttons Reveal OSD after OK Shows
+/// OSD Only.
+const CONTROLS_DEBUG_PLACES: [(&str, Option<&str>); 3] = [("profiles_on_resume", Some("confirm_exit")),
     ("scroll_navigation", Some("profiles_on_resume")), ("colour_buttons_reveal", Some("ok_shows_osd_only"))];
 // ---- end controls-debug slice
 
