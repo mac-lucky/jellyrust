@@ -1431,9 +1431,12 @@ It needs a TV address and nothing else — no token, no ratingKey, no `manifest.
 sharing — so it is the only tier a stranger can run, and it is what separates "the player is
 broken" from "the library layer is broken" when a server case fails. **What it covers, precisely:**
 the player feeds `{h264,hevc}` (plus `av1` / `vp9` on a set whose codec table lists that decoder's row) × `{aac,ac3,eac3,dts}` in mkv/webm/mp4/m4v. Auto intersects this
-software set with the device table and per-codec channel ceilings; DTS requires a measured
-DTS row and feeds only the DTS core when an HD extension is present. The implemented Load
-strings are `H264`/`H265`/`AV1`/`VP9` (AV1 and VP9 only on a set whose table lists that decoder; elsewhere the Load is refused) and `AC3`/`AC3 PLUS`/`AAC`/`DTS`, plus a staged `OPUS` declaration (normal mono/stereo, wider layouts only through an explicit debug fixture); these are not the firmware's whole
+software set with the device table and per-codec channel ceilings. Settings > Playback's force
+states widen that table: VP9 or AV1 on Enable feeds that codec without a table row, and DTS,
+which otherwise requires a measured DTS row, direct-plays on Enable with an assumed 7.1 width
+wherever the table does not refuse it (`catalog::capabilities::with_forces`). DTS feeds only the
+DTS core when an HD extension is present. The implemented Load
+strings are `H264`/`H265`/`AV1`/`VP9` (AV1 and VP9 only on a set whose table lists that decoder, or whose Settings > Playback force state enables it; elsewhere the Load is refused) and `AC3`/`AC3 PLUS`/`AAC`/`DTS`, plus a staged `OPUS` declaration (normal mono/stereo, wider layouts only through an explicit debug fixture); these are not the firmware's whole
 vocabulary. Firmware restrictions are implemented; Opus remains excluded from Auto/Force routing and Jellyfin profiles; the per-play capability
 snapshot, refusal records and audio-conversion recovery are in place, and enabling waits on
 real-server and TV acceptance (`docs/opus.md`). The six AC3/EAC3/AAC combinations and H264/DTS are covered

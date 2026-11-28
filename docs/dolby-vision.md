@@ -17,7 +17,10 @@ the useful part.
 
 The declaration is conditional on one boot-time configd answer. Only an exact boolean `true` for
 `tv.config.supportDolbyHDRContents` is support; a refusal, timeout, malformed answer or an answer
-still pending is `Unknown` and follows the unsupported column.
+still pending is `Unknown` and follows the unsupported column. Settings > Playback's Dolby Vision
+force state overrides the answer for the route and the DeviceProfile alike
+(`catalog::capabilities::dv_capability`): Enable follows the supported column, Disable the
+unsupported one, and Auto, the default, is the probe.
 
 | Source | Confirmed supported | Unsupported / unknown |
 |---|---|---|

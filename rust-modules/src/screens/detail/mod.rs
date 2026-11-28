@@ -3700,7 +3700,7 @@ impl DetailScreen {
                     hero::has_restart(hero::hero_resume_ns(d)),
                     hero::hero_mark(d),
                     d.versions.len() > 1,
-                    d.has_track_choice(),
+                    d.has_track_choice(self.prefs.pgs_mode),
                     crate::catalog::client_for(d.sid).is_some_and(|c| c.keeps_favorites()).then_some(d.favorite),
                 )
             })

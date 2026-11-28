@@ -187,7 +187,8 @@ pub(crate) struct DecisionAlert {
     /// this alert is drawn from inside its page rather than as a `ModalStack` surface, so no
     /// container field describes what is actually behind it (over Privacy & data, the stack's
     /// field is HOME's, one surface further down). Over the video plane (the player's repair
-    /// alert) the sample refuses and the panel draws the flat sheet — what the old glass did there.
+    /// and exit questions) nothing is sampled and the panel draws the flat sheet, as the old glass
+    /// did there.
     field: crate::ui::underlay::UnderlayField,
 }
 
@@ -385,17 +386,23 @@ impl DecisionAlert {
             // Live over the frozen host — and the first `live` of a frame is what takes the
             // snapshot, before this scrim lands on it. See `popover::host::live`.
             let _live = crate::ui::popover::host::live();
-            // The panel's field, from the page as it stands before the dim below touches it —
-            // idempotent once latched; until the read lands, and on a refusal (the video plane),
-            // the flat sheet.
-            let _ = self.field.latch_from_frame(
-                crate::ui::underlay::Grade::Dim,
-                crate::ui::popover::host::page_tex(),
-            );
+            self.latch_field();
             // The DECISION role's weight, as the flat ink (`Popover::scrim`): this alert is a
             // `Popover` drawn from inside its page (consent, and the player's repair alert over the
             // video plane), not a `ModalStack` surface, so its DIM has no container field to inherit.
             self.pop.scrim(theme::underlay::DIM_DECISION);
+        }
+    }
+    /// The panel's field, from the page as it stands before the scrim's dim touches it,
+    /// idempotent once latched; until the read lands, the flat sheet. Over the video plane (the
+    /// player's questions) there is no page in the framebuffer to read, so it is not asked for (a
+    /// debug build panics on the read: `gfx::video_plane_refuses`).
+    fn latch_field(&mut self) {
+        if !nj_gfx::gfx::video_plane_frame() {
+            let _ = self.field.latch_from_frame(
+                crate::ui::underlay::Grade::Dim,
+                crate::ui::popover::host::page_tex(),
+            );
         }
     }
     pub(crate) fn draw(
@@ -506,6 +513,25 @@ mod tests {
         assert_eq!(cancel.w, destructive.w);
         assert!(l.body.y + l.body.h < cancel.y);
         assert!(l.panel.y >= SAFE.y && l.panel.y + l.panel.h <= SAFE.y + SAFE.h);
+    }
+
+    /// Over the video plane (the player's repair and exit questions) the question samples nothing:
+    /// the framebuffer holds no page there, and a shipping debug build panics on the refusal
+    /// (`gfx::video_plane_refuses`), so the question was never drawn.
+    #[test]
+    fn a_question_over_the_video_plane_never_asks_to_sample_the_framebuffer() {
+        let _guard = nj_base::testlock::serial();
+        let mut alert = DecisionAlert::new();
+        alert.open_card(c"Exit playback?", vec!["The film stops here.".into()], Answers::Two);
+        let frozen = nj_gfx::gfx::set_page_frozen(false);
+        let plane = nj_gfx::gfx::set_video_plane_frame(true);
+        let before = nj_gfx::gfx::video_plane_refusals();
+        // `draw_scrim`'s sample; the scrim's own quad needs a GL context a host test lacks
+        alert.latch_field();
+        let refused = nj_gfx::gfx::video_plane_refusals() - before;
+        nj_gfx::gfx::set_video_plane_frame(plane);
+        nj_gfx::gfx::set_page_frozen(frozen);
+        assert_eq!(refused, 0, "a door that samples the framebuffer was asked on a video-plane frame");
     }
 
     #[test]

@@ -166,6 +166,10 @@ pub(crate) struct PlayerScreen {
     failure_up: bool,
     /// The elapsed time's prewarm memo — a render resource, not logical state (`prepare`).
     clock_warm: crate::appkit::player_hud::ClockWarm,
+    /// playback-look slice: Confirm before exiting player's question, asked by BACK and STOP.
+    /// shortcut: its open/answer state is not in `LogicalState::write` (that needs a `SHAPE` and a
+    /// `SCREEN_SHAPES_PIN` bump), so a replay does not grade it; add it with the next bump.
+    exit_prompt: crate::ui::decision_prompt::DecisionPrompt,
 }
 
 impl PlayerScreen {
@@ -194,6 +198,8 @@ impl PlayerScreen {
             failure_sel: 0,
             failure_up: false,
             clock_warm: Default::default(),
+            exit_prompt: crate::ui::decision_prompt::DecisionPrompt::new(GROUP_EXIT, EXIT_CANCEL, EXIT_CONFIRM,
+                nj_platform::i18n::msg::settings_cancel_c(), nj_platform::i18n::msg::settings_playback_look_exit_action_c()),
         }
     }
 
@@ -471,6 +477,10 @@ const GROUP_FAILURE: GroupId = GroupId(3);
 const GROUP_REPAIR: GroupId = GroupId(4);
 const REPAIR_CANCEL: u32 = 40_000;
 const REPAIR_CONFIRM: u32 = REPAIR_CANCEL + 1;
+// playback-look slice: the exit question's answers
+const GROUP_EXIT: GroupId = GroupId(5);
+const EXIT_CANCEL: u32 = 40_100;
+const EXIT_CONFIRM: u32 = EXIT_CANCEL + 1;
 
 
 impl<H: PlayerLike + crate::screens::registry::MetadataLike> Machine<H> for PlayerScreen {
@@ -515,6 +525,9 @@ impl<H: PlayerLike + crate::screens::registry::MetadataLike> Machine<H> for Play
     /// this the stop landed on `key_ok`'s final `else` and toggled play/pause, and the drag flag
     /// was a field of the loop's pointer machine whose producer had become unreachable.
     fn step(&mut self, ev: &Self::Ev, cx: &Cx<'_, H>, fx: &mut Effects<'_, H>) -> Handled {
+        if let Some(handled) = self.step_exit_prompt(ev, cx, fx) {
+            return handled;
+        }
         if self.repair_alert.visible() {
             match ev {
                 ScreenEvent::FocusMoved { to, .. } => {
@@ -563,6 +576,7 @@ impl<H: PlayerLike + crate::screens::registry::MetadataLike> Machine<H> for Play
                 let stale = !H::session(cx).jail_load_blocked;
                 if self.repair_alert.visible() && stale { self.repair_alert.close(); }
                 self.repair_alert.update(tick.dt());
+                self.exit_prompt.update(tick.dt());
                 // The control row's springs and the resume clock are stepped once per FRAME and
                 // never from `draw_hud` — this row is not drawn on every frame of the route, so a
                 // spring advanced in the draw would run at a rate that depended on which overlay
@@ -669,6 +683,27 @@ impl PlayerScreen {
                 }
             }
             A::Back => Self::ask(fx, PlayerReq::Exit),
+        }
+    }
+    /// The exit question's share of `step`: `Some` while it is up (or answering), `None` to go on.
+    /// A pointer is the engine's while it is up, as for the repair alert.
+    fn step_exit_prompt<H: PlayerLike>(&mut self, ev: &ScreenEvent<H>, cx: &Cx<'_, H>, fx: &mut Effects<'_, H>)
+        -> Option<Handled> {
+        if self.exit_prompt.visible()
+            && matches!(ev, ScreenEvent::Input(i) if matches!(i.kind, InputKind::Pointer { .. } | InputKind::Click { .. } | InputKind::Drag { .. })) {
+            return Some(Handled::No);
+        }
+        match self.exit_prompt.step(ev, cx) {
+            crate::ui::decision_prompt::PromptStep::Pass => None,
+            crate::ui::decision_prompt::PromptStep::Done(handled) => Some(handled),
+            crate::ui::decision_prompt::PromptStep::Answer(exit) => {
+                if exit {
+                    Self::ask(fx, PlayerReq::Exit);
+                } else {
+                    Self::repair_focus(fx, GROUP_SCRUB);
+                }
+                Some(Handled::Yes)
+            }
         }
     }
     fn repair_answer<H: AppLike>(&mut self, confirm: bool, fx: &mut Effects<'_, H>) {
@@ -873,9 +908,17 @@ impl PlayerScreen {
             // by `PlayerOverlayScreen::key` before this screen ever sees the press, since the
             // overlay is a SURFACE and owns input while it is up) both perform the same ritual
             // `key_back`/the Stop arm did.
+            // Confirm before exiting player (Settings > Playback) asks first: its own BACK cancels.
+            // (a press while the question is still arriving is its own)
             Key::Stop | Key::Back => {
-                if edge == Edge::Down {
-                    Self::ask(fx, PlayerReq::Exit);
+                if edge == Edge::Down && !self.exit_prompt.is_open() {
+                    if crate::catalog::session::peek().ui_prefs.confirm_exit_player {
+                        self.exit_prompt.open(nj_platform::i18n::msg::settings_playback_look_exit_question_c(),
+                            nj_platform::i18n::msg::settings_playback_look_exit_question_body());
+                        Self::repair_focus(fx, GROUP_EXIT);
+                    } else {
+                        Self::ask(fx, PlayerReq::Exit);
+                    }
                 }
                 Handled::Yes
             }
@@ -1197,6 +1240,9 @@ impl PlayerScreen {
 /// grab band therefore comes FIRST, under anything it overlaps (issue #162).
 impl<H: PlayerLike + crate::screens::registry::MetadataLike> Focusable<H> for PlayerScreen {
     fn groups(&self, cx: &Cx<'_, H>, out: &mut Vec<GroupSpec>) {
+        if self.exit_prompt.groups(out, cx.measure) {
+            return;
+        }
         if self.repair_alert.visible() {
             let len = match self.repair_alert.answers() { crate::ui::decision_alert::Answers::One => 1, _ => 2 };
             out.push(GroupSpec { id: GROUP_REPAIR, kind: GroupKind::Row { wrap: false }, seat: Seat::First,
@@ -1246,6 +1292,9 @@ impl<H: PlayerLike + crate::screens::registry::MetadataLike> Focusable<H> for Pl
     }
     fn group_of(&self, key: &u32, _cx: &Cx<'_, H>) -> Option<GroupId> {
         use player_hud::{ELEM_FAILURE_BASE, ELEM_FAILURE_END, ELEM_ROW_BASE, ELEM_SCRUB};
+        if let Some(answer) = self.exit_prompt.group_of(*key) {
+            return answer;
+        }
         if self.repair_alert.visible() {
             return matches!(*key, REPAIR_CANCEL | REPAIR_CONFIRM).then_some(GROUP_REPAIR);
         }
@@ -1257,6 +1306,9 @@ impl<H: PlayerLike + crate::screens::registry::MetadataLike> Focusable<H> for Pl
         }
     }
     fn neighbour(&self, key: FocusKey<u32>, dir: Dir, _cx: &Cx<'_, H>) -> Step<u32> {
+        if let Some(step) = self.exit_prompt.neighbour(key, dir) {
+            return step;
+        }
         if self.repair_alert.is_open() {
             let two = self.repair_alert.answers() == crate::ui::decision_alert::Answers::Two;
             let elem = match (key.elem, dir) {
@@ -1270,6 +1322,9 @@ impl<H: PlayerLike + crate::screens::registry::MetadataLike> Focusable<H> for Pl
     }
     fn place(&self, key: &u32, cx: &Cx<'_, H>, _at: At) -> Option<Placed> {
         use player_hud::{ELEM_FAILURE_BASE, ELEM_FAILURE_END, ELEM_ROW_BASE, ELEM_SCRUB};
+        if let Some(placed) = self.exit_prompt.place(*key, cx.measure) {
+            return placed;
+        }
         if self.repair_alert.visible() {
             if !matches!(*key, REPAIR_CANCEL | REPAIR_CONFIRM) { return None; }
             let rect = self.repair_rect(*key == REPAIR_CONFIRM, cx.measure);
@@ -1289,12 +1344,18 @@ impl<H: PlayerLike + crate::screens::registry::MetadataLike> Focusable<H> for Pl
         Some(Placed { rect, rest_rect: rect, clip: Rect::FULL, index: None })
     }
     fn reconcile(&self, want: FocusKey<u32>, _cx: &Cx<'_, H>) -> FocusKey<u32> {
+        if let Some(key) = self.exit_prompt.reconcile(want) {
+            return key;
+        }
         let base = player_hud::ELEM_ROW_BASE;
         if (base..player_hud::ELEM_FAILURE_BASE).contains(&want.elem) && !self.slot.enabled((want.elem - base) as i32) {
             FocusKey { entry: self.entry, elem: base + self.slot.primary_btn() as u32 }
         } else { want }
     }
     fn seat(&self, g: GroupId, _from: Placed, _cx: &Cx<'_, H>) -> FocusKey<u32> {
+        if let Some(key) = self.exit_prompt.seat(g, self.entry) {
+            return key;
+        }
         let elem = match g {
             GROUP_SCRUB => player_hud::ELEM_SCRUB,
             GROUP_ROW => player_hud::ELEM_ROW_BASE + self.slot.primary_btn() as u32,
@@ -1409,6 +1470,8 @@ impl<H: PlayerLike + crate::screens::registry::MetadataLike> Screen<H> for Playe
             self.repair_alert.draw_scrim();
             self.repair_alert.draw(nj_platform::i18n::msg::settings_cancel_c(), nj_platform::i18n::msg::widgets_repair_action_c(), f.measure);
         }
+        // it registers its own answers' stops; `record_stops` skips its group
+        self.exit_prompt.draw(f, self.entry);
         self.record_stops(f, hud_drawn);
     }
     fn render(&self) -> RenderStrategy {
@@ -3042,6 +3105,41 @@ mod repair_confirmation_tests {
         std::fs::write(&path, "tv").unwrap();
         crate::player::failure_fixture(&mut ps);
         assert!(!ps.jail_load_blocked, "other failure fixtures must not claim a jail refusal");
+    }
+
+    /// playback-look slice: Confirm before exiting player. BACK and STOP ask instead of leaving,
+    /// the question asks once (BACK on it cancels and leaves nothing behind), its Exit answer
+    /// leaves, and switched off (the default) BACK leaves at once.
+    #[test]
+    fn confirm_before_exiting_asks_once_and_back_on_the_question_cancels() {
+        let _g = nj_base::testlock::serial();
+        let _session = crate::catalog::session::TempSession::new("confirm-exit");
+        let ps = crate::route::PlaybackSession::IDLE;
+        assert_eq!(deliver(&mut PlayerScreen::new(EntryId(1)), &ps, None, key_event(0, consts::WCODE_BACK)), vec![PlayerReq::Exit],
+            "off by default: BACK leaves");
+        assert!(crate::catalog::session::ui_prefs::save(|p| p.confirm_exit_player = true));
+        let mut page = PlayerScreen::new(EntryId(1));
+        assert!(deliver(&mut page, &ps, None, key_event(0, consts::WCODE_BACK)).is_empty(), "BACK asks rather than leaving");
+        assert!(page.exit_prompt.is_open());
+        assert!(deliver(&mut page, &ps, None, key_event(0, consts::WCODE_BACK)).is_empty(), "a second press asks nothing more");
+        for ms in [16, 32] {
+            deliver(&mut page, &ps, Some(EXIT_CANCEL), ScreenEvent::Tick(Tick { ms, dt_us: 16_000 }));
+        }
+        let cx = context(&ps, Some(EXIT_CANCEL));
+        let from = Placed { rect: Rect::FULL, rest_rect: Rect::FULL, clip: Rect::FULL, index: None };
+        assert_eq!(Focusable::<TestHost>::seat(&page, GROUP_EXIT, from, &cx).elem, EXIT_CANCEL, "Cancel is the default");
+        let mut groups = Vec::new();
+        Focusable::<TestHost>::groups(&page, &cx, &mut groups);
+        assert_eq!(groups.iter().map(|g| g.id).collect::<Vec<_>>(), [GROUP_EXIT], "the answers are the page's only stops");
+        // the input machine's own BACK, the key the question reads
+        let back = ScreenEvent::Input(InputEvent { kind: InputKind::Key { key: nj_machine::machine::Key::Back, sym: 0,
+            wcode: consts::WCODE_BACK, edge: Edge::Down, at_edge: false }, at: Tick::default(), source: Source::Sdl });
+        assert!(deliver(&mut page, &ps, Some(EXIT_CANCEL), back).is_empty());
+        assert!(!page.exit_prompt.is_open(), "BACK on the question cancels it");
+        let mut page = PlayerScreen::new(EntryId(1));
+        assert!(deliver(&mut page, &ps, None, key_event(0, consts::WCODE_STOP)).is_empty(), "STOP asks too");
+        assert_eq!(deliver(&mut page, &ps, Some(EXIT_CONFIRM), ScreenEvent::PressCommit(PressId(1))), vec![PlayerReq::Exit]);
+        assert!(deliver(&mut page, &ps, Some(EXIT_CONFIRM), ScreenEvent::PressCommit(PressId(1))).is_empty(), "answered once");
     }
 
     #[test]

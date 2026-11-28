@@ -1125,7 +1125,13 @@ pub(super) fn build_stream(rk: &str, part: &str, vcodec: &str, acodec: &str, env
         plan.queue = q.rows;
     }
     plan.playing = playing;
-    if let (Some(id), Some(item)) = (env.subtitle_override, plan.playing.as_mut()) {
+    // PGS Subtitle Engine's Disable: a chosen or carried PGS track (picked before the row changed)
+    // plays no subtitle, the way a retry of a playback that showed none does.
+    let pgs = crate::catalog::session::peek().ui_prefs.pgs_mode;
+    let hidden = |id: i64| plan.playing.as_ref().is_some_and(|p| p.subs.iter().any(|s| s.id == id && pgs.hides(&s.codec)));
+    let subtitle_override = env.subtitle_override.map(|id| if hidden(id) { 0 } else { id });
+    let retry_sub_sid = if hidden(env.sub_sid) { 0 } else { env.sub_sid };
+    if let (Some(id), Some(item)) = (subtitle_override, plan.playing.as_mut()) {
         // The retry's explicit selection owns both embedded and sidecar restoration; a stale
         // selection must not turn subtitles back on after the viewer chose Off.
         for sub in &mut item.subs { sub.selected = id > 0 && sub.id == id; }
@@ -1276,18 +1282,19 @@ pub(super) fn build_stream(rk: &str, part: &str, vcodec: &str, acodec: &str, env
         language: user_prefs.as_ref().and_then(|p| p.subtitle.as_deref()),
         mode: user_prefs.as_ref().map_or(SubtitleMode::Default, |p| SubtitleMode::parse(&p.subtitle_mode)),
         prefer_external: crate::catalog::session::peek().ui_prefs.prefer_external_subtitles,
+        pgs,
     };
     plan.sub_pref_lang = subtitle_prefs.language.map(str::to_string);
     // ONE subtitle decision for the negotiation and the direct-play plan. A film the server
     // remembers with subtitles Off starts with none, whatever the preferences would turn on.
-    let mut sub_pick = plan.playing.as_ref().and_then(|p| match env.subtitle_override {
+    let mut sub_pick = plan.playing.as_ref().and_then(|p| match subtitle_override {
         Some(id) => p.subs.iter()
             .position(|s| s.id == id && !s.external && embedded_subtitle_renderable(&s.codec))
             .and_then(|i| (id > 0).then_some((id, crate::metadata::sub_render_ordinal(&p.subs, i)))),
         None if p.subs_off => None,
         None => pick_dp_subtitle_pref(&p.subs, subtitle_prefs, &audio_lang),
     });
-    plan.sub_off = match env.subtitle_override {
+    plan.sub_off = match subtitle_override {
         Some(_) => env.subtitle_off,
         None => plan.playing.as_ref().is_some_and(|p| p.subs_off),
     };
@@ -1355,7 +1362,7 @@ pub(super) fn build_stream(rk: &str, part: &str, vcodec: &str, acodec: &str, env
     let subtitle_id = sub_pick
         .map(|(id, _)| id)
         .or_else(|| plan.playing.as_ref().and_then(crate::metadata::server_selected_sidecar).map(|s| s.id))
-        .or((!direct_candidate && env.sub_sid > 0).then_some(env.sub_sid))
+        .or((!direct_candidate && retry_sub_sid > 0).then_some(retry_sub_sid))
         .unwrap_or(0);
     let negotiation = client.negotiate(&crate::catalog::PlaybackAsk {
         rk,
@@ -1918,6 +1925,8 @@ pub(super) struct SubtitleLangPrefs<'a> {
     /// Litefin's Prefer External Subtitles: `Always` ranks an external track ahead of an embedded
     /// one in the same language. Off, it takes the file's own order there.
     pub prefer_external: bool,
+    /// PGS Subtitle Engine (playback-look slice): under Disable no pick lands on a PGS track.
+    pub pgs: crate::catalog::session::PgsMode,
 }
 
 /// The subtitle to turn ON at the start of a direct play: the server's selection first
@@ -1931,16 +1940,18 @@ pub(super) struct SubtitleLangPrefs<'a> {
 pub(super) fn pick_dp_subtitle_pref(
     subs: &[crate::metadata::Stream], prefs: SubtitleLangPrefs<'_>, audio_lang: &str,
 ) -> Option<(i64, i32)> {
-    if let Some(pick) = pick_dp_subtitle(subs) {
+    // a hidden PGS selection is no selection: the rules below pick among the other tracks
+    let hidden = |s: &crate::metadata::Stream| prefs.pgs.hides(&s.codec);
+    if let Some(pick) = pick_dp_subtitle(subs).filter(|(id, _)| !subs.iter().any(|s| s.id == *id && hidden(s))) {
         return Some(pick);
     }
-    if subs.iter().any(|s| s.selected) {
+    if subs.iter().any(|s| s.selected && !hidden(s)) {
         return None;
     }
     let lang = prefs.language.map(str::trim).filter(|l| !l.is_empty());
     let in_lang = |s: &crate::metadata::Stream| lang.is_some_and(|l| lang_matches(l, &s.lang_code));
     let drawable = |s: &crate::metadata::Stream| {
-        s.id > 0 && if s.external { s.sidecar_renderable() } else { embedded_subtitle_renderable(&s.codec) }
+        !hidden(s) && s.id > 0 && if s.external { s.sidecar_renderable() } else { embedded_subtitle_renderable(&s.codec) }
     };
     let mut order: Vec<usize> = (0..subs.len()).filter(|&i| drawable(&subs[i])).collect();
     order.sort_by_key(|&i| (!subs[i].external, !in_lang(&subs[i])));

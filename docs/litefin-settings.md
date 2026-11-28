@@ -272,7 +272,7 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 
 | Setting (Litefin label) | Key | Values | Litefin default | Household | JellyRust |
 |---|---|---|---|---|---|
-| Player Backend | `player:playerBackend` | auto, webos (LG Native), html5 on webOS | auto (webos) | - | fixed: the native Starfish/ACB video plane (`player/`, the repository's `src/starfish.c`) |
+| Player Backend | `player:playerBackend` | auto, webos (LG Native), html5 on webOS | auto (webos) | - | none: JellyRust has one player, the native Starfish/ACB video plane (`player/`, the repository's `src/starfish.c`), which is Litefin's auto and LG Native; html5 is a web media element a native app does not have |
 | Instant Playback (Prewarm) | `player:enablePrewarm` | on, off | on | - | feature: playback-prewarm |
 | Await Tracks Before Playback | `player:awaitTracksBeforePlayback` | on, off | off (on for Tizen) | - | none: the demuxer opens every track before the first Feed (`ff.rs`) and the loading read-out holds until the first picture |
 | Prefer Direct Play Audio | `player:preferDirectPlayAudio` | on, off | on | - | feature: prefer-playable-audio |
@@ -280,11 +280,11 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 | Audio Offload (Android) | `player:enableAudioOffload` | on, off | on | - | none: Android only |
 | Match Display Refresh Rate (Android) | `player:autoRefreshRate` | on, off | off | - | none: Android only |
 | Auto-Switch for Interlaced Content (Tizen) | `player:interlacedBackendFallback` | on, off | on | - | none: Tizen only |
-| Confirm before exiting player | `player:confirmExitPlayer` | on, off | off | - | fixed: off, BACK closes the player (`screens/player/mod.rs`) |
+| Confirm before exiting player | `player:confirmExitPlayer` | on, off | off | - | exists: Playback > Confirm before exiting player (BACK and STOP on the player ask first, `screens/player/mod.rs` `exit_prompt`, and BACK on the question cancels); off by default, as before |
 | Confirm seeking with OK | `player:confirmSeekWithOK` | on, off | off | - | feature: scrub-confirm |
 | Pause playback while scrubbing | `player:pausePlaybackOnScrub` | on, off | on | - | feature: scrub-pause |
 | Accelerate seek speed | `player:enableSeekAcceleration` | on, off | on | - | exists: Playback > Accelerate seek speed (`appkit/player_hud.rs` `scrub_speed`) |
-| Reset seek speed on direction change | `player:resetSeekSpeedOnDirectionChange` | on, off | off | - | fixed: on, the ramp lives within one held press and reversing is a new press (`screens/player/mod.rs` `step_scrub_hold`) |
+| Reset seek speed on direction change | `player:resetSeekSpeedOnDirectionChange` | on, off | off | - | feature: scrub-reversal |
 | Preferred audio language (modal) | `pref:audioLang` | none, the server's languages | none | `pol` | exists: Audio & subtitles > Preferred audio language (server `AudioLanguagePreference`, `jf/preferences.rs`) |
 | Audio fallback languages 1 to 3 (same modal) | `pref:audioLangFallback1`, `2`, `3` | none, the server's languages | none | - | feature: audio-fallbacks |
 | Skip forward length | `player:skipForwardLength` | 5, 10, 15, 20, 30, 60 s | 10 s | - | exists: Playback > Skip forward length (`catalog/session.rs` `SkipInterval`) |
@@ -296,7 +296,7 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 | Up Next Trigger Point | `player:nextUpTriggerMode` | default (chapters, else time), time_fallback, seconds_20, seconds_30 | default | - | exists: Playback > Up Next trigger point (`appkit/player_hud.rs` `row_slot`) |
 | Thumbnail Preview | `player:enableTrickplay` | on, off | on | - | exists: Playback > Thumbnail preview (`appkit/player_hud.rs` `tooltip_still`) |
 | Seek with Arrows | `player:seekWithArrows` | on, off | on | - | exists: Video & playback > Instant D-pad seeking |
-| Pin Subtitle Offset | `player:keepFocusOnSubtitleOffset` | on, off | on | - | fixed: on, the Timing capsule keeps focus until BACK and nothing auto-hides it (`appkit/timing_capsule.rs`, `screens/player/overlay.rs`) |
+| Pin Subtitle Offset | `player:keepFocusOnSubtitleOffset` | on, off | on | - | exists: Playback > Pin subtitle offset (`screens/player/overlay.rs` `close_unpinned_capsule`); on, as before, the Timing capsule keeps focus until BACK and nothing auto-hides it; off closes it once it has seen no key for the transport's linger |
 | Maximum Allowed Video Transcoding Resolution | `player:maxResolution` | auto, 8K, 4K, 1080p, 720p | auto | - | exists: Video & playback > Default quality (`catalog/session.rs` `PlaybackQuality`) |
 | Max Streaming Bitrate | `player:maxBitrateInternet` | auto, 120, 80, 60, 40, 30, 20, 15, 10, 8, 6, 4, 3, 2, 1.5, 1 Mbps, 750, 500 kbps | 120 Mbps | - | exists: Video & playback > Default quality (one ladder of resolution and bitrate) |
 | Maximum Audio Channels | `player:allowedAudioChannels` | auto, 7.1, 5.1, 2.0, 1.0 | auto | - | exists: Playback > Maximum audio channels (`jf/playback.rs` `apply_audio_prefs`, under the probed count) |
@@ -308,30 +308,30 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 | Credits Segment | `player:skipActionOutro` | None, AskToSkip, Skip | AskToSkip | - | exists: Playback > Credits segment (Disabled keeps the Up Next card; Auto-Skip skips only a Skip button) |
 | Recap Segment | `player:skipActionRecap` | None, AskToSkip, Skip | None | - | exists: Playback > Recap segment (`jf/convert.rs` `markers` now keeps recaps) |
 | Preview Segment | `player:skipActionPreview` | None, AskToSkip, Skip | None | - | exists: Playback > Preview segment (`jf/convert.rs` `markers` now keeps previews) |
-| HEVC (H.265) Force State | `player:enableHEVC` | auto, enable, disable | auto | - | fixed: auto, the firmware probe (`catalog/capabilities.rs`) |
-| HDR Force State | `player:enableHDR` | auto, enable, disable | auto | - | fixed: auto, the panel's `supportHDR` (`catalog/capabilities.rs`) |
-| Dolby Vision Force State | `player:enableDolbyVision` | auto, enable, disable | auto | - | fixed: auto, the webOS probe (`catalog/capabilities.rs`) |
-| AV1 Decode Force State | `player:enableAV1` | auto, enable, disable | auto | - | fixed: auto (`catalog/capabilities.rs`) |
-| VP9 Decode Force State | `player:enableVP9` | auto, enable, disable | auto | - | fixed: auto (`catalog/capabilities.rs`) |
-| DTS Passthrough Force State | `player:enableDts` | auto, enable, disable | auto | - | fixed: auto (`catalog/capabilities.rs`) |
-| TrueHD Passthrough Force State | `player:enableTrueHd` | auto, enable, disable | auto | - | fixed: auto (`catalog/capabilities.rs`) |
+| HEVC (H.265) Force State | `player:enableHEVC` | auto, enable, disable | auto | - | exists: Playback > HEVC (H.265) force state (`catalog/capabilities.rs` `with_forces`, applied to the attempt's capabilities, so the local gates, the Load and the DeviceProfile agree); Auto is the device codec table, as before; a forced codec the TV cannot decode fails to play; Force Direct Play offers HEVC under Disable too, taking the file as it is, as Litefin's strict direct play declares every codec |
+| HDR Force State | `player:enableHDR` | auto, enable, disable | auto | - | exists: Playback > HDR force state (`catalog/capabilities.rs` `forced_hdr`: the DeviceProfile's dynamic ranges); Auto is the panel's `supportHDR`, as before; Disable offers SDR alone, so the server tone-maps |
+| Dolby Vision Force State | `player:enableDolbyVision` | auto, enable, disable | auto | - | exists: Playback > Dolby Vision force state (`catalog/capabilities.rs` `dv_capability`, which the route's Dolby Vision decision and the DeviceProfile read); Auto is the webOS probe, as before; Enable declares Dolby Vision to a panel the probe did not confirm, while the dual-layer ranges still need HDR10; Disable plays a file's HDR10 or SDR base layer and has Profile 5 converted |
+| AV1 Decode Force State | `player:enableAV1` | auto, enable, disable | auto | - | exists: Playback > AV1 decode force state (`catalog/capabilities.rs` `with_forces`, applied to the attempt's capabilities, so the local gates, the Load and the DeviceProfile agree); Auto is the table's AV1 row, as before; a forced codec the TV cannot decode fails to play |
+| VP9 Decode Force State | `player:enableVP9` | auto, enable, disable | auto | - | exists: Playback > VP9 decode force state (`catalog/capabilities.rs` `with_forces`, applied to the attempt's capabilities, so the local gates, the Load and the DeviceProfile agree); Auto is the table's VP9 row, as before; a forced codec the TV cannot decode fails to play |
+| DTS Passthrough Force State | `player:enableDts` | auto, enable, disable | auto | - | exists: Playback > DTS passthrough force state (`catalog/capabilities.rs` `with_forces`, applied to the attempt's capabilities, so the local gates, the Load and the DeviceProfile agree); Auto is the table's DTS row, as before; a forced codec the TV cannot decode fails to play; Enable states 7.1, as Litefin's forced passthrough does |
+| TrueHD Passthrough Force State | `player:enableTrueHd` | auto, enable, disable | auto | - | exists: Playback > TrueHD passthrough force state, Auto and Disable (`catalog/capabilities.rs` `with_forces`); Auto converts TrueHD to AC-3 on the TV, as before; Disable leaves the conversion to the server; enable is `truehd-passthrough` |
 | Transcode Audio Codec | `player:transcodeAudioCodec` | auto (prefer E-AC3), prefer_ac3, prefer_aac, force_eac3, force_ac3, force_aac, force_mp3 | auto | - | exists: Playback > Transcode audio codec, every option but Only MP3, which the Load cannot declare (`player/engine.rs` `audio_payload_codec`) |
-| EAC3 (Dolby Digital Plus) Force State | `player:enableEac3` | auto, enable, disable | auto | - | fixed: auto (`catalog/capabilities.rs`) |
-| MP2 Audio Force State | `player:enableMp2` | auto, enable, disable | auto | - | fixed: auto (`catalog/capabilities.rs`) |
+| EAC3 (Dolby Digital Plus) Force State | `player:enableEac3` | auto, enable, disable | auto | - | exists: Playback > EAC3 (Dolby Digital Plus) force state (`catalog/capabilities.rs` `with_forces`, applied to the attempt's capabilities, so the local gates, the Load and the DeviceProfile agree); Auto is the table's E-AC3 row, as before; a forced codec the TV cannot decode fails to play |
+| MP2 Audio Force State | `player:enableMp2` | auto, enable, disable | auto | - | feature: mp2-audio |
 | FLAC in Video Passthrough (Tizen) | `player:enableFlacInVideo` | on, off | off | - | none: Tizen only |
 | PCM in Video Passthrough (Tizen) | `player:enablePcmInVideo` | on, off | off | - | none: Tizen only |
-| Prefer fMP4 HLS Container | `player:enableFmp4HlsContainer` | on, off | off | - | fixed: MPEG-TS segments (`jf/playback.rs` `profile`) |
-| Force fMP4 HLS Container | `player:forceFmp4HlsContainer` | on, off | off | - | fixed: MPEG-TS segments (`jf/playback.rs` `profile`) |
+| Prefer fMP4 HLS Container | `player:enableFmp4HlsContainer` | on, off | off | - | feature: fmp4-hls |
+| Force fMP4 HLS Container | `player:forceFmp4HlsContainer` | on, off | off | - | feature: fmp4-hls |
 | Force Transcode | `player:forceTranscode` | on, off | off | - | exists: Video & playback > Direct Play: Disabled |
 | Remux MKV to MP4 | `player:remuxMkvToMp4` | on, off | off | - | none: JellyRust demuxes MKV itself with its bundled FFmpeg |
 | Force Direct Play | `player:forceDirectPlay` | off, video, audio, all | off | - | exists: Video & playback > Direct Play: Force Direct Play (all only) |
 | Auto-Fallback to Transcode | `player:autoTranscodeOnError` | on, off | on | - | exists: Video & playback > Direct Play (Auto falls back, Force does not) |
-| Trailer Playback | `player:trailerPlaybackMode` | internal_proxy, internal_iframe, external | internal_proxy (webOS) | - | fixed: the server's local trailers on the native plane (`screens/detail/trailer.rs`, `jf/api.rs`) |
+| Trailer Playback | `player:trailerPlaybackMode` | internal_proxy, internal_iframe, external | internal_proxy (webOS) | - | none: JellyRust plays the server's local trailers on the native plane (`screens/detail/trailer.rs`, `jf/api.rs`), which is Litefin's internal proxy; the iframe and external options play online trailers, which would dial a peer other than the Jellyfin server |
 | Auto-play local, then online | `player:trailerAutoChain` | on, off | off | - | none: online trailers would dial a peer other than the Jellyfin server |
 | Enable Background Service | `player:enableBackgroundService` | on, off | on | - | none: a webOS JS service for Litefin's proxy playback |
 | Buffer Gate (webOS backend) | `player:webosBufferGate` | 0.05, 0.1, 0.3, 0.5, 1, 2, 3, 5 s | 10 | - | none: tunes Litefin's web media element; JellyRust feeds its own buffer (`player/`) |
 | Stall Recovery Timeout (webOS backend) | `player:webosStallRecovery` | 250, 500, 1000, 2000, 3000, 5000, 8000, 10000 ms | 8000 ms | - | none: tunes Litefin's web media element |
-| Segment Length (webOS backend, transcodes only) | `player:webosSegmentLength` | 1-6, 8, 10, 12, 15 s | 6 s | - | fixed: set per playback plan, progressive MKV or fixed-length HLS (`jf/playback.rs` `TranscodeDelivery`) |
+| Segment Length (webOS backend, transcodes only) | `player:webosSegmentLength` | 1-6, 8, 10, 12, 15 s | 6 s | - | feature: hls-segment-length |
 | Initial Buffer, Resume Buffer, Segment Length (Tizen backend) | `player:tizenInitialBuffer`, `player:tizenResumeBuffer`, `player:tizenSegmentLength` | 1-15 s | 6, 4, 6 s | - | none: Tizen only |
 | Max Buffer Length, Max Max Buffer Length, Segment Length (HTML5 backend) | `player:html5MaxBufferLength`, `player:html5MaxMaxBufferLength`, `player:html5SegmentLength` | seconds | 60, 120, 2 s | - | none: the HTML5 backend only |
 
@@ -341,14 +341,14 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 |---|---|---|---|---|---|
 | Preferred Subtitle Language | `pref:subtitleLang` | none, the server's languages | none | `pol` | exists: Audio & subtitles > Subtitle language (server `SubtitleLanguagePreference`) |
 | Subtitle Playback Mode | `player:subtitleMode` | Default, Smart, OnlyForced, Always, None | Default | - | exists: Audio & subtitles > Subtitles (server `SubtitleMode`) |
-| Subtitle Delivery | `player:subtitleBurnIn` | client, allcomplex, all | client | - | fixed: client rendering, the server burns in only what the player cannot draw (`player/CLAUDE.md`, `jf/playback.rs`) |
+| Subtitle Delivery | `player:subtitleBurnIn` | client, allcomplex, all | client | - | exists: Subtitles > Subtitle delivery (`jf/playback.rs` `apply_subtitle_prefs`: a burned format is offered as `Encode` alone, the server's own burn); Client renders by default, as before; a track switched on during a direct play is still drawn by the client until the next negotiation, and Force Direct Play, which has no conversion to burn with, draws every track itself |
 | Remember Tracks for Session | `player:rememberTracksForSession` | on, off | on | - | exists: Audio & subtitles > Remember audio choice, Remember subtitle choice (server, per item) |
 | Prefer External Subtitles | `player:preferExternalSubtitles` | on, off | off | - | exists: Subtitles > Prefer external subtitles (the automatic Always pick; the server's own pick still comes first, and other modes rank external tracks first as the server does) |
 | Disable ASS Styling | `player:disableAssStyling` | on, off | off | - | exists: Subtitles > Disable ASS styling (ASS/SSA read as text in the caption style; drawings dropped) |
 | ASS Subtitle Renderer | `player:assRenderer` | libass-wasm, libjass, assjs | libass-wasm | `libass-wasm` | none: JellyRust renders every text track with native libass (`player/ass.rs`) |
 | Drop ASS Animations | `player:subtitleAssDropAnimations` | on, off | off | - | none: a workaround for the WASM/JS engines |
 | Subtitle Canvas Scale (libass-wasm) | `player:subtitleAssPrescaleFactor` | 0.5 to 1.0 | 0.8 | - | none: the WASM engine's canvas buffer |
-| PGS Subtitle Engine | `player:pgsPlaybackMode` | client, burn, disable | client | - | fixed: client decode over the video (`player/CLAUDE.md`, `appkit/player_hud.rs` `sub_screen_rect`) |
+| PGS Subtitle Engine | `player:pgsPlaybackMode` | client, burn, disable | client | - | exists: Subtitles > PGS subtitle engine; Client rendering by default, as before; Server burn-in burns PGS, VobSub and DVB as Litefin's burn does (`jf/playback.rs` `apply_subtitle_prefs`), except under Force Direct Play, which draws them itself; Disable and hide leaves PGS tracks out of every pick, the Details page's Audio & Subtitles chooser (which drops its pill when PGS is the only subtitle) and the track menu (`route/plan.rs` `pick_dp_subtitle_pref`, `screens/track_choice.rs` `rows`, `appkit/track_menu.rs` `visible_subs`), and a PGS track chosen before the row changed plays no subtitle (`route/plan.rs` `build_stream`) |
 | Subtitle Font | `player:subtitleFont` | default, fallback-font, poppins, roboto, google, inter, proxima, noto-arabic, typewriter, print, console, cursive, casual, smallcaps, silkscreen, space-grotesk, retrotech, kitty, baloo, poiret-one, zen-kaku-gothic-new, opendyslexic, atkinson, manrope | default (system sans) | - | feature: subtitle-fonts |
 | Text Size | `player:subtitleSize` | small, medium, mediumlarge, large, larger, extralarge, custom | medium | - | exists: Video & playback > Subtitle size (Small, Medium, Large, Extra Large) |
 | Custom Size (custom only) | `player:subtitleSizeCustomValue` | 1 to 20 vh | 5 | - | exists: Subtitles > Custom size (Off stands for a Text size other than Custom, which the size picker lacks; 1 vh steps) |
@@ -594,6 +594,22 @@ have (My Media lists only the libraries it opens, `jf/convert.rs` `view_item_typ
   OK, with its own cancel rules (HUD auto-hide, BACK, focus leaving the bar).
 - `scrub-pause`: Pause playback while scrubbing. Needs the engine paused for the gesture and
   resumed once the seek lands, beside the claim hold's own pause (`player/claim_hold.rs`).
+- `scrub-reversal`: Reset seek speed on direction change. Off keeps the ramp's speed when a scrub
+  reverses within one session; a held scrub here commits on its release (`screens/player/mod.rs`
+  `key_scrub_release`), so a reversal is a new press from where the first landed, at the base rate,
+  which is the setting's on. Off needs a scrub that spans presses, the mechanic `scrub-confirm`
+  needs too.
+- `mp2-audio`: MP2 Audio Force State. Needs an MP2 path: the Starfish Load names no MP2 codec
+  (`player/engine.rs` `audio_payload_codec`) and the bundled converter (`ff_audio_convert.rs`) has no
+  MP2 decoder, so Enable could only fail; Auto and Disable are both today's, never offered.
+- `fmp4-hls`: Prefer fMP4 HLS Container, Force fMP4 HLS Container. Needs fMP4 HLS in the player:
+  the HLS reader refuses a playlist's `#EXT-X-MAP` initialization map (`hls.rs`
+  `forbidden_feature`) and the segment demuxer is fed MPEG-TS (`ff.rs` `hls_demux_segment`), so
+  asking the server for fMP4 segments would break every HLS playback.
+- `hls-segment-length`: Segment Length. JellyRust asks for HLS only on the Auto quality's adaptive
+  ladder, at the 2 s segments its rung changes and reserve budgets are built around
+  (`route/decision.rs` `FixedHls`, `abr/`); a fixed quality is one progressive Matroska stream with
+  no segments. Needs the adaptive ladder measured at other lengths.
 - `chapter-segments`: Segment Data Source. Needs intro and credits segments derived from chapter
   names; JellyRust reads the server's MediaSegments only (`jf/convert.rs` `markers`).
 - `card-scaling`: Disable Card Scaling. Needs a focus-scale input through every card surface:
@@ -644,7 +660,9 @@ have (My Media lists only the libraries it opens, `jf/convert.rs` `view_item_typ
   organic leaf and hexagon, corner radii per corner and a polygon fill the renderer lacks;
   `up-next-styles`, Up Next Style's compact and button cards, each with its own layout and
   countdown; `up-next-small-scales`, Up Next Scale's 0.5 and 0.75, whose 7 to 15 px card type is
-  under the 16 px rung Litefin's type sizes stop at (`theme::size::lf`).
+  under the 16 px rung Litefin's type sizes stop at (`theme::size::lf`); `truehd-passthrough`,
+  TrueHD Passthrough Force State's enable, the TrueHD bitstream handed to the TV, which the Starfish
+  Load cannot name (`player/engine.rs` `audio_payload_codec`), so JellyRust converts it to AC-3.
 - `login-layouts`: Login Page Layout. Its classic value is a second sign-in page design; JellyRust
   draws Litefin's modern one (`screens/jf_login.rs`).
 - `alpha-picker-right`: Alphabet Selector Position. Right is a vertical A-Z column beside the grid:
@@ -762,14 +780,14 @@ Rows per status, across all sixteen tables (361 rows):
 
 | Status | Rows |
 |---|---|
-| `exists` | 147 |
-| `fixed` | 53 |
+| `exists` | 159 |
+| `fixed` | 34 |
 | `new: S1` | 1 |
 | `new: S9` | 3 |
 | `new: S10` | 2 |
-| `feature` | 98 |
+| `feature` | 103 |
 | `out` | 15 |
-| `none` | 42 |
+| `none` | 44 |
 
 Per category:
 
@@ -781,8 +799,8 @@ Per category:
 | 4. Details Page | 25 | 14 | 0 | 0 | 9 | 2 | 0 |
 | 5. Sidebar | 19 | 9 | 0 | 0 | 9 | 0 | 1 |
 | 6. Player OSD | 30 | 21 | 0 | 0 | 9 | 0 | 0 |
-| 7. Playback | 62 | 25 | 17 | 0 | 6 | 0 | 14 |
-| 8. Subtitles | 44 | 30 | 2 | 0 | 9 | 0 | 3 |
+| 7. Playback | 62 | 35 | 0 | 0 | 11 | 0 | 16 |
+| 8. Subtitles | 44 | 32 | 0 | 0 | 9 | 0 | 3 |
 | 9. Performance | 22 | 0 | 15 | 0 | 2 | 0 | 5 |
 | 10. Controls | 8 | 1 | 1 | 0 | 6 | 0 | 0 |
 | 11. Plugins | 7 | 2 | 1 | 0 | 1 | 1 | 2 |
@@ -810,9 +828,11 @@ Rows per feature group:
 | `device-info` | 1 |
 | `exit-confirm` | 1 |
 | `favorite-languages` | 1 |
+| `fmp4-hls` | 2 |
 | `ghost-mode` | 1 |
 | `hdr-dimming` | 4 |
 | `hero-variants` | 2 |
+| `hls-segment-length` | 1 |
 | `home-layout-editor` | 1 |
 | `hover-trickplay` | 1 |
 | `image-quality` | 1 |
@@ -824,6 +844,7 @@ Rows per feature group:
 | `logo-button` | 2 |
 | `logo-mark` | 1 |
 | `mdblist-awards` | 1 |
+| `mp2-audio` | 1 |
 | `osd-back-button` | 1 |
 | `osd-buttons-below` | 1 |
 | `osd-combined-skip` | 1 |
@@ -842,6 +863,7 @@ Rows per feature group:
 | `scroll-snap` | 1 |
 | `scrub-confirm` | 1 |
 | `scrub-pause` | 1 |
+| `scrub-reversal` | 1 |
 | `secondary-subtitles` | 2 |
 | `sidebar-back-button` | 1 |
 | `sidebar-hide` | 1 |

@@ -4666,7 +4666,7 @@ pub(crate) fn set_stream_declaration(
         fps,
         dovi,
         immersive,
-        nj_platform::devcaps::dv::capability(),
+        crate::catalog::capabilities::dv_capability(),
     )
 }
 
@@ -9103,6 +9103,11 @@ mod attempt_caps_tests;
 #[cfg(test)]
 #[path = "decision_open_recovery_tests.rs"]
 mod open_recovery_tests;
+
+// playback-look slice: the default asks, pinned against the tree before the slice's rows
+#[cfg(all(test, feature = "devtriggers"))]
+#[path = "decision_playback_look_tests.rs"]
+mod playback_look_tests;
 
 
 /// Cached after durable storage; no session IO occurs on the input/frame path.

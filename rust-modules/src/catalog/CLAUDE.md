@@ -448,7 +448,10 @@ a dead source is **absent** from Home and states itself in its own library secti
   answer says how it arrives (`MediaStream.DeliveryMethod` → `jf::playback::SubtitleDelivery`): a
   text track as the server's extracted file (`External`, drawn by the sidecar renderer), a bitmap
   track muxed into the converted Matroska (`Embed`, ordinal 0 of the output), or burned
-  (`Encode`). The ask never forces a burn. `docs/jellyfin-playback.md` "Subtitles" has the table.
+  (`Encode`). At the default settings the ask never forces a burn; Settings > Subtitles' Subtitle
+  delivery and PGS subtitle engine offer the formats they burn as `Encode` alone
+  (`jf::playback::apply_subtitle_prefs`), except on Force Direct Play's ask, which has no
+  conversion to burn with. `docs/jellyfin-playback.md` "Subtitles" has the table.
 
 ## Where the bytes go next
 

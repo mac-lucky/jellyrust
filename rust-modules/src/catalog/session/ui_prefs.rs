@@ -333,6 +333,35 @@ pub(crate) struct UiPrefs {
     #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
     pub(crate) sidebar_animation_off: bool,
     // ---- end browse-look slice
+    // ---- playback-look slice: Litefin's Playback rows and the Subtitles page's delivery rows that
+    // JellyRust fixed (`docs/litefin-settings.md` 7 and 8), each defaulting to what it did before.
+    /// Confirm before exiting player: BACK on the player asks first.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) confirm_exit_player: bool,
+    /// Pin Subtitle Offset, switched off: the Timing capsule closes when the transport would hide.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) subtitle_offset_unpinned: bool,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) force_hevc: ForceState,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) force_hdr: ForceState,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) force_dolby_vision: ForceState,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) force_av1: ForceState,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) force_vp9: ForceState,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) force_dts: ForceState,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) force_truehd: TrueHdForce,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) force_eac3: ForceState,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) subtitle_burn_in: SubtitleBurnIn,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) pgs_mode: PgsMode,
+    // ---- end playback-look slice
     #[serde(flatten)]
     pub(crate) extensions: BTreeMap<String, Value>,
 }
@@ -1215,6 +1244,9 @@ impl SidebarCollapsed {
 // osd-look slice: its option types live beside this file (after `ladder!`, which they use)
 mod osd_look;
 pub(crate) use osd_look::*;
+// playback-look slice
+mod playback_look;
+pub(crate) use playback_look::*;
 
 #[cfg(test)]
 mod tests {

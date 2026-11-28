@@ -1761,13 +1761,15 @@ fn n_audio(meta: metadata::MetadataView<'_>) -> c_int {
 /// Subtitle rows offered on this route: text sidecars can be drawn on direct play;
 /// all sidecars are offered during a conversion, which delivers them as a file or burns them.
 fn visible_subs(ps: &crate::route::PlaybackSession, meta: metadata::MetadataView<'_>) -> Vec<usize> {
+    // PGS Subtitle Engine's Disable leaves PGS tracks out of the menu (playback-look slice)
+    let pgs = crate::catalog::session::peek().ui_prefs.pgs_mode;
     tracks(meta)
         .map(|t| {
             t.subs
                 .iter()
                 .enumerate()
                 .filter(|(_, s)| {
-                    !s.external || s.sidecar_renderable() || crate::route::is_transcoding(ps)
+                    (!s.external || s.sidecar_renderable() || crate::route::is_transcoding(ps)) && !pgs.hides(&s.codec)
                 })
                 .map(|(i, _)| i)
                 .collect()
@@ -2298,6 +2300,29 @@ mod tests {
             .find(|r| r.label == "Timing")
             .expect("Timing row");
         assert!(!timing.dim);
+    }
+
+    /// PGS Subtitle Engine's Disable and hide leaves PGS tracks out of the menu, on a direct play
+    /// and during a conversion alike; Client rendering offers them.
+    #[test]
+    fn the_pgs_engine_disable_leaves_pgs_tracks_out_of_the_menu() {
+        use crate::catalog::session::PgsMode;
+        use crate::route::{enhancement_test_session, EnhTestFixture};
+        let _g = nj_base::testlock::serial();
+        let _session = crate::catalog::session::TempSession::new("track-menu-pgs");
+        let mut pgs = stream(2, 1, "English", "eng", "");
+        pgs.codec = "pgssub".into();
+        let store = store_with(vec![stream(1, 0, "English", "eng", ""), pgs]);
+        let (converting, _sid) = enhancement_test_session(EnhTestFixture { remux: Some(true), ..Default::default() });
+        assert!(crate::route::is_transcoding(&converting), "the fixture: a conversion");
+        for (ps, route) in [(&crate::route::PlaybackSession::IDLE, "direct play"), (&converting, "conversion")] {
+            assert_eq!(visible_subs(ps, store.view()), [0, 1], "{route}: Client rendering");
+            assert!(crate::catalog::session::ui_prefs::save(|p| p.pgs_mode = PgsMode::Disable));
+            assert_eq!(visible_subs(ps, store.view()), [0], "{route}: Disable and hide");
+            assert!(crate::catalog::session::ui_prefs::save(|p| p.pgs_mode = PgsMode::Client));
+        }
+        crate::route::reset_player_control_for_test(&converting);
+        crate::catalog::reset_servers_for_test();
     }
 
     // ---- track_menu: the targets mapping -------------------------------------------------------

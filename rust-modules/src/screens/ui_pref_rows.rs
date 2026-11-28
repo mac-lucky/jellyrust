@@ -26,6 +26,8 @@ use crate::catalog::session::{OsdButtonShape, OsdButtonStyle, OsdFocusBorder, Os
 // browse-look slice
 use crate::catalog::session::ui_prefs::{BadgeStyle, CardLabelAlign, CardLabelScale, CardRatingIcon, CardRatingSource, CardSize, HeroIndicator,
     HeroVignette, SidebarAlign, SidebarCollapsed, SidebarSelected, SidebarUnselected};
+// playback-look slice
+use crate::catalog::session::{ForceState, PgsMode, SubtitleBurnIn, TrueHdForce};
 use crate::ui::form::RowKind;
 use crate::ui::table::Row;
 use nj_platform::i18n::msg;
@@ -534,6 +536,36 @@ switch!("sidebar_icon_shadows", Sidebar, msg::settings_browse_look_sidebar_shado
 switch!("sidebar_animation_off", Sidebar, msg::settings_browse_look_sidebar_animation,
     msg::settings_browse_look_sidebar_animation_detail, sidebar_animation_off),
 // ---- end browse-look slice
+// ---- playback-look slice: Litefin's Playback rows JellyRust fixed, then the Subtitles page's
+// delivery rows; each page lists them at Litefin's place (`PLAYBACK_ORDER`, `LITEFIN_ORDER`)
+switch!("confirm_exit_player", Player, msg::settings_playback_look_confirm_exit, msg::settings_playback_look_confirm_exit_detail,
+    confirm_exit_player),
+switch!("pin_subtitle_offset", Player, msg::settings_playback_look_pin_offset, msg::settings_playback_look_pin_offset_detail,
+    !subtitle_offset_unpinned),
+choice!("force_hevc", Player, msg::settings_playback_look_hevc, msg::settings_playback_look_force_detail, force_hevc: ForceState,
+    [msg::settings_playback_look_force_auto, msg::settings_playback_look_force_enable, msg::settings_playback_look_force_disable]),
+choice!("force_hdr", Player, msg::settings_playback_look_hdr, msg::settings_playback_look_hdr_detail, force_hdr: ForceState,
+    [msg::settings_playback_look_force_auto, msg::settings_playback_look_force_enable, msg::settings_playback_look_force_disable]),
+choice!("force_dolby_vision", Player, msg::settings_playback_look_dolby_vision, msg::settings_playback_look_dolby_vision_detail,
+    force_dolby_vision: ForceState,
+    [msg::settings_playback_look_force_auto, msg::settings_playback_look_force_enable, msg::settings_playback_look_force_disable]),
+choice!("force_av_one", Player, msg::settings_playback_look_av1, msg::settings_playback_look_force_detail, force_av1: ForceState,
+    [msg::settings_playback_look_force_auto, msg::settings_playback_look_force_enable, msg::settings_playback_look_force_disable]),
+choice!("force_vp_nine", Player, msg::settings_playback_look_vp9, msg::settings_playback_look_force_detail, force_vp9: ForceState,
+    [msg::settings_playback_look_force_auto, msg::settings_playback_look_force_enable, msg::settings_playback_look_force_disable]),
+choice!("force_dts", Player, msg::settings_playback_look_dts, msg::settings_playback_look_force_detail, force_dts: ForceState,
+    [msg::settings_playback_look_force_auto, msg::settings_playback_look_force_enable, msg::settings_playback_look_force_disable]),
+choice!("force_truehd", Player, msg::settings_playback_look_truehd, msg::settings_playback_look_truehd_detail,
+    force_truehd: TrueHdForce, [msg::settings_playback_look_force_auto, msg::settings_playback_look_force_disable]),
+choice!("force_eac_three", Player, msg::settings_playback_look_eac3, msg::settings_playback_look_force_detail, force_eac3: ForceState,
+    [msg::settings_playback_look_force_auto, msg::settings_playback_look_force_enable, msg::settings_playback_look_force_disable]),
+choice!("subtitle_delivery", Subtitles, msg::settings_playback_look_subtitle_delivery, msg::settings_playback_look_subtitle_delivery_detail,
+    subtitle_burn_in: SubtitleBurnIn, [msg::settings_playback_look_subtitle_delivery_client,
+    msg::settings_playback_look_subtitle_delivery_complex, msg::settings_playback_look_subtitle_delivery_all]),
+choice!("pgs_engine", Subtitles, msg::settings_playback_look_pgs_engine, msg::settings_playback_look_pgs_engine_detail,
+    pgs_mode: PgsMode, [msg::settings_playback_look_pgs_engine_client, msg::settings_playback_look_pgs_engine_burn,
+    msg::settings_playback_look_pgs_engine_disable]),
+// ---- end playback-look slice
 ];
 
 // ---- osd-look slice: the Player OSD and Subtitles pages in Litefin's order. A page lists its
@@ -544,7 +576,8 @@ const LITEFIN_ORDER: &[&str] = &["osd_layout", "osd_gradient_opacity", "osd_focu
     "osd_hide_unfocused_progress", "osd_hide_ends_at", "player_cursor", "osd_show_logo", "osd_logo_size", "osd_hide_year",
     "osd_hide_show_name", "osd_time_display", "osd_track_menu_opacity", "osd_button_style", "osd_focus_border",
     "osd_button_shape", "osd_unfocused_style", "osd_thumb_color", "osd_progress_color", "up_next_style", "up_next_scale",
-    "prefer_external_subtitles", "disable_ass_styling", "subtitle_custom_size", "subtitle_custom_position",
+    "subtitle_delivery", "prefer_external_subtitles", "disable_ass_styling", "pgs_engine", "subtitle_custom_size",
+    "subtitle_custom_position",
     "subtitle_osd_dodging", "subtitle_weight", "subtitle_override_colors", "subtitle_text_opacity", "subtitle_pgs_opacity",
     "subtitle_background", "subtitle_background_opacity", "subtitle_edge", "subtitle_border_width", "subtitle_border_opacity",
     "subtitle_shadow_color", "ass_overrides", "ass_override_fonts", "ass_font_scale", "ass_bottom_offset",
@@ -598,6 +631,14 @@ fn seat_browse_look(mut rows: Vec<(usize, &'static UiPrefRow)>) -> Vec<(usize, &
     rows
 }
 // ---- end browse-look slice
+// ---- playback-look slice: the Playback page's rows in Litefin's order, after the pages
+// `LITEFIN_ORDER` places (each key is on one page, so one list per page orders it)
+const PLAYBACK_ORDER: &[&str] = &["confirm_exit_player", "seek_acceleration", "skip_back", "resume_rewind",
+    "watched_threshold", "next_up_trigger", "trickplay", "pin_subtitle_offset", "max_audio_channels",
+    "transcode_audio_channels", "vbr_audio", "intro_segment", "credits_segment", "recap_segment", "preview_segment",
+    "force_hevc", "force_hdr", "force_dolby_vision", "force_av_one", "force_vp_nine", "force_dts", "force_truehd",
+    "transcode_audio_codec", "force_eac_three"];
+// ---- end playback-look slice
 
 // ---- subtitles-osd slice: the option labels its rows share. Numbers and units are not translated,
 // as Litefin's sliders print them.
@@ -672,11 +713,11 @@ pub(crate) fn row(key: &str) -> Option<&'static UiPrefRow> {
 }
 
 /// `table`'s rows for `category`, with each row's position in `table` (its focus key's offset), in
-/// the order the page lists them: table order, except that the rows [`LITEFIN_ORDER`] names come
-/// first, in its order.
+/// the order the page lists them: table order, except that the rows [`LITEFIN_ORDER`] and then
+/// [`PLAYBACK_ORDER`] name come first, in their order.
 pub(crate) fn rows_in(table: &'static [UiPrefRow], category: SettingsCategory) -> impl Iterator<Item = (usize, &'static UiPrefRow)> {
     let mut rows: Vec<_> = table.iter().enumerate().filter(|(_, r)| r.category == category && listed(r)).collect();
-    rows.sort_by_key(|(_, r)| LITEFIN_ORDER.iter().position(|k| *k == r.key).unwrap_or(usize::MAX));
+    rows.sort_by_key(|(_, r)| LITEFIN_ORDER.iter().chain(PLAYBACK_ORDER).position(|k| *k == r.key).unwrap_or(usize::MAX));
     seat_browse_look(rows).into_iter()
 }
 
@@ -979,8 +1020,8 @@ pub(crate) mod tests {
             "osd_hide_unfocused_progress", "osd_hide_ends_at", "player_cursor", "osd_show_logo", "osd_logo_size", "osd_hide_year",
             "osd_hide_show_name", "osd_time_display", "osd_track_menu_opacity", "osd_button_style", "osd_focus_border",
             "osd_button_shape", "osd_unfocused_style", "osd_thumb_color", "osd_progress_color", "up_next_style", "up_next_scale"]);
-        assert_eq!(keys(SettingsCategory::Subtitles), ["prefer_external_subtitles", "disable_ass_styling", "subtitle_custom_size",
-            "subtitle_custom_position", "subtitle_osd_dodging", "subtitle_weight", "subtitle_override_colors",
+        assert_eq!(keys(SettingsCategory::Subtitles), ["subtitle_delivery", "prefer_external_subtitles", "disable_ass_styling",
+            "pgs_engine", "subtitle_custom_size", "subtitle_custom_position", "subtitle_osd_dodging", "subtitle_weight", "subtitle_override_colors",
             "subtitle_text_opacity", "subtitle_pgs_opacity", "subtitle_background", "subtitle_background_opacity", "subtitle_edge",
             "subtitle_border_width", "subtitle_border_opacity", "subtitle_shadow_color", "ass_overrides", "ass_override_fonts",
             "ass_font_scale", "ass_bottom_offset", "ass_override_outline_shadow", "ass_outline", "ass_shadow", "ass_line_height",
@@ -1125,5 +1166,48 @@ pub(crate) mod tests {
         for (key, n) in ladders {
             assert_eq!(row(key).unwrap().choice().unwrap().len(), n, "{key}: one label per option");
         }
+    }
+
+    // ---- playback-look slice
+
+    /// The Playback page lists every row in Litefin's tab order, the slice's at their places; each
+    /// reads out what JellyRust did before it, with one label per option, and writes its own field.
+    #[test]
+    fn the_playback_look_rows_sit_at_litefins_places_and_read_out_todays_behaviour() {
+        let _language = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
+        assert_eq!(rows_in(UI_PREF_ROWS, SettingsCategory::Player).map(|(_, r)| r.key).collect::<Vec<_>>(), ["confirm_exit_player",
+            "seek_acceleration", "skip_back", "resume_rewind", "watched_threshold", "next_up_trigger", "trickplay",
+            "pin_subtitle_offset", "max_audio_channels", "transcode_audio_channels", "vbr_audio", "intro_segment",
+            "credits_segment", "recap_segment", "preview_segment", "force_hevc", "force_hdr", "force_dolby_vision",
+            "force_av_one", "force_vp_nine", "force_dts", "force_truehd", "transcode_audio_codec", "force_eac_three"]);
+        let read = |p: &UiPrefs, key| {
+            let t = row(key).unwrap().table_row(p);
+            t.value.map(|v| v.to_string()).or(t.toggle.map(|on| on.to_string())).unwrap()
+        };
+        let p = UiPrefs::default();
+        for (key, want) in [("confirm_exit_player", "false"), ("pin_subtitle_offset", "true"), ("force_hevc", "Auto"),
+            ("force_hdr", "Auto"), ("force_dolby_vision", "Auto"), ("force_av_one", "Auto"), ("force_vp_nine", "Auto"),
+            ("force_dts", "Auto"), ("force_truehd", "Auto"), ("force_eac_three", "Auto"), ("subtitle_delivery", "Client renders"),
+            ("pgs_engine", "Client rendering")] {
+            assert_eq!(read(&p, key), want, "{key}");
+        }
+        for (key, n) in [("force_hevc", 3), ("force_hdr", 3), ("force_dolby_vision", 3), ("force_av_one", 3), ("force_vp_nine", 3),
+            ("force_dts", 3), ("force_truehd", TrueHdForce::LADDER.len()), ("force_eac_three", ForceState::LADDER.len()),
+            ("subtitle_delivery", SubtitleBurnIn::LADDER.len()), ("pgs_engine", PgsMode::LADDER.len())] {
+            assert_eq!(row(key).unwrap().choice().unwrap().len(), n, "{key}: one label per option");
+        }
+        let mut p = UiPrefs::default();
+        (row("pin_subtitle_offset").unwrap().set)(&mut p, 0);
+        assert!(p.subtitle_offset_unpinned, "unpinning stores its opposite");
+        (row("force_av_one").unwrap().set)(&mut p, 1);
+        (row("force_vp_nine").unwrap().set)(&mut p, 2);
+        (row("force_truehd").unwrap().set)(&mut p, 1);
+        (row("force_eac_three").unwrap().set)(&mut p, 2);
+        assert_eq!((p.force_av1, p.force_vp9, p.force_truehd.0, p.force_eac3),
+            (ForceState::Enable, ForceState::Disable, ForceState::Disable, ForceState::Disable));
+        (row("subtitle_delivery").unwrap().set)(&mut p, 1);
+        (row("pgs_engine").unwrap().set)(&mut p, 2);
+        assert_eq!((p.subtitle_burn_in, p.pgs_mode), (SubtitleBurnIn::Complex, PgsMode::Disable));
+        assert_eq!(row("subtitle_delivery").unwrap().category, SettingsCategory::Subtitles);
     }
 }

@@ -488,6 +488,44 @@ pub(crate) fn apply_audio_prefs(profile: &mut Value, caps: &crate::catalog::capa
     }
 }
 
+// ---- playback-look slice: the Subtitles page's delivery rows over the profile ----
+
+/// The profile one negotiation sends: [`device_profile`] with the Playback and Subtitles pages'
+/// rows over it, which at their defaults leave it as it is.
+pub(crate) fn negotiation_profile(caps: &crate::catalog::capabilities::Capabilities<'_>, ask: &ProfileAsk,
+    prefs: &crate::catalog::session::UiPrefs) -> Value {
+    let mut profile = device_profile(caps, ask);
+    apply_audio_prefs(&mut profile, caps, prefs, ask.forced);
+    // Strict Original has no conversion to burn with: an `Encode`-only format would refuse the file
+    if !ask.forced {
+        apply_subtitle_prefs(&mut profile, prefs);
+    }
+    profile
+}
+
+/// Subtitle Delivery and PGS Subtitle Engine: a format either burns is offered as `Encode` alone,
+/// which the server answers with its own burn, so a direct play with such a track selected becomes
+/// a conversion that burns it (`subtitle_delivery` reads it back as `Burned`). Not under Strict
+/// Original (Force Direct Play), which plays the file as it is and so draws the track itself.
+/// shortcut: a track switched on during a direct play is still drawn by the client, the burn
+/// applying from the playback's next negotiation; re-negotiate on that switch if it must burn at once.
+pub(crate) fn apply_subtitle_prefs(profile: &mut Value, prefs: &crate::catalog::session::UiPrefs) {
+    let burns = |format: &str| prefs.subtitle_burn_in.burns(format) || prefs.pgs_mode.burns(format);
+    let Some(rows) = profile["SubtitleProfiles"].as_array_mut() else { return };
+    let mut kept: Vec<Value> = Vec::with_capacity(rows.len());
+    for mut row in rows.drain(..) {
+        if row["Format"].as_str().is_some_and(burns) {
+            row["Method"] = json!("Encode");
+        }
+        // a format offered Embed and External is one Encode
+        if !kept.contains(&row) {
+            kept.push(row);
+        }
+    }
+    *rows = kept;
+}
+// ---- end playback-look slice
+
 fn cond(condition: &str, property: &str, value: &str) -> Value {
     json!({ "Condition": condition, "Property": property, "Value": value, "IsRequired": false })
 }
@@ -821,17 +859,16 @@ impl Jf<'_> {
         let caps = crate::catalog::capabilities::Capabilities::for_attempt(ask.caps);
         static LOGGED: std::sync::Once = std::sync::Once::new();
         LOGGED.call_once(|| nj_base::eventlog::log(&format!("jf: capabilities {}", caps.summary())));
-        let mut profile = device_profile(&caps, &ProfileAsk {
+        // The Playback and Subtitles pages' rows, read at negotiation: a pick applies from the next one.
+        let prefs = crate::catalog::session::peek().ui_prefs.clone();
+        let profile = negotiation_profile(&caps, &ProfileAsk {
             direct: ask.direct_play,
             forced: ask.forced,
             ceiling: ask.ceiling,
             burn: ask.burn,
             hls: ask.hls_segment_secs,
             embed_bitmap,
-        });
-        // The Playback page's audio rows, read at negotiation: a pick applies from the next playback.
-        let prefs = crate::catalog::session::peek().ui_prefs.clone();
-        apply_audio_prefs(&mut profile, &caps, &prefs, ask.forced);
+        }, &prefs);
         let max_channels = prefs.max_audio_channels.bound(caps.max_audio_channels());
         let Some(r) = self.playback_info(&guid, profile, max_channels, &InfoAsk {
             direct_play: ask.direct_play,

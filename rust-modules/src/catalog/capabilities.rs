@@ -41,7 +41,8 @@ impl Support {
 pub(crate) const CONTAINERS: [&str; 5] = ["mkv", "webm", "mp4", "m4v", "mov"];
 
 /// Video codecs the feed hands to the platform decoder (`ff::VideoFraming` frames each). VP9 and
-/// AV1 are fed only where the device table lists their decoder (`devcaps::Caps::{vp9, av1}`), so
+/// AV1 are fed only where the attempt's capabilities list their decoder (`devcaps::Caps::{vp9,
+/// av1}`: the device table's row, or the Playback page's Enable force state, [`with_forces`]), so
 /// they are offered only there (`route::plan::video_feed_supported`).
 const PIPELINE_VIDEO: [&str; 4] = ["h264", "hevc", "vp9", "av1"];
 
@@ -72,17 +73,80 @@ pub(crate) struct Capabilities<'a> {
 /// install's stored native audio refusals in force on this build (`devcaps::effective_caps`). A
 /// play captures it once (`route::ResolveEnv::caps`) and every gate and profile of that attempt
 /// reads the captured value; this reader is for what a page shows before Play is pressed.
+/// The Playback page's codec force states ride on it (`with_forces`), so the local gates, the
+/// Load and the DeviceProfile of the attempt all read the forced value.
 pub(crate) fn start_caps() -> std::sync::Arc<Caps> {
-    devcaps::effective_caps(&crate::catalog::session::peek().applied_refusals())
+    let session = crate::catalog::session::peek();
+    let measured = devcaps::effective_caps(&session.applied_refusals());
+    std::sync::Arc::new(with_forces(std::sync::Arc::unwrap_or_clone(measured), &session.ui_prefs))
 }
 
 impl<'a> Capabilities<'a> {
     /// One attempt's measured capabilities: `device` is the attempt's own snapshot, the Dolby
-    /// Vision and HDR10 answers are the platform's.
+    /// Vision and HDR10 answers are the platform's under the Playback page's force states.
     pub(crate) fn for_attempt(device: &'a Caps) -> Self {
-        Self::of(device, devcaps::dv::capability()).with_hdr(devcaps::hdr::capability())
+        Self::of(device, dv_capability()).with_hdr(hdr_capability())
     }
 }
+
+// ---- playback-look slice: the Playback page's force states over what the television measured ----
+
+/// `device` under the codec force states: Enable claims a decoder the probe did not find, Disable
+/// withdraws one it found. Auto (every row's default) leaves the value as measured. A stored
+/// refusal outranks Enable: it is this build watching the television refuse the codec.
+pub(crate) fn with_forces(mut device: Caps, prefs: &crate::catalog::session::UiPrefs) -> Caps {
+    use crate::catalog::session::ForceState;
+    device.hevc = prefs.force_hevc.over(device.hevc);
+    device.vp9 = prefs.force_vp9.over(device.vp9);
+    device.av1 = prefs.force_av1.over(device.av1);
+    for (codec, state) in [("dts", prefs.force_dts), ("eac3", prefs.force_eac3), ("truehd", prefs.force_truehd.0),
+        ("mlp", prefs.force_truehd.0)] {
+        match state {
+            ForceState::Auto => {}
+            ForceState::Disable => device = device.without_audio(codec, 0),
+            ForceState::Enable if device.native_audio_limits.get(codec) == Some(&0) => {}
+            ForceState::Enable => {
+                let listed = |c: &str| c == codec || device.audio_has(c);
+                device.audio = devcaps::DP_AUDIO_CODECS.split(',').filter(|c| listed(c)).collect::<Vec<_>>().join(",");
+                // DTS direct-plays only with a stated width (`Caps::audio_supports`): a receiver's 7.1
+                if codec == "dts" {
+                    device.audio_channels.entry("dts".to_owned()).or_insert(8);
+                }
+            }
+        }
+    }
+    device
+}
+
+/// The Dolby Vision answer the route and the DeviceProfile read: the boot probe under Dolby
+/// Vision's force state. Enable declares Dolby Vision to a panel the probe did not confirm.
+pub(crate) fn dv_capability() -> DvCapability {
+    forced_dv(devcaps::dv::capability(), &crate::catalog::session::peek().ui_prefs)
+}
+
+pub(crate) fn forced_dv(probe: DvCapability, prefs: &crate::catalog::session::UiPrefs) -> DvCapability {
+    use crate::catalog::session::ForceState;
+    match prefs.force_dolby_vision {
+        ForceState::Auto => probe,
+        ForceState::Enable => DvCapability::Supported,
+        ForceState::Disable => DvCapability::Unsupported,
+    }
+}
+
+/// HDR10 output under HDR's force state; only the DeviceProfile's dynamic ranges read it.
+fn hdr_capability() -> HdrCapability {
+    forced_hdr(devcaps::hdr::capability(), &crate::catalog::session::peek().ui_prefs)
+}
+
+pub(crate) fn forced_hdr(probe: HdrCapability, prefs: &crate::catalog::session::UiPrefs) -> HdrCapability {
+    use crate::catalog::session::ForceState;
+    match prefs.force_hdr {
+        ForceState::Auto => probe,
+        ForceState::Enable => HdrCapability::Supported,
+        ForceState::Disable => HdrCapability::Unsupported,
+    }
+}
+// ---- end playback-look slice
 
 impl<'a> Capabilities<'a> {
     /// A capability set whose HDR10 support is not measured.
@@ -112,9 +176,10 @@ impl<'a> Capabilities<'a> {
     }
 
     /// The pipeline's video codecs past the device's bounds — Strict Original's ask. H.264 and HEVC
-    /// are offered whatever the table says (Strict Original takes the file as it is), but VP9 and
-    /// AV1 still need their rows: a set with no such decoder cannot play the file at all, and the
-    /// Load would refuse it (`route::plan::video_feed_supported`).
+    /// are offered whatever the table or HEVC's force state says (Strict Original takes the file as
+    /// it is), but VP9 and AV1 still need their decoder in these capabilities (the table's row, or
+    /// an Enable force state): a set with no such decoder cannot play the file at all, and the Load
+    /// would refuse it (`route::plan::video_feed_supported`).
     pub(crate) fn pipeline_video_codecs(&self) -> Vec<&'static str> {
         PIPELINE_VIDEO
             .into_iter()

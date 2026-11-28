@@ -191,6 +191,14 @@ subtitle answered `Embed` is treated as burned, because the server burns it whil
 (`NormalizeSubtitleEmbed`). A server that states no method is read from its URL: `SubtitleMethod`
 names it, and a `SubtitleStreamIndex` alone is a burn.
 
+Two Settings > Subtitles rows are the exception to "never forces a burn", both off by default:
+Subtitle delivery and PGS subtitle engine offer the formats they burn as `Encode` alone
+(`jf::playback::apply_subtitle_prefs`), which the server answers with its own burn, so a direct
+play with such a track selected becomes a conversion that burns it. Force Direct Play's ask keeps
+its methods: it has no conversion to burn with. PGS subtitle engine's Disable leaves PGS tracks out
+of every automatic pick, the Details page's Audio & Subtitles chooser and the track menu instead,
+and a PGS track chosen before the row changed is asked for as no subtitle.
+
 The sidecar's cues are on the movie timeline on both paths, and so is a conversion's
 `playpos_ns`: the transcoding profile copies timestamps (`-copyts -start_at_zero`), so a conversion
 started at an offset — every seek, track switch and quality change on a converted title — carries

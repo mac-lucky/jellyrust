@@ -11,7 +11,7 @@ fn lang(l: &'static str) -> AudioLangPrefs<'static> {
 }
 
 fn subs_mode(mode: SubtitleMode, language: Option<&'static str>) -> SubtitleLangPrefs<'static> {
-    SubtitleLangPrefs { language, mode, prefer_external: true }
+    SubtitleLangPrefs { language, mode, prefer_external: true, pgs: Default::default() }
 }
 
 fn forced(mut s: crate::metadata::Stream) -> crate::metadata::Stream {

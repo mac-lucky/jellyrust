@@ -5395,6 +5395,19 @@ thread_local! {
     /// and cannot fix from outside.
     static VIDEO_PLANE_FRAME: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
+#[cfg(any(test, feature = "test-support"))]
+thread_local! {
+    /// [`video_plane_refuses`]' refusals on this thread: what a host test grades in place of the
+    /// shipping debug build's panic.
+    static VIDEO_PLANE_REFUSALS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+/// How many times [`video_plane_refuses`] has refused on this thread (host tests only).
+#[cfg(any(test, feature = "test-support"))]
+pub fn video_plane_refusals() -> u32 {
+    VIDEO_PLANE_REFUSALS.with(|n| n.get())
+}
+
 /// The release build's once-per-process log latch — see [`video_plane_refuses`].
 static VIDEO_PLANE_TOLD: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
@@ -5431,6 +5444,8 @@ pub fn video_plane_refuses(what: &str) -> bool {
     if !video_plane_frame() {
         return false;
     }
+    #[cfg(any(test, feature = "test-support"))]
+    VIDEO_PLANE_REFUSALS.with(|n| n.set(n.get() + 1));
     // Under `cargo test` these doors are driven ON PURPOSE — the point of
     // `a_video_plane_screen_replaces_its_host_and_takes_no_snapshot` is to watch each one refuse —
     // so the assertion is the SHIPPING debug build's, not the harness's.

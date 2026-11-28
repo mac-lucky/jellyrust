@@ -1,0 +1,130 @@
+{
+  "settings.playback_look.confirm_exit": {
+    "value": "Confirm before exiting player",
+    "description": "Settings row title on the Playback page (Litefin's Playback tab)."
+  },
+  "settings.playback_look.confirm_exit.detail": {
+    "value": "BACK asks before the player closes.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.playback_look.exit_question": {
+    "value": "Exit playback?",
+    "description": "The player: the question BACK asks under Confirm before exiting player."
+  },
+  "settings.playback_look.exit_question.body": {
+    "value": "Are you sure you want to stop playback and exit?",
+    "description": "The player: the text under the Exit playback question."
+  },
+  "settings.playback_look.exit_action": {
+    "value": "Exit",
+    "description": "The player: the answer of the Exit playback question that closes the player."
+  },
+  "settings.playback_look.pin_offset": {
+    "value": "Pin subtitle offset",
+    "description": "Settings row title on the Playback page (Litefin's Playback tab)."
+  },
+  "settings.playback_look.pin_offset.detail": {
+    "value": "Timing stays up until you close it, not only while the controls show.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.playback_look.force.auto": {
+    "value": "Auto",
+    "description": "One option of a Settings picker, also the row's trailing read-out."
+  },
+  "settings.playback_look.force.enable": {
+    "value": "Enable",
+    "description": "One option of a Settings picker, also the row's trailing read-out."
+  },
+  "settings.playback_look.force.disable": {
+    "value": "Disable",
+    "description": "One option of a Settings picker, also the row's trailing read-out."
+  },
+  "settings.playback_look.force.detail": {
+    "value": "Auto follows the TV. Forcing on what it cannot decode fails to play.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.playback_look.hevc": {
+    "value": "HEVC (H.265) force state",
+    "description": "Settings row title on the Playback page (Litefin's Playback tab)."
+  },
+  "settings.playback_look.hdr": {
+    "value": "HDR force state",
+    "description": "Settings row title on the Playback page (Litefin's Playback tab)."
+  },
+  "settings.playback_look.hdr.detail": {
+    "value": "Auto follows the panel. Disabled, the server converts HDR video to SDR.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.playback_look.dolby_vision": {
+    "value": "Dolby Vision force state",
+    "description": "Settings row title on the Playback page (Litefin's Playback tab)."
+  },
+  "settings.playback_look.dolby_vision.detail": {
+    "value": "Auto follows the TV. Forced on a TV without it, playback fails.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.playback_look.av1": {
+    "value": "AV1 decode force state",
+    "description": "Settings row title on the Playback page (Litefin's Playback tab)."
+  },
+  "settings.playback_look.vp9": {
+    "value": "VP9 decode force state",
+    "description": "Settings row title on the Playback page (Litefin's Playback tab)."
+  },
+  "settings.playback_look.dts": {
+    "value": "DTS passthrough force state",
+    "description": "Settings row title on the Playback page (Litefin's Playback tab)."
+  },
+  "settings.playback_look.truehd": {
+    "value": "TrueHD passthrough force state",
+    "description": "Settings row title on the Playback page (Litefin's Playback tab)."
+  },
+  "settings.playback_look.truehd.detail": {
+    "value": "Auto converts TrueHD to AC-3 on the TV. Disabled, the server converts it.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.playback_look.eac3": {
+    "value": "EAC3 (Dolby Digital Plus) force state",
+    "description": "Settings row title on the Playback page (Litefin's Playback tab)."
+  },
+  "settings.playback_look.subtitle_delivery": {
+    "value": "Subtitle delivery",
+    "description": "Settings row title on the Subtitles page (Litefin's Subtitles tab)."
+  },
+  "settings.playback_look.subtitle_delivery.detail": {
+    "value": "Which subtitles the server burns into the picture.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.playback_look.subtitle_delivery.client": {
+    "value": "Client renders",
+    "description": "One option of a Settings picker, also the row's trailing read-out."
+  },
+  "settings.playback_look.subtitle_delivery.complex": {
+    "value": "Burn complex formats",
+    "description": "One option of a Settings picker, also the row's trailing read-out."
+  },
+  "settings.playback_look.subtitle_delivery.all": {
+    "value": "Always burn in",
+    "description": "One option of a Settings picker, also the row's trailing read-out."
+  },
+  "settings.playback_look.pgs_engine": {
+    "value": "PGS subtitle engine",
+    "description": "Settings row title on the Subtitles page (Litefin's Subtitles tab)."
+  },
+  "settings.playback_look.pgs_engine.detail": {
+    "value": "Who draws picture subtitles. Disable hides PGS tracks.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.playback_look.pgs_engine.client": {
+    "value": "Client rendering",
+    "description": "One option of a Settings picker, also the row's trailing read-out."
+  },
+  "settings.playback_look.pgs_engine.burn": {
+    "value": "Server burn-in",
+    "description": "One option of a Settings picker, also the row's trailing read-out."
+  },
+  "settings.playback_look.pgs_engine.disable": {
+    "value": "Disable and hide",
+    "description": "One option of a Settings picker, also the row's trailing read-out."
+  }
+}

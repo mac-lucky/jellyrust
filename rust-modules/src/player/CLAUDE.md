@@ -113,7 +113,9 @@ something.
   Methods returning a `std::string` use a hidden sret first-arg; read the `char*` at offset 0 (SSO)
   for short replies like `"Ok"`/`"BufferFull"`.
 - **Dolby Vision and Dolby Atmos have their own document: `docs/dolby-vision.md`.** A DV node is
-  emitted only after the boot-time configd probe definitely confirms hardware support. The route
+  emitted only after the boot-time configd probe definitely confirms hardware support, or when
+  Settings > Playback's Dolby Vision force state is Enable (`catalog::capabilities::dv_capability`,
+  the route's one reader; Disable reads as unsupported, Auto is the probe). The route
   freezes that capability + presentation decision, and every Load/reload/recovery consumes the
   stored presentation rather than re-reading the later cache; `dvnonode` is the logged diagnostic
   exception. Atmos routing and ACB forwarding are independent and unchanged. The payload evidence,

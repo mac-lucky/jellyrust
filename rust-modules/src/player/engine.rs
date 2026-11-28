@@ -875,8 +875,9 @@ impl LoadVideo {
     }
 }
 
-/// True when the Load must be refused: an AV1 or VP9 stream on a set whose table lists no such
-/// decoder. Only reachable when a server ignores the profile we sent, so the refusal is a refusal
+/// True when the Load must be refused: an AV1 or VP9 stream on capabilities that list no such
+/// decoder (the attempt's: the device table under the Playback page's force states, so an Enable
+/// passes). Only reachable when a server ignores the profile we sent, so the refusal is a refusal
 /// to declare a codec the set may not have, never a fallback to H.264 for another bitstream.
 pub(crate) fn load_video_refused(lv: LoadVideo, caps: &nj_platform::devcaps::Caps) -> bool {
     match lv {

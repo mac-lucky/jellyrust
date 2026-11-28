@@ -21,6 +21,10 @@
 //! one visit; BACK closes it. Like every menu here the surface only REPORTS the choice
 //! ([`AppMsg::TracksChosen`] to the Detail instance on its argument); the page writes it to the
 //! metadata store (`Detail::select_tracks`), and Play starts on it.
+//!
+//! PGS Subtitle Engine's Disable leaves PGS tracks out of the Subtitles rows and out of the pill's
+//! count, as it does out of the player's track menu; a PGS track chosen before the row changed
+//! plays no subtitle (`route::build_stream`).
 
 use std::borrow::Cow;
 use std::convert::Infallible;
@@ -172,8 +176,9 @@ fn language(s: &Stream) -> String {
     }
 }
 
-/// The rows for `d`'s tracks, Audio then Subtitles, with the tick on `d.tracks`. PURE.
-pub(crate) fn rows(d: &Detail) -> Vec<ChoiceRow> {
+/// The rows for `d`'s tracks, Audio then Subtitles, with the tick on `d.tracks`; a subtitle `pgs`
+/// hides is not listed. PURE.
+pub(crate) fn rows(d: &Detail, pgs: crate::catalog::session::PgsMode) -> Vec<ChoiceRow> {
     let msg = nj_platform::i18n::msg::browse_detail_tracks_automatic;
     let choice = d.tracks;
     let mut out = Vec::with_capacity(d.audio.len() + d.subs.len() + 3);
@@ -238,7 +243,7 @@ pub(crate) fn rows(d: &Detail) -> Vec<ChoiceRow> {
         badges: Vec::new(),
         checked: choice.subtitle == Some(0),
     });
-    for (i, s) in d.subs.iter().enumerate() {
+    for (i, s) in d.subs.iter().enumerate().filter(|(_, s)| !pgs.hides(&s.codec)) {
         let lang = language(s);
         let name = crate::metadata::track_label::track_name(&s.title, "", &lang);
         let codec = crate::metadata::friendly_codec(&s.codec);
@@ -341,7 +346,7 @@ impl TrackChoiceScreen {
     /// Adopt the live item's rows; `true` when they changed.
     fn take(&mut self, meta: crate::metadata::MetadataView<'_>) -> bool {
         let (part, choice, next) = match self.live(meta) {
-            Some(d) => (d.part.clone(), d.tracks, rows(d)),
+            Some(d) => (d.part.clone(), d.tracks, rows(d, crate::catalog::session::peek().ui_prefs.pgs_mode)),
             None => (String::new(), TrackChoice::default(), Vec::new()),
         };
         self.part = part;
@@ -594,6 +599,7 @@ impl<H: AppLike<Memory = PageMemory> + crate::screens::registry::MetadataLike> S
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::catalog::session::PgsMode;
 
     fn audio(id: i64, lang: &str, codec: &str, channels: i64, default: bool) -> Stream {
         Stream { id, index: id - 1, lang: lang.into(), lang_code: lang.to_ascii_lowercase(), codec: codec.into(), channels, default, ..Default::default() }
@@ -618,7 +624,7 @@ mod tests {
     /// subtitle badges say forced and external.
     #[test]
     fn rows_list_every_track_under_automatic_and_off() {
-        let rows = rows(&film());
+        let rows = rows(&film(), PgsMode::Client);
         let picks: Vec<Pick> = rows.iter().map(|r| r.pick).collect();
         assert_eq!(
             picks,
@@ -651,7 +657,7 @@ mod tests {
         let mut d = film();
         d.audio[0].title = "Dolby TrueHD 7.1".into();
         d.audio[0].layout = "7.1".into();
-        let detail = rows(&d)[1].detail.clone().unwrap_or_default();
+        let detail = rows(&d, PgsMode::Client)[1].detail.clone().unwrap_or_default();
         assert_eq!(detail.matches("TrueHD").count(), 1, "{detail}");
     }
 
@@ -665,7 +671,7 @@ mod tests {
         assert_eq!(c, TrackChoice { audio: Some(3), subtitle: Some(0) });
         assert_eq!(Pick::AudioAuto.apply(c), TrackChoice { audio: None, subtitle: Some(0) });
         d.tracks = c;
-        let ticked: Vec<Pick> = rows(&d).iter().filter(|r| r.checked).map(|r| r.pick).collect();
+        let ticked: Vec<Pick> = rows(&d, PgsMode::Client).iter().filter(|r| r.checked).map(|r| r.pick).collect();
         assert_eq!(ticked, vec![Pick::Audio(3), Pick::SubtitleOff]);
     }
 
@@ -673,14 +679,30 @@ mod tests {
     /// with one audio track and no subtitles.
     #[test]
     fn the_pill_is_offered_only_when_there_is_a_choice() {
-        assert!(film().has_track_choice());
+        assert!(film().has_track_choice(PgsMode::Client));
         let mut one = film();
         one.audio.truncate(1);
         one.subs.clear();
-        assert!(!one.has_track_choice());
+        assert!(!one.has_track_choice(PgsMode::Client));
         let mut show = film();
         show.part.clear();
-        assert!(!show.has_track_choice());
+        assert!(!show.has_track_choice(PgsMode::Client));
+    }
+
+    /// PGS Subtitle Engine's Disable leaves PGS tracks out of the Subtitles rows, and a file whose
+    /// only subtitle is PGS (with one audio track) has no choice to offer.
+    #[test]
+    fn the_pgs_engine_disable_leaves_pgs_tracks_out_of_the_chooser() {
+        let mut d = film();
+        d.subs[1].codec = "PGSSUB".into();
+        let subs = |pgs| rows(&d, pgs).iter().map(|r| r.pick).filter(|p| matches!(p, Pick::Subtitle(_))).collect::<Vec<_>>();
+        assert_eq!(subs(PgsMode::Client), [Pick::Subtitle(5), Pick::Subtitle(6), Pick::Subtitle(7)]);
+        assert_eq!(subs(PgsMode::Burn), [Pick::Subtitle(5), Pick::Subtitle(6), Pick::Subtitle(7)]);
+        assert_eq!(subs(PgsMode::Disable), [Pick::Subtitle(5), Pick::Subtitle(7)]);
+        d.audio.truncate(1);
+        d.subs = vec![Stream { codec: "pgs".into(), ..sub(5, "English", false, false) }];
+        assert!(d.has_track_choice(PgsMode::Client) && d.has_track_choice(PgsMode::Burn));
+        assert!(!d.has_track_choice(PgsMode::Disable), "PGS was the only subtitle");
     }
 
     /// Every app string in the panel fits in every shipped language.
@@ -692,7 +714,7 @@ mod tests {
             let _guard = language_on_this_thread_for_test(language);
             let mut form = FormTable::<Pick, Pick, Infallible>::new(crate::ui::table_screen::BAND_BASE);
             form.table.compact = false;
-            form.set(form_for(&rows(&film())), None);
+            form.set(form_for(&rows(&film(), PgsMode::Client)), None);
             out.extend(form.table.app_fit_failures(crate::ui::table::MENU_MAX_W, language.tag()));
             out.extend(form.table.app_fit_failures_hugged(language.tag()));
         }
@@ -768,7 +790,7 @@ mod tests {
             );
             let d = film();
             p.part = d.part.clone();
-            p.rows = rows(&d);
+            p.rows = rows(&d, PgsMode::Client);
             p.rebuild(None);
             p
         }

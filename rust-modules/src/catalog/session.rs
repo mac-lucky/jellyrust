@@ -5867,6 +5867,8 @@ pub(crate) use ui_prefs::{AssBottomOffset, AssFontScale, AssLetterSpacing, AssLi
 pub(crate) use ui_prefs::{OsdButtonShape, OsdButtonStyle, OsdFocusBorder, OsdGradientOpacity, OsdLayout, OsdProgressColor, OsdSeekInk,
     OsdThumbColor, OsdTrackMenuOpacity, OsdUnfocusedStyle, SubtitleBorderOpacity, SubtitleBorderWidth, SubtitleEdge,
     SubtitleShadowColor, SubtitleWeight, UpNextScale, UpNextStyle};
+// playback-look slice
+pub(crate) use ui_prefs::{ForceState, PgsMode, SubtitleBurnIn, TrueHdForce};
 
 #[cfg(test)]
 mod direct_play_mode_tests {

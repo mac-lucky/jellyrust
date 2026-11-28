@@ -616,13 +616,14 @@ impl Dovi {
     pub(crate) fn presentation_now(&self, codec: &str) -> DvPresentation {
         self.presentation_for_codec(
             !dv_withheld(),
-            nj_platform::devcaps::dv::capability(),
+            crate::catalog::capabilities::dv_capability(),
             codec,
         )
     }
 
+    /// The platform answer is read under Settings > Playback's Dolby Vision force state.
     pub(crate) fn decision_now(&self, codec: &str) -> DvDecision {
-        let capability = nj_platform::devcaps::dv::capability();
+        let capability = crate::catalog::capabilities::dv_capability();
         DvDecision {
             capability,
             presentation: self.presentation_for_codec(!dv_withheld(), capability, codec),
@@ -1873,9 +1874,10 @@ impl Detail {
 
     /// **Is there a track choice to make before Play?** — a file of its own ([`Self::has_own_file`],
     /// so never a show container, whose lists are borrowed from an episode), and more than one
-    /// audio track or any subtitle. The rule behind the Detail hero's *Audio & Subtitles* pill.
-    pub(crate) fn has_track_choice(&self) -> bool {
-        self.has_own_file() && (self.audio.len() > 1 || !self.subs.is_empty())
+    /// audio track or any subtitle `pgs` (PGS Subtitle Engine) does not hide. The rule behind the
+    /// Detail hero's *Audio & Subtitles* pill.
+    pub(crate) fn has_track_choice(&self, pgs: crate::catalog::session::PgsMode) -> bool {
+        self.has_own_file() && (self.audio.len() > 1 || self.subs.iter().any(|s| !pgs.hides(&s.codec)))
     }
 
     /// The extras row whose rating key is `rk`, if this detail carries it.

@@ -242,6 +242,9 @@ pub(crate) struct PlayerOverlayScreen {
     /// transport), so it must ask for no dim either. Resolved in `prepare`, which runs before the
     /// page pass the container paints dims in; `draw` is too late for that.
     suppressed: bool,
+    /// playback-look slice: when the Timing capsule last saw a key (0 before its first tick,
+    /// `u32::MAX` once it closed itself), for Pin Subtitle Offset switched off.
+    capsule_key_at: u32,
 }
 
 /// **"Your languages"**, in preference order, for the Subtitles menu's grouping
@@ -311,6 +314,7 @@ impl PlayerOverlayScreen {
             repeat: RepeatGate::IDLE,
             corners: meta.playing().and_then(|p| p.blur),
             suppressed: false,
+            capsule_key_at: 0,
         }
     }
 
@@ -477,6 +481,21 @@ impl PlayerOverlayScreen {
 
     fn dismiss<H: AppLike>(&self, fx: &mut Effects<'_, H>) {
         fx.push(Fx::Nav(NavOp::Dismiss(self.entry)));
+    }
+
+    /// Pin Subtitle Offset, switched off (Settings > Playback): the Timing capsule closes once it
+    /// has seen no key for the transport's linger, as Litefin's offset menu leaves with its OSD.
+    fn close_unpinned_capsule<H: AppLike>(&mut self, now: u32, fx: &mut Effects<'_, H>) {
+        if !matches!(self.panel, Panel::Timing(_)) || self.capsule_key_at == u32::MAX
+            || !crate::catalog::session::peek().ui_prefs.subtitle_offset_unpinned {
+            return;
+        }
+        if self.capsule_key_at == 0 {
+            self.capsule_key_at = now.max(1);
+        } else if now.wrapping_sub(self.capsule_key_at) >= HUD_LINGER_MS {
+            self.capsule_key_at = u32::MAX;
+            self.dismiss(fx);
+        }
     }
 
     /// A direction moved this panel's cursor: the transport stays up for a MENU's read time, not
@@ -658,6 +677,9 @@ impl PlayerOverlayScreen {
         // paces a held direction with — one admission rule, reused rather than a second copy of
         // it living in `appkit::timing_capsule`.
         if let Panel::Timing(cap) = &mut self.panel {
+            if self.capsule_key_at != u32::MAX {
+                self.capsule_key_at = now.max(1);
+            }
             match edge {
                 Edge::Down => self.repeat.rearm(now),
                 Edge::Repeat if !self.repeat.ready_every(now, PANEL_REPEAT_MS) => {
@@ -843,6 +865,7 @@ impl<H: crate::screens::registry::PlayerLike + crate::screens::registry::Metadat
                 if self.kind.extends_hud() {
                     Self::ask(fx, PlayerReq::ExtendHud(HUD_LINGER_MS));
                 }
+                self.close_unpinned_capsule(tick.ms, fx);
                 Handled::Yes
             }
             _ => Handled::No,

@@ -318,7 +318,8 @@ fn every_playback_field_pushes_its_picker() {
     let _g = nj_base::testlock::serial();
     let _sess = scratch_session("nav-structure-playback");
     let items = super::super::preferences::nav_items_for_test(super::super::preferences::Kind::Player, None);
-    assert_eq!(items.len(), 7 + 11, "the seven local rows and the player-settings slice's eleven pickers: {items:?}");
+    assert_eq!(items.len(), 7 + 11 + 8,
+        "the seven local rows, the player-settings slice's eleven pickers and the playback-look slice's eight: {items:?}");
     assert_every_nav_item_pushes_exactly_its_dest("playback", &items, &|| surface_opened(SettingsPage::Category(SettingsCategory::Player)));
 }
 
@@ -329,8 +330,8 @@ fn every_subtitles_field_pushes_its_picker() {
     let _signed_in = crate::jf::preferences::LiveSignInForTest::new("http://10.0.0.2:8096", "nav-structure-subtitles");
     let (request, snapshot) = PreferenceRequest::fixture_for_test("http://10.0.0.2:8096", "nav-structure-subtitles", AudioPreferences::default());
     let items = super::super::preferences::nav_items_for_test(super::super::preferences::Kind::Subtitles, Some(&AudioPreferences::default()));
-    assert_eq!(items.len(), 5 + 12 + 5,
-        "the five local and account pickers, the subtitles-osd slice's twelve and the osd-look slice's five: {items:?}");
+    assert_eq!(items.len(), 5 + 12 + 5 + 2, "the five local and account pickers, the subtitles-osd slice's twelve, the \
+        osd-look slice's five and the playback-look slice's two: {items:?}");
     assert_every_nav_item_pushes_exactly_its_dest("subtitles", &items, &|| {
         let (mut d, mut rig, id) = surface_opened(SettingsPage::Category(SettingsCategory::Subtitles));
         frame(&mut d, &mut rig, 32, vec![]);

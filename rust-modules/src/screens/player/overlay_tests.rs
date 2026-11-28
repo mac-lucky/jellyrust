@@ -873,6 +873,30 @@ fn timing_ok_and_back_close_and_keep_the_offset() {
     }
 }
 
+/// playback-look slice: Pin Subtitle Offset. Pinned (the default) the capsule stays up however
+/// long nothing is pressed; unpinned it closes once it has seen no key for the transport's linger,
+/// a key restarting the wait, and it asks to close only once.
+#[test]
+fn an_unpinned_capsule_closes_after_the_linger_and_a_pinned_one_stays() {
+    let _g = nj_base::testlock::serial();
+    let _session = crate::catalog::session::TempSession::new("pin-offset");
+    crate::player::sidecar::reset();
+    let ps = crate::route::PlaybackSession::IDLE;
+    let tick = |page: &mut PlayerOverlayScreen, ms: u32| deliver(page, ScreenEvent::Tick(Tick { ms, dt_us: 16_000 })).2;
+    let linger = super::input::HUD_LINGER_MS;
+    let mut page = PlayerOverlayScreen::new(&ps, crate::stores::metadata::MetadataStore::default().view(), ENTRY, OverlayKind::Timing);
+    assert!(!tick(&mut page, 10) && !tick(&mut page, 10 + 10 * linger), "pinned: nothing closes it but a press");
+    assert!(crate::catalog::session::ui_prefs::save(|p| p.subtitle_offset_unpinned = true));
+    let mut page = PlayerOverlayScreen::new(&ps, crate::stores::metadata::MetadataStore::default().view(), ENTRY, OverlayKind::Timing);
+    assert!(!tick(&mut page, 500), "the wait starts with the first frame");
+    let (_, _, dismissed) = press(&mut page, crate::ui::consts::SDLK_RIGHT, 0, Edge::Down);
+    assert!(!dismissed);
+    assert!(!tick(&mut page, 1_000 + linger - 1), "a key at 1000 ms restarts the wait");
+    assert!(tick(&mut page, 1_000 + linger), "and a linger without one closes it");
+    assert!(!tick(&mut page, 1_000 + 2 * linger), "once");
+    crate::player::set_subtitle_offset(0);
+}
+
 /// PLAY/PAUSE still reach the player while the capsule is up — the same transport exception the
 /// three reading panels get (`a_transport_key_is_forwarded_by_a_modal_panel_and_leaves_it_up`),
 /// checked before the Timing branch in `key()` so the capsule never swallows it.

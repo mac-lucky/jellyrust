@@ -48,18 +48,35 @@ Litefin's Playback tab, in its order, as `UiPrefs` fields on this television
 
 | Row | Options (default first unless marked) | What it changes |
 |---|---|---|
+| Confirm before exiting player | Off, On | on, BACK and STOP on the player ask "Exit playback?" first, Cancel focused, and BACK on the question cancels it (`screens/player/mod.rs` `exit_prompt`) |
 | Accelerate seek speed | On, Off | a held Left/Right ramps 10x to 140x, or stays at 10x (`appkit/player_hud.rs` `scrub_speed`) |
 | Skip back length | 5, 10, 15, 20, 30, 60 s; the Skip forward length until either is moved | one Left press (`scrub_step_ns`); moving the forward length first pins the old value as the back one, so an install with one saved Skip interval reads it for both |
 | Resume rewind | None, 5, 10, 15, 20, 30 s | a resume starts that much earlier, never before 0 (`metadata::resume_ns`); the resume point the details page reads (`resume_point_ns`) and the 5 s after an OS suspend stay |
 | Mark as watched threshold | Server setting, 80% (default), 85, 90, 95, 100% | a stop at or past the share also marks the item played, once the playback showed a picture (`route::scrobble_stop`), so a resume that never started keeps its point; Server setting leaves it to `MaxResumePct` as every build before did |
 | Up Next trigger point | Credits else time, Time-based only, Last 20 s, Last 30 s | what puts the Up Next card up (`appkit/player_hud.rs` `row_slot`); the time-based tail is the last 30 s, and before it final credits are an ordinary Skip Credits, which still finishes the item; under After credits or Off, and with no next episode, it changes nothing |
 | Thumbnail preview | On, Off | the seek tooltip's trickplay still, and its tile requests |
+| Pin subtitle offset | On, Off | off, the Timing capsule closes once it has seen no key for the transport's linger (`screens/player/overlay.rs` `close_unpinned_capsule`); on, it stays until OK or BACK |
 | Maximum audio channels | Auto, 7.1, 5.1, 2.0, 1.0 | the request's `MaxAudioChannels` under the probed count, and a channel bound on every direct-play codec except under Force Direct Play (`jf/playback.rs` `apply_audio_prefs`) |
 | Transcoding max audio channels | Match maximum, 7.1, 5.1, 2.0, 1.0 | the transcoding profiles' `MaxAudioChannels` |
 | Disable VBR audio encoding | Off, On | `EnableAudioVbrEncoding: false` on every transcoding profile, which the server copies into the TranscodingUrl (`apply_audio_prefs`) |
 | Intro, Credits segment | Show skip button (default), Disabled, Auto-skip | whether the segment offers its Skip button, or skips itself on its first offer; Credits disabled keeps the Up Next card |
 | Recap, Preview segment | Disabled (default), Show skip button, Auto-skip | the same for Jellyfin's Recap and Preview MediaSegments, which no build before offered |
+| HEVC (H.265), AV1 decode, VP9 decode, DTS passthrough force state | Auto, Enable, Disable | the attempt's capabilities (`catalog::capabilities::with_forces`), so the local direct-play gates, the Load and the DeviceProfile agree: Enable claims a decoder the device table does not list (DTS as 7.1), Disable withdraws one it lists, except that Force Direct Play, which takes the file as it is, still offers HEVC; a forced codec the TV cannot decode fails to play |
+| HDR force state | Auto, Enable, Disable | the DeviceProfile's dynamic ranges (`forced_hdr`): Disable offers SDR alone, so the server tone-maps |
+| Dolby Vision force state | Auto, Enable, Disable | the Dolby Vision answer the route declares from and the DeviceProfile reads (`dv_capability`): Enable declares Dolby Vision to a panel the probe did not confirm, Disable plays a file's base layer (`docs/dolby-vision.md`) |
+| TrueHD passthrough force state | Auto, Disable | Disable stops the conversion to AC-3 on the TV, so the server converts TrueHD; Litefin's Enable is absent: the Load cannot name TrueHD |
 | Transcode audio codec | Auto, Prefer AC3, Prefer AAC, Only E-AC3, Only AC3, Only AAC | the transcoding profiles' `AudioCodec`; a codec the TV cannot take falls back to Auto. Litefin's Only MP3 is absent: the Load cannot declare MP3 |
+| EAC3 (Dolby Digital Plus) force state | Auto, Enable, Disable | as the video force states, for E-AC3 |
+
+A force state applies from the next playback; Opus stays withheld whatever they say (`docs/opus.md`).
+
+Subtitles lists Litefin's Subtitle delivery (Client renders, Burn complex formats, Always burn in)
+and PGS subtitle engine (Client rendering, Server burn-in, Disable and hide) among its rows: a
+burned format is offered to the server as `Encode` alone (`jf/playback.rs` `apply_subtitle_prefs`),
+and Disable and hide leaves PGS tracks out of every pick, the Details page's Audio & Subtitles
+chooser and the track menu (a PGS track chosen there before the row changed plays no subtitle). A track switched on
+during a direct play is still drawn by the client until the playback's next negotiation, and
+Force Direct Play, which has no conversion to burn with, draws every track itself.
 
 Controls lists Focus first item in Library (On, Off): off, a library opened fresh seats on its
 tabs instead of its first title (`screens/library/mod.rs` `focus_first_item`).

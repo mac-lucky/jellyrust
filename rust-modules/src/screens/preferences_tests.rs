@@ -399,5 +399,6 @@ fn the_subtitles_page_lists_dodging_and_weight_under_the_position() {
     assert_eq!(shown, [RowId::Field(PickerKind::SubtitleSize), RowId::Field(PickerKind::Ui("subtitle_custom_size")),
         RowId::Field(PickerKind::SubtitlePosition), RowId::Field(PickerKind::Ui("subtitle_custom_position")),
         RowId::UiToggle("subtitle_osd_dodging"), RowId::Field(PickerKind::Ui("subtitle_weight")),
-        RowId::UiToggle("prefer_external_subtitles")]);
+        // playback-look slice: Subtitle delivery leads the rows after them, as in Litefin's tab
+        RowId::Field(PickerKind::Ui("subtitle_delivery"))]);
 }

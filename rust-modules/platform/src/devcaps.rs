@@ -267,9 +267,10 @@ impl Caps {
                 && self.native_audio_limits.get("opus") != Some(&0))
     }
 
-    /// The Forced-mode DTS rule, one predicate so the owner can flip it: the table has a DTS
-    /// row with a stated channel count (an absent decoder would hang the Load like #584 instead
-    /// of refusing). The channel ceiling itself is not applied.
+    /// The Forced-mode DTS rule, one predicate so the owner can flip it: these caps have a DTS
+    /// row with a stated channel count, the table's or the 7.1 one the app's DTS Enable force
+    /// state states (an absent decoder would hang the Load like #584 instead of refusing). The
+    /// channel ceiling itself is not applied.
     pub fn forced_admits_dts(&self) -> bool {
         self.audio_channels.contains_key("dts")
     }
