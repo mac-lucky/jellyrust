@@ -459,3 +459,36 @@ fn a_play_request_clears_a_stale_finished_flag() {
     assert!(!play_pending());
     reset_session(&mut ps);
 }
+
+/// connection-features slice: **a stop to a server Wake-on-LAN is waking never holds the frame
+/// thread's join.** The frame thread joins the stop's worker (`drain_scrobble`), so a report that
+/// gets no answer there gives up at once rather than waiting out the wake (`jf::wol`), which goes
+/// on for the workers nobody joins.
+#[test]
+#[cfg(feature = "devtriggers")]
+fn a_stop_to_a_waking_server_never_holds_the_frames_join() {
+    let mut ps = crate::route::PlaybackSession::IDLE;
+    let _g = fresh_registry(&mut ps);
+    drain_scrobble();
+    reset_session(&mut ps);
+    reset_player_control_for_test(&ps);
+    // a Jellyfin server at an address nothing answers
+    let port = i32::from(std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port());
+    let sid = crate::catalog::register_for_test(&format!("jf-asleep-{port}"), "127.0.0.1", port, "jf-token", "jf-asleep-client");
+    let origin = crate::catalog::client_for(sid).expect("registered").origin().clone();
+    crate::jf::seat::register_with(&origin, crate::jf::seat::Seat { user_id: "user-asleep".into(), ..Default::default() });
+    let _packets = crate::jf::wol::record_packets_for_test(|_| true);
+    crate::jf::wol::hold_waking(std::time::Instant::now(), std::time::Duration::from_secs(20));
+    apply_plan(&mut ps, Plan { sid, sess: "logical".into(), ..Default::default() }, &jf_rk());
+    install_active_encoder("");
+    let started = std::time::Instant::now();
+    scrobble_stop(&mut ps, Some((jf_rk(), 1_000, 60_000)), None, true);
+    drain_scrobble();
+    assert!(started.elapsed() < crate::jf::wol::RETRY, "the join waited {:?}", started.elapsed());
+    assert!(crate::jf::wol::waking(), "the wake goes on");
+    crate::catalog::reset_servers_for_test();
+    crate::jf::seat::reset_for_test();
+    reset_session(&mut ps);
+    install_active_encoder("");
+    reset_player_control_for_test(&ps);
+}

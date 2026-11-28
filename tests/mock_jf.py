@@ -196,6 +196,10 @@ STUDIO_RK, PLAYLIST_RK = 90_000, 95_000
 # `--home-rows`: a playlist named the way Litefin's Trending Auto looks for ("Trending Movies"),
 # for the collection rows' shots; off by default so no other page lists a playlist.
 HOME_ROWS = False
+# connection-features slice: `--expect-header NAME` (repeatable) names the reverse proxy headers the
+# app was given; every request then logs which of them it carried, by name only (values may be
+# secrets), so a run can show they reached every kind of request.
+EXPECT_HEADERS = []
 JF_TYPE = {"movie": "Movie", "show": "Series", "season": "Season", "episode": "Episode"}
 STREAM_TYPE = {1: "Video", 2: "Audio", 3: "Subtitle"}
 # Jellyfin image type -> CatalogLibrary.images slot; Thumb (a landscape card) is the backdrop.
@@ -741,9 +745,21 @@ class DemoJf:
         return None
 
 
+def header_report(method, path, headers, expected):
+    """The line `--expect-header` logs for one request: the expected names it carried and lacked,
+    never a value."""
+    have = [n for n in expected if headers.get(n)]
+    lack = [n for n in expected if not headers.get(n)]
+    return f"mock_jf: proxy headers {method} {path} carried={','.join(have) or '-'} missing={','.join(lack) or '-'}"
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         print(f"mock_jf: {fmt % args}", flush=True)
+
+    def _note_headers(self, method):
+        if EXPECT_HEADERS:
+            print(header_report(method, urlparse(self.path).path, self.headers, EXPECT_HEADERS), flush=True)
 
     def _send(self, status: int, body: bytes, ctype="application/json"):
         self.send_response(status)
@@ -779,6 +795,7 @@ class Handler(BaseHTTPRequestHandler):
         return True
 
     def do_GET(self):
+        self._note_headers("GET")
         path = urlparse(self.path).path.rstrip("/") or "/"
         if self._demo("GET", path):
             return
@@ -829,6 +846,7 @@ class Handler(BaseHTTPRequestHandler):
         self._send(404, b"{}")
 
     def do_POST(self):
+        self._note_headers("POST")
         length = int(self.headers.get("Content-Length", "0") or 0)
         body = self.rfile.read(length) if length else b""
         path = urlparse(self.path).path.rstrip("/") or "/"
@@ -871,6 +889,7 @@ class Handler(BaseHTTPRequestHandler):
         self._send(404, b"{}")
 
     def do_DELETE(self):
+        self._note_headers("DELETE")
         self._send(204, b"")
 
 
@@ -920,7 +939,10 @@ def main():
                    help="with --demo: add a playlist named 'Trending Movies' (the Home collection rows)")
     p.add_argument("--chapter-segments", action="store_true",
                    help="with --demo: Caminandes S1E2 has no MediaSegments, its intro and credits named by chapter")
+    p.add_argument("--expect-header", action="append", default=[], metavar="NAME",
+                   help="log, per request, whether it carried this reverse proxy header (by name; values never)")
     args = p.parse_args()
+    EXPECT_HEADERS.extend(args.expect_header)
     global ADMIN
     ADMIN = not args.no_admin
     CONFIG.update(json.loads(args.config))

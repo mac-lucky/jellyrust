@@ -4,7 +4,7 @@
     "description": "Settings category name in the left category list and the title of its page."
   },
   "settings.category.display.detail": {
-    "value": "Language and how the clock shows the time.",
+    "value": "Language, the clock and Wake-on-LAN.",
     "description": "Settings category description, shown under the category's title; at most two lines."
   },
   "settings.category.layout": {

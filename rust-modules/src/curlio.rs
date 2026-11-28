@@ -208,6 +208,7 @@ const CURLOPT_PROTOCOLS: c_int = 181;
 /// `host:port:address` DNS pre-population — the media plane's half of the offline fix. The option
 /// id and its non-fatal polarity are documented on `net::CURLOPT_RESOLVE` / `net::resolve`.
 const CURLOPT_RESOLVE: c_int = 10203;
+const CURLOPT_HTTPHEADER: c_int = 10023;
 const CURLOPT_REDIR_PROTOCOLS: c_int = 182;
 const CURLPROTO_HTTP: c_long = 1 << 0;
 const CURLPROTO_HTTPS: c_long = 1 << 1;
@@ -581,6 +582,10 @@ pub(crate) struct CurlSource {
     /// `stop`'s catastrophic path (freeing it under a handle libcurl may still reference would be
     /// a use-after-free, which is the one thing that path exists to avoid).
     resolve: *mut nj_net::net::curl_slist,
+    /// connection-features slice: the server's reverse proxy headers
+    /// (`nj_net::net::proxy_headers`) as the CURRENT easy handle's `CURLOPT_HTTPHEADER` list, or
+    /// null when it has none. Owned exactly as `resolve` is, and freed beside it.
+    headers: *mut nj_net::net::curl_slist,
     xfer: Box<Xfer>,
     abort: Arc<Abort>,
     /// Byte offset of the next byte [`CurlSource::read`] will deliver.
@@ -746,6 +751,7 @@ impl CurlSource {
             key_pin: None,
             resolve_entry,
             resolve: std::ptr::null_mut(),
+            headers: std::ptr::null_mut(),
             xfer: Box::new(Xfer::new()),
             abort: Arc::clone(&abort),
             off: 0,
@@ -985,6 +991,26 @@ impl CurlSource {
                     return Err(OpenErr::Local);
                 }
             }
+            // connection-features slice: the server's reverse proxy headers, one list owned by this
+            // easy handle like the resolve list. A URL without any sets nothing.
+            self.headers = std::ptr::null_mut();
+            for line in nj_net::net::proxy_headers::lines_for_url(self.url.to_str().unwrap_or_default()) {
+                let Ok(line) = CString::new(line) else { continue };
+                let next = nj_net::net::curl_slist_append(self.headers, line.as_ptr());
+                if next.is_null() {
+                    nj_net::net::curl_easy_cleanup(easy);
+                    self.easy = std::ptr::null_mut();
+                    self.free_resolve_list();
+                    return Err(OpenErr::Local);
+                }
+                self.headers = next;
+            }
+            if !self.headers.is_null() {
+                require_setopt!(
+                    nj_net::net::curl_easy_setopt_ptr(easy, CURLOPT_HTTPHEADER, self.headers as *const c_void),
+                    "CURLOPT_HTTPHEADER"
+                );
+            }
             // TLS verification ON, both halves, by default — the certificate is issued for the
             // `plex.direct` NAME, which is the entire reason an Origin is parsed from a URL and
             // never rebuilt from an address (`net/origin.rs`). Turning either of these off would
@@ -1030,8 +1056,10 @@ impl CurlSource {
             // We are on a worker thread; curl must not install signal handlers. This is also what
             // makes DNS uncancellable on a synchronous resolver — see the module doc.
             nj_net::net::curl_easy_setopt_long(easy, CURLOPT_NOSIGNAL, 1);
+            // Not while proxy headers ride the request: libcurl would replay them to the host a
+            // redirect names, so a redirect then answers as itself and the open fails.
             require_setopt!(
-                nj_net::net::curl_easy_setopt_long(easy, CURLOPT_FOLLOWLOCATION, 1),
+                nj_net::net::curl_easy_setopt_long(easy, CURLOPT_FOLLOWLOCATION, c_long::from(self.headers.is_null())),
                 "CURLOPT_FOLLOWLOCATION"
             );
             require_setopt!(
@@ -1309,6 +1337,11 @@ impl CurlSource {
             unsafe { nj_net::net::curl_slist_free_all(self.resolve) };
             self.resolve = std::ptr::null_mut();
         }
+        // connection-features slice: the proxy header list has the same owner and the same rule
+        if !self.headers.is_null() {
+            unsafe { nj_net::net::curl_slist_free_all(self.headers) };
+            self.headers = std::ptr::null_mut();
+        }
     }
 
     /// Detach and free the current easy handle. Idempotent.
@@ -1332,6 +1365,7 @@ impl CurlSource {
                     self.multi = std::ptr::null_mut();
                     self.easy = std::ptr::null_mut();
                     self.resolve = std::ptr::null_mut();
+                    self.headers = std::ptr::null_mut();
                     self.range = None;
                     return;
                 }
@@ -2169,6 +2203,67 @@ mod tests {
             drop(src);
         });
         nj_net::net::resolve::clear();
+    }
+
+    /// connection-features slice: a loopback server that answers every request with `reply` and
+    /// hands each request head back.
+    fn head_server(reply: &'static [u8]) -> (u16, std::sync::mpsc::Receiver<String>) {
+        use std::io::Read;
+        let srv = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+        let port = srv.local_addr().unwrap().port();
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            for s in srv.incoming().flatten() {
+                let tx = tx.clone();
+                std::thread::spawn(move || {
+                    let _ = s.set_read_timeout(Some(std::time::Duration::from_secs(3)));
+                    let mut w = s.try_clone().unwrap();
+                    let mut buf = Vec::new();
+                    let mut tmp = [0u8; 1024];
+                    loop {
+                        while let Some(i) = buf.windows(4).position(|x| x == b"\r\n\r\n") {
+                            let head: Vec<u8> = buf.drain(..i + 4).collect();
+                            if tx.send(String::from_utf8_lossy(&head).into_owned()).is_err() { return; }
+                            if w.write_all(reply).is_err() { return; }
+                        }
+                        match (&s).read(&mut tmp) { Ok(0) | Err(_) => return, Ok(n) => buf.extend_from_slice(&tmp[..n]) }
+                    }
+                });
+            }
+        });
+        (port, rx)
+    }
+
+    /// connection-features slice: a server's reverse proxy headers ride the media plane's open and
+    /// its seek (a fresh easy handle), and a redirect is not followed while they do, so they
+    /// never reach the origin it names.
+    #[test]
+    fn proxy_headers_ride_every_media_request_and_never_a_redirect() {
+        let Some(_g) = curl_gate() else { return };
+        let (port, heads) = head_server(b"HTTP/1.1 200 OK\r\nContent-Length: 8\r\n\r\nABCDEFGH");
+        let set = |port: u16| nj_net::net::proxy_headers::replace(&[(crate::catalog::Origin::http("127.0.0.1", port as i32),
+            vec![("CF-Access-Client-Id".into(), "media-id-1".into())])]);
+        set(port);
+        let mut src = CurlSource::open(&format!("http://127.0.0.1:{port}/f.mkv"), 0).expect("open");
+        let open = heads.recv_timeout(std::time::Duration::from_secs(3)).unwrap();
+        assert!(open.contains("CF-Access-Client-Id: media-id-1\r\n"), "{open}");
+        let _ = src.seek(4);
+        let seek = heads.recv_timeout(std::time::Duration::from_secs(3)).unwrap();
+        assert!(seek.contains("CF-Access-Client-Id: media-id-1\r\n") && seek.contains("Range: bytes=4-"), "{seek}");
+        drop(src);
+        let (elsewhere, other_heads) = head_server(b"HTTP/1.1 200 OK\r\nContent-Length: 8\r\n\r\nABCDEFGH");
+        let redirect: &'static [u8] = Box::leak(format!(
+            "HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:{elsewhere}/f.mkv\r\nContent-Length: 0\r\n\r\n").into_bytes().into_boxed_slice());
+        let (moved, moved_heads) = head_server(redirect);
+        set(moved);
+        assert!(CurlSource::open(&format!("http://127.0.0.1:{moved}/f.mkv"), 0).is_err(), "a redirect answers as itself");
+        assert!(moved_heads.recv_timeout(std::time::Duration::from_secs(3)).unwrap().contains("CF-Access-Client-Id"));
+        assert!(other_heads.recv_timeout(std::time::Duration::from_millis(300)).is_err(), "the redirect's origin is never asked");
+        nj_net::net::proxy_headers::clear();
+        // without headers the same redirect is followed, as before
+        let mut src = CurlSource::open(&format!("http://127.0.0.1:{moved}/f.mkv"), 0).expect("followed");
+        assert_eq!(read_all(&mut src), BODY);
+        assert!(!other_heads.recv_timeout(std::time::Duration::from_secs(3)).unwrap().contains("CF-Access"));
     }
 
     fn with_server(mode: RangeMode, body: impl FnOnce(u16, &AtomicUsize, &AtomicUsize)) {

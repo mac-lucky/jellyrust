@@ -449,6 +449,55 @@ pub(crate) fn arm_home_collections() {
     nj_base::eventlog::log(&format!("homecollections: {_count} landed={_landed}"));
 }
 
+// ---- connection-features slice
+/// `/tmp/nativejelly-wolmac=<mac>` - set Settings > Display's Server MAC Address through the real
+/// write, as `uiprefs` does for the switches (`uiprefs=wol_on_startup=1`). An address that does not
+/// parse is logged and skipped.
+pub(crate) fn arm_wol_mac() {
+    let Some(v) = nj_base::devtrig::read("wolmac") else { return };
+    let Some(mac) = crate::jf::wol::Mac::parse(&v) else {
+        #[cfg(feature = "devtriggers")]
+        nj_base::eventlog::log("BADTRIGGER wolmac is not a MAC address; skipped");
+        return;
+    };
+    let _landed = crate::catalog::session::ui_prefs::save(|p| p.wol_mac = mac.to_string());
+    #[cfg(feature = "devtriggers")]
+    nj_base::eventlog::log(&format!("wolmac: landed={_landed}"));
+}
+
+/// `/tmp/nativejelly-wolwaking=<seconds>` - open the wake window for that long without sending a
+/// packet, so a shot can show the sign-in and Home loading states while a server wakes (point
+/// `pms-origin` at a port nothing answers to keep Home loading). Absent in shipping builds.
+pub(crate) fn arm_wol_waking() {
+    #[cfg(feature = "devtriggers")]
+    if let Some(s) = nj_base::devtrig::read("wolwaking").and_then(|v| v.trim().parse::<u64>().ok()) {
+        crate::jf::wol::hold_waking(std::time::Instant::now(), std::time::Duration::from_secs(s));
+        nj_base::eventlog::log(&format!("wolwaking: the loading states say the server is waking for {s} s"));
+    }
+}
+
+/// `/tmp/nativejelly-proxyheaders=<name>:<value>[|<name>:<value>...]` - the injected server's
+/// reverse proxy headers for this run, in the memory-only roster `jfaccount` made (nothing is
+/// written), so a shot can show Settings > Account > Reverse Proxy Headers and the mock can see
+/// them arrive. A `!` before a name keeps that header switched off. Absent in shipping builds.
+pub(crate) fn arm_proxy_headers(origin: &crate::catalog::Origin) {
+    #[cfg(feature = "devtriggers")]
+    if let Some(v) = nj_base::devtrig::read("proxyheaders") {
+        let headers: Vec<crate::jf::store::ProxyHeader> = v.trim().split('|').filter_map(|pair| {
+            let (name, value) = pair.split_once(':')?;
+            let (enabled, name) = match name.trim().strip_prefix('!') { Some(n) => (false, n), None => (true, name.trim()) };
+            Some(crate::jf::store::ProxyHeader { name: name.to_owned(), value: value.trim().to_owned(), enabled })
+        }).collect();
+        let n = headers.len();
+        crate::jf::store::set_memory_only(true);
+        crate::jf::store::set_headers(&origin.base(), headers);
+        nj_base::eventlog::log(&format!("proxyheaders: {n} header(s) for the injected server, in memory only"));
+    }
+    #[cfg(not(feature = "devtriggers"))]
+    let _ = origin;
+}
+// ---- end connection-features slice
+
 /// `/tmp/nativejelly-seerr=<url>` with `/tmp/nativejelly-seerrkey=<key>`: a Seerr connection for
 /// this run only, switched on, held in memory (`seerr::store::set_memory_only`: nothing this run
 /// does writes or erases the kept one), so a shot can show Settings > Plugins > Seerr against

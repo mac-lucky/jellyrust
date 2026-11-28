@@ -69,6 +69,8 @@ pub fn verify(origin: &Origin, server_id: &str) -> Result<(), AuthError> {
     let reply = crate::http::request_probe(origin, "/System/Info/Public", crate::http::Method::Get,
         &[crate::http::ACCEPT_JSON], 64 * 1024, PROBE_TIMEOUT_S, None)
         .map_err(|_| AuthError::Unreachable)?;
+    // connection-features slice: the server answered; a Wake-on-LAN wake is over (`jf::wol`)
+    super::wol::answered();
     if !reply.ok() {
         return Err(AuthError::NotJellyfin);
     }

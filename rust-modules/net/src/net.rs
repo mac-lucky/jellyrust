@@ -33,6 +33,8 @@ use std::sync::{Mutex, OnceLock};
 /// `Origin`, `Scheme`, `ResolvePin`, `url_host`: the address types the transport reads, which the
 /// Plex layer re-exports (`plex::origin`). They live here so this layer names nothing above it.
 pub mod origin;
+/// connection-features slice: the extra headers a person set for one server (Reverse Proxy Headers).
+pub mod proxy_headers;
 
 type CURL = c_void;
 pub type curl_slist = c_void;
@@ -1372,8 +1374,12 @@ fn request_tls_evidence(
         Tls::CaBundle(p) => TlsCfg::CaBundle(CString::new(p).map_err(|_| RequestError::Transport)?),
         Tls::Pinned(p) => TlsCfg::Pinned(CString::new(p).map_err(|_| RequestError::Transport)?),
     };
+    // connection-features slice: the server's reverse proxy headers, after the caller's. Never on a
+    // request that follows redirects: libcurl would replay them to whatever host the hop names.
+    let proxy = if follow_redirects { Vec::new() } else { proxy_headers::lines_for_url(url) };
     let hdr_owned: Vec<CString> = headers
         .iter()
+        .chain(&proxy)
         .map(|line| CString::new(line.as_str()))
         .collect::<Result<_, _>>()
         .map_err(|_| RequestError::Transport)?;
@@ -2800,6 +2806,48 @@ mod wire_fixtures {
 mod request_tests {
     use super::*;
     use super::wire_fixtures::{with_h2_reset_failure, with_response};
+
+    /// One request through the easy funnel to a loopback server, answered 200: the request head
+    /// it received.
+    fn captured(follow_redirects: bool, headers: &[String], origin_of: impl FnOnce(u16)) -> String {
+        use std::io::{Read, Write};
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = server.local_addr().unwrap().port();
+        origin_of(port);
+        let peer = std::thread::spawn(move || {
+            let (mut socket, _) = server.accept().unwrap();
+            socket.set_read_timeout(Some(std::time::Duration::from_secs(2))).unwrap();
+            let mut head = Vec::new();
+            let mut buf = [0u8; 4096];
+            while !head.windows(4).any(|w| w == b"\r\n\r\n") {
+                match socket.read(&mut buf) { Ok(0) | Err(_) => break, Ok(n) => head.extend_from_slice(&buf[..n]) }
+            }
+            let _ = socket.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+            String::from_utf8_lossy(&head).into_owned()
+        });
+        let url = format!("http://127.0.0.1:{port}/Items");
+        assert_eq!(request_evidence(&url, headers, "GET", None, API, follow_redirects, None, None).ok().map(|r| r.status), Some(200));
+        peer.join().unwrap()
+    }
+
+    /// connection-features slice: a server's reverse proxy headers ride the easy funnel's requests
+    /// to that origin after the caller's own, never a redirect-following request, never another
+    /// origin.
+    #[test]
+    fn proxy_headers_reach_only_their_origin_and_never_a_redirect_follow() {
+        let _serial = nj_base::testlock::serial();
+        assert!(global_init() && available());
+        let set = |port: u16| proxy_headers::replace(&[(origin::Origin::http("127.0.0.1", port as i32),
+            vec![("P-Access-Token".into(), "pangolin-1".into())])]);
+        let mine = captured(false, &["Accept: application/json".into()], set);
+        assert!(mine.contains("Accept: application/json\r\nP-Access-Token: pangolin-1\r\n"), "{mine}");
+        let follows = captured(true, &[], set);
+        assert!(!follows.contains("P-Access-Token"), "{follows}");
+        let other = captured(false, &[], |port| proxy_headers::replace(&[(origin::Origin::http("127.0.0.1", port as i32 + 1),
+            vec![("P-Access-Token".into(), "pangolin-1".into())])]));
+        assert!(!other.contains("P-Access-Token"), "{other}");
+        proxy_headers::clear();
+    }
 
     fn truncated_refusal_keeps_status(status: u16) {
         let _serial = nj_base::testlock::serial();

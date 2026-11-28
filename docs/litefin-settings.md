@@ -99,11 +99,11 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 | Play Theme Songs | `pref:playThemeSongs` | on, off | off | - | feature: theme-songs |
 | Play Theme Songs Once | `pref:playThemeSongsOnce` | on, off | on | - | feature: theme-songs |
 | Theme Song Volume | `pref:themeSongVolume` | 10% to 100% | 30% | - | feature: theme-songs |
-| Wake-on-LAN on Startup | `pref:enableWolOnStartup` | on, off | off | - | feature: wake-on-lan |
-| Wake-on-LAN on Request Timeout | `pref:enableWolOnTimeout` | on, off | off | - | feature: wake-on-lan |
-| Wake-on-LAN on Server Discovery | `pref:enableWolOnServerScan` | on, off | off | - | feature: wake-on-lan |
-| Extended Wake-on-LAN Wait Time | `pref:enableWolExtendedWait` | on, off | off | - | feature: wake-on-lan |
-| Server MAC Address (any Wake-on-LAN on) | `pref:wolMacAddress` | text | empty | - | feature: wake-on-lan |
+| Wake-on-LAN on Startup | `pref:enableWolOnStartup` | on, off | off | - | exists: Settings > Display > Wake-on-LAN on Startup (`jf/wol.rs`; the packet goes before the first request to the kept server, where Litefin probes first and sends after a failed probe) |
+| Wake-on-LAN on Request Timeout | `pref:enableWolOnTimeout` | on, off | off | - | exists: Settings > Display > Wake-on-LAN on Request Timeout (`jf/wol.rs`, `jf/api.rs` `Jf::send`) |
+| Wake-on-LAN on Server Discovery | `pref:enableWolOnServerScan` | on, off | off | - | exists: Settings > Display > Wake-on-LAN on Server Discovery (`jf/wol.rs`; JellyRust's discovery is the sign-in page's lookup of a typed or recent address, `jf/auth.rs` `probe_first`) |
+| Extended Wake-on-LAN Wait Time | `pref:enableWolExtendedWait` | on, off | off | - | exists: Settings > Display > Extended Wake-on-LAN Wait Time (`jf/wol.rs` `Trigger::attempts`: 25 probes where there were 6 or 5, 3 s after the one before, each waiter counting its own, as Litefin's loops do) |
+| Server MAC Address (any Wake-on-LAN on) | `pref:wolMacAddress` | text | empty | - | exists: Settings > Display > Server MAC Address, listed whatever the switches say (`screens/connection.rs`) |
 
 ## 2. Layout
 
@@ -444,7 +444,7 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 | Require PIN for this profile | per-user PIN (`pinManager`) | on, off | off | - | feature: profile-pin |
 | Change PIN (PIN on) | - (action) | - | - | - | feature: profile-pin |
 | Remember Last Active User | `pref:rememberLastActiveUser` | on, off | off | - | exists: Settings > System > Automatically Sign In (`catalog/session.rs` `auto_sign_in`) |
-| Reverse Proxy Headers (Configure Headers) | per-server header list | name and value pairs | none | - | feature: proxy-headers |
+| Reverse Proxy Headers (Configure Headers) | per-server header list | name and value pairs | none | - | exists: Settings > Account > Reverse Proxy Headers, for the server signed in to, and the sign-in page's Proxy Headers beside Connect for the typed address before anyone signs in to it, as Litefin's server step: that page stands alone, with no rail, and the sign-in's lookup sends them to every address it tries for what was typed (an https address's never to a plain-http one), keeping them with the one that answers, as Litefin finds them by the typed address whatever its scheme (`screens/connection.rs`, `screens/jf_login.rs`, `jf/store.rs` `ServerHeaders`, sent by `net/src/net/proxy_headers.rs`); kept as each change is made, where Litefin's dialog has Save and Cancel |
 | Switch Users | - (action) | - | - | - | exists: rail avatar > Switch user (`screens/account_menu.rs`) |
 | Sign Out | - (action) | - | - | - | exists: rail avatar > Sign out (`screens/account_menu.rs`) |
 
@@ -561,8 +561,6 @@ have (My Media lists only the libraries it opens, `jf/convert.rs` `view_item_typ
   Title. Needs an idle screensaver page; webOS never blanks a foreground native app.
 - `theme-songs`: Play Theme Songs, Play Theme Songs Once, Theme Song Volume. Needs audio playback
   of an item's theme song outside the video player.
-- `wake-on-lan`: the four Wake-on-LAN toggles and Server MAC Address. Needs a magic packet sender
-  and the retry logic around sign-in and timeouts.
 - `remote-colour-buttons`: Colored Buttons Reveal OSD and the four button actions. Needs the
   colour keys classified (`ui/consts.rs` names none) and an action table; the C5's Magic Remote
   has no physical colour buttons.
@@ -572,8 +570,6 @@ have (My Media lists only the libraries it opens, `jf/convert.rs` `view_item_typ
   subtitle track rendered at once.
 - `profile-pin`: Require PIN for this profile, Change PIN. Needs a local PIN gate on Jellyfin
   profiles.
-- `proxy-headers`: Reverse Proxy Headers. Needs per-server extra request headers in the HTTP
-  layer.
 - `local-intros`: Local Intros. Needs pre-roll intros before playback.
 - `debug-overlay`: Show Debug Overlay, Overlay Width, Overlay Height, Overlay Position. Needs an
   on-screen log overlay.
@@ -770,10 +766,10 @@ Rows per status, across all sixteen tables (361 rows):
 
 | Status | Rows |
 |---|---|
-| `exists` | 180 |
+| `exists` | 186 |
 | `fixed` | 34 |
 | `new: S1` | 1 |
-| `feature` | 87 |
+| `feature` | 81 |
 | `out` | 15 |
 | `none` | 44 |
 
@@ -781,7 +777,7 @@ Per category:
 
 | Category | Rows | exists | fixed | new | feature | out | none |
 |---|---|---|---|---|---|---|---|
-| 1. Display | 40 | 6 | 14 | 1 | 13 | 0 | 6 |
+| 1. Display | 40 | 11 | 14 | 1 | 8 | 0 | 6 |
 | 2. Layout | 26 | 17 | 0 | 0 | 7 | 2 | 0 |
 | 3. Home | 39 | 29 | 0 | 0 | 7 | 2 | 1 |
 | 4. Details Page | 25 | 14 | 0 | 0 | 9 | 2 | 0 |
@@ -792,7 +788,7 @@ Per category:
 | 9. Performance | 22 | 0 | 15 | 0 | 2 | 0 | 5 |
 | 10. Controls | 8 | 1 | 1 | 0 | 6 | 0 | 0 |
 | 11. Plugins | 7 | 2 | 1 | 0 | 1 | 1 | 2 |
-| 12. Account | 6 | 3 | 0 | 0 | 3 | 0 | 0 |
+| 12. Account | 6 | 4 | 0 | 0 | 2 | 0 | 0 |
 | 13. Libraries (administrators only, placed before Backup) | 2 | 2 | 0 | 0 | 0 | 0 | 0 |
 | 14. Backup & Restore | 8 | 0 | 0 | 0 | 0 | 8 | 0 |
 | 15. About | 5 | 1 | 0 | 0 | 1 | 0 | 3 |
@@ -836,7 +832,6 @@ Rows per feature group:
 | `osd-favorite-button` | 1 |
 | `osd-info-button` | 1 |
 | `profile-pin` | 2 |
-| `proxy-headers` | 1 |
 | `rail-library-icons` | 2 |
 | `remote-colour-buttons` | 5 |
 | `rows-modern` | 3 |
@@ -854,5 +849,4 @@ Rows per feature group:
 | `subtitle-fonts` | 2 |
 | `subtitle-shadows` | 1 |
 | `theme-songs` | 3 |
-| `wake-on-lan` | 5 |
 | `wheel-navigation` | 1 |

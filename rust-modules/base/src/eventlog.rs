@@ -38,15 +38,48 @@ pub mod ring;
 /// no call site logs, and MDBList's query key (`apikey=`, appended last by `mdblist::client`).
 pub fn redact_tokens(m: &str) -> std::borrow::Cow<'_, str> {
     const KEYS: [&str; 4] = ["X-Plex-Token=", "ApiKey=", "X-Api-Key: ", "apikey="];
-    if !KEYS.iter().any(|k| m.contains(k)) {
-        return std::borrow::Cow::Borrowed(m);
+    let mut out = if KEYS.iter().any(|k| m.contains(k)) {
+        let mut out = m.to_string();
+        for key in KEYS {
+            out = redact_param(&out, key);
+        }
+        std::borrow::Cow::Owned(out)
+    } else {
+        std::borrow::Cow::Borrowed(m)
+    };
+    // connection-features slice: the values registered by `set_secret_values`, by value
+    if ANY_SECRET_VALUE.load(std::sync::atomic::Ordering::Acquire) {
+        let values = SECRET_VALUES.read().unwrap_or_else(|e| e.into_inner());
+        for v in values.iter() {
+            if out.contains(v.as_str()) {
+                out = std::borrow::Cow::Owned(out.replace(v.as_str(), "<redacted>"));
+            }
+        }
     }
-    let mut out = m.to_string();
-    for key in KEYS {
-        out = redact_param(&out, key);
-    }
-    std::borrow::Cow::Owned(out)
+    out
 }
+
+// ---- connection-features slice: values redacted wherever they appear
+/// The shortest value [`set_secret_values`] keeps: a shorter one ("1", "on") is no secret, and
+/// replacing it everywhere would leave the log unreadable.
+pub const SECRET_VALUE_MIN_LEN: usize = 6;
+static SECRET_VALUES: std::sync::RwLock<Vec<String>> = std::sync::RwLock::new(Vec::new());
+static ANY_SECRET_VALUE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Replace the values no log line may carry, whatever names them: the reverse proxy header values
+/// a person configured for a server (`nj_net::net::proxy_headers`), whose header names are theirs
+/// to choose, so the name-keyed pass in [`redact_tokens`] cannot know them. Values shorter than
+/// [`SECRET_VALUE_MIN_LEN`] are dropped. Its one writer replaces the whole list.
+pub fn set_secret_values(values: Vec<String>) {
+    let mut values: Vec<String> = values.into_iter().filter(|v| v.len() >= SECRET_VALUE_MIN_LEN).collect();
+    // the longest first, so a value that contains another is replaced whole
+    values.sort_by_key(|v| std::cmp::Reverse(v.len()));
+    values.dedup();
+    let any = !values.is_empty();
+    *SECRET_VALUES.write().unwrap_or_else(|e| e.into_inner()) = values;
+    ANY_SECRET_VALUE.store(any, std::sync::atomic::Ordering::Release);
+}
+// ---- end connection-features slice
 
 fn redact_param(m: &str, key: &str) -> String {
     let mut out = String::with_capacity(m.len());
@@ -221,6 +254,21 @@ mod redact_tests {
         let out = redact_tokens("séance ☃ ?X-Plex-Token=Q1 — après");
         assert!(!out.contains("Q1"));
         assert!(out.contains("séance") && out.contains("après"));
+    }
+
+    /// connection-features slice: a registered value is redacted wherever it appears, through the
+    /// backstop and the full local pass; a short one is not registered; clearing the list ends it.
+    #[test]
+    fn a_registered_secret_value_does_not_survive() {
+        let _g = crate::testlock::serial();
+        super::set_secret_values(vec!["proxy-secret-value".into(), "abc".into()]);
+        let line = "net: header CF-Access-Client-Secret: proxy-secret-value sent, abc kept";
+        for out in [redact_tokens(line).into_owned(), super::scrub::scrub_local_with(line, &[])] {
+            assert!(!out.contains("proxy-secret-value"), "{out}");
+            assert!(out.contains("CF-Access-Client-Secret: <redacted>") && out.contains("abc kept"), "{out}");
+        }
+        super::set_secret_values(Vec::new());
+        assert_eq!(redact_tokens(line), line);
     }
 }
 

@@ -223,6 +223,16 @@ pub(crate) enum SettingsPage {
     /// One of the Home page's collection pickers (`screens::home_rows`): a Trending row's source,
     /// or the additional collections.
     HomeRows(HomeRowsList),
+    // connection-features slice
+    /// Settings > Display > Server MAC Address (`screens::connection`).
+    WolMac,
+    /// Settings > Account > Reverse Proxy Headers of the server signed in to (`screens::connection`).
+    ProxyHeaders,
+    /// The sign-in page's Proxy Headers: the same page for the typed address, ALONE. It has no
+    /// parent, so the surface holds no category list to walk to, and no rail
+    /// (`AppArg::chrome`): with nobody signed in, BACK returns to the sign-in page and nothing
+    /// on the way reaches Home, Favorites, Search or the account menu.
+    SignInHeaders,
 }
 
 /// home-rows slice: which list a [`SettingsPage::HomeRows`] page edits. The number is hashed:
@@ -319,6 +329,9 @@ impl SettingsPage {
             SettingsPage::AdminLibraries => SettingsPage::Root,
             SettingsPage::AdminRefresh(_) => SettingsPage::AdminLibraries,
             SettingsPage::HomeRows(_) => SettingsPage::Category(C::Home),
+            SettingsPage::WolMac => SettingsPage::Category(C::Display),
+            SettingsPage::ProxyHeaders => SettingsPage::Category(C::Account),
+            SettingsPage::SignInHeaders => return None,
         })
     }
 
@@ -377,6 +390,8 @@ impl SettingsPage {
             "home-rows-collections" => SettingsPage::HomeRows(HomeRowsList::Collections),
             // playback-features slice
             "picker-audio-fallback" => SettingsPage::Picker(PickerKind::AudioFallback(0)),
+            "wol-mac" => SettingsPage::WolMac,
+            "proxy-headers" => SettingsPage::ProxyHeaders,
             other => {
                 if let Some(word) = other.strip_prefix("cat-") {
                     return C::ALL.into_iter().find(|c| c.word() == word).map(C::page);
@@ -461,6 +476,9 @@ impl ScreenArg for SettingsPage {
             SettingsPage::AdminLibraries => 118,
             SettingsPage::AdminRefresh(_) => 119,
             SettingsPage::HomeRows(_) => 125,
+            SettingsPage::WolMac => 126,
+            SettingsPage::ProxyHeaders => 127,
+            SettingsPage::SignInHeaders => 128,
         })
     }
     fn title(&self) -> Option<&str> {
@@ -498,7 +516,10 @@ impl LogicalState for SettingsPage {
             | SettingsPage::RootBack
             | SettingsPage::Seerr
             | SettingsPage::MdbList
-            | SettingsPage::AdminLibraries => 0,
+            | SettingsPage::AdminLibraries
+            | SettingsPage::WolMac
+            | SettingsPage::ProxyHeaders
+            | SettingsPage::SignInHeaders => 0,
             SettingsPage::Document(i) | SettingsPage::AdminRefresh(i) => *i,
             SettingsPage::Picker(kind) => kind.code(),
             SettingsPage::Category(c) => *c as u8,
@@ -531,6 +552,9 @@ impl LogicalState for SettingsPage {
             SettingsPage::AdminLibraries => "admin-libraries",
             SettingsPage::AdminRefresh(_) => "admin-refresh",
             SettingsPage::HomeRows(_) => "home-rows",
+            SettingsPage::WolMac => "wol-mac",
+            SettingsPage::ProxyHeaders => "proxy-headers",
+            SettingsPage::SignInHeaders => "sign-in-headers",
         });
         if let SettingsPage::Document(i) | SettingsPage::AdminRefresh(i) = self {
             out.push_str(&format!("[{i}]"));

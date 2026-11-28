@@ -229,6 +229,9 @@ pub(crate) fn timeline_thread(
 ) {
     use crate::catalog::TimelineState;
     use crate::route::TimelineTick;
+    // connection-features slice: the stop's worker joins this one and the frame thread joins that
+    // (`route::drain_scrobble`), so it never waits for a server Wake-on-LAN is waking (`jf::wol`)
+    crate::jf::wol::never_wait_on_this_thread();
     register(&stop);
     let interval = std::time::Duration::from_secs(REPORT_INTERVAL_S);
     let mut last: Option<std::time::Instant> = None;

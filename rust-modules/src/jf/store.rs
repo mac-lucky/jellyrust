@@ -21,6 +21,12 @@
 //! token or a user — stay behind when the last user signs out, so the sign-in screen can offer
 //! it as *Recent*. Only Delete all local data ([`forget_everything`] + [`erase`]) removes it. A
 //! record holding nothing else carries no top-level sign-in fields, so no build reads it as one.
+//!
+//! **A server's reverse proxy headers** ([`ServerHeaders`], Settings > Account > Reverse Proxy
+//! Headers) are kept here too, per server address, beside the token they may be as secret as; like
+//! the plaintext answers they outlive every sign-out (the server needs them to sign anyone in
+//! again) and go only with Delete all local data. Every write to the live roster hands them to the
+//! transports (`nj_net::net::proxy_headers`, [`project_headers`]).
 use super::auth::SignedIn;
 use super::seat::Seat;
 use crate::catalog::session::Session;
@@ -147,6 +153,31 @@ pub struct PlaintextAllow {
     pub allowed: bool,
 }
 
+// ---- connection-features slice: Reverse Proxy Headers
+/// One extra request header for a server: Litefin's `{key, value, enabled}`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProxyHeader {
+    pub name: String,
+    #[serde(default)]
+    pub value: String,
+    #[serde(default = "enabled_by_default")]
+    pub enabled: bool,
+}
+
+fn enabled_by_default() -> bool {
+    true
+}
+
+/// The reverse proxy headers of the server at `server` (`Origin::base()`), in the order the
+/// person added them.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ServerHeaders {
+    pub server: String,
+    #[serde(default)]
+    pub headers: Vec<ProxyHeader>,
+}
+// ---- end connection-features slice
+
 /// **Every Jellyfin user this television keeps a sign-in for**, which one is active, and the
 /// server signed in to last.
 ///
@@ -160,6 +191,8 @@ pub struct Roster {
     pub recent: Option<RecentServer>,
     /// The person's answers about unencrypted connections, one per (server, origin).
     pub plaintext: Vec<PlaintextAllow>,
+    /// connection-features slice: each server's reverse proxy headers, one entry per address.
+    pub headers: Vec<ServerHeaders>,
 }
 
 impl Roster {
@@ -219,8 +252,10 @@ impl Roster {
     fn to_value(&self) -> Option<serde_json::Value> {
         let recent = self.recent.as_ref().map(serde_json::to_value).transpose().ok()?;
         let plaintext = (!self.plaintext.is_empty()).then(|| serde_json::to_value(&self.plaintext).ok()).flatten();
+        // connection-features slice
+        let headers = (!self.headers.is_empty()).then(|| serde_json::to_value(&self.headers).ok()).flatten();
         if self.users.is_empty() {
-            if recent.is_none() && plaintext.is_none() {
+            if recent.is_none() && plaintext.is_none() && headers.is_none() {
                 return None;
             }
             let mut value = serde_json::json!({ "version": VERSION });
@@ -230,6 +265,9 @@ impl Roster {
             }
             if let Some(plaintext) = plaintext {
                 object.insert("plaintext".into(), plaintext);
+            }
+            if let Some(headers) = headers {
+                object.insert("proxy_headers".into(), headers);
             }
             return Some(value);
         }
@@ -243,6 +281,9 @@ impl Roster {
         }
         if let Some(plaintext) = plaintext {
             object.insert("plaintext".into(), plaintext);
+        }
+        if let Some(headers) = headers {
+            object.insert("proxy_headers".into(), headers);
         }
         Some(value)
     }
@@ -273,14 +314,23 @@ impl Roster {
             .into_iter()
             .filter(|p| !p.server_id.is_empty() && Origin::parse(&p.server).is_some())
             .collect();
-        if users.is_empty() && recent.is_none() && plaintext.is_empty() {
+        // connection-features slice: an entry with no server address is no server's
+        let headers: Vec<ServerHeaders> = value
+            .get("proxy_headers")
+            .and_then(|h| serde_json::from_value::<Vec<ServerHeaders>>(h.clone()).ok())
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|h| Origin::parse(&h.server).is_some() && !h.headers.is_empty())
+            .collect();
+        if users.is_empty() && recent.is_none() && plaintext.is_empty() && headers.is_empty() {
             return None;
         }
-        Some(Roster { users, active, recent, plaintext })
+        Some(Roster { users, active, recent, plaintext, headers })
     }
 }
 
-static ROSTER: Mutex<Roster> = Mutex::new(Roster { users: Vec::new(), active: None, recent: None, plaintext: Vec::new() });
+static ROSTER: Mutex<Roster> =
+    Mutex::new(Roster { users: Vec::new(), active: None, recent: None, plaintext: Vec::new(), headers: Vec::new() });
 
 /// Moves on every write to the live roster ([`changed`]), so a reader that keeps an answer about
 /// the active user can tell, from one atomic load, that it has to ask again.
@@ -319,12 +369,176 @@ fn with_roster<T>(f: impl FnOnce(&mut Roster) -> T) -> T {
     out
 }
 
-/// [`with_roster`] for a write: moves [`GENERATION`] once the change is in place.
+/// [`with_roster`] for a write: moves [`GENERATION`] once the change is in place, and hands the
+/// proxy headers to the transports.
 fn changed<T>(f: impl FnOnce(&mut Roster) -> T) -> T {
-    let out = with_roster(f);
+    let out = with_roster(|r| {
+        let out = f(r);
+        project_headers(r);
+        out
+    });
     GENERATION.fetch_add(1, Ordering::AcqRel);
     out
 }
+
+// ---- connection-features slice: Reverse Proxy Headers
+/// The roster's proxy headers, the enabled ones, as the transports' table
+/// (`nj_net::net::proxy_headers`, which also drops an invalid pair and registers each value for
+/// redaction). The names alone are logged.
+///
+/// While the sign-in page's lookup tries one typed address ([`trying_sign_in`]), the headers kept
+/// for it go to every address tried that [`reaches`] allows.
+fn project_headers(r: &Roster) {
+    let mut table: Vec<(Origin, Vec<(String, String)>)> = r
+        .headers
+        .iter()
+        .filter_map(|h| {
+            let pairs: Vec<(String, String)> =
+                h.headers.iter().filter(|p| p.enabled).map(|p| (p.name.clone(), p.value.clone())).collect();
+            Some((Origin::parse(&h.server)?, pairs))
+        })
+        .collect();
+    if let (_, Some((key, tried))) = &*TRYING.lock().unwrap_or_else(|e| e.into_inner()) {
+        if let Some(pairs) = table.iter().find(|(o, _)| o.base() == *key).map(|(_, p)| p.clone()) {
+            let to: Vec<&Origin> = tried.iter().filter(|o| reaches(key, o)).collect();
+            table.retain(|(o, _)| !to.contains(&o));
+            table.extend(to.into_iter().map(|o| (o.clone(), pairs.clone())));
+        }
+    }
+    let before = nj_net::net::proxy_headers::server_count();
+    nj_net::net::proxy_headers::replace(&table);
+    let after = nj_net::net::proxy_headers::server_count();
+    if before != after {
+        nj_base::eventlog::log(&format!("jf: reverse proxy headers in use for {after} server(s)"));
+    }
+}
+
+/// The reverse proxy headers kept for the server at `server` (`Origin::base()`).
+pub fn headers_for(server: &str) -> Vec<ProxyHeader> {
+    with_roster(|r| r.headers.iter().find(|h| h.server == server).map(|h| h.headers.clone()).unwrap_or_default())
+}
+
+/// Keep `headers` for the server at `server`, replacing what it had; none removes its entry.
+/// Memory only (the transports see it at once); [`persist`] writes it.
+pub fn set_headers(server: &str, headers: Vec<ProxyHeader>) {
+    changed(|r| {
+        r.headers.retain(|h| h.server != server);
+        if !headers.is_empty() {
+            r.headers.push(ServerHeaders { server: server.to_owned(), headers });
+        }
+    });
+}
+
+/// The address the sign-in page last opened Reverse Proxy Headers for (its *Proxy Headers*
+/// button, Litefin's server step), as typed: a gateway in front of a server refuses its first
+/// request without them, so they are set before anyone is signed in to it.
+static SIGN_IN_SERVER: Mutex<Option<RecentServer>> = Mutex::new(None);
+
+/// The sign-in page asks for the headers of the address typed as `typed`, kept under `server`
+/// (`Origin::base()`, its [`sign_in_key`]), before signing in to it.
+pub fn set_sign_in_server(server: &str, typed: &str) {
+    let asked = RecentServer { server: server.to_owned(), server_name: typed.trim().to_owned(), ..Default::default() };
+    *SIGN_IN_SERVER.lock().unwrap_or_else(|e| e.into_inner()) = Some(asked);
+}
+
+/// The address the sign-in page asked about ([`set_sign_in_server`]), named as typed: what its
+/// Proxy Headers configures, whoever else is signed in (*Add a user* can change the server).
+pub fn sign_in_server() -> Option<RecentServer> {
+    SIGN_IN_SERVER.lock().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
+/// The server a Settings page about "this server" means: the active user's; with nobody signed
+/// in, the address the sign-in page asked about ([`sign_in_server`]).
+pub fn this_server() -> Option<RecentServer> {
+    with_roster(|r| r.current().map(RecentServer::of)).or_else(sign_in_server)
+}
+
+/// The number of the sign-in's latest lookup, and while it tries them, one typed address's
+/// candidates (`jf::address`, in the order the sign-in tries them) with the one of them its headers
+/// are kept under. The number is what lets only that lookup settle them: a lookup the page
+/// abandoned (BACK while connecting) keeps running on its worker after a newer Connect began.
+static TRYING: Mutex<(u64, Option<(String, Vec<Origin>)>)> = Mutex::new((0, None));
+
+/// Which of one typed address's `candidates` the sign-in page keeps its headers under: the first
+/// that has some (they moved to the one that answered before, [`settle_sign_in`]), else the first.
+/// Litefin finds a server's headers by the address typed, whatever its scheme.
+pub fn sign_in_key(candidates: &[Origin]) -> Option<String> {
+    let kept = with_roster(|r| candidates.iter().map(Origin::base).find(|b| r.headers.iter().any(|h| h.server == *b)));
+    kept.or_else(|| candidates.first().map(Origin::base))
+}
+
+/// May the headers kept under the sign-in key `key` go to the candidate `to`? Not when that drops
+/// the encryption they were kept under: a bare domain's candidates mix https and plain http, and a
+/// gateway's secret set for the https one must not cross the network in the clear. A plain-http
+/// key's headers go to every candidate, none of which is less protected than it.
+fn reaches(key: &str, to: &Origin) -> bool {
+    to.is_tls() || !Origin::parse(key).is_some_and(|k| k.is_tls())
+}
+
+/// The sign-in's lookup is about to try `candidates`: the headers kept under their
+/// [`sign_in_key`] go to each of them [`reaches`] allows until [`settle_sign_in`] is called with
+/// the lookup number this returns. A newer lookup takes the slot over from an older one.
+#[must_use]
+pub fn trying_sign_in(candidates: &[Origin]) -> u64 {
+    let key = sign_in_key(candidates);
+    let lookup = {
+        let mut trying = TRYING.lock().unwrap_or_else(|e| e.into_inner());
+        trying.0 += 1;
+        trying.1 = key.map(|key| (key, candidates.to_vec()));
+        trying.0
+    };
+    with_roster(|r| project_headers(r));
+    lookup
+}
+
+/// The lookup numbered `lookup` is over. The address that `answered` keeps the headers from now
+/// on (moved there and stored) when they could go to it ([`reaches`]); otherwise they stay where
+/// they were. Either way the other candidates get them no more. A lookup a newer one replaced
+/// settles nothing.
+pub fn settle_sign_in(lookup: u64, answered: Option<&Origin>) {
+    let open = {
+        let mut trying = TRYING.lock().unwrap_or_else(|e| e.into_inner());
+        if trying.0 == lookup { trying.1.take() } else { None }
+    };
+    let Some((key, _)) = open else { return };
+    let to = answered.filter(|o| reaches(&key, o)).map(Origin::base).filter(|to| *to != key);
+    let moved = changed(|r| {
+        let (Some(to), Some(at)) = (to, r.headers.iter().position(|h| h.server == key)) else { return false };
+        let mut entry = r.headers.remove(at);
+        r.headers.retain(|h| h.server != to);
+        entry.server = to;
+        r.headers.push(entry);
+        true
+    });
+    if moved {
+        let _ = persist(&roster());
+    }
+}
+
+/// The proxy headers the roster holds now, held for the transports past [`forget_everything`]:
+/// Delete all local data's sign-outs go out after the roster is gone, and a gateway in front of
+/// the server refuses them without its headers.
+pub fn hold_headers() -> std::sync::Arc<HeldHeaders> {
+    std::sync::Arc::new(HeldHeaders(with_roster(|r| r.headers.clone())))
+}
+
+/// [`hold_headers`]' headers. Once the last clone drops (the last sign-out sent), the transports
+/// hold what the live roster holds again.
+pub struct HeldHeaders(Vec<ServerHeaders>);
+
+impl HeldHeaders {
+    /// The held headers back in the transports' table, after the roster that kept them went.
+    pub fn reinstate(&self) {
+        project_headers(&Roster { headers: self.0.clone(), ..Roster::default() });
+    }
+}
+
+impl Drop for HeldHeaders {
+    fn drop(&mut self) {
+        with_roster(|r| project_headers(r));
+    }
+}
+// ---- end connection-features slice
 
 /// Make `s` the sign-in this process runs on, keeping it in the roster (`None`: nobody is signed
 /// in and no user is kept; the server signed in to last stays, for *Recent*). Memory only.
@@ -340,7 +554,11 @@ pub fn set_live(s: Option<Stored>) {
 /// Forget every user AND the server signed in to last — Delete all local data. Memory only; the
 /// caller removes the stored copies ([`erase`]).
 pub fn forget_everything() {
+    // connection-features slice
+    TRYING.lock().unwrap_or_else(|e| e.into_inner()).1 = None;
     changed(|r| *r = Roster::default());
+    // connection-features slice
+    *SIGN_IN_SERVER.lock().unwrap_or_else(|e| e.into_inner()) = None;
 }
 
 /// The server signed in to last, kept through a sign-out for the sign-in screen's *Recent* row.
@@ -765,6 +983,44 @@ mod tests {
         assert_eq!(plaintext_answers().len(), 1);
         forget_everything();
         assert!(plaintext_answers().is_empty());
+    }
+
+    /// connection-features slice: a server's reverse proxy headers are kept in the record per
+    /// address, outlive a sign-out in a record with no user and no token, read back whole, go
+    /// with Delete all local data, and reach the transports for that address alone, the enabled
+    /// ones only.
+    #[test]
+    fn proxy_headers_are_kept_per_server_and_reach_the_transports() {
+        let _g = nj_base::testlock::serial();
+        let header = |name: &str, value: &str, enabled| ProxyHeader { name: name.into(), value: value.into(), enabled };
+        let mut r = Roster::default();
+        r.remember(user("alex", "ta"));
+        r.headers.push(ServerHeaders { server: "http://10.0.0.2:8096".into(),
+            headers: vec![header("CF-Access-Client-Id", "id-1", true), header("X-Off", "off-value", false)] });
+        r.sign_out_all();
+        let value = r.to_value().unwrap();
+        assert!(value.get("token").is_none() && value.get("users").is_none(), "{value}");
+        assert_eq!(Roster::from_value(&value).unwrap().headers, r.headers, "kept through a sign-out");
+        let mut only = Roster::default();
+        only.headers = r.headers.clone();
+        assert_eq!(Roster::from_value(&only.to_value().unwrap()).unwrap().headers, r.headers, "headers alone are kept");
+        let legacy = serde_json::json!({"version":2,"proxy_headers":[{"server":"http://10.0.0.2:8096","headers":[{"name":"A-B"}]},
+            {"server":"","headers":[{"name":"C"}]}]});
+        let read = Roster::from_value(&legacy).unwrap().headers;
+        assert_eq!(read.len(), 1, "an entry with no address is dropped");
+        assert!(read[0].headers[0].enabled && read[0].headers[0].value.is_empty(), "absent fields read as Litefin's defaults");
+
+        forget_everything();
+        let origin = Origin::parse("http://10.0.0.2:8096").unwrap();
+        set_headers("http://10.0.0.2:8096", r.headers[0].headers.clone());
+        assert_eq!(headers_for("http://10.0.0.2:8096").len(), 2);
+        assert_eq!(nj_net::net::proxy_headers::lines_for(&origin), ["CF-Access-Client-Id: id-1"], "the enabled one only");
+        assert!(nj_net::net::proxy_headers::lines_for(&Origin::parse("http://10.0.0.3:8096").unwrap()).is_empty());
+        set_headers("http://10.0.0.2:8096", Vec::new());
+        assert!(roster().headers.is_empty() && nj_net::net::proxy_headers::lines_for(&origin).is_empty(), "none removes the entry");
+        set_headers("http://10.0.0.2:8096", r.headers[0].headers.clone());
+        forget_everything();
+        assert!(nj_net::net::proxy_headers::lines_for(&origin).is_empty(), "Delete all local data takes them");
     }
 
     /// A record written before `recent_server` existed still offers its server as *Recent*.

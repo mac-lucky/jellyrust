@@ -316,6 +316,17 @@ class Demo(unittest.TestCase):
             self.assertEqual((status, len(body)), (206, 100))
 
 
+class ExpectHeader(unittest.TestCase):
+    """connection-features slice: `--expect-header` reports names, carried or missing, never values."""
+
+    def test_the_report_names_headers_and_never_a_value(self):
+        line = mock_jf.header_report("GET", "/Items", {"CF-Access-Client-Id": "secret-id"},
+                                     ["CF-Access-Client-Id", "CF-Access-Client-Secret"])
+        self.assertEqual(line, "mock_jf: proxy headers GET /Items carried=CF-Access-Client-Id missing=CF-Access-Client-Secret")
+        self.assertNotIn("secret-id", line)
+        self.assertIn("carried=- missing=X", mock_jf.header_report("POST", "/x", {}, ["X"]))
+
+
 if __name__ == "__main__":
     if not HAVE_CACHE:
         print("test_mock_jf: the Demo cases are SKIPPED: no derived demo cache "

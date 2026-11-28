@@ -47,7 +47,7 @@ fn the_display_page_lists_each_switch_only_where_the_mode_offers_it() {
     let _serial = nj_base::testlock::serial();
     let _session = scratch_session("theme-modes-display");
     let keys = || super::super::ui_pref_rows::rows_in(UI_PREF_ROWS, SettingsCategory::Display).map(|(_, r)| r.key).collect::<Vec<_>>();
-    assert_eq!(keys(), ["theme_mode", "theme_color", "rounded_corners", "time_format"], "Black");
+    assert_eq!(keys(), ["theme_mode", "theme_color", "rounded_corners", "time_format", "wol_on_startup", "wol_on_timeout", "wol_on_discovery", "wol_extended_wait", "wol_mac"], "Black");
     for (i, mode) in ThemeMode::LADDER.into_iter().enumerate() {
         assert!(crate::catalog::session::ui_prefs::save(|p| p.theme_mode = mode));
         let theme = Mode::DARK[i];
@@ -55,7 +55,7 @@ fn the_display_page_lists_each_switch_only_where_the_mode_offers_it() {
             else if theme.signature().is_some() { Some("signature_accent") } else { None };
         let mut want = vec!["theme_mode", "theme_color"];
         want.extend(switch);
-        want.extend(["rounded_corners", "time_format"]);
+        want.extend(["rounded_corners", "time_format", "wol_on_startup", "wol_on_timeout", "wol_on_discovery", "wol_extended_wait", "wol_mac"]);
         assert_eq!(keys(), want, "{mode:?}");
     }
     let row = super::super::ui_pref_rows::row("theme_mode").unwrap();

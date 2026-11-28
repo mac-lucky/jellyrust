@@ -147,8 +147,14 @@ fn every_moved_row_is_reachable_under_its_category() {
         (0..t.table.n_rows() as usize).filter_map(|i| t.id_at(i).cloned()).collect()
     };
     assert_eq!(rows_of(C::Display), [RowId::Language, RowId::Ui("theme_mode"), RowId::Ui("theme_color"), RowId::Ui("rounded_corners"),
-        RowId::Ui("time_format")]);
+        RowId::Ui("time_format"), RowId::Ui("wol_on_startup"), RowId::Ui("wol_on_timeout"), RowId::Ui("wol_on_discovery"),
+        RowId::Ui("wol_extended_wait"), RowId::Ui("wol_mac")]);
     let ui = |c: C| super::super::ui_pref_rows::rows_in(UI_PREF_ROWS, c).map(|(_, r)| RowId::Ui(r.key));
+    assert_eq!(rows_of(C::Display), [RowId::Language].into_iter().chain(ui(C::Display)).collect::<Vec<_>>());
+    // connection-features slice: Litefin's Wake-on-LAN section, together and in its order
+    let wol = [RowId::Ui("wol_on_startup"), RowId::Ui("wol_on_timeout"), RowId::Ui("wol_on_discovery"),
+        RowId::Ui("wol_extended_wait"), RowId::Ui("wol_mac")];
+    assert!(rows_of(C::Display).windows(wol.len()).any(|w| w == wol), "{:?}", rows_of(C::Display));
     assert_eq!(rows_of(C::Home), [RowId::Favourites].into_iter().chain(ui(C::Home)).collect::<Vec<_>>());
     assert_eq!(rows_of(C::Details), [RowId::TrailerAutoplay].into_iter().chain(ui(C::Details)).collect::<Vec<_>>());
     assert_eq!(rows_of(C::Controls), [RowId::RootBack].into_iter().chain(ui(C::Controls)).collect::<Vec<_>>());

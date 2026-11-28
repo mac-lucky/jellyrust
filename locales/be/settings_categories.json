@@ -1,6 +1,6 @@
 {
   "settings.category.display": "Display",
-  "settings.category.display.detail": "Language and how the clock shows the time.",
+  "settings.category.display.detail": "Language, the clock and Wake-on-LAN.",
   "settings.category.layout": "Layout",
   "settings.category.layout.detail": "Display density, cards and posters.",
   "settings.category.home": "Home",

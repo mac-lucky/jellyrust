@@ -11,7 +11,8 @@ macluckylab is responsible only for the data JellyRust stores locally on the tel
 
 JellyRust is an independent client for Jellyfin. It has no account, online service or reporting of
 its own and sends nothing anywhere except to your Jellyfin server and, if you set one up, your
-Seerr server, and to MDBList if you turn it on (both below): signing in, browsing and playing
+Seerr server, and to MDBList if you turn it on (both below), and, if you turn on Wake-on-LAN, a
+wake-up packet to your home network (below): signing in, browsing and playing
 media, watch progress and every other server feature go directly to the Jellyfin server whose
 address you enter, and are handled by that server and whoever operates it. JellyRust's developer
 does not receive any of it.
@@ -26,6 +27,26 @@ through itself, posters are loaded from TMDB's image host (image.tmdb.org), whic
 television's address; Settings > Plugins > Seerr says which. Seerr is off until you turn it on, and
 while it is off, or has no address or key, JellyRust contacts nothing for it. Over plain http the
 key is sent only to an address you allowed unencrypted connections to, as for Jellyfin.
+
+## Wake-on-LAN and reverse proxy headers
+
+If you turn on one of the Wake-on-LAN switches in Settings > Display and enter your server's MAC
+address, JellyRust sends a Wake-on-LAN packet when the switch says (when it starts, when a request
+gets no answer, or when the sign-in page looks a server up). The packet is a broadcast on your
+home network, to UDP port 9, and carries only that MAC address: every device on the network
+receives it, and it leaves the network no further than your router lets a broadcast go. With every
+switch off, or no address entered, JellyRust sends none.
+
+If you add reverse proxy headers to your server in Settings > Account > Reverse Proxy Headers, or
+with Proxy Headers on the sign-in page before you sign in to it (the headers a gateway such as
+Cloudflare Zero Trust or Pangolin asks for), JellyRust adds them to
+every request to that server's address, images and playback included, and to no other address:
+not your Seerr server, not MDBList and not TMDB. Set on the sign-in page, they go to each address
+the sign-in tries for what you typed (the same server name or IP on the ports Jellyfin and
+reverse proxies use) until one answers, and from then on to that one; headers set for an https
+address never go to a plain-http one, where anyone on the way could read them. Their values are typically credentials of that
+gateway, which receives them; JellyRust never shows a saved value again and never writes one to
+its log.
 
 ## MDBList
 
@@ -68,7 +89,9 @@ screen) their user name and user identifier there, the access token that server 
 television and the device identifier it was issued under, in one file created with mode 0600. It
 never stores your password. If you set up Seerr, the Seerr switch, the server address and the API
 key are kept with the sign-in, in the same place, and so are MDBList's switches and API key if you
-set it up. The ratings MDBList answers are held in memory only.
+set it up, and your server's reverse proxy headers if you add any. The ratings MDBList answers are
+held in memory only. The Wake-on-LAN switches and the server's MAC address are kept with the app's
+other display preferences.
 
 It also keeps downloaded artwork (posters, backdrops and cast images, cached as bounded files for
 reuse across restarts), each person's Home library choices, recent searches and subtitle timing
@@ -86,7 +109,8 @@ Signing out removes that one person's Jellyfin sign-in from this television (the
 identifier there, and the access token) and asks the server to revoke the token; everyone else
 signed in stays. When the last person signs out, the address, name and identifier of the server
 signed in to last are kept, with no user or token, so the sign-in screen can offer it under Recent;
-signing in to another server replaces it.
+signing in to another server replaces it. A server's reverse proxy headers are kept with that
+server's address when everyone signs out, because signing in to it again needs them.
 
 **Signing out does not currently remove anything else JellyRust keeps**, including that server and
 the signed-out person's library choices, searches and subtitle adjustments: use Delete all local
@@ -94,7 +118,7 @@ data to remove those. The event log rotates continuously and the storage snapsho
 its bounded status changes. The app language preference belongs to this television and is kept
 when you sign out. Delete all local data signs everyone out, asks the server to revoke every token,
 and removes all of it, including the server under Recent, the Seerr address and key, the MDBList key,
-and the language preference.
+the reverse proxy headers, the server's MAC address and the language preference.
 
 ## Your choices
 

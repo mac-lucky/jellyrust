@@ -57,3 +57,6 @@ pub(crate) mod ui_pref_rows;
 /// home-rows slice: Settings > Home's collection pickers (the Trending rows' sources and the
 /// additional collections).
 pub(crate) mod home_rows;
+/// connection-features slice: Settings > Display > Server MAC Address and Settings > Account >
+/// Reverse Proxy Headers.
+pub(crate) mod connection;

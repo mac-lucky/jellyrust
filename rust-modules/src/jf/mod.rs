@@ -16,6 +16,7 @@
 //! * [`favorites`] — the Favorites page's lists and the rail's Random pick.
 //! * [`address`] / [`store`] — what a typed server address can mean, and the kept sign-in.
 //! * [`admin`]: a server administrator's library scan and refreshes (Settings > Libraries).
+//! * [`wol`]: Wake-on-LAN, the magic packet and the waits around it.
 #![allow(dead_code)]
 
 pub mod address;
@@ -39,6 +40,8 @@ pub mod store;
 pub mod ticks;
 pub(crate) mod trickplay;
 pub(crate) mod url;
+// connection-features slice: Litefin's Wake-on-LAN
+pub mod wol;
 
 pub use api::{Jf, JfPage, JfSearch, JfShelf, SEARCH_GROUPS};
 /// mdblist slice: an item's type and provider ids, what MDBList is asked by (`mdblist::cache`).
@@ -46,3 +49,6 @@ pub(crate) use api::ItemIds;
 
 #[cfg(test)]
 pub(crate) mod live_tests;
+// connection-features slice
+#[cfg(test)]
+mod connection_tests;

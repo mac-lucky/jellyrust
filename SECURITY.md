@@ -53,6 +53,29 @@ looking at:
   Anything that disables, downgrades or bypasses these rules is in scope, including a key-mode
   request that accepts a different key or a wrong name; so is any path where a failure to *set* a
   security option results in a request going out anyway.
+- **Reverse proxy headers.** Settings > Account > Reverse Proxy Headers (or Proxy Headers on the
+  sign-in page, for the typed address) adds headers a person
+  enters (typically a gateway's client secret) to every request to that one server's exact origin,
+  over both transports and the media plane (`net/src/net/proxy_headers.rs`). They are kept with the
+  sign-in, never shown once saved, redacted from the event log by value, and typed on a page whose
+  key presses stay out of the log and the recorder. A header name is refused unless it is an HTTP
+  token that is not a credential or framing header JellyRust sets itself, and a value with a line
+  break is refused, so neither can inject a line. A libcurl request carrying them does not follow
+  redirects, and one that follows redirects carries none; the plaintext media path follows a
+  redirect by opening each hop afresh, asking again for that hop's origin, so a hop to the same
+  origin carries them and a hop anywhere else carries none. Set on the sign-in page, they also go,
+  for the length of the sign-in's lookup, to each address it tries for what was typed (the same
+  host on Jellyfin's and the proxy ports, `jf/address.rs`), except that headers kept for an https
+  address never go to a plain-http one, and stay with the one that answers when it could receive
+  them (`jf/store.rs` `trying_sign_in`, `reaches`). Such a header reaching another origin (Seerr,
+  MDBList, TMDB, a redirect target, a host other than the one typed), plain http when it was set
+  for https, a log, or the wire with a line break in it, is in scope.
+- **Wake-on-LAN.** With a Wake-on-LAN switch on and a MAC address set, the app sends a UDP
+  broadcast to port 9 of the local network carrying that address (`jf/wol.rs`), to
+  255.255.255.255 or, where that is refused, to the subnet's own broadcast address under the
+  netmask `/proc/net/route` gives (none at all where it cannot be read); with every switch off it
+  sends none. A packet sent while every switch is off, or to anything but a broadcast address, is
+  in scope.
 - **The session file.** `<id>-auth.json` holds one access token per server your account can reach.
   It is encrypted with the firmware's authenticated Key Manager where
   `com.webos.service.keymanager3` is available and permitted, with a 0600 plaintext compatibility
@@ -78,7 +101,8 @@ looking at:
 
 No account of its own, no server, no payment path, and no user-generated content. It signs in to
 **your** Jellyfin server and talks only to it, to your Seerr server if you set one up
-(`docs/seerr.md`) and to MDBList if you turn it on (`docs/mdblist.md`).
+(`docs/seerr.md`) and to MDBList if you turn it on (`docs/mdblist.md`), and, with Wake-on-LAN on,
+broadcasts a wake-up packet on the local network.
 
 **It has no telemetry.** JellyRust contains no crash-reporting, analytics or other reporting code:
 the Sentry and PostHog clients, the report queue and the consent screens inherited from Native Jelly
@@ -86,6 +110,7 @@ were removed from this fork, and the package ships no crash-upload helper. A cra
 to the local crash log on the television. The app never contacts plex.tv or Plex's metadata provider
 (`catalog/account.rs`, `catalog/discover.rs`). A build that sends anything to a host other than the
 Jellyfin server you entered, the Seerr server you entered, for posters that server does not pass
-through TMDB's image host, and, with MDBList on, `api.mdblist.com`, is a valid report, and a serious
+through TMDB's image host, and, with MDBList on, `api.mdblist.com`, or that sends anything but the
+Wake-on-LAN packet to the local network's broadcast address, is a valid report, and a serious
 one. So is a Seerr or MDBList API key reaching a log or a plain preference file. [PRIVACY.md](PRIVACY.md) is the
 full account of what the app stores.

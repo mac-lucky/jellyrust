@@ -88,7 +88,7 @@ fn adopt(bridge: &mut super::bridge::Bridge, origin: crate::catalog::Origin, sig
     // there with nobody able to sign it out. The seat at `origin` is the new sign-in's: kept.
     for old in still_valid(&stored, gone) {
         if let Some(at) = old.origin() {
-            log_out(at, old, false);
+            log_out(at, old, false, None);
         }
     }
     log(&format!("jf: signed in at {} — installing the server", origin.log_form()));
@@ -111,7 +111,12 @@ pub(super) enum Kept {
 /// connection (`jf::plaintext`), ask their server whether it still honours their token, and
 /// register their seat. `None` when nobody is kept.
 pub(super) fn at_boot(session: &crate::catalog::session::Session) -> Option<Kept> {
-    let Some((origin, stored)) = crate::jf::store::load(session).and_then(|s| Some((s.origin()?, s))) else {
+    let active = crate::jf::store::load(session);
+    // connection-features slice: Wake-on-LAN on Startup, before the first request to a kept server
+    if active.is_some() || !crate::jf::store::roster().users.is_empty() {
+        crate::jf::wol::at_startup(&crate::jf::wol::Prefs::of(&session.ui_prefs));
+    }
+    let Some((origin, stored)) = active.and_then(|s| Some((s.origin()?, s))) else {
         let users = crate::jf::store::roster().users;
         if users.is_empty() {
             return None;
@@ -134,8 +139,11 @@ pub(super) fn at_boot(session: &crate::catalog::session::Session) -> Option<Kept
     let ours = |info: crate::jf::models::PublicSystemInfo| {
         crate::jf::ids::normalize(&info.id) == crate::jf::ids::normalize(&stored.server_id)
     };
-    if crate::jf::auth::check_token(&origin, client_id, &stored.token, &stored.device_user)
-        == Err(crate::jf::auth::AuthError::BadCredentials)
+    let verdict = crate::jf::auth::check_token(&origin, client_id, &stored.token, &stored.device_user);
+    if matches!(verdict, Ok(()) | Err(crate::jf::auth::AuthError::BadCredentials | crate::jf::auth::AuthError::Refused(_))) {
+        crate::jf::wol::answered();
+    }
+    if verdict == Err(crate::jf::auth::AuthError::BadCredentials)
         && crate::jf::auth::probe(&origin, client_id).is_ok_and(ours)
     {
         log("boot: the server refused the stored Jellyfin sign-in — asking for it again");
@@ -274,7 +282,7 @@ pub(super) fn sign_out() -> SignedOut {
     // this network already: mint again, so the sign-out below reaches it, and whoever is still
     // kept picks themselves next over the same connection.
     crate::jf::plaintext::remint();
-    revoke(live, false);
+    revoke(live, false, None);
     left
 }
 
@@ -291,11 +299,15 @@ pub(super) fn sign_out_and_forget_server() {
             crate::jf::store::plaintext_choice(&crate::jf::ids::normalize(&u.server_id), &o) == Some(true)
         }))
         .collect();
+    // connection-features slice: and the reverse proxy headers a gateway in front of a server
+    // refuses each sign-out without: held for the transports until the last one is sent
+    let held = crate::jf::store::hold_headers();
     crate::jf::store::forget_everything();
+    held.reinstate();
     let _ = nj_base::storage_worker::submit_retained(crate::jf::store::erase);
     crate::catalog::revoke_all();
     for (user, allowed) in users.into_iter().zip(allowed) {
-        revoke(user, allowed);
+        revoke(user, allowed, Some(std::sync::Arc::clone(&held)));
     }
 }
 
@@ -311,16 +323,19 @@ fn still_valid(new: &Stored, gone: Vec<Stored>) -> Vec<Stored> {
 /// Tell the server to revoke `stored`'s token, on a worker, and forget its seat here.
 /// `last_allowed`: the person's (now erased) answer for a server reached without encryption —
 /// Delete all local data's last request to it; the grant it needs is withdrawn again after.
-fn revoke(stored: Stored, last_allowed: bool) {
+/// `held`: the (now erased) reverse proxy headers, kept for the transports until it is sent.
+fn revoke(stored: Stored, last_allowed: bool, held: Option<std::sync::Arc<crate::jf::store::HeldHeaders>>) {
     let Some(origin) = stored.origin() else { return };
     crate::jf::seat::forget(&origin);
-    log_out(origin, stored, last_allowed);
+    log_out(origin, stored, last_allowed, held);
 }
 
 /// [`revoke`]'s request to the server, which leaves the seat at `origin` alone.
-fn log_out(origin: crate::catalog::Origin, stored: Stored, last_allowed: bool) {
+fn log_out(origin: crate::catalog::Origin, stored: Stored, last_allowed: bool,
+    held: Option<std::sync::Arc<crate::jf::store::HeldHeaders>>) {
     let client_id = crate::catalog::session::peek().client_id.clone();
     nj_base::task::spawn_small("jf sign-out", move || {
+        let _held = held;
         let server_id = crate::jf::ids::normalize(&stored.server_id);
         if last_allowed {
             let _ = crate::jf::plaintext::admit_for_sign_out(&origin, &server_id, true);
@@ -368,7 +383,15 @@ pub(super) fn step_plaintext(now: u32) {
         r.in_flight = true;
     }
     nj_base::task::spawn_small("jf readmit", move || {
-        let admitted = crate::jf::plaintext::admit(&origin, &server_id).is_ok();
+        // connection-features slice: with the grant gone this proof is the one request that dials
+        // the server, so a server that does not answer it may be asleep (`jf::wol`): Wake-on-LAN
+        // on Request Timeout wakes it here, and the requests waiting on the grant go on after.
+        let admit = || crate::jf::plaintext::admit(&origin, &server_id);
+        let first = admit();
+        let admitted = first.is_ok()
+            || (first == Err(crate::jf::auth::AuthError::Unreachable)
+                && crate::jf::wol::recover(crate::jf::wol::Trigger::Timeout, || admit().is_ok())
+                && (crate::jf::plaintext::granted(&origin) || admit().is_ok()));
         if admitted {
             // The registry blanked this server's token when its grant ended: put it back.
             crate::catalog::install(&origin, &user.token, None, crate::catalog::ConnectionFacts::default());
@@ -444,7 +467,8 @@ mod tests {
                         loop {
                             let mut line = String::new();
                             if reader.read_line(&mut line).unwrap_or(0) == 0 || line == "\r\n" { break; }
-                            if request.is_empty() || line.to_ascii_lowercase().starts_with("authorization:") {
+                            let lower = line.to_ascii_lowercase();
+                            if request.is_empty() || lower.starts_with("authorization:") || lower.starts_with("cf-access-client-id:") {
                                 request.push(line.trim_end().to_owned());
                             }
                         }
@@ -572,6 +596,64 @@ mod tests {
             let verdict = crate::jf::auth::check_token(&server.origin, "cid", "kept-token", "alex");
             assert_eq!(verdict == Err(crate::jf::auth::AuthError::BadCredentials), refused, "{status}: {verdict:?}");
         }
+    }
+
+    /// connection-features slice: **with a MAC set and Wake-on-LAN on Startup on, the packet
+    /// leaves before the first request to the kept server** (a recording sender stands in for the
+    /// socket), the server's answer ends the wake, and with the switch off nothing is sent.
+    #[test]
+    fn wake_on_startup_sends_the_packet_before_the_first_request() {
+        let _g = nj_base::testlock::serial();
+        for on in [true, false] {
+            let _t = crate::catalog::session::TempSession::new("jf-boot-wol");
+            let server = Server::new(200);
+            let sent = std::sync::Arc::<std::sync::Mutex<Vec<usize>>>::default();
+            let (seen, record) = (std::sync::Arc::clone(&server.seen), std::sync::Arc::clone(&sent));
+            let _packets = crate::jf::wol::record_packets_for_test(move |mac| {
+                assert_eq!(mac.to_string(), "00:11:22:AA:BB:CC");
+                record.lock().unwrap().push(seen.lock().unwrap().len());
+                true
+            });
+            assert!(crate::catalog::session::ui_prefs::save(|p| {
+                p.wol_on_startup = on;
+                p.wol_mac = "00:11:22:aa:bb:cc".into();
+            }));
+            let alex = kept(&server.origin, "alex", "good-token", "alex");
+            let mut roster = crate::jf::store::Roster::default();
+            roster.remember(alex.clone());
+            assert_eq!(at_boot(&session_holding(roster)), Some(Kept::Active(server.origin.clone(), alex)));
+            assert!(server.wait_for("/Users/Me").len() == 1);
+            let want: &[usize] = if on { &[0] } else { &[] };
+            assert_eq!(*sent.lock().unwrap(), want, "on={on}: one packet, sent while the server had seen no request");
+            assert!(!crate::jf::wol::waking(), "the server answered: nothing is waking");
+            crate::jf::store::forget_everything();
+            crate::jf::seat::reset_for_test();
+        }
+    }
+
+    /// connection-features slice: **Delete all local data's sign-outs carry the server's reverse
+    /// proxy headers**, which a gateway in front of it refuses each one without, although the
+    /// roster that kept them is already gone; once the last is sent, the transports hold none.
+    #[test]
+    fn delete_all_local_data_signs_out_through_the_gateway_headers() {
+        let _g = nj_base::testlock::serial();
+        let _t = crate::catalog::session::TempSession::new("jf-forget-headers");
+        let server = Server::new(200);
+        crate::jf::store::forget_everything();
+        crate::jf::store::set_live(Some(kept(&server.origin, "alex", "kept-token", "alex")));
+        crate::jf::store::set_headers(&server.origin.base(), vec![crate::jf::store::ProxyHeader {
+            name: "CF-Access-Client-Id".into(), value: "gateway-id-1".into(), enabled: true }]);
+        sign_out_and_forget_server();
+        assert!(crate::jf::store::roster().users.is_empty() && crate::jf::store::roster().headers.is_empty());
+        let logout = server.wait_for("/Sessions/Logout").into_iter().find(|r| r.contains("/Sessions/Logout")).unwrap();
+        assert!(logout.contains("CF-Access-Client-Id: gateway-id-1"), "{logout}");
+        for _ in 0..500 {
+            if nj_net::net::proxy_headers::lines_for(&server.origin).is_empty() { break; }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert!(nj_net::net::proxy_headers::lines_for(&server.origin).is_empty(), "held only until the sign-out was sent");
+        nj_base::storage_worker::drain_for_test();
+        crate::jf::seat::reset_for_test();
     }
 
     /// A token the server still honours boots as before.

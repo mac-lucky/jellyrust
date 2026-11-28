@@ -364,3 +364,29 @@ fn a_connection_that_never_answers_leaves_no_status_rather_than_a_code() {
     assert_eq!(hs_status(&*hs), 0, "a refused connection must not wear a status");
     http_close(&mut *hs);
 }
+
+/// connection-features slice: a server's reverse proxy headers ride every request to its exact
+/// origin, after the caller's own lines and before the blank line, and a request to any other
+/// origin is the same bytes it always was.
+#[test]
+fn a_servers_proxy_headers_reach_its_origin_and_no_other() {
+    let _g = nj_base::testlock::serial();
+    let ok = b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n".to_vec();
+    let (port, h) = one_shot_echo("127.0.0.1:0", ok.clone()).unwrap();
+    let (other, h2) = one_shot_echo("127.0.0.1:0", ok).unwrap();
+    let origin = crate::net::origin::Origin::http("127.0.0.1", port as i32);
+    crate::net::proxy_headers::replace(&[(origin, vec![("CF-Access-Client-Id".into(), "id-1".into()),
+        ("CF-Access-Client-Secret".into(), "secret-2".into())])]);
+    let (mut hs, rv) = open_against(port);
+    assert_eq!(rv, 0);
+    http_close(&mut *hs);
+    let (mut hs, rv) = open_against(other);
+    assert_eq!(rv, 0);
+    http_close(&mut *hs);
+    crate::net::proxy_headers::clear();
+    let req = String::from_utf8(h.join().unwrap()).unwrap();
+    assert!(req.ends_with("Accept: */*\r\nCF-Access-Client-Id: id-1\r\nCF-Access-Client-Secret: secret-2\r\n\r\n"), "{req:?}");
+    let plain = String::from_utf8(h2.join().unwrap()).unwrap();
+    assert_eq!(plain, format!("GET /x HTTP/1.1\r\nHost: 127.0.0.1:{other}\r\nUser-Agent: nativejelly/0.1\r\nAccept: */*\r\n\r\n"),
+        "another origin's request is unchanged");
+}

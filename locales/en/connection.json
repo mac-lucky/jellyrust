@@ -1,0 +1,214 @@
+{
+  "connection.wol.startup": {
+    "value": "Wake-on-LAN on Startup",
+    "description": "Settings > Display, Wake-on-LAN switch (Litefin's label): send the magic packet when the app starts."
+  },
+  "connection.wol.startup.detail": {
+    "value": "Wakes the server when JellyRust starts.",
+    "description": "Settings > Display: under Wake-on-LAN on Startup; one line. JellyRust is the app's name."
+  },
+  "connection.wol.timeout": {
+    "value": "Wake-on-LAN on Request Timeout",
+    "description": "Settings > Display, Wake-on-LAN switch (Litefin's label): send the packet and retry when a request gets no answer."
+  },
+  "connection.wol.timeout.detail": {
+    "value": "Wakes the server when a request gets no answer.",
+    "description": "Settings > Display: under Wake-on-LAN on Request Timeout; one line."
+  },
+  "connection.wol.discovery": {
+    "value": "Wake-on-LAN on Server Discovery",
+    "description": "Settings > Display, Wake-on-LAN switch (Litefin's label): send the packet when the sign-in page looks a server up."
+  },
+  "connection.wol.discovery.detail": {
+    "value": "Wakes the server as the sign-in page looks it up.",
+    "description": "Settings > Display: under Wake-on-LAN on Server Discovery; one line."
+  },
+  "connection.wol.extended": {
+    "value": "Extended Wake-on-LAN Wait Time",
+    "description": "Settings > Display, Wake-on-LAN switch (Litefin's label): wait about 90 seconds instead of about 18 for a waking server."
+  },
+  "connection.wol.extended.detail": {
+    "value": "Waits about 90 s for the server, not 18 s.",
+    "description": "Settings > Display: under Extended Wake-on-LAN Wait Time; one line. Keep the numbers."
+  },
+  "connection.wol.mac": {
+    "value": "Server MAC Address",
+    "description": "Settings > Display: the row that opens the server's MAC address for Wake-on-LAN, and that page's title (Litefin's label)."
+  },
+  "connection.wol.mac.detail": {
+    "value": "Where the Wake-on-LAN packet goes.",
+    "description": "Settings > Display: under Server MAC Address; one line."
+  },
+  "connection.wol.mac.copy": {
+    "value": "Enter the MAC address of your server, e.g. 00:11:22:33:44:55 or raw hex 001122334455. Colons are added automatically.",
+    "description": "Settings > Display > Server MAC Address: the page's subtitle (Litefin's description); at most two lines. Keep the example addresses."
+  },
+  "connection.wol.mac.field": {
+    "value": "MAC address",
+    "description": "Settings > Display > Server MAC Address: the row whose OK raises the keyboard to type the address."
+  },
+  "connection.wol.mac.field.detail": {
+    "value": "Six pairs of hex digits.",
+    "description": "Settings > Display > Server MAC Address: under MAC address; one line."
+  },
+  "connection.wol.mac.none": {
+    "value": "Not set",
+    "description": "Settings > Display: the read-out of Server MAC Address while no address is saved."
+  },
+  "connection.wol.mac.clear": {
+    "value": "Clear address",
+    "description": "Settings > Display > Server MAC Address: the row that removes the saved address."
+  },
+  "connection.wol.mac.clear.detail": {
+    "value": "Without an address, Wake-on-LAN sends nothing.",
+    "description": "Settings > Display > Server MAC Address: under Clear address; one line."
+  },
+  "connection.wol.mac.invalid": {
+    "value": "That is not a MAC address. Type six pairs of hex digits, like 00:11:22:33:44:55.",
+    "description": "Settings > Display > Server MAC Address: the note after an entry that is not an address; one line. Keep the example."
+  },
+  "connection.wol.sending": {
+    "value": "Sending Wake-on-LAN packet...",
+    "description": "Home and the sign-in page: the loading line while the app wakes the server with Wake-on-LAN and waits for it (Litefin's wording)."
+  },
+  "connection.headers.title": {
+    "value": "Reverse Proxy Headers",
+    "description": "Settings > Account: the row that opens the server's extra request headers (Litefin's label)."
+  },
+  "connection.headers.detail": {
+    "value": "Headers the server's proxy gateway asks for.",
+    "description": "Settings > Account: under Reverse Proxy Headers (Litefin's description, shortened to one line); one line."
+  },
+  "connection.headers.login": {
+    "value": "Proxy Headers",
+    "description": "The sign-in page's server step: the button beside Connect that opens the reverse proxy headers for the typed address (Litefin's label). Short: it shares the row with Connect."
+  },
+  "connection.headers.none": {
+    "value": "None",
+    "description": "Settings > Account: the read-out of Reverse Proxy Headers when the server has none."
+  },
+  "connection.headers.count": {
+    "value": {
+      "one": "{count} header",
+      "other": "{count} headers"
+    },
+    "description": "Settings > Account: the read-out of Reverse Proxy Headers, how many headers the server has.",
+    "args": {
+      "count": "i64"
+    }
+  },
+  "connection.headers.page_title": {
+    "value": "Custom HTTP Headers",
+    "description": "Settings > Account > Reverse Proxy Headers: the page's title (Litefin's dialog title)."
+  },
+  "connection.headers.copy": {
+    "value": "Sent with every request to {server}, and to no other address.",
+    "description": "Settings > Account > Reverse Proxy Headers: the page's subtitle; {server} is the server's name or address. At most two lines.",
+    "args": {
+      "server": "str"
+    }
+  },
+  "connection.headers.no_server": {
+    "value": "Type the server's address on the sign-in page, then choose Proxy Headers.",
+    "description": "Settings > Account > Reverse Proxy Headers: the note while there is no server to configure (nobody signed in, no address typed on the sign-in page); one line. Proxy Headers is connection.headers.login."
+  },
+  "connection.headers.add": {
+    "value": "Add Header",
+    "description": "Settings > Account > Reverse Proxy Headers: the row that adds a header (Litefin's label)."
+  },
+  "connection.headers.add.detail": {
+    "value": "Type its name, then its value.",
+    "description": "Settings > Account > Reverse Proxy Headers: under Add Header; one line."
+  },
+  "connection.headers.empty": {
+    "value": "No custom headers configured. Use a preset below or Add Header to start.",
+    "description": "Settings > Account > Reverse Proxy Headers: the note while the server has no header (Litefin's wording); one line."
+  },
+  "connection.headers.presets": {
+    "value": "Presets",
+    "description": "Settings > Account > Reverse Proxy Headers: the heading over the two gateway presets (Litefin's label)."
+  },
+  "connection.headers.cloudflare": {
+    "value": "Cloudflare Zero Trust",
+    "description": "Settings > Account > Reverse Proxy Headers: the preset row for a Cloudflare Access gateway. A product name; do not translate it."
+  },
+  "connection.headers.cloudflare.detail": {
+    "value": "Adds CF-Access-Client-Id and CF-Access-Client-Secret.",
+    "description": "Settings > Account > Reverse Proxy Headers: under Cloudflare Zero Trust; one line. Keep the header names."
+  },
+  "connection.headers.pangolin": {
+    "value": "Pangolin",
+    "description": "Settings > Account > Reverse Proxy Headers: the preset row for a Pangolin gateway. A product name; do not translate it."
+  },
+  "connection.headers.pangolin.detail": {
+    "value": "Adds P-Access-Token-Id and P-Access-Token.",
+    "description": "Settings > Account > Reverse Proxy Headers: under Pangolin; one line. Keep the header names."
+  },
+  "connection.headers.header": {
+    "value": "Header {n}",
+    "description": "Settings > Account > Reverse Proxy Headers: the heading of one header's rows; {n} is its number, from 1.",
+    "args": {
+      "n": "i64"
+    }
+  },
+  "connection.headers.name": {
+    "value": "Header Name",
+    "description": "Settings > Account > Reverse Proxy Headers: the row whose OK raises the keyboard to type the header's name (Litefin's label)."
+  },
+  "connection.headers.name.detail": {
+    "value": "For example CF-Access-Client-Id.",
+    "description": "Settings > Account > Reverse Proxy Headers: under Header Name; one line. Keep the header name."
+  },
+  "connection.headers.value": {
+    "value": "Header Value",
+    "description": "Settings > Account > Reverse Proxy Headers: the row whose OK raises the keyboard to type the header's value (Litefin's label)."
+  },
+  "connection.headers.value.detail": {
+    "value": "Kept secret: never shown once saved.",
+    "description": "Settings > Account > Reverse Proxy Headers: under Header Value; one line."
+  },
+  "connection.headers.value.saved": {
+    "value": "Saved",
+    "description": "Settings > Account > Reverse Proxy Headers: the read-out of Header Value once one is saved; the value is never shown."
+  },
+  "connection.headers.value.none": {
+    "value": "Not set",
+    "description": "Settings > Account > Reverse Proxy Headers: the read-out of Header Value while none is saved."
+  },
+  "connection.headers.enabled": {
+    "value": "Enabled",
+    "description": "Settings > Account > Reverse Proxy Headers: the switch that sends or holds back one header (Litefin's status)."
+  },
+  "connection.headers.enabled.detail": {
+    "value": "Off keeps it here without sending it.",
+    "description": "Settings > Account > Reverse Proxy Headers: under Enabled; one line."
+  },
+  "connection.headers.remove": {
+    "value": "Remove",
+    "description": "Settings > Account > Reverse Proxy Headers: the row that deletes one header (Litefin's label)."
+  },
+  "connection.headers.remove.detail": {
+    "value": "Stop sending this header and forget it.",
+    "description": "Settings > Account > Reverse Proxy Headers: under Remove; one line."
+  },
+  "connection.headers.unsent": {
+    "value": "Not sent until it has a value.",
+    "description": "Settings > Account > Reverse Proxy Headers: the note under a header that has a name and no value; one line."
+  },
+  "connection.headers.bad_name": {
+    "value": "A header name uses letters, digits and - _ . only, and not one JellyRust sets itself.",
+    "description": "Settings > Account > Reverse Proxy Headers: the note after a name that cannot be a header name; one line."
+  },
+  "connection.headers.duplicate": {
+    "value": "This server already has a header with that name.",
+    "description": "Settings > Account > Reverse Proxy Headers: the note after a name another header already has; one line."
+  },
+  "connection.headers.bad_value": {
+    "value": "A header value cannot hold a line break.",
+    "description": "Settings > Account > Reverse Proxy Headers: the note after a value with a line break or control character; one line."
+  },
+  "connection.headers.full": {
+    "value": "A server can have at most 16 headers.",
+    "description": "Settings > Account > Reverse Proxy Headers: the note when no more headers fit; one line. Keep the number."
+  }
+}

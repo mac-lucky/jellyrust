@@ -480,6 +480,10 @@ fn mount_page(
         SettingsPage::AdminLibraries => Box::new(super::admin_libraries::AdminLibrariesPage::new(entry)),
         SettingsPage::AdminRefresh(i) => Box::new(super::admin_libraries::RefreshPage::new(entry, i)),
         SettingsPage::HomeRows(list) => Box::new(super::home_rows::HomeRowsPage::new(entry, list)),
+        // connection-features slice
+        SettingsPage::WolMac => Box::new(super::connection::WolMacPage::new(entry)),
+        SettingsPage::ProxyHeaders => Box::new(super::connection::ProxyHeadersPage::new(entry)),
+        SettingsPage::SignInHeaders => Box::new(super::connection::ProxyHeadersPage::alone(entry)),
     }
 }
 
@@ -1360,6 +1364,11 @@ fn opener_key(page: SettingsPage) -> Option<u32> {
         SettingsPage::AdminLibraries => SettingsCategory::Libraries.key().0,
         SettingsPage::AdminRefresh(i) => super::admin_libraries::library_key(i),
         SettingsPage::HomeRows(list) => UI_KEY_BASE + UI_PREF_ROWS.iter().position(|r| r.key == list.key())? as u32,
+        // connection-features slice: each page's door is its UI preference row
+        SettingsPage::WolMac => UI_KEY_BASE + UI_PREF_ROWS.iter().position(|r| r.key == "wol_mac")? as u32,
+        SettingsPage::ProxyHeaders => UI_KEY_BASE + UI_PREF_ROWS.iter().position(|r| r.key == "proxy_headers")? as u32,
+        // the sign-in page's door is no row of Settings
+        SettingsPage::SignInHeaders => return None,
     })
 }
 

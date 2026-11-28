@@ -435,6 +435,20 @@ pub(crate) struct UiPrefs {
     #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
     pub(crate) signature_accent: bool,
     // ---- end theme-modes slice
+    // ---- connection-features slice: Litefin's Wake-on-LAN switches and Server MAC Address
+    // (`docs/litefin-settings.md` 1), off and empty by default as in Litefin (`jf::wol`).
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) wol_on_startup: bool,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) wol_on_timeout: bool,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) wol_on_discovery: bool,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) wol_extended_wait: bool,
+    /// The server's MAC address as `AA:BB:CC:DD:EE:FF` (`jf::wol::Mac`'s spelling), or empty.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) wol_mac: String,
+    // ---- end connection-features slice
     #[serde(flatten)]
     pub(crate) extensions: BTreeMap<String, Value>,
 }

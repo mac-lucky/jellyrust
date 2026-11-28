@@ -654,7 +654,34 @@ switch!("lighter_background", Display, msg::settings_theme_modes_lighter, msg::s
 switch!("signature_accent", Display, msg::settings_theme_modes_signature, msg::settings_theme_modes_signature_detail,
     signature_accent),
 // ---- end theme-modes slice
+// ---- connection-features slice: Litefin's Wake-on-LAN (WOL) section, the last of its Display tab,
+// in its order, then its Account tab's Reverse Proxy Headers. Off and empty by default, as in
+// Litefin; the pages are `screens::connection`.
+switch!("wol_on_startup", Display, msg::connection_wol_startup, msg::connection_wol_startup_detail, wol_on_startup),
+switch!("wol_on_timeout", Display, msg::connection_wol_timeout, msg::connection_wol_timeout_detail, wol_on_timeout),
+switch!("wol_on_discovery", Display, msg::connection_wol_discovery, msg::connection_wol_discovery_detail, wol_on_discovery),
+switch!("wol_extended_wait", Display, msg::connection_wol_extended, msg::connection_wol_extended_detail, wol_extended_wait),
+UiPrefRow { key: "wol_mac", category: SettingsCategory::Display,
+    // typed on its page (`wolmac=` presets it for a shot)
+    kind: UiPrefKind::Page { page: SettingsPage::WolMac, value: |p| match p.wol_mac.as_str() {
+        "" => (msg::connection_wol_mac_none().to_string(), false),
+        mac => (mac.to_string(), false),
+    } },
+    title: msg::connection_wol_mac, detail: msg::connection_wol_mac_detail, get: |_| 0, set: |_, _| {} },
+UiPrefRow { key: "proxy_headers", category: SettingsCategory::Account,
+    // per server, kept with the server's record (`jf::store`), not in these preferences
+    kind: UiPrefKind::Page { page: SettingsPage::ProxyHeaders, value: |_| (proxy_headers_readout(), false) },
+    title: msg::connection_headers_title, detail: msg::connection_headers_detail, get: |_| 0, set: |_, _| {} },
+// ---- end connection-features slice
 ];
+
+// ---- connection-features slice
+/// Reverse Proxy Headers' read-out: how many headers the server signed in to has.
+fn proxy_headers_readout() -> String {
+    let count = crate::jf::store::this_server().map_or(0, |s| crate::jf::store::headers_for(&s.server).len());
+    if count == 0 { msg::connection_headers_none().to_owned() } else { msg::connection_headers_count(count as i64) }
+}
+// ---- end connection-features slice
 
 // ---- osd-look slice: the Player OSD and Subtitles pages in Litefin's order. A page lists its
 // rows by their place here; a row not named here follows, in table order. The Subtitles page's
@@ -805,11 +832,15 @@ const THICKNESS: &[fn() -> &'static str] = &[|| "0.0 px", || "0.5 px", || "1.0 p
 // ---- seerr-discover slice
 /// The rows that are Seerr's: listed only while Seerr is connected for the viewer.
 const SEERR_ROWS: [&str; 3] = ["seerr_recommendations", "watch_providers", "watch_region"];
-/// A row a category page lists now: Seerr's only while Seerr is connected for the viewer.
+/// A row a category page lists now: Seerr's only while Seerr is connected for the viewer, and
+/// Reverse Proxy Headers only while there is a server to set them for (`jf::store::this_server`:
+/// the one signed in to, or the address the sign-in page opened them for).
 pub(crate) fn listed(r: &UiPrefRow) -> bool {
     #[cfg(test)]
     if SEERR_LISTED.with(std::cell::Cell::get) { return true; }
     if let Some(offered) = theme_mode_offers(r.key) { return offered; } // theme-modes slice
+    // connection-features slice: a server's headers, while there is a server to set them for
+    if r.key == "proxy_headers" { return crate::jf::store::this_server().is_some(); }
     !SEERR_ROWS.contains(&r.key) || crate::seerr::live::connected()
 }
 #[cfg(test)]
@@ -1440,7 +1471,8 @@ pub(crate) mod tests {
         let _session = crate::catalog::session::TempSession::new("theme-accent-display");
         let _language = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
         let keys = rows_in(UI_PREF_ROWS, SettingsCategory::Display).map(|(_, r)| r.key).collect::<Vec<_>>();
-        assert_eq!(keys, ["theme_mode", "theme_color", "rounded_corners", "time_format"], "Theme Mode leads (theme-modes slice)");
+        assert_eq!(keys, ["theme_mode", "theme_color", "rounded_corners", "time_format", "wol_on_startup", "wol_on_timeout", "wol_on_discovery", "wol_extended_wait", "wol_mac"],
+            "Theme Mode leads (theme-modes slice), Wake-on-LAN ends the page (connection-features slice)");
         let read = |p: &UiPrefs, key| {
             let t = row(key).unwrap().table_row(p);
             t.value.map(|v| v.to_string()).or(t.toggle.map(|on| on.to_string())).unwrap()

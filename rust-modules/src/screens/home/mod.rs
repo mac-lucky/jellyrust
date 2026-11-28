@@ -2635,6 +2635,11 @@ fn status_read(
         return None;
     }
     Some(match view.state {
+        // connection-features slice: while a Wake-on-LAN wake is under way the loading line says
+        // so (`jf::wol`), in the same place, so nothing on the page moves
+        crate::catalog_fetch::HubState::Loading if crate::jf::wol::waking() => {
+            (nj_platform::i18n::msg::connection_wol_sending_c(), StatusKind::Working, None)
+        }
         crate::catalog_fetch::HubState::Loading => {
             (nj_platform::i18n::msg::browse_home_loading_c(), StatusKind::Working, None)
         }

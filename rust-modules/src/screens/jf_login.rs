@@ -73,6 +73,11 @@ const OTHER: u32 = 10;
 /// *Connect without encryption?*: allow it, or go back to the address.
 const ALLOW: u32 = 11;
 const NOT_NOW: u32 = 12;
+/// connection-features slice: *Proxy Headers*, beside Connect (Litefin's server step): the reverse
+/// proxy headers a gateway in front of the typed address asks for, set before its first request.
+const HEADERS: u32 = 13;
+/// Litefin's buttons row: Connect takes 1.4 parts of the width, Proxy Headers 1, 16 apart.
+const HEADERS_SHARE: f32 = 1.0 / 2.4;
 /// One line of what allowing means: its mark and its sentence.
 const BULLET_H: f32 = 92.0;
 const BULLET_MARK: f32 = 30.0;
@@ -335,7 +340,7 @@ impl JfLoginScreen {
     /// The controls that pop on focus, in their [`CtlPop`] slots. A person's avatar is not one.
     fn buttons(&self) -> &'static [u32] {
         match self.stage {
-            Stage::Server => &[CONNECT, RECENT],
+            Stage::Server => &[CONNECT, RECENT, HEADERS],
             Stage::Credentials => &[SIGN_IN, QUICK, CHANGE],
             Stage::QuickConnect => &[USE_PASSWORD, CHANGE],
             Stage::Pick => &[OTHER, QUICK],
@@ -364,7 +369,7 @@ impl JfLoginScreen {
     fn order(&self) -> Vec<u32> {
         match self.stage {
             Stage::Server => {
-                let mut v = vec![SERVER, CONNECT];
+                let mut v = vec![SERVER, CONNECT, HEADERS];
                 if self.recent.is_some() {
                     v.push(RECENT);
                 }
@@ -405,6 +410,19 @@ impl JfLoginScreen {
             Dir::Up => i.checked_sub(cols).map(|j| grid[j]),
             Dir::Down if (i / cols + 1) * cols < n => Some(grid[(i + cols).min(n - 1)]),
             Dir::Down => Some(QUICK),
+            _ => None,
+        }
+    }
+
+    /// connection-features slice: focus on the server step, a column whose Connect and Proxy
+    /// Headers are a row (Litefin's buttons row): LEFT/RIGHT between the two, UP/DOWN out of it
+    /// from either.
+    fn server_step(&self, elem: u32, dir: Dir) -> Option<u32> {
+        match (elem, dir) {
+            (SERVER, Dir::Down) | (RECENT, Dir::Up) | (HEADERS, Dir::Left) => Some(CONNECT),
+            (CONNECT, Dir::Right) => Some(HEADERS),
+            (CONNECT | HEADERS, Dir::Up) => Some(SERVER),
+            (CONNECT | HEADERS, Dir::Down) => self.recent.as_ref().map(|_| RECENT),
             _ => None,
         }
     }
@@ -552,6 +570,22 @@ impl JfLoginScreen {
             return;
         }
         self.request(Busy::Connecting, fx, |reply| JfAuthCmd::Probe { candidates, reply });
+    }
+
+    /// connection-features slice: *Proxy Headers* opens Settings' Reverse Proxy Headers page, alone,
+    /// on the address the field names. Connect sends them to every address it tries for it (an
+    /// https address's to no plain-http one) and keeps them with the one that answers
+    /// (`jf::store::sign_in_key`), so a gateway that refuses a request without its headers lets
+    /// the first one through on whichever port it listens.
+    fn configure_headers<H: AppLike>(&mut self, fx: &mut Effects<'_, H>) {
+        let Some(key) = crate::jf::store::sign_in_key(&crate::jf::address::candidates(self.server.text())) else {
+            self.error = Some(msg::jellyfin_login_error_address().to_owned());
+            fx.invalidate(Provenance::Input);
+            return;
+        };
+        self.close(fx);
+        crate::jf::store::set_sign_in_server(&key, self.server.text());
+        fx.push(Fx::App(AppFx::Loop(LoopReq::ProxyHeaders)));
     }
 
     fn sign_in<H: AppLike>(&mut self, fx: &mut Effects<'_, H>) {
@@ -721,6 +755,7 @@ impl JfLoginScreen {
         match elem {
             SERVER | USER | PASS => self.open(elem, fx),
             CONNECT => self.connect(fx),
+            HEADERS => self.configure_headers(fx),
             RECENT => {
                 if let Some(recent) = &self.recent {
                     let address = recent.address.clone();
@@ -954,7 +989,11 @@ impl JfLoginScreen {
                 y += HINT_H;
                 form.status.y = y;
                 y += STATUS_H;
-                button(&mut form, &mut y, CONNECT);
+                // Connect and Proxy Headers share the row (Litefin's buttons row)
+                let hw = (w - theme::space::SM) * HEADERS_SHARE;
+                form.buttons.push((CONNECT, Rect::new(x, y, w - theme::space::SM - hw, LOGIN_CTL_H)));
+                form.buttons.push((HEADERS, Rect::new(x + w - hw, y, hw, LOGIN_CTL_H)));
+                y += LOGIN_CTL_H;
                 if self.recent.is_some() {
                     y += theme::space::LG;
                     form.or_rule = Some(Rect::new(x, y, w, 1.0));
@@ -1205,6 +1244,8 @@ impl JfLoginScreen {
                 .draw(p.alpha(self.pulse()), Rect::new(rect.x, rect.y + theme::space::SM, rect.w, rect.h));
         } else if self.spinning() {
             let line = match self.busy {
+                // connection-features slice: the server is being woken (`jf::wol`)
+                Some(Busy::Connecting) if crate::jf::wol::waking() => msg::connection_wol_sending_c(),
                 Some(Busy::Connecting) => msg::jellyfin_login_connecting_c(),
                 Some(Busy::SigningIn | Busy::Adopting) => msg::jellyfin_login_signing_in_c(),
                 Some(Busy::Starting) => msg::jellyfin_login_connecting_c(),
@@ -1442,6 +1483,7 @@ fn button_label(button: u32) -> &'static CStr {
         USE_PASSWORD => msg::jellyfin_login_use_password_c(),
         ALLOW => msg::jellyfin_login_consent_allow_c(),
         NOT_NOW => msg::settings_plaintext_not_now_c(),
+        HEADERS => msg::connection_headers_login_c(),
         _ => msg::jellyfin_login_change_server_c(),
     }
 }
@@ -1517,6 +1559,9 @@ impl<H: AppLike> Focusable<H> for JfLoginScreen {
     fn neighbour(&self, key: FocusKey<u32>, dir: Dir, _cx: &Cx<'_, H>) -> Step<u32> {
         if self.stage == Stage::Pick {
             return self.grid_step(key.elem, dir).map_or(Step::Edge, |elem| Step::Move(self.key(elem)));
+        }
+        if self.stage == Stage::Server {
+            return self.server_step(key.elem, dir).map_or(Step::Edge, |elem| Step::Move(self.key(elem)));
         }
         let order = self.order();
         let Some(i) = order.iter().position(|&e| e == key.elem) else { return Step::Edge };
@@ -1713,7 +1758,12 @@ impl<H: AppLike> Screen<H> for JfLoginScreen {
                 QUICK | CONNECT | ALLOW => LoginKind::Primary,
                 _ => LoginKind::Secondary,
             };
-            let mark = (button == QUICK).then_some(crate::ui::icons::Icon::Phone);
+            let mark = match button {
+                QUICK => Some(crate::ui::icons::Icon::Phone),
+                // Litefin's server mark on Proxy Headers
+                HEADERS => Some(crate::ui::icons::Icon::Server),
+                _ => None,
+            };
             draw_login_button(p, rect, &self.label_of(button), kind, focused, progress, mark, f.measure);
         }
         if f.records_stops() {
@@ -1780,10 +1830,10 @@ mod tests {
     fn each_stage_walks_its_own_elements_and_nothing_else() {
         let mut s = JfLoginScreen::new(EntryId(0), InstanceId(0));
         s.recent = None;
-        assert_eq!(s.elems().collect::<Vec<_>>(), [SERVER, CONNECT]);
+        assert_eq!(s.elems().collect::<Vec<_>>(), [SERVER, CONNECT, HEADERS]);
         assert_eq!(s.first(), SERVER);
         s.recent = Some(Recent { name: "Living Room".into(), address: "192.168.1.20:8096".into() });
-        assert_eq!(s.elems().collect::<Vec<_>>(), [SERVER, CONNECT, RECENT]);
+        assert_eq!(s.elems().collect::<Vec<_>>(), [SERVER, CONNECT, HEADERS, RECENT]);
         assert_eq!(s.first(), RECENT, "a saved server is one press from reconnecting");
         s.stage = Stage::Credentials;
         assert_eq!(s.elems().collect::<Vec<_>>(), [CHANGE, USER, PASS, SIGN_IN, QUICK]);
@@ -1897,6 +1947,47 @@ mod tests {
         assert!((s.pulse() - 1.0).abs() < 1e-3, "and full again once a breath is over");
         s.busy = None;
         assert!(!reported(&mut s, 3_000), "and silent again once nothing is waited on");
+    }
+
+    /// connection-features slice: **Proxy Headers opens Settings' headers page on the typed
+    /// address**, kept under the candidate Connect tries first while none has any, and named as
+    /// typed, before anyone signs in to it (Litefin's server step); with no address there is
+    /// nothing to open. It stands beside Connect, as a row.
+    #[test]
+    fn proxy_headers_opens_the_headers_page_on_the_typed_address() {
+        let _g = nj_base::testlock::serial();
+        crate::jf::store::forget_everything();
+        let mut s = JfLoginScreen::new(EntryId(1), InstanceId(0));
+        s.recent = None;
+        let (loops, _) = effects(&mut s, |s, fx| s.activate(HEADERS, fx));
+        assert!(loops.is_empty() && s.error.is_some(), "no address, nothing opens");
+        assert!(crate::jf::store::this_server().is_none());
+        s.server = TextBuffer::new("gw.example".into(), 10);
+        s.error = None;
+        let (loops, _) = effects(&mut s, |s, fx| s.activate(HEADERS, fx));
+        assert_eq!(loops, [LoopReq::ProxyHeaders]);
+        let first = crate::jf::address::candidates("gw.example")[0].base();
+        assert_eq!(crate::jf::store::this_server().map(|s| (s.server, s.server_name)), Some((first, "gw.example".to_owned())));
+
+        let measure = crate::ui::fixture::FixtureMeasure;
+        let (connect, headers) = (s.elem_rect(CONNECT, &measure).unwrap(), s.elem_rect(HEADERS, &measure).unwrap());
+        assert!(connect.y == headers.y && connect.x + connect.w < headers.x && connect.w > headers.w, "{connect:?} {headers:?}");
+        assert_eq!((s.server_step(CONNECT, Dir::Right), s.server_step(HEADERS, Dir::Left)), (Some(HEADERS), Some(CONNECT)));
+        assert_eq!((s.server_step(HEADERS, Dir::Up), s.server_step(HEADERS, Dir::Down)), (Some(SERVER), None));
+        s.recent = Some(Recent { name: "Living Room".into(), address: "192.168.1.20:8096".into() });
+        assert_eq!((s.server_step(HEADERS, Dir::Down), s.server_step(RECENT, Dir::Up)), (Some(RECENT), Some(CONNECT)));
+        // both labels fit their half of the row, Proxy Headers with its mark (28) and gap, in
+        // every shipped language
+        use nj_base::fontcov::advances::ShippedMeasure;
+        for language in nj_platform::i18n::SHIPPED {
+            let _guard = nj_platform::i18n::language_on_this_thread_for_test(language);
+            for (button, mark) in [(CONNECT, 0.0), (HEADERS, 28.0 + theme::space::SM)] {
+                let r = s.elem_rect(button, &ShippedMeasure).unwrap();
+                let text = ShippedMeasure.width(&s.label_of(button), FIELD_SZ, true);
+                assert!(text + mark + 2.0 * theme::space::SM <= r.w, "{} {button}: {text} + {mark} in {}", language.tag(), r.w);
+            }
+        }
+        crate::jf::store::forget_everything();
     }
 
     /// The stages walk as drawn: a column, except Quick Connect's pair, which is a row.

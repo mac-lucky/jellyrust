@@ -485,6 +485,9 @@ pub(crate) unsafe fn boot(
     mt: nj_base::task::MainThread,
     preflight: super::bootstrap::Preflight,
 ) -> Result<App, c_int> {
+    // connection-features slice: this thread boots the app and then draws every frame; it never
+    // waits for a server Wake-on-LAN is waking (`jf::wol`)
+    crate::jf::wol::never_wait_on_this_thread();
     // The Up Next still prefetch `route::pump_play` asks for is `ui`'s, which `route` may not name,
     // so it is handed over here, before any playback can land. Replay boots take it too.
     crate::route::install_up_next_still_warm(super::playback::warm_up_next_still);
@@ -847,6 +850,20 @@ pub(crate) unsafe fn construct(
         if crate::dev::scenarios::jf_armed() {
             crate::jf::seat::register(&origin);
             nj_base::eventlog::log("jf: the injected primary is a Jellyfin server");
+            // connection-features slice: the injected primary is the kept server; Wake-on-LAN on
+            // Startup goes before its first request (`record_jf_account` below), as
+            // `jf_login::at_boot`'s does, under the `uiprefs=`/`wolmac=` presets, armed here for it
+            // (and again below, to the same values)
+            if !controlled {
+                crate::dev::scenarios::arm_ui_prefs();
+                crate::dev::scenarios::arm_wol_mac();
+            }
+            crate::jf::wol::at_startup(&crate::jf::wol::Prefs::current());
+            // dev: /tmp/nativejelly-wolwaking=<seconds> - hold the loading states' waking line up
+            crate::dev::scenarios::arm_wol_waking();
+            // dev: /tmp/nativejelly-proxyheaders=<name>:<value>|... - this server's proxy headers,
+            // before its first request
+            crate::dev::scenarios::arm_proxy_headers(&origin);
             crate::dev::scenarios::record_jf_account(&origin, &dev_token, &session.client_id);
         }
         crate::catalog::session::ServerRef {
@@ -899,6 +916,8 @@ pub(crate) unsafe fn construct(
     if !controlled { crate::dev::scenarios::arm_ui_prefs(); }
     // dev: /tmp/nativejelly-homecollections=<id>:<name>,... - preset Home's additional collections
     if !controlled { crate::dev::scenarios::arm_home_collections(); }
+    // connection-features slice - dev: /tmp/nativejelly-wolmac=<mac> - preset the Server MAC Address
+    if !controlled { crate::dev::scenarios::arm_wol_mac(); }
     // The Seerr connection Settings keeps (`seerr::store`), read once; nothing is dialled here.
     // dev: /tmp/nativejelly-seerr=<url> + seerrkey=<key> - a connection for this run only
     if !controlled {

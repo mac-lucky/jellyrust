@@ -847,7 +847,11 @@ impl Client {
     pub(crate) fn jf_preview_get(&self, path: &str, headers: &[&str], max: usize) -> ArtFetch {
         if !self.may_send() { return ArtFetch::NoResponse; }
         match http::request_probe(&self.origin, path, Method::Get, headers, max, 3, self.resolve_pin.as_ref()) {
-            Ok(r) if r.ok() => ArtFetch::Bytes(r.body),
+            Ok(r) if r.ok() => {
+                // connection-features slice: the server is up; a Wake-on-LAN wake is over (`jf::wol`)
+                crate::jf::wol::answered();
+                ArtFetch::Bytes(r.body)
+            }
             Ok(r) => ArtFetch::Status(r.status),
             Err(_) => ArtFetch::NoResponse,
         }
@@ -864,7 +868,12 @@ impl Client {
         body: Option<&[u8]>,
     ) -> Option<http::Reply> {
         if !self.may_send() { return None; }
-        http::request_with_body(&self.origin, path, method, headers, body.unwrap_or(&[]), self.resolve_pin.as_ref())
+        let reply = http::request_with_body(&self.origin, path, method, headers, body.unwrap_or(&[]), self.resolve_pin.as_ref());
+        // connection-features slice: any answer ends a Wake-on-LAN wake (`jf::wol`), whoever asked
+        if reply.is_some() {
+            crate::jf::wol::answered();
+        }
+        reply
     }
 }
 

@@ -179,9 +179,23 @@ its page). `homecollections=<id>:<name>[,...]` presets the Additional collection
 "Trending Movies" (the first six films) that Trending Auto finds. The pickers boot with
 `settings=home-rows-trending-movies`, `home-rows-trending-series` and `home-rows-collections`.
 
+Litefin's connection features (`jf/wol.rs`, `screens/connection.rs`) are off by default.
+`uiprefs=wol_on_startup=1,wol_on_timeout=1,wol_on_discovery=1,wol_extended_wait=1` turns the
+Wake-on-LAN switches on and `wolmac=<mac>` presets the Server MAC Address
+(`dev::scenarios::arm_wol_mac`); use a locally administered address such as `02:00:00:00:00:01`,
+which no device answers, since a switch that acts sends a real broadcast on the Mac's network.
+`settings=wol-mac` boots its page. `wolwaking=<seconds>` holds the loading states' waking line up
+without sending anything; with `pms-origin=http://127.0.0.1:9` (nothing answers there) Home stays
+loading under it. `proxyheaders=<name>:<value>|<name>:<value>` gives the mock server reverse proxy
+headers for that run (`!` before a name keeps one switched off), `settings=proxy-headers` boots
+their page, and `MOCK_JF_ARGS='--expect-header <name>'` makes the mock log, per request, which of
+them arrived (`mock_jf: proxy headers GET /path carried=... missing=...`, names only). `login`
+boots the sign-in page, whose Proxy Headers beside Connect opens the same page alone (no category
+list, no rail) for the typed address.
+
 Knobs: `SHOT_QUIET_S` (2), `SHOT_AFTER_S` (4, earliest capture), `SHOT_TIMEOUT_S` (180),
 `KEEP=1` keeps the instance root (events log, `mock.log`, `sim.out`), `MOCK_JF_ARGS` adds options to
-the mock (`--no-admin`, `--provider-ids`, `--card-badges`, `--home-rows`). `NJ_LOCALE` passes through.
+the mock (`--no-admin`, `--provider-ids`, `--card-badges`, `--home-rows`, `--expect-header <name>`). `NJ_LOCALE` passes through.
 
 Traps:
 

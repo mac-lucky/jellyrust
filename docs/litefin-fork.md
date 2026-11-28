@@ -52,7 +52,10 @@ filled by rank) give way where Litefin's look says otherwise.
   Plugins > Seerr, their Seerr server, plus TMDB's image host when that server does not proxy
   images (`docs/seerr.md`), and, once someone turns it on in Settings > Plugins > MDBList,
   MDBList's API (`api.mdblist.com`, `docs/mdblist.md`). Seerr and MDBList are reached directly, not
-  through Litefin's or the MDBList Ratings Jellyfin server plugin.
+  through Litefin's or the MDBList Ratings Jellyfin server plugin. With a Wake-on-LAN switch on
+  (Settings > Display) the app also broadcasts a magic packet on the local network (`jf/wol.rs`);
+  a server's reverse proxy headers (Settings > Account) go to that server's origin alone
+  (`net/src/net/proxy_headers.rs`).
 - Gate: `make check` (machine-wide lock, ~10 min cold). Inner loop: `make test-fast T=<filter>`.
   ARM build: `make`.
 - Parallel work runs in lanes, i.e. git worktrees under `~/.cache/nativejelly/lanes/<slice>`, one

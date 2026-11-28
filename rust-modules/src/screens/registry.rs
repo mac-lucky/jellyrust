@@ -1275,6 +1275,11 @@ pub(crate) enum LoopReq {
     /// **Jellyfin: that kept user's sign-in was refused** — forget it and ask for their password
     /// again (*Sign in as name*, on the add-a-user screen).
     ReauthJellyfinUser(u8),
+    /// connection-features slice: the sign-in page's *Proxy Headers*: PRESENTS Settings' Reverse
+    /// Proxy Headers page alone over the page (`SettingsPage::SignInHeaders`: no category list, no
+    /// rail), for the address it handed `jf::store` first (`jf::store::set_sign_in_server`); BACK
+    /// returns to the sign-in page as it was.
+    ProxyHeaders,
 }
 
 /// Any host that carries this bundle. The screens under `screens/` are written against it, so the
@@ -1667,7 +1672,8 @@ pub(crate) enum AppArg {
     /// are two entries (`person → detail → person` is three), which is the whole reason the
     /// identity rides on the argument instead of being a variant of a page alphabet.
     Content(ContentArg),
-    /// The Settings family, rooted at this page (`SettingsPage::Root` for every real opening).
+    /// The Settings family, rooted at this page (`SettingsPage::Root` for every real opening but
+    /// the sign-in page's `SettingsPage::SignInHeaders`).
     Settings(SettingsPage),
 }
 
@@ -1732,9 +1738,12 @@ impl crate::ui::screen::ScreenArg for AppArg {
     ///
     /// **Settings is the one surface that wears it.** Litefin's Settings is a page beside its
     /// sidebar, so the dispatcher draws the rail above the Settings surface and lets it take
-    /// focus there, with Settings as the current item (`ui::dispatch::rail_entry`).
+    /// focus there, with Settings as the current item (`ui::dispatch::rail_entry`); but not the
+    /// sign-in page's headers page, which nobody signed in stands on.
     fn chrome(&self) -> Chrome {
         match self {
+            // connection-features slice: the sign-in page's Proxy Headers, with nobody signed in
+            AppArg::Settings(SettingsPage::SignInHeaders) => Chrome::None,
             AppArg::Home | AppArg::Library | AppArg::Search | AppArg::Favorites | AppArg::Discover | AppArg::Content(_)
             | AppArg::Settings(_) => Chrome::TabBar,
             AppArg::Login

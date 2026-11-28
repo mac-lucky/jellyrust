@@ -1494,10 +1494,16 @@ unsafe fn perform_http_request(
     };
     // `Host:` is the ORIGIN, never the address `connect_any` reached — see `host_header`.
     let host_hdr = host_header(host_s, port);
+    // connection-features slice: the server's reverse proxy headers, after the caller's; asked per
+    // open with the origin dialled, so a redirect hop to another origin carries none.
+    let proxy: String = crate::net::proxy_headers::lines_for(&crate::net::origin::Origin::http(host_s, port))
+        .into_iter()
+        .map(|line| line + "\r\n")
+        .collect();
     // HTTP/1.1 keep-alive is the default; omitting Connection lets the server reuse this
     // socket for the next HLS segment instead of forcing a fresh TCP handshake each time.
     let req = format!(
-        "{method} {path_s} HTTP/1.1\r\nHost: {host_hdr}\r\nUser-Agent: nativejelly/0.1\r\n{accept}{extra_s}\r\n"
+        "{method} {path_s} HTTP/1.1\r\nHost: {host_hdr}\r\nUser-Agent: nativejelly/0.1\r\n{accept}{extra_s}{proxy}\r\n"
     );
     let mut wire = req.into_bytes();
     wire.extend_from_slice(body);

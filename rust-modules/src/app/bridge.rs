@@ -3350,12 +3350,14 @@ pub(crate) fn text_field_owns_input(d: &Dispatcher<AppHost>) -> bool {
 }
 
 /// **Text typed now is secret**: the Seerr page and the MDBList page, whose API keys must reach no
-/// log. The loop then leaves the typed bytes out of the event log's raw event line and out of the
+/// log, and the Reverse Proxy Headers page, whose values may be gateway secrets. The loop then leaves the typed bytes out of the event log's raw event line and out of the
 /// recorder. Every field of those pages counts, so the answer needs no view of which one is being
 /// typed into.
 pub(crate) fn secret_text_entry(d: &Dispatcher<AppHost>) -> bool {
     let top = d.top_surface_name();
     top == Some(crate::screens::seerr::NAME) || top == Some(crate::screens::mdblist::NAME)
+        // connection-features slice: a reverse proxy header's value may be a gateway secret
+        || top == Some(crate::screens::connection::HEADERS_NAME)
 }
 
 /// **Does the page under the pointer glide at the screen's edges?** No surface is up and the top

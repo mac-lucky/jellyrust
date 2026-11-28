@@ -4827,6 +4827,9 @@ struct ScrobbleWork {
 
 impl ScrobbleWork {
     fn run(mut self) {
+        // connection-features slice: the frame thread joins this worker (`drain_scrobble`), so it
+        // never waits for a server Wake-on-LAN is waking (`jf::wol`)
+        crate::jf::wol::never_wait_on_this_thread();
         // The progress reporter's last `playing` POST attempt must finish BEFORE this `stopped`
         // attempt begins. Waiting here keeps that ordering off the SDL thread; the stop generation
         // was announced before this worker was spawned, so a replacement reporter waits without

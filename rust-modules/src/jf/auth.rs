@@ -222,6 +222,39 @@ fn parse_public_users(body: &[u8]) -> Result<Vec<PublicUser>, AuthError> {
 /// that is a Jellyfin server. When none is, the most telling failure wins: a server that is not set
 /// up says more than one that is not Jellyfin, which says more than silence.
 pub fn probe_first(candidates: &[Origin], client_id: &str) -> Result<(Origin, PublicSystemInfo), AuthError> {
+    // connection-features slice: the reverse proxy headers kept for the typed address reach each
+    // candidate looked at, and stay with the one that answers (`jf::store::trying_sign_in`)
+    let lookup = super::store::trying_sign_in(candidates);
+    let found = look_up(candidates, client_id);
+    super::store::settle_sign_in(lookup, found.as_ref().ok().map(|(origin, _)| origin));
+    found
+}
+
+/// [`probe_first`]'s lookup.
+fn look_up(candidates: &[Origin], client_id: &str) -> Result<(Origin, PublicSystemInfo), AuthError> {
+    // connection-features slice: Wake-on-LAN on Server Discovery sends as the lookup starts; with
+    // Wake-on-LAN on Startup, a lookup nothing answered waits for the server and looks again
+    // (`jf::wol`, Litefin's connect retries). Both off, this is one pass, as before.
+    super::wol::on_discovery();
+    let first = probe_pass(candidates, client_id);
+    if !matches!(first, Err(AuthError::Unreachable)) {
+        return first;
+    }
+    let mut found = None;
+    if super::wol::recover(super::wol::Trigger::SignIn, || match probe_pass(candidates, client_id) {
+        Err(AuthError::Unreachable) => false,
+        other => {
+            found = Some(other);
+            true
+        }
+    }) {
+        return found.unwrap_or_else(|| probe_pass(candidates, client_id));
+    }
+    first
+}
+
+/// One look at each of `candidates`, [`probe_first`]'s pass.
+fn probe_pass(candidates: &[Origin], client_id: &str) -> Result<(Origin, PublicSystemInfo), AuthError> {
     let rank = |e: &AuthError| match e {
         AuthError::NotSetUp => 3,
         AuthError::NotJellyfin => 2,

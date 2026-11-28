@@ -165,6 +165,31 @@ fn sort_menu(jf_type: &str) -> Meta {
     Meta { types: vec![MetaType { active: 1, sort }] }
 }
 
+// ---- connection-features slice
+/// What a Jellyfin request that got no answer can wait on while Wake-on-LAN wakes the server.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Revives {
+    /// The server's own answer: this build sends to it.
+    Answer,
+    /// Its unencrypted-connection grant coming back: an http server the person allowed, in a build
+    /// that sends there only under that grant, whose grant lapsed with the network (the app coming
+    /// back to the foreground). No request but the readmission's proof dials it meanwhile.
+    Grant,
+    /// Nothing: this build never sends the request there, so its failure is no sleeping server.
+    Never,
+}
+
+fn revives(policy: crate::catalog::CredentialPolicy, origin: &crate::catalog::Origin, consented: impl FnOnce() -> bool) -> Revives {
+    if crate::catalog::grant::allowed_under(policy, origin) {
+        Revives::Answer
+    } else if !origin.is_tls() && consented() {
+        Revives::Grant
+    } else {
+        Revives::Never
+    }
+}
+// ---- end connection-features slice
+
 pub struct Jf<'a> {
     c: &'a Client,
     /// The DeviceId basis for a sign-in, before the origin has a seat to hold it.
@@ -208,12 +233,36 @@ impl<'a> Jf<'a> {
     }
 
     fn send(&self, path: &str, method: Method, body: Option<&[u8]>) -> Option<crate::http::Reply> {
-        let auth = self.auth_header();
-        let mut headers = vec![crate::http::ACCEPT_JSON, auth.as_str()];
-        if body.is_some() {
-            headers.push("Content-Type: application/json");
+        // connection-features slice: the head is built per attempt, so a request sent again after
+        // a wake carries the token as it is then
+        let once = || {
+            let auth = self.auth_header();
+            let mut headers = vec![crate::http::ACCEPT_JSON, auth.as_str()];
+            if body.is_some() {
+                headers.push("Content-Type: application/json");
+            }
+            self.c.jf_send(path, method, &headers, body)
+        };
+        let reply = once();
+        if reply.is_some() {
+            return reply;
         }
-        self.c.jf_send(path, method, &headers, body)
+        // connection-features slice: no answer, and a wake applies (`jf::wol`): wait for the
+        // server, then send once more.
+        let origin = self.c.origin();
+        let consented = || super::store::plaintext_choice(&self.seat().server_id, origin) == Some(true);
+        // the readmission proves the server again once it is up and puts back the token the
+        // registry blanked when the grant ended (`app::jf_login::step_plaintext`)
+        let readmitted = || crate::catalog::grant::credential_allowed(origin) && !self.c.current_token().is_empty();
+        let back = match revives(crate::catalog::CredentialPolicy::build(), origin, consented) {
+            Revives::Answer => super::wol::recover(super::wol::Trigger::Timeout, || {
+                matches!(self.c.jf_preview_get("/System/Info/Public", &[crate::http::ACCEPT_JSON], 64 * 1024),
+                    crate::catalog::ArtFetch::Bytes(_))
+            }),
+            Revives::Grant => super::wol::recover(super::wol::Trigger::Timeout, readmitted) && readmitted(),
+            Revives::Never => false,
+        };
+        if back { once() } else { None }
     }
 
     /// The whole answer, for a caller that tells refusals and failures apart (`preferences`).
@@ -1071,6 +1120,21 @@ fn parse<T: DeserializeOwned>(path: &str, body: &[u8]) -> Option<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// connection-features slice: **a request that got no answer waits for a waking server only
+    /// where something will dial it.** Where the build sends to the server, its own answer; in a
+    /// store build (`HttpsOnly`), at an http server the person allowed whose grant lapsed, the
+    /// grant coming back (the readmission proves the server again), never a request the build
+    /// refuses outright, and never an http server nobody allowed.
+    #[test]
+    fn a_failed_request_waits_on_whatever_revives_it() {
+        use crate::catalog::{CredentialPolicy, Origin};
+        let (http, https) = (Origin::parse("http://192.0.2.77:8096").unwrap(), Origin::parse("https://jf.example").unwrap());
+        assert_eq!(revives(CredentialPolicy::AllowPlaintext, &http, || panic!("not asked")), Revives::Answer);
+        assert_eq!(revives(CredentialPolicy::HttpsOnly, &https, || panic!("not asked")), Revives::Answer);
+        assert_eq!(revives(CredentialPolicy::HttpsOnly, &http, || true), Revives::Grant, "allowed, its grant lapsed");
+        assert_eq!(revives(CredentialPolicy::HttpsOnly, &http, || false), Revives::Never, "nobody allowed it");
+    }
 
     #[test]
     fn plex_sort_expressions_translate_to_items_sorts() {

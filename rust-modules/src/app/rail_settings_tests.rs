@@ -207,3 +207,42 @@ fn a_frame_hands_the_sidebar_settings_to_the_rail() {
     assert_eq!(rig.chrome.rail(None, false, None).look, RailLook { align: RailAlign::Bottom, selected: RailInk::Accent, ..RailLook::default() });
     assert!(rig.rail.is_instant());
 }
+
+/// connection-features slice: **the sign-in page's Proxy Headers presents its page with no rail.**
+/// Nobody is signed in, so nothing beside the page may lead to Home, Favorites, Search or the
+/// account menu: no rail is drawn or reachable, and LEFT and BACK each return to the sign-in
+/// page, which stays the route.
+#[test]
+fn the_sign_in_pages_headers_page_has_no_rail_and_returns_to_sign_in() {
+    let _g = nj_base::testlock::serial();
+    let _t = crate::catalog::session::TempSession::new("sign-in-headers-rail");
+    crate::jf::store::forget_everything();
+    crate::jf::store::set_sign_in_server("http://10.0.0.2:8096", "10.0.0.2");
+    let mut d = Dispatcher::<AppHost>::new();
+    let mut rig = Bridge::for_test(|| 0);
+    let mut t = 0;
+    for _ in 0..4 {
+        frame(&mut d, &mut rig, AppArg::Login, tick(t), vec![]);
+        t += 1;
+    }
+    // production's own frame from here: no test driver re-roots the sign-in page
+    let mut step = |d: &mut Dispatcher<AppHost>, rig: &mut Bridge, key: Option<Key>| {
+        let inputs = key.map(|key| script_key(key, tick(t))).unwrap_or_default();
+        super::frame(d, rig, tick(t), inputs);
+        super::chrome_requests(d, rig);
+        t += 1;
+    };
+    for leave in [Key::Left, Key::Back] {
+        open_settings_at(&mut d, SettingsPage::SignInHeaders);
+        for _ in 0..30 { step(&mut d, &mut rig, None); }
+        assert_eq!(d.top_surface_name(), Some(crate::screens::connection::HEADERS_NAME), "{leave:?}: the page is up");
+        assert!(crate::ui::dispatch::rail_entry(&d.nav).is_none(), "{leave:?}: no rail beside it");
+        step(&mut d, &mut rig, Some(Key::Down));
+        step(&mut d, &mut rig, Some(leave));
+        assert!(crate::ui::dispatch::rail_entry(&d.nav).is_none());
+        for _ in 0..40 { step(&mut d, &mut rig, None); }
+        assert!(!surface_up(&d, is_settings), "{leave:?} left the page");
+        assert!(d.top_arg() == Some(&AppArg::Login) && !d.has_pending_navigation(), "{leave:?}: back on the sign-in page");
+    }
+    crate::jf::store::forget_everything();
+}
