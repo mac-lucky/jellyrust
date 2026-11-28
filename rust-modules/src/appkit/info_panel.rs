@@ -1,6 +1,6 @@
 //! In-player Info card (mockup "Info mode"): a horizontal card over the transport with the
 //! episode/movie still, title + synopsis, a metadata line with outlined capability badges, and a
-//! column of action buttons. Opened from the HUD's "Info" tab; app.rs routes D-pad/OK/BACK here
+//! column of action buttons. Opened from the HUD's Info button (Hide Info Button off); app.rs routes D-pad/OK/BACK here
 //! while it's open and hides the normal transport middle behind it. Data from crate::metadata.
 #![allow(dead_code)]
 use crate::metadata;

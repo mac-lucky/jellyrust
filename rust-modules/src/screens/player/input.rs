@@ -94,6 +94,15 @@ pub(crate) struct Scrub {
     /// the accelerating ramp from `Tick`, and a drag must not — the pointer says where the preview
     /// is, once per motion event, and an advance underneath it would fight the hand.
     pub(crate) drag: bool,
+    // ---- osd-features slice
+    /// Confirm seeking with OK: the gesture ended and its preview ([`ns`](Self::ns)) waits for OK.
+    /// Meaningful only while `ns` is live; the screen's `Tick` drops it with the preview.
+    pub(crate) awaiting_ok: bool,
+    /// The scrub session's ramp so far (how long its holds have run) and the direction of the
+    /// last one, which a hold later in the same session carries on from
+    /// ([`Self::carried_ramp_ms`]).
+    pub(crate) ramp_ms: u32,
+    pub(crate) ramp_dir: i32,
 }
 impl Scrub {
     /// No scrub in progress and no tap commit pending — where the loop starts.
@@ -107,6 +116,9 @@ impl Scrub {
         reveal: false,
         ns: -1,
         drag: false,
+        awaiting_ok: false,
+        ramp_ms: 0,
+        ramp_dir: 0,
     };
     /// Start a WHOLE gesture in `now`/`fwd` — every field, not the four a press happens to care
     /// about.
@@ -126,6 +138,24 @@ impl Scrub {
         self.commit_at = 0; // more input → cancel a pending tap commit
         self.reveal = false;
         self.drag = false; // a key gesture supersedes a pointer one
+    }
+    /// osd-features slice: Confirm seeking with OK ends a gesture keeping its preview for OK, and
+    /// remembers how far its hold's ramp had run for the next hold of the same session.
+    pub(crate) fn await_ok(&mut self, now: u32) {
+        if self.hold {
+            self.ramp_ms = now.wrapping_sub(self.hold_since);
+            self.ramp_dir = self.dir;
+        }
+        self.disengage();
+        self.awaiting_ok = true;
+    }
+    /// How far into the ramp a hold toward `dir` starts: where the session's last hold left it only
+    /// when it reverses that hold inside a session waiting for OK with Reset seek speed on direction
+    /// change off; every other hold starts at the base rate (today's restart, and Litefin's confirm
+    /// mode, which restarts each hold in the same direction).
+    pub(crate) fn carried_ramp_ms(&self, dir: i32, reset_on_reversal: bool) -> u32 {
+        let reversed = self.ramp_dir != 0 && self.ramp_dir != dir;
+        if self.awaiting_ok && self.ns >= 0 && reversed && !reset_on_reversal { self.ramp_ms } else { 0 }
     }
     /// End the gesture: no direction, no continuous hold, no drag and no reveal pending.
     /// `commit_at` is deliberately NOT cleared — most call sites leave a pending tap commit alone,
@@ -162,7 +192,7 @@ impl Scrub {
 /// "reset the HUD focus" one assignment that `start_playback` cannot half-do.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) struct HudNav {
-    pub(crate) focus: i32, // 0 = seek bar, 1 = the controls row
+    pub(crate) focus: i32, // 0 = seek bar, 1 = the controls row, `player_hud::FOCUS_BACK` the header's back arrow
     pub(crate) btn: i32,   // the controls row's item, `player_hud::BTN_*`
 }
 impl HudNav {
@@ -368,8 +398,50 @@ pub(crate) fn scrub_press(hud_vis: bool, focus: i32, seekable: bool) -> ScrubPre
     }
     match focus {
         1 => ScrubPress::Row,
+        // osd-features slice: the header's back arrow has nothing beside it
+        crate::appkit::player_hud::FOCUS_BACK => ScrubPress::Nothing,
         _ if seekable => ScrubPress::Jump,
         _ => ScrubPress::Nothing,
+    }
+}
+
+// ---- osd-features slice
+/// Where UP or DOWN takes the HUD's ring. Top to bottom the rows are the header's back arrow (Hide
+/// Back Button off), then the controls row over the seek bar, or the seek bar over the controls
+/// row under OSD Buttons Location Below (`below`, which the caller leaves off while a Skip or Up
+/// Next stand-in holds the row: those are drawn over the seek row either way). `None` is UP past
+/// the top, which hides the transport; DOWN past the bottom stays.
+pub(crate) fn walk(focus: i32, up: bool, below: bool, back: bool) -> Option<i32> {
+    use crate::appkit::player_hud::FOCUS_BACK;
+    let rows: &[i32] = match (back, below) {
+        (false, false) => &[1, 0],
+        (false, true) => &[0, 1],
+        (true, false) => &[FOCUS_BACK, 1, 0],
+        (true, true) => &[FOCUS_BACK, 0, 1],
+    };
+    let at = rows.iter().position(|&r| r == focus).unwrap_or(rows.len() - 1);
+    if up { at.checked_sub(1).map(|i| rows[i]) } else { Some(rows[(at + 1).min(rows.len() - 1)]) }
+}
+
+/// Combine Navigation Buttons (Litefin's `osdCombineSkipButtons`): how long after a press of
+/// rewind or forward another one still counts toward it.
+pub(crate) const PRESS_WINDOW_MS: u32 = 350;
+
+/// One direction's counted presses: each press restarts the window, and the count is due once the
+/// window closes with no further press.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct PressCount {
+    n: u32,
+    until: u32,
+}
+impl PressCount {
+    pub(crate) fn press(self, now: u32) -> Self {
+        Self { n: self.n + 1, until: now.wrapping_add(PRESS_WINDOW_MS) }
+    }
+    /// The presses counted, once the window has closed at `now`; `None` while it is open or
+    /// nothing was pressed. The comparison wraps like the tap debounce's.
+    pub(crate) fn due(self, now: u32) -> Option<u32> {
+        (self.n > 0 && now.wrapping_sub(self.until) < 0x8000_0000).then_some(self.n)
     }
 }
 
@@ -547,7 +619,7 @@ mod hud_visibility_tests {
     #[test]
     fn disengaging_ends_every_part_of_the_gesture() {
         let mut scrub = Scrub { t: 11, dir: 1, hold: true, hold_since: 12, alive: 13,
-            commit_at: 14, reveal: true, ns: 15, drag: true };
+            commit_at: 14, reveal: true, ns: 15, drag: true, ..Scrub::IDLE };
         scrub.disengage();
         assert_eq!((scrub.dir, scrub.hold, scrub.reveal, scrub.drag), (0, false, false, false));
         assert_eq!(scrub.commit_at, 14, "disengage must preserve the released tap's commit");
@@ -670,5 +742,62 @@ mod focus_restore_tests {
         for mode in M::LADDER {
             assert_eq!(left_on.restored(mode, false, 60_000).focus, 0, "{mode:?}: a stand-in keeps the seek bar");
         }
+    }
+}
+
+// ---- osd-features slice
+#[cfg(test)]
+mod osd_features_input_tests {
+    use super::*;
+    use crate::appkit::player_hud::FOCUS_BACK;
+
+    /// UP and DOWN walk the rows top to bottom as OSD Buttons Location and Hide Back Button stack
+    /// them; UP past the top hides the transport, DOWN past the bottom stays. With neither
+    /// setting it is today's walk: UP from the seek bar to the row, UP from the row hides.
+    #[test]
+    fn up_and_down_walk_the_rows_in_their_drawn_order() {
+        assert_eq!((walk(0, true, false, false), walk(1, true, false, false)), (Some(1), None), "today");
+        assert_eq!((walk(1, false, false, false), walk(0, false, false, false)), (Some(0), Some(0)));
+        assert_eq!((walk(1, true, false, true), walk(FOCUS_BACK, true, false, true)), (Some(FOCUS_BACK), None), "the arrow over the row");
+        assert_eq!(walk(FOCUS_BACK, false, false, true), Some(1));
+        assert_eq!((walk(1, true, true, false), walk(0, true, true, false)), (Some(0), None), "below: the bar over the row");
+        assert_eq!((walk(0, false, true, false), walk(1, false, true, false)), (Some(1), Some(1)));
+        assert_eq!((walk(0, true, true, true), walk(FOCUS_BACK, false, true, true)), (Some(FOCUS_BACK), Some(0)));
+        assert_eq!(scrub_press(true, FOCUS_BACK, true), ScrubPress::Nothing, "LEFT/RIGHT on the arrow seek nothing");
+    }
+
+    /// One press, two and three each come due once the window closes after the last of them; a
+    /// press after a closed window starts a count of its own.
+    #[test]
+    fn presses_count_until_their_window_closes() {
+        let one = PressCount::default().press(1_000);
+        assert_eq!((one.due(1_000 + PRESS_WINDOW_MS - 1), one.due(1_000 + PRESS_WINDOW_MS)), (None, Some(1)));
+        let three = one.press(1_200).press(1_500);
+        assert_eq!((three.due(1_500 + PRESS_WINDOW_MS - 1), three.due(1_500 + PRESS_WINDOW_MS)), (None, Some(3)), "each press reopens it");
+        assert_eq!(one.press(1_200).due(1_200 + PRESS_WINDOW_MS), Some(2));
+        assert_eq!(PressCount::default().due(9_999), None, "nothing pressed, nothing due");
+        let wrapped = PressCount::default().press(u32::MAX - 10);
+        assert_eq!((wrapped.due(u32::MAX), wrapped.due(PRESS_WINDOW_MS)), (None, Some(1)), "the clock's wrap");
+    }
+
+    /// A reversal later in a session that waits for OK carries the session's ramp unless Reset
+    /// seek speed on direction change is on; a hold the same way, and every hold outside such a
+    /// session, starts at the base rate (today's).
+    #[test]
+    fn a_waiting_session_carries_its_ramp_into_a_reversal() {
+        let mut s = Scrub::IDLE;
+        s.begin(1_000, true);
+        s.hold = true;
+        s.hold_since = 1_000;
+        s.ns = 5_000_000_000;
+        s.await_ok(4_000);
+        assert!(s.awaiting_ok && s.dir == 0 && !s.hold, "the gesture ended, its preview kept");
+        assert_eq!((s.ramp_ms, s.ramp_dir), (3_000, 1));
+        assert_eq!(s.carried_ramp_ms(-1, false), 3_000, "Reset seek speed off: the reversal keeps the speed");
+        assert_eq!(s.carried_ramp_ms(-1, true), 0, "on: the base rate");
+        assert_eq!((s.carried_ramp_ms(1, true), s.carried_ramp_ms(1, false)), (0, 0), "a hold the same way starts at the base rate");
+        s.ns = -1;
+        assert_eq!(s.carried_ramp_ms(-1, false), 0, "no preview, no session");
+        assert_eq!(Scrub::IDLE.carried_ramp_ms(1, false), 0);
     }
 }

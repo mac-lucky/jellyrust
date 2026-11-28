@@ -42,14 +42,14 @@ fn the_logo_takes_the_names_place_at_its_size() {
     let m = &nj_base::fontcov::advances::ShippedMeasure;
     for (size, want) in [(OsdLogoSize::Small, (140.0, 28.0)), (OsdLogoSize::Medium, (200.0, 40.0)),
         (OsdLogoSize::Xxl, (380.0, 76.0))] {
-        let r = logo_rect(500.0, 100.0, size);
+        let r = logo_rect(500.0, 100.0, size, OSD_X);
         assert_eq!((r.x, r.y, r.w, r.h), (OSD_X, HEADER_TOP, want.0, want.1), "{size:?}: a 5:1 logo fills the box's width");
     }
-    let tall = logo_rect(100.0, 100.0, OsdLogoSize::Large);
+    let tall = logo_rect(100.0, 100.0, OsdLogoSize::Large, OSD_X);
     assert_eq!((tall.w, tall.h), (68.0, 68.0), "a square logo fills the box's height");
-    let logo = logo_rect(500.0, 100.0, OsdLogoSize::Xxl);
+    let logo = logo_rect(500.0, 100.0, OsdLogoSize::Xxl, OSD_X);
     let tex = capture_tex(|| {
-        let runs = capture_runs(|| draw_header(Painter::recording(), osd::GRADIENT_FROM, "Caminandes", "- S01E03", None, Some((7, logo)), m));
+        let runs = capture_runs(|| draw_header(Painter::recording(), osd::GRADIENT_FROM, "Caminandes", "- S01E03", None, Some((7, logo)), None, m));
         assert_eq!(runs.len(), 1, "the name is not drawn beside its logo");
         assert_eq!(runs[0].text, "- S01E03");
         assert!(runs[0].at.x >= logo.x + logo.w + TITLE_GAP - 0.5);
@@ -136,7 +136,7 @@ fn ends_at_follows_its_own_switch_the_mask_and_the_time_mode() {
     let runs = capture_runs(|| draw_controls(Painter::recording(), &TransportRow::new(), Controls::NONE, None, false, false,
         Some(("Ends at 13:36", Some("-07:22"))), &TransportLook::default(), m));
     let at = |t: &str| runs.iter().find(|r| r.text == t).map(|r| r.at.x).unwrap();
-    let x = left_group_right() + ENDS_AT_GAP;
+    let x = left_group_right(Controls::NONE) + ENDS_AT_GAP;
     assert_eq!(at("Ends at 13:36"), x);
     assert!((at("-07:22") - (x + m.width_str("Ends at 13:36", TIME_SZ, true) + COMPANION_GAP)).abs() < 0.5);
 }

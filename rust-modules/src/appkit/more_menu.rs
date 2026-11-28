@@ -455,7 +455,9 @@ impl MoreMenuState {
         self.motion.natural(self.form.table.layout_rev(), || {
             let pw = self.form.table.menu_panel_width(measure);
             let px = crate::appkit::player_hud::CTRL_RIGHT - pw;
-            let bottom = theme::layout::PLAYER_MENU_BOTTOM; // ~28px above the discs, as track_menu
+            // ~28px above the discs, as track_menu; it drops with the bottom area under OSD Buttons
+            // Location Below (osd-features slice)
+            let bottom = theme::layout::PLAYER_MENU_BOTTOM + crate::appkit::player_hud::below_shift();
             let ph = self.panel_h();
             Rect::new(px, bottom - ph, pw, ph)
         })

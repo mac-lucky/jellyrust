@@ -3685,6 +3685,10 @@ impl TransportButton {
             8 => (Icon::Forward10, Icon::Forward10),
             9 => (Icon::SpeedEnd, Icon::SpeedEndFill),
             10 => (Icon::BookOpen, Icon::BookOpenFill),
+            // osd-features slice: the Info card's button and the favourite toggle, whose outline
+            // stays on focus (the filled heart means a favourite, focused or not)
+            11 => (Icon::About, Icon::AboutFill),
+            12 => (Icon::Heart, Icon::Heart),
             _ => (Icon::ClosedCaptioning, Icon::ClosedCaptioningFill),
         };
         Self {

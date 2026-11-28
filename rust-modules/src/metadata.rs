@@ -931,6 +931,10 @@ pub(crate) struct Episode {
     /// Missing because it has not aired yet: its air date is after today (jellyfin-web's Unaired).
     #[serde(default, skip_serializing_if = "is_false")]
     pub(crate) unaired: bool,
+    /// osd-features slice: the viewer marked the episode a favourite, which the player's Favorite
+    /// button shows and flips (`appkit::player_hud::playing_favorite`). Off the wire when false.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub(crate) favorite: bool,
 }
 
 /// One slot per [`Spot`] section id. Section 6 is extras, 7 the collection shelf. Do not shrink
@@ -3310,6 +3314,7 @@ fn convert_episode(x: &crate::catalog::Metadata) -> Episode {
         acodec: media0.map(|m| m.audio_codec.clone()).unwrap_or_default(),
         missing: x.missing,
         unaired: x.missing && airs_after_today(&x.originally_available_at),
+        favorite: x.favorite,
     }
 }
 
@@ -3981,7 +3986,13 @@ pub(crate) fn run(state: &mut MetadataState, adapter: &std::sync::Arc<MetadataAd
                 .filter(|d| crate::catalog::same_item((d.sid, &d.rk), (sid, &rk)) && d.favorite != on)
                 .map(|d| d.favorite = on)
                 .is_some();
-            heart || tiles
+            // osd-features slice: an episode of the loaded season, the player's Favorite button's
+            let episode = state.current.as_mut().is_some_and(|d| {
+                let dsid = d.sid;
+                d.episodes.iter_mut().filter(|e| crate::catalog::same_item((dsid, &e.rk), (sid, &rk)) && e.favorite != on)
+                    .fold(false, |_, e| { e.favorite = on; true })
+            });
+            heart || tiles || episode
         }
         MetadataCmd::SelectVersion { sid, rk, part } => state
             .current

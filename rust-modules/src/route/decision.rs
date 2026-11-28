@@ -4458,6 +4458,11 @@ pub(crate) fn cur_sid(ps: &PlaybackSession) -> ServerId {
 pub(crate) fn swap_cur_sid_for_test(ps: &mut PlaybackSession, sid: ServerId) -> ServerId {
     { let s = &mut *ps; std::mem::replace(&mut s.cur_sid, sid) }
 }
+/// osd-features slice, test-only: the playing item's key, [`swap_cur_sid_for_test`]'s twin.
+#[cfg(test)]
+pub(crate) fn swap_cur_rk_for_test(ps: &mut PlaybackSession, rk: &str) -> String {
+    std::mem::replace(&mut ps.cur_rk, rk.into())
+}
 /// The `Client` for the currently-playing item's server, `None` before the first play (or after a
 /// plan that never resolved). The main-thread twin of `client_for(env.sid)` on the resolve worker
 /// — every in-playback PMS call in this file goes through one of the two, and none through

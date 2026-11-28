@@ -1,6 +1,8 @@
 //! The player OSD, as Litefin draws it (`docs/litefin-look.md` 10): a header with the title and
 //! the clock (in the viewer's time format), the controls row (transport on the left, "Ends at", tracks / chapters /
-//! settings on the right) above the seek row, each on its own black gradient. Composed from retui
+//! settings on the right) above the seek row, or under it with OSD Buttons Location Below, each on its own black
+//! gradient. Hide Back, Info and Favorite Button off add the header's back arrow and the row's two
+//! buttons (osd-features slice). Composed from retui
 //! widgets (`TransportButton`, `OsdPill`, `Spinner`, the figure read-outs) drawn through a
 //! `Painter`, reading the live playback state via crate::player (TX + playpos_ns/duration_ns). The
 //! video-overlay subtitle draws below stay on the raw text/tex primitives (they composite directly
@@ -160,7 +162,7 @@ pub(crate) fn draw_subtitle_message(text: &str, hud_up: bool) {
     let cx = SCR_W * 0.5;
     // sit near the bottom normally; lift above the scrubber/tabs while the HUD is up; the viewer's
     // Position pick lifts it further still, same direction, on top of that
-    let baseline = (if hud_up { SUB_CEIL_Y } else { SUB_BASE_Y })
+    let baseline = (if hud_up { sub_ceil_y() } else { SUB_BASE_Y })
         - subtitle_position_lift(crate::route::subtitle_position());
     let block_top = baseline - n * lh;
     let ink = subtitle_ink(); // white unless the viewer picked a dimmer tone (track menu)
@@ -261,19 +263,20 @@ fn hud_lift<I: Iterator<Item = Rect>>(rects: I, hud_up: bool) -> f32 {
         return 0.0;
     }
     let (mut top, mut bottom) = (f32::MAX, f32::MIN);
-    for r in rects.filter(|r| overhangs(*r)) {
+    let ceil = sub_ceil_y();
+    for r in rects.filter(|r| r.y + r.h > ceil) {
         top = top.min(r.y);
         bottom = bottom.max(r.y + r.h);
     }
     if top > bottom {
         return 0.0; // nothing overhangs
     }
-    (bottom - SUB_CEIL_Y).max(0.0).min(top.max(0.0))
+    (bottom - ceil).max(0.0).min(top.max(0.0))
 }
 
 /// Does this rect reach below the transport ceiling? Only such rects take the lift.
 fn overhangs(r: Rect) -> bool {
-    r.y + r.h > SUB_CEIL_Y
+    r.y + r.h > sub_ceil_y()
 }
 
 /// Client-rendered IMAGE subtitles (PGS/VobSub): composite the active decoded display set over
@@ -439,6 +442,51 @@ const ROW_Y: f32 = SEEK_Y - ROW_SEEK_GAP - osd::PLAY_D;
 const ROW_CY: f32 = ROW_Y + osd::PLAY_D * 0.5;
 /// The bottom gradient's top edge: 160 above the controls row (10 Bottom area).
 const GRADIENT_TOP: f32 = ROW_Y - osd::BOTTOM_PAD_TOP;
+
+// ---- osd-features slice: OSD Buttons Location
+/// Below (`.osd-bottom.buttons-below`): the controls row's foot on the safe frame and the seek row
+/// over it, with the controls row's 16 top margin between them (the seek row keeps none).
+const BELOW_ROW_Y: f32 = SCR_H - crate::ui::consts::MARGIN_Y - osd::PLAY_D;
+const BELOW_ROW_GAP: f32 = 16.0;
+const BELOW_SEEK_Y: f32 = BELOW_ROW_Y - BELOW_ROW_GAP - osd::TIME_H;
+/// How far the bottom area's top edge drops under Below, where its first row is the seek row:
+/// what stands over the area (the `...` menu, the Skip and Up Next stand-ins, the captions'
+/// ceiling) drops with it and keeps its distance.
+pub(crate) const BELOW_SHIFT: f32 = BELOW_SEEK_Y - ROW_Y;
+
+/// Is the viewer's OSD Buttons Location Below.
+pub(crate) fn below() -> bool {
+    crate::catalog::session::peek().ui_prefs.osd_buttons_location == crate::catalog::session::OsdButtonsLocation::Below
+}
+/// [`BELOW_SHIFT`] under Below, else nothing.
+pub(crate) fn below_shift() -> f32 {
+    if below() { BELOW_SHIFT } else { 0.0 }
+}
+fn seek_y(below: bool) -> f32 {
+    if below { BELOW_SEEK_Y } else { SEEK_Y }
+}
+fn seek_cy(below: bool) -> f32 {
+    seek_y(below) + osd::TIME_H * 0.5
+}
+fn row_y(below: bool) -> f32 {
+    if below { BELOW_ROW_Y } else { ROW_Y }
+}
+fn row_cy(below: bool) -> f32 {
+    row_y(below) + osd::PLAY_D * 0.5
+}
+/// The bottom gradient's top edge: 160 above the area's first row, whichever row that is.
+fn gradient_top(below: bool) -> f32 {
+    GRADIENT_TOP + if below { BELOW_SHIFT } else { 0.0 }
+}
+/// The controls row's top under the viewer's OSD Buttons Location ([`CTRL_Y`] above the seek row).
+pub(crate) fn ctrl_y() -> f32 {
+    row_y(below())
+}
+/// The captions' ceiling while the transport is up: [`SUB_CEIL_Y`], dropped with the bottom area.
+pub(crate) fn sub_ceil_y() -> f32 {
+    SUB_CEIL_Y + below_shift()
+}
+// ---- end osd-features slice
 /// The time read-outs' side padding (10 Seek row, `padding: 0 9.6`).
 const TIME_PAD_X: f32 = 9.6;
 /// "Ends at" starts this far after the left group (10 Controls row).
@@ -454,7 +502,7 @@ const TOOLTIP_SZ: c_int = theme::size::lf::S27;
 // stand-ins (`skip_pill`, `up_next`), which register their own rects through `ControlSlot::item_rect`.
 /// control-row height (the play circle's diameter)
 pub(crate) const CTRL_H: f32 = osd::PLAY_D;
-/// control-row top
+/// control-row top, above the seek row (OSD Buttons Location Above; [`ctrl_y`] follows the setting)
 pub(crate) const CTRL_Y: f32 = ROW_Y;
 /// The OSD's right edge — the controls' and the panels' (`track_menu`/`more_menu`) one right edge.
 pub(crate) const CTRL_RIGHT: f32 = OSD_RIGHT;
@@ -474,13 +522,20 @@ pub(crate) const BTN_PLAY: i32 = 7;
 pub(crate) const BTN_FORWARD: i32 = 8;
 pub(crate) const BTN_NEXT_CHAPTER: i32 = 9;
 pub(crate) const BTN_CHAPTERS: i32 = 10;
+/// osd-features slice: the Info card's button and the favourite toggle (Hide Info / Hide Favorite
+/// Button off), which `app::playback::activate_player_row` performs.
+pub(crate) const BTN_INFO: i32 = 11;
+pub(crate) const BTN_FAVORITE: i32 = 12;
 /// how many items the controls row holds
-const BTN_N: i32 = 11;
+const BTN_N: i32 = 13;
 /// Left group, left to right (10 Controls row).
 const LEFT_GROUP: [i32; 7] =
     [BTN_PREVIOUS, BTN_PREV_CHAPTER, BTN_REWIND, BTN_PLAY, BTN_FORWARD, BTN_NEXT_CHAPTER, BTN_NEXT];
 /// Right group, left to right. Litefin's Queue button is not here: this app has no queue panel.
-const RIGHT_GROUP: [i32; 4] = [BTN_SUBTITLES, BTN_AUDIO, BTN_CHAPTERS, BTN_MORE];
+/// Info and Favorite stand before Settings, as in Litefin's row.
+const RIGHT_GROUP: [i32; 6] = [BTN_SUBTITLES, BTN_AUDIO, BTN_CHAPTERS, BTN_INFO, BTN_FAVORITE, BTN_MORE];
+/// osd-features slice: the left-group items Combine Navigation Buttons takes out of the row.
+const COMBINED_OUT: [i32; 4] = [BTN_PREVIOUS, BTN_PREV_CHAPTER, BTN_NEXT_CHAPTER, BTN_NEXT];
 
 /// The CONTROL ROW's focus pop — one spring per item ([`crate::ui::widgets::CtlPop`]), so the
 /// control being left shrinks while the arriving one grows instead of both snapping.
@@ -494,7 +549,9 @@ const RIGHT_GROUP: [i32; 4] = [BTN_SUBTITLES, BTN_AUDIO, BTN_CHAPTERS, BTN_MORE]
 /// A field of [`TransportRow`], which the player's instance owns: the HUD keeps no view struct
 /// — it is drawn entirely from the caller's arguments — so this and the resume clock beside it are
 /// the whole of the route's retained motion state.
-pub(crate) type RowPop = crate::ui::widgets::CtlPop<{ BTN_N as usize }>;
+pub(crate) type RowPop = crate::ui::widgets::CtlPop<{ BTN_N as usize + 1 }>;
+/// osd-features slice: the header's back arrow pops on the spring after the row's.
+pub(crate) const BACK_POP: c_int = BTN_N;
 
 /// **Everything the transport row remembers between frames**: the control row's per-item focus pop
 /// and the OSD's fade.
@@ -533,7 +590,8 @@ impl TransportRow {
         let f = (focus == 1)
             .then(|| usize::try_from(btn).ok())
             .flatten()
-            .filter(|&i| i < slot.items().max(0) as usize);
+            .filter(|&i| i < slot.items().max(0) as usize)
+            .or((focus == FOCUS_BACK).then_some(BACK_POP as usize)); // osd-features slice
         self.pop.step(f, dt);
     }
 
@@ -584,14 +642,34 @@ pub(crate) struct Controls {
     pub(crate) chapters: bool,
     /// osd-look slice: OSD Layout Centered, the transport group in the middle of the row.
     pub(crate) centered: bool,
+    // ---- osd-features slice
+    /// OSD Buttons Location Below: the controls row under the seek row.
+    pub(crate) below: bool,
+    /// Combine Navigation Buttons: the chapter and item buttons leave the row.
+    pub(crate) combined: bool,
+    /// Hide Info Button off: the Info card's button is in the row.
+    pub(crate) info: bool,
+    /// Hide Favorite Button off: the favourite toggle is in the row.
+    pub(crate) fav_shown: bool,
+    /// The playing item's favourite state, `None` while nothing says it (the toggle is then dimmed).
+    pub(crate) fav: Option<bool>,
 }
 impl Controls {
-    pub(crate) const NONE: Self = Self { previous: false, next: false, restart: false, chapters: false, centered: false };
+    pub(crate) const NONE: Self = Self { previous: false, next: false, restart: false, chapters: false, centered: false,
+        below: false, combined: false, info: false, fav_shown: false, fav: None };
     /// `enabled` is the Previous/Next buttons preference; previous restarts the item once it is
     /// 5 s in (`activate_player_row`), so `restart` alone enables it.
     pub(crate) fn for_item(enabled: bool, previous: bool, next: bool, restart: bool, chapters: bool) -> Self {
         Self { previous: enabled && (previous || restart), next: enabled && next,
-            restart: enabled && restart, chapters, centered: false }
+            restart: enabled && restart, chapters, ..Self::NONE }
+    }
+    /// osd-features slice: these controls as the Player OSD settings arrange them, with `fav` the
+    /// playing item's favourite state (kept only while the button shows it, so a hidden heart's
+    /// state is no new row).
+    pub(crate) fn arranged(self, prefs: &crate::catalog::session::UiPrefs, fav: Option<bool>) -> Self {
+        Self { below: prefs.osd_buttons_location == crate::catalog::session::OsdButtonsLocation::Below,
+            combined: prefs.osd_combine_skip, info: prefs.osd_show_info, fav_shown: prefs.osd_show_favorite,
+            fav: fav.filter(|_| prefs.osd_show_favorite), ..self.laid_out(prefs.osd_layout) }
     }
     /// These controls laid out as OSD Layout says.
     pub(crate) fn laid_out(self, layout: crate::catalog::session::OsdLayout) -> Self {
@@ -603,17 +681,36 @@ impl Controls {
             previous, next, crate::player::intended_pos_ns(ps) >= 5_000_000_000, chapters)
     }
     pub(crate) fn enabled(self, index: i32) -> bool {
+        !(self.combined && COMBINED_OUT.contains(&index)) && self.can(index)
+    }
+    /// What control `index` could do for the item, whether or not the row holds it: Combine
+    /// Navigation Buttons resolves its counted presses through this (`combined_target`).
+    pub(crate) fn can(self, index: i32) -> bool {
         match index {
             BTN_SUBTITLES | BTN_AUDIO | BTN_MORE | BTN_REWIND | BTN_PLAY | BTN_FORWARD => true,
             BTN_PREVIOUS => self.previous,
             BTN_NEXT => self.next,
             BTN_PREV_CHAPTER | BTN_NEXT_CHAPTER | BTN_CHAPTERS => self.chapters,
+            BTN_INFO => self.info,
+            BTN_FAVORITE => self.fav_shown && self.fav.is_some(),
             _ => false,
+        }
+    }
+    /// Is control `index` drawn: a dimmed control keeps its place, Chapters without chapters, a
+    /// hidden Info or Favorite button and the buttons Combine Navigation Buttons takes out do not.
+    fn drawn(self, index: i32) -> bool {
+        match index {
+            BTN_CHAPTERS => self.chapters,
+            BTN_INFO => self.info,
+            BTN_FAVORITE => self.fav_shown,
+            i => !(self.combined && COMBINED_OUT.contains(&i)),
         }
     }
     pub(crate) fn fingerprint(self) -> u64 {
         u64::from(self.previous) | u64::from(self.next) << 1 | u64::from(self.restart) << 2
             | u64::from(self.chapters) << 3 | u64::from(self.centered) << 4
+            | u64::from(self.below) << 5 | u64::from(self.combined) << 6 | u64::from(self.info) << 7
+            | u64::from(self.fav_shown) << 8 | (self.fav.map_or(0, |f| 1 + u64::from(f))) << 9
     }
 }
 
@@ -664,7 +761,7 @@ impl ControlSlot {
     /// LEFT/RIGHT walk the drawn order, skipping a control that cannot be used, and stop at the ends.
     pub(crate) fn neighbour(self, from: i32, forward: bool) -> i32 {
         const ORDER: [i32; BTN_N as usize] = [BTN_PREVIOUS, BTN_PREV_CHAPTER, BTN_REWIND, BTN_PLAY,
-            BTN_FORWARD, BTN_NEXT_CHAPTER, BTN_NEXT, BTN_SUBTITLES, BTN_AUDIO, BTN_CHAPTERS, BTN_MORE];
+            BTN_FORWARD, BTN_NEXT_CHAPTER, BTN_NEXT, BTN_SUBTITLES, BTN_AUDIO, BTN_CHAPTERS, BTN_INFO, BTN_FAVORITE, BTN_MORE];
         let order: &[i32] = match self {
             ControlSlot::Discs(_) => &ORDER,
             ControlSlot::UpNext(..) => &[crate::appkit::up_next::BTN_NEXT, crate::appkit::up_next::BTN_CREDITS],
@@ -674,6 +771,15 @@ impl ControlSlot {
         let next = if forward { order[at + 1..].iter().copied().find(|&i| self.enabled(i)) }
             else { order[..at].iter().rev().copied().find(|&i| self.enabled(i)) };
         next.unwrap_or(from)
+    }
+    /// osd-features slice: whether the OSD buttons occupy the row and control `index` could act for
+    /// the item, held in the row or not (Combine Navigation Buttons' counted presses).
+    pub(crate) fn can(self, index: i32) -> bool {
+        matches!(self, ControlSlot::Discs(c) if c.can(index))
+    }
+    /// osd-features slice: whether rewind and forward count their presses (Combine Navigation Buttons).
+    pub(crate) fn combined(self) -> bool {
+        matches!(self, ControlSlot::Discs(c) if c.combined)
     }
     /// whether the OSD buttons are the current occupant
     pub(crate) fn is_discs(self) -> bool {
@@ -712,7 +818,21 @@ impl ControlSlot {
     /// The row GROUP's extent: the union of every item it draws.
     pub(crate) fn extent(self, measure: &dyn nj_machine::machine::Measure) -> Rect {
         (0..self.items()).filter_map(|i| self.item_rect(i, measure)).reduce(|a, b| a.union(b))
-            .unwrap_or(Rect::new(OSD_X, ROW_Y, OSD_RIGHT - OSD_X, CTRL_H))
+            .unwrap_or(Rect::new(OSD_X, row_y(below()), OSD_RIGHT - OSD_X, CTRL_H))
+    }
+}
+
+/// osd-features slice, PURE: what `presses` counted presses of rewind (or forward) come to under
+/// Combine Navigation Buttons, as Litefin counts them: one skips, two jump a chapter, three or more
+/// an item.
+pub(crate) fn combined_target(forward: bool, presses: u32) -> i32 {
+    match (forward, presses) {
+        (false, 0 | 1) => BTN_REWIND,
+        (false, 2) => BTN_PREV_CHAPTER,
+        (false, _) => BTN_PREVIOUS,
+        (true, 0 | 1) => BTN_FORWARD,
+        (true, 2) => BTN_NEXT_CHAPTER,
+        (true, _) => BTN_NEXT,
     }
 }
 
@@ -760,7 +880,8 @@ pub(crate) fn slot(ps: &crate::route::PlaybackSession, meta: crate::metadata::Me
     let prefs = crate::catalog::session::peek();
     match row_slot(meta.playing_markers(), &|m| meta.is_skipped(m), head, has_next, mode, &prefs.ui_prefs) {
         ControlSlot::Discs(_) => ControlSlot::Discs(Controls::live(ps, crate::appkit::chapters_panel::has_chapters(meta))
-            .laid_out(prefs.ui_prefs.osd_layout)),
+            // the heart's state is looked up only while the button is shown
+            .arranged(&prefs.ui_prefs, prefs.ui_prefs.osd_show_favorite.then(|| playing_favorite(ps, meta)).flatten())),
         slot => slot,
     }
 }
@@ -1188,6 +1309,8 @@ impl FailureReadout {
 // Kept as plain `u32` constants, not an enum, so `PlayerScreen` can address a control-row ITEM by
 // `BASE + index`.
 pub(crate) const ELEM_SCRUB: u32 = 0;
+/// osd-features slice: the header's back arrow (Hide Back Button off).
+pub(crate) const ELEM_BACK: u32 = 1;
 /// `+ 0..items()` for whatever occupies the row — the OSD buttons, the Skip button, or both Up
 /// Next buttons, each at its own rect ([`ControlSlot::item_rect`]).
 pub(crate) const ELEM_ROW_BASE: u32 = 10;
@@ -1205,8 +1328,13 @@ const TIME_BOX_W: f32 = osd::TIME_MIN_W * 1.2;
 
 /// The seek track: between the two time boxes, [`osd::SEEK_TIME_GAP`] from each, centred on the row.
 pub(crate) fn seek_track() -> Rect {
+    seek_track_at(below())
+}
+
+/// [`seek_track`] on the row OSD Buttons Location puts it on.
+fn seek_track_at(below: bool) -> Rect {
     let x = OSD_X + TIME_BOX_W + osd::SEEK_TIME_GAP;
-    Rect::new(x, SEEK_CY - osd::SEEK_TRACK_H * 0.5, OSD_RIGHT - TIME_BOX_W - osd::SEEK_TIME_GAP - x, osd::SEEK_TRACK_H)
+    Rect::new(x, seek_cy(below) - osd::SEEK_TRACK_H * 0.5, OSD_RIGHT - TIME_BOX_W - osd::SEEK_TIME_GAP - x, osd::SEEK_TRACK_H)
 }
 
 /// The scrubber's GRAB band: the whole seek row, times included, a little taller than the row — a
@@ -1214,7 +1342,7 @@ pub(crate) fn seek_track() -> Rect {
 /// control over the band outranks it (issue #162). It stays clear of the controls row above.
 pub(crate) fn scrub_hit_rect() -> Rect {
     const GRAB: f32 = 12.0;
-    Rect::new(OSD_X, SEEK_Y - GRAB, OSD_RIGHT - OSD_X, osd::TIME_H + 2.0 * GRAB)
+    Rect::new(OSD_X, seek_y(below()) - GRAB, OSD_RIGHT - OSD_X, osd::TIME_H + 2.0 * GRAB)
 }
 
 /// The diameter of control `idx`: the play circle, or an ordinary button.
@@ -1229,38 +1357,48 @@ fn left_advance(idx: i32) -> f32 {
     btn_d(idx) + margin + osd::BUTTON_GAP
 }
 
+/// The left group's items the row draws, left to right.
+fn left_items(c: Controls) -> impl Iterator<Item = i32> {
+    LEFT_GROUP.into_iter().filter(move |&i| c.drawn(i))
+}
+
 /// The left group's right edge, where "Ends at" starts [`ENDS_AT_GAP`] later.
-fn left_group_right() -> f32 {
-    OSD_X + LEFT_GROUP.iter().map(|&i| left_advance(i)).sum::<f32>() - osd::BUTTON_GAP
+fn left_group_right(c: Controls) -> f32 {
+    OSD_X + left_items(c).map(left_advance).sum::<f32>() - osd::BUTTON_GAP
 }
 
 /// osd-look slice: where the transport group starts. OSD Layout Centered centres it on the
 /// screen (Litefin's `.osd-layout-centered .osd-controls-left`, `left: 50%`, translated back by
 /// half its width).
 fn left_group_x(c: Controls) -> f32 {
-    if c.centered { (SCR_W - (left_group_right() - OSD_X)) * 0.5 } else { OSD_X }
+    if c.centered { (SCR_W - (left_group_right(c) - OSD_X)) * 0.5 } else { OSD_X }
 }
 
 /// osd-look slice: where "Ends at" starts: after the group, or .6em into the row once the group
 /// is centred (`.osd-layout-centered .osd-ends-at`).
 fn ends_at_x(c: Controls) -> f32 {
-    if c.centered { OSD_X + COMPANION_GAP } else { left_group_right() + ENDS_AT_GAP }
+    if c.centered { OSD_X + COMPANION_GAP } else { left_group_right(c) + ENDS_AT_GAP }
 }
 
 /// Control `idx`'s circle: the left group runs from [`OSD_X`], the right group is right-anchored on
 /// [`OSD_RIGHT`] (10 Controls row, `osd-controls-left` / spacer / `osd-controls-right`). `None` for
-/// the Chapters button on an item without chapters, which Litefin takes out of the row.
+/// the Chapters button on an item without chapters, which Litefin takes out of the row, and for a
+/// control the Player OSD settings leave out (Info, Favorite, and the chapter and item buttons
+/// under Combine Navigation Buttons).
 pub(crate) fn btn_rect(c: Controls, idx: i32) -> Option<Rect> {
     let circle = |x: f32| {
         let d = btn_d(idx);
-        Rect::new(x, ROW_CY - d * 0.5, d, d)
+        Rect::new(x, row_cy(c.below) - d * 0.5, d, d)
     };
-    if let Some(at) = LEFT_GROUP.iter().position(|&i| i == idx) {
-        let before: f32 = LEFT_GROUP[..at].iter().map(|&i| left_advance(i)).sum();
+    if !c.drawn(idx) {
+        return None;
+    }
+    if LEFT_GROUP.contains(&idx) {
+        let before: f32 = left_items(c).take_while(|&i| i != idx).map(left_advance).sum();
         let margin = if idx == BTN_PLAY { osd::PLAY_MARGIN } else { 0.0 };
         return Some(circle(left_group_x(c) + before + margin));
     }
-    let drawn = |i: &&i32| **i != BTN_CHAPTERS || c.chapters;
+    let drawn = |i: &&i32| c.drawn(**i);
     let at = RIGHT_GROUP.iter().filter(drawn).position(|&i| i == idx)?;
     let after = RIGHT_GROUP.iter().filter(drawn).count() - at - 1;
     Some(circle(OSD_RIGHT - osd::BUTTON_D - after as f32 * (osd::BUTTON_D + osd::BUTTON_GAP)))
@@ -1432,12 +1570,13 @@ pub(crate) fn scrub_clamp_target(ns: i64, duration_ns: i64) -> i64 {
 /// [`GRADIENT_TOP`], 160 above the controls row (`docs/litefin-look.md` 10, Bottom area). Drawn
 /// under every transport, the player's and the trailer's.
 pub(crate) fn draw_scrim(p: Painter) {
-    draw_scrim_from(p, osd::GRADIENT_FROM);
+    draw_scrim_from(p, osd::GRADIENT_FROM, GRADIENT_TOP);
 }
 
-/// [`draw_scrim`] from `from` at the panel's foot: OSD Background Gradient Opacity.
-fn draw_scrim_from(p: Painter, from: [f32; 4]) {
-    p.rect(Rect::new(0.0, GRADIENT_TOP, SCR_W, SCRIM_H), 0.0, osd::GRADIENT_TO, from, 0.0);
+/// [`draw_scrim`] from `from` at the panel's foot to transparent at `top`: OSD Background Gradient
+/// Opacity, over the bottom area OSD Buttons Location arranges.
+fn draw_scrim_from(p: Painter, from: [f32; 4], top: f32) {
+    p.rect(Rect::new(0.0, top, SCR_W, SCR_H - top), 0.0, osd::GRADIENT_TO, from, 0.0);
 }
 
 /// The header's content band. Litefin's 38.4 top pad lifts to the safe frame's 54; the title box
@@ -1450,6 +1589,23 @@ const HEADER_H: f32 = HEADER_TOP + HEADER_LINE_H + osd::HEADER_PAD_BOTTOM;
 const TITLE_MAX_W: f32 = SCR_W * 0.6;
 /// …and spaces its secondary run .6rem after it (`.osd-title-wrap` gap).
 const TITLE_GAP: f32 = 9.6;
+/// osd-features slice: the header's back arrow (Hide Back Button off, `.osd-back-btn`): a 57.6
+/// circle holding a 28.8 icon, 28.8 before the title (`.osd-header-left > * + *`).
+const BACK_D: f32 = 57.6;
+const BACK_ICON: f32 = 28.8;
+const BACK_GAP: f32 = 28.8;
+/// The HUD ring's place on the header's back arrow (`HudNav::focus`: 0 the seek bar, 1 the row).
+pub(crate) const FOCUS_BACK: i32 = 2;
+
+/// The back arrow's circle, on the header's line.
+pub(crate) fn back_rect() -> Rect {
+    Rect::new(OSD_X, HEADER_CY - BACK_D * 0.5, BACK_D, BACK_D)
+}
+
+/// Where the header's title starts: after the back arrow when it is shown.
+fn title_x(back: bool) -> f32 {
+    if back { OSD_X + BACK_D + BACK_GAP } else { OSD_X }
+}
 
 /// The header's two runs, Litefin's `_getFormattedTitle`: the name in bold, then a regular
 /// secondary run — `(Year)` for a film, `- S01E03 - Name (Year)` after a show's name. A film's name
@@ -1495,21 +1651,25 @@ fn header_logo(prefs: &crate::catalog::session::UiPrefs, meta: crate::metadata::
     crate::ui::tex::logo_src(crate::catalog::current_server().raw(), rk)
 }
 
-/// The logo's rect: contained in the OSD Logo Size box, its top on the header's top line.
-fn logo_rect(w: f32, h: f32, size: crate::catalog::session::OsdLogoSize) -> Rect {
+/// The logo's rect: contained in the OSD Logo Size box, its top on the header's top line, from `x`.
+fn logo_rect(w: f32, h: f32, size: crate::catalog::session::OsdLogoSize, x: f32) -> Rect {
     let (box_w, box_h) = size.bounds();
     let (lw, lh) = crate::ui::hero_logo::contain(w, h, box_w, box_h);
-    Rect::new(OSD_X, HEADER_TOP, lw, lh)
+    Rect::new(x, HEADER_TOP, lw, lh)
 }
 
-/// The header: gradient, title runs on the left (the logo in the name's place with Show Logo in
-/// OSD), the clock (if shown) on the right. No back button (`osdHideBackButton` on TV).
+/// The header: gradient, the back arrow when Hide Back Button is off, title runs on the left (the
+/// logo in the name's place with Show Logo in OSD), the clock (if shown) on the right.
 /// The gradient runs from `from` at the top edge: OSD Background Gradient Opacity.
+#[allow(clippy::too_many_arguments)]
 fn draw_header(p: Painter, from: [f32; 4], main: &str, secondary: &str, clock: Option<&str>,
-    logo: Option<(c_uint, Rect)>, measure: &dyn nj_machine::machine::Measure) {
+    logo: Option<(c_uint, Rect)>, back: Option<&TransportButton>, measure: &dyn nj_machine::machine::Measure) {
     p.rect(Rect::new(0.0, 0.0, SCR_W, HEADER_H), 0.0, from, osd::GRADIENT_TO, 0.0);
     let right = clock.map_or(OSD_RIGHT, |c| OSD_RIGHT - measure.width_str(c, CLOCK_SZ, false) - theme::space::MD);
-    let mut x = OSD_X;
+    if let Some(b) = back {
+        b.draw(&hud_env(), p);
+    }
+    let mut x = title_x(back.is_some());
     // the logo stands in for the name, and the secondary run centres on it
     let mut cy = HEADER_CY;
     if let Some((tex, r)) = logo {
@@ -1643,18 +1803,22 @@ pub(crate) struct SeekLook {
     /// osd-look slice: the thumb's and the played part's inks (OSD Seek Bar Thumb and Progress Color).
     pub(crate) thumb: [f32; 4],
     pub(crate) fill: [f32; 4],
+    /// osd-features slice: OSD Buttons Location Below, the seek row over the controls row. The
+    /// trailer transport has no controls row and keeps its seek row on the safe frame.
+    pub(crate) below: bool,
 }
 
 impl Default for SeekLook {
     fn default() -> Self {
-        Self { time: Default::default(), hide_unfocused: false, thumb: osd::THUMB_INK, fill: osd::seek_fill() }
+        Self { time: Default::default(), hide_unfocused: false, thumb: osd::THUMB_INK, fill: osd::seek_fill(), below: false }
     }
 }
 
 impl SeekLook {
     fn of(prefs: &crate::catalog::session::UiPrefs) -> Self {
         Self { time: prefs.osd_time_display, hide_unfocused: prefs.osd_hide_unfocused_progress,
-            thumb: seek_ink(prefs.osd_thumb_color.0), fill: seek_ink(prefs.osd_progress_color.0) }
+            thumb: seek_ink(prefs.osd_thumb_color.0), fill: seek_ink(prefs.osd_progress_color.0),
+            below: prefs.osd_buttons_location == crate::catalog::session::OsdButtonsLocation::Below }
     }
 
     /// PURE: are the fill, thumb and times hidden for this bar? Only while the ring is elsewhere
@@ -1680,7 +1844,8 @@ fn remaining_time(pos_ns: i64, dur_ns: i64) -> String {
 /// [`draw_playbar`] with chapter ticks at `ticks` (fractions of the item).
 fn draw_seek_row(p: Painter, bar: Playbar, ticks: &[f32], look: SeekLook) {
     let masked = look.masks(bar);
-    let t = seek_track();
+    let t = seek_track_at(look.below);
+    let cy = seek_cy(look.below);
     let rad = t.h * 0.5;
     p.rrect(t, rad, rad, osd::SEEK_TRACK);
     let fw = t.w * bar.frac();
@@ -1689,7 +1854,7 @@ fn draw_seek_row(p: Painter, bar: Playbar, ticks: &[f32], look: SeekLook) {
         p.rrect(Rect::new(t.x, t.y, fw, t.h), rad.min(fw * 0.5), (rad - (t.w - fw)).max(0.0), look.fill);
     }
     for f in ticks {
-        p.rrect(Rect::new(t.x + t.w * f - osd::TICK_W * 0.5, SEEK_CY - osd::TICK_H * 0.5, osd::TICK_W, osd::TICK_H),
+        p.rrect(Rect::new(t.x + t.w * f - osd::TICK_W * 0.5, cy - osd::TICK_H * 0.5, osd::TICK_W, osd::TICK_H),
             0.0, 0.0, osd::SEEK_TRACK);
     }
     let hx = t.x + fw;
@@ -1697,19 +1862,20 @@ fn draw_seek_row(p: Painter, bar: Playbar, ticks: &[f32], look: SeekLook) {
         return;
     }
     if bar.waiting {
-        Spinner::new(hx, SEEK_CY, Spinner::R_INLINE).phase(bar.now).tint(osd::THUMB_INK).draw(&hud_env(), p);
+        Spinner::new(hx, cy, Spinner::R_INLINE).phase(bar.now).tint(osd::THUMB_INK).draw(&hud_env(), p);
     } else {
         let (w, h) = if bar.knob == Knob::Tick { (osd::THUMB, osd::THUMB) } else { (osd::THUMB_FOCUS_W, osd::THUMB_FOCUS_H) };
-        p.rrect(Rect::new(hx - w * 0.5, SEEK_CY - h * 0.5, w, h), w * 0.5, w * 0.5, look.thumb);
+        p.rrect(Rect::new(hx - w * 0.5, cy - h * 0.5, w, h), w * 0.5, w * 0.5, look.thumb);
     }
-    osd_text(p, &osd_time(bar.pos_ns, bar.dur_ns), OSD_X + TIME_PAD_X, SEEK_CY, TIME_SZ, theme::text_primary(), 0, true);
-    osd_text(p, &look.right_time(bar.pos_ns, bar.dur_ns), OSD_RIGHT - TIME_PAD_X, SEEK_CY, TIME_SZ, theme::text_primary(), 2, true);
+    osd_text(p, &osd_time(bar.pos_ns, bar.dur_ns), OSD_X + TIME_PAD_X, cy, TIME_SZ, theme::text_primary(), 0, true);
+    osd_text(p, &look.right_time(bar.pos_ns, bar.dur_ns), OSD_RIGHT - TIME_PAD_X, cy, TIME_SZ, theme::text_primary(), 2, true);
 }
 
 /// The seek tooltip (10): the scrub target's time — and the trickplay still above it when the
 /// server has one — in a black box with a 2px white .20 border, radius 16, 14 above the seek row,
 /// centred on the thumb and kept on the panel.
-fn draw_seek_tooltip(p: Painter, bar: Playbar, still: Option<(std::os::raw::c_uint, f32, f32)>, measure: &dyn nj_machine::machine::Measure) {
+fn draw_seek_tooltip(p: Painter, bar: Playbar, still: Option<(std::os::raw::c_uint, f32, f32)>, below: bool,
+    measure: &dyn nj_machine::machine::Measure) {
     use crate::ui::widgets::{draw_figures, figures_width};
     const THUMB_W: f32 = 320.0;
     const THUMB_H: f32 = 180.0;
@@ -1728,14 +1894,23 @@ fn draw_seek_tooltip(p: Painter, bar: Playbar, still: Option<(std::os::raw::c_ui
     };
     let h = pad_top + thumb.map_or(0.0, |(_, _, h)| h + gap) + text_h + pad_bottom;
     let w = inner_w + 2.0 * pad_x;
-    let cx = (seek_track().x + seek_track().w * bar.frac()).clamp(OSD_X + w * 0.5, OSD_RIGHT - w * 0.5);
-    let r = Rect::new(cx - w * 0.5, SEEK_Y - osd::TOOLTIP_GAP - h, w, h);
+    let r = tooltip_rect(bar.frac(), w, h, below);
+    let cx = r.cx();
     p.rrect(r, theme::radius::lg(), theme::radius::lg(), osd::TOOLTIP_FILL);
     p.rring(r, theme::radius::lg(), osd::TOOLTIP_BORDER_W, osd::TOOLTIP_BORDER);
     if let Some((tex, tw, th)) = thumb {
         p.tex(tex, Rect::new(cx - tw * 0.5, r.y + pad_top, tw, th), osd::TOOLTIP_THUMB_RAD, theme::TINT_WHITE);
     }
     draw_figures(p, &text, cx, r.y + r.h - pad_bottom - text_h * 0.5, TOOLTIP_SZ, theme::text_primary(), 1, true, measure);
+}
+
+/// The seek tooltip's box, `w` x `h`, [`osd::TOOLTIP_GAP`] over the seek row and centred on the
+/// point `frac` along the track, kept on the panel. Under OSD Buttons Location Below it rises from
+/// the seek row away from the controls row, so it covers no button.
+fn tooltip_rect(frac: f32, w: f32, h: f32, below: bool) -> Rect {
+    let t = seek_track_at(below);
+    let cx = (t.x + t.w * frac).clamp(OSD_X + w * 0.5, OSD_RIGHT - w * 0.5);
+    Rect::new(cx - w * 0.5, seek_y(below) - osd::TOOLTIP_GAP - h, w, h)
 }
 
 /// The OSD buttons (10 Controls row): the transport group from the left edge, "Ends at" after it,
@@ -1772,15 +1947,24 @@ fn draw_controls(
                 b = b.glyph(Icon::PauseLine, Icon::PauseLine);
             }
         }
+        // osd-features slice: a favourite wears the filled heart in the accent; combined, rewind
+        // and forward wear the chapter marks, as Litefin's do
+        match i {
+            BTN_FAVORITE if c.fav == Some(true) => b = b.glyph(Icon::HeartFill, Icon::HeartFill).active(true),
+            BTN_REWIND if c.combined => b = b.glyph(Icon::RewindStart, Icon::RewindStartFill),
+            BTN_FORWARD if c.combined => b = b.glyph(Icon::SpeedEnd, Icon::SpeedEndFill),
+            _ => {}
+        }
         b.draw(&e, p);
     }
     if let Some((text, remaining)) = ends_at {
         let x = ends_at_x(c);
-        osd_text(p, text, x, ROW_CY, TIME_SZ, osd::TEXT_SOFT, 0, true);
+        let row_cy = row_cy(c.below);
+        osd_text(p, text, x, row_cy, TIME_SZ, osd::TEXT_SOFT, 0, true);
         // Total & Remaining: the time left follows "Ends at", .6em after it (`.osd-remaining-companion`)
         if let Some(left) = remaining {
             let x = x + measure.width_str(text, TIME_SZ, true) + COMPANION_GAP;
-            osd_text(p, left, x, ROW_CY, TIME_SZ, osd::TEXT_SOFT, 0, true);
+            osd_text(p, left, x, row_cy, TIME_SZ, osd::TEXT_SOFT, 0, true);
         }
     }
 }
@@ -1801,7 +1985,8 @@ fn ends_at_parts(prefs: &crate::catalog::session::UiPrefs, ends_at: Option<Strin
 }
 
 /// The transport HUD, composed from retui widgets through a root `Painter`.
-/// `focus`: 0 = seek bar, 1 = the controls row. `btn` is the focused item within the row (only
+/// `focus`: 0 = seek bar, 1 = the controls row, [`FOCUS_BACK`] the header's back arrow. `hover` is
+/// Hover Trickplay's pointer time, shown in the seek tooltip like a scrub's. `btn` is the focused item within the row (only
 /// meaningful when `focus` selects it). `now` drives the spinners. `transport`: draw the controls
 /// and the seek row; false while the Chapters strip has the middle, which leaves the header and
 /// the gradients. `busy`: the caller's single resolve of who owns the working signal — see
@@ -1819,6 +2004,7 @@ pub(crate) fn draw_hud(
     btn: i32,
     now: u32,
     transport: bool,
+    hover: Option<i64>,
     measure: &dyn nj_machine::machine::Measure,
     meta: crate::metadata::MetadataView<'_>,
 ) {
@@ -1836,12 +2022,16 @@ pub(crate) fn draw_hud(
     let prefs = &session.ui_prefs;
     // osd-look slice: the look settings, resolved once for the frame
     let gradient = osd::gradient_from(prefs.osd_gradient_opacity.fraction());
-    draw_scrim_from(p, gradient);
+    let look = SeekLook::of(prefs);
+    draw_scrim_from(p, gradient, gradient_top(look.below));
     let format = prefs.time_format;
     let (main, secondary) = header_title(ps, meta, prefs);
-    let logo = header_logo(prefs, meta, &main).map(|(tex, w, h)| (tex, logo_rect(w, h, prefs.osd_logo_size)));
+    let x = title_x(prefs.osd_show_back);
+    let logo = header_logo(prefs, meta, &main).map(|(tex, w, h)| (tex, logo_rect(w, h, prefs.osd_logo_size, x)));
+    // osd-features slice: Hide Back Button off, a focus stop in the header like the row's controls
+    let back = prefs.osd_show_back.then(|| back_button(row, focus == FOCUS_BACK, &transport_look(prefs)));
     // a hidden clock gives the title the header's full width
-    draw_header(p, gradient, &main, &secondary, osd_clock(format, secs).as_deref(), logo, measure);
+    draw_header(p, gradient, &main, &secondary, osd_clock(format, secs).as_deref(), logo, back.as_ref(), measure);
     if !transport {
         preview.release();
         return;
@@ -1867,14 +2057,52 @@ pub(crate) fn draw_hud(
     } else {
         Vec::new()
     };
-    draw_seek_row(p, bar, &ticks, SeekLook::of(prefs));
+    draw_seek_row(p, bar, &ticks, look);
     let scrub = crate::player::TX.scrub_ns.load(Relaxed);
-    if scrub >= 0 {
-        let still = tooltip_still(prefs, preview, |p| p.still(ps, scrub, now));
-        draw_seek_tooltip(p, bar, still, measure);
+    // osd-features slice: Hover Trickplay's pointer time, shown the scrub's way and seeking nothing;
+    // a scrub's tooltip stays on the bar's thumb (frozen at an earlier seek's target while it loads)
+    let tip = if scrub >= 0 { Some((scrub, bar)) } else { hover.map(|at| (at, Playbar { pos_ns: at, ..bar })) };
+    if let Some((at, tip_bar)) = tip {
+        let still = tooltip_still(prefs, preview, |p| p.still(ps, at, now));
+        draw_seek_tooltip(p, tip_bar, still, look.below, measure);
     } else {
         preview.release();
     }
+}
+
+/// osd-features slice: the header's back arrow, styled and popped like the row's controls.
+fn back_button(row: &TransportRow, focused: bool, look: &TransportLook) -> TransportButton {
+    use crate::ui::icons::Icon;
+    let t = row.pop(BACK_POP, osd::FOCUS_SCALE);
+    TransportButton::new(BACK_POP, back_rect())
+        .glyph(Icon::ChevronLeft, Icon::ChevronLeft)
+        .icon_px(BACK_ICON)
+        .focused(focused)
+        .ground(ControlGround::Unkeyed)
+        .look(*look)
+        .scale(t)
+        .icon_scale(1.0 + (t - 1.0) / (osd::FOCUS_SCALE - 1.0) * (osd::ICON_FOCUS_SCALE - 1.0))
+}
+
+/// osd-features slice: the playing item's favourite state, from the loaded page that names it (the
+/// film's own, or the episode among its season's), `None` while nothing does or the server keeps
+/// no favourites. The Favorite button's face and its write both read it.
+pub(crate) fn playing_favorite(ps: &crate::route::PlaybackSession, meta: crate::metadata::MetadataView<'_>) -> Option<bool> {
+    let (sid, rk) = (crate::route::cur_sid(ps), crate::route::cur_rk(ps));
+    if rk.is_empty() || !crate::catalog::client_for(sid).is_some_and(|c| c.keeps_favorites()) {
+        return None;
+    }
+    favorite_in(meta.current(), sid, &rk)
+}
+
+/// PURE: item `(sid, rk)`'s favourite state in the loaded page `d`: the page's own item, or one
+/// of its season's episodes; `None` when the page names neither.
+pub(crate) fn favorite_in(d: Option<&crate::metadata::Detail>, sid: crate::catalog::ServerId, rk: &str) -> Option<bool> {
+    let d = d?;
+    if crate::catalog::same_item((d.sid, &d.rk), (sid, rk)) {
+        return Some(d.favorite);
+    }
+    d.episodes.iter().find(|e| crate::catalog::same_item((d.sid, &e.rk), (sid, rk))).map(|e| e.favorite)
 }
 
 // ---- osd-look slice: Settings > Player OSD's look as roles (`docs/litefin-settings.md` 6)
@@ -1950,14 +2178,21 @@ pub(crate) fn tooltip_still<T>(
 #[cfg(test)]
 pub(crate) fn overscan_rects(out: &mut Vec<(&'static str, Rect)>) {
     out.push(("player seek row", Rect::new(OSD_X, SEEK_Y, OSD_RIGHT - OSD_X, osd::TIME_H)));
-    let all = Controls { previous: true, next: true, restart: true, chapters: true, centered: false };
+    let all = Controls { previous: true, next: true, restart: true, chapters: true, info: true, fav_shown: true, fav: Some(true),
+        ..Controls::NONE };
     let row = (0..BTN_N).filter_map(|i| btn_rect(all, i)).reduce(|a, b| a.union(b)).expect("a row");
     out.push(("player controls row", row));
+    // osd-features slice: the rows under OSD Buttons Location Below, and the header's back arrow
+    out.push(("player seek row (buttons below)", Rect::new(OSD_X, BELOW_SEEK_Y, OSD_RIGHT - OSD_X, osd::TIME_H)));
+    let below = Controls { below: true, ..all };
+    let row = (0..BTN_N).filter_map(|i| btn_rect(below, i)).reduce(|a, b| a.union(b)).expect("a row");
+    out.push(("player controls row (buttons below)", row));
+    out.push(("player back button", back_rect()));
     out.push(("player title", Rect::new(OSD_X, HEADER_CY, 0.0, 0.0)));
     out.push(("player clock", Rect::new(OSD_RIGHT, HEADER_CY, 0.0, 0.0)));
-    out.push(("player ends at", Rect::new(left_group_right() + ENDS_AT_GAP, ROW_CY, 0.0, 0.0)));
+    out.push(("player ends at", Rect::new(left_group_right(all) + ENDS_AT_GAP, ROW_CY, 0.0, 0.0)));
     // the largest OSD logo box, as wide and as tall as any logo can be drawn
-    out.push(("player logo", logo_rect(380.0, 100.0, crate::catalog::session::OsdLogoSize::Xxl)));
+    out.push(("player logo", logo_rect(380.0, 100.0, crate::catalog::session::OsdLogoSize::Xxl, title_x(true))));
 }
 
 #[cfg(test)]
@@ -2009,7 +2244,7 @@ mod tests {
     /// right edge; Chapters leaves the row without chapters and the others close up.
     #[test]
     fn the_controls_row_is_litefins_two_groups() {
-        let all = Controls { previous: true, next: true, restart: false, chapters: true, centered: false };
+        let all = Controls { previous: true, next: true, restart: false, chapters: true, ..Controls::NONE };
         let r = |i| btn_rect(all, i).expect("drawn");
         assert_eq!(r(BTN_PREVIOUS).x, OSD_X);
         for pair in LEFT_GROUP.windows(2) {
@@ -2019,14 +2254,16 @@ mod tests {
         }
         assert_eq!(r(BTN_PLAY).w, osd::PLAY_D);
         assert_eq!(r(BTN_REWIND).w, osd::BUTTON_D);
-        for i in 0..BTN_N {
+        for i in (0..BTN_N).filter(|&i| !matches!(i, BTN_INFO | BTN_FAVORITE)) {
             assert!((r(i).cy() - ROW_CY).abs() < 1e-3, "button {i} off the row's line");
         }
+        assert_eq!((btn_rect(all, BTN_INFO), btn_rect(all, BTN_FAVORITE)), (None, None), "Info and Favorite are hidden by default");
         assert_eq!(r(BTN_MORE).x + r(BTN_MORE).w, OSD_RIGHT, "Settings ends the row");
-        for pair in RIGHT_GROUP.windows(2) {
+        let shown: Vec<i32> = RIGHT_GROUP.into_iter().filter(|&i| all.drawn(i)).collect();
+        for pair in shown.windows(2) {
             assert!((r(pair[1]).x - (r(pair[0]).x + r(pair[0]).w) - osd::BUTTON_GAP).abs() < 1e-3);
         }
-        assert!(left_group_right() + ENDS_AT_GAP < r(BTN_SUBTITLES).x - 200.0, "room for Ends at");
+        assert!(left_group_right(all) + ENDS_AT_GAP < r(BTN_SUBTITLES).x - 200.0, "room for Ends at");
         let bare = Controls { chapters: false, ..all };
         assert_eq!(btn_rect(bare, BTN_CHAPTERS), None);
         assert_eq!(btn_rect(bare, BTN_AUDIO).map(|r| r.x + r.w + osd::BUTTON_GAP), btn_rect(bare, BTN_MORE).map(|r| r.x));
@@ -2071,7 +2308,7 @@ mod tests {
         assert_eq!(scrub_frac_x(t.x + t.w * 0.25), 0.25);
         assert_eq!(scrub_frac_x(t.x + t.w + 50.0), 1.0);
         let band = scrub_hit_rect();
-        let all = Controls { previous: true, next: true, restart: true, chapters: true, centered: false };
+        let all = Controls { previous: true, next: true, restart: true, chapters: true, ..Controls::NONE };
         assert!(band.y > btn_rect(all, BTN_PLAY).map_or(0.0, |r| r.y + r.h), "the grab band clears the row");
         assert!(band.y + band.h <= SCR_H);
     }
@@ -2823,3 +3060,9 @@ mod osd_settings_tests;
 #[cfg(test)]
 #[path = "player_hud/osd_look_tests.rs"]
 mod osd_look_tests;
+
+// osd-features slice: OSD Buttons Location, the Info, Favorite and Back buttons, Combine Navigation
+// Buttons and Hover Trickplay.
+#[cfg(test)]
+#[path = "player_hud/osd_features_tests.rs"]
+mod osd_features_tests;

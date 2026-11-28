@@ -3869,20 +3869,28 @@ mod lifecycle_regression_tests {
             hover: Hover::Ignore, activate: Activate::Direct }]);
         app.pages.input.hit.swap();
         crate::player::SHARED.duration_ns.store(100_000_000_000, Ordering::Relaxed);
+        // osd-features slice: Pause playback while scrubbing (on by default) pauses a playing film
+        // once for the drag, and its commit is the seek that plays it again
+        let mut paused = Vec::new();
+        let playing = !crate::player::TX.paused.load(Ordering::Relaxed);
         for (index, input) in std::mem::take(&mut app.inputs).into_iter().enumerate() {
             super::super::bridge::frame(&mut app.pages, &mut app.bridge,
                 Tick { ms: 1_000 + index as u32 * 500, dt_us: 16_000 }, vec![input]);
             let reqs = app.bridge.take_player_reqs();
             if index < 3 {
-                assert!(reqs.is_empty(), "a held drag previews without any transport request");
+                let (pause, other): (Vec<_>, Vec<_>) = reqs.into_iter().partition(|r| *r == PlayerReq::Transport(Some(false)));
+                assert!(other.is_empty(), "a held drag previews without any other transport request: {other:?}");
+                paused.extend(pause);
                 let page = super::super::bridge::player(&app.pages).unwrap();
                 assert!(page.scrub.drag);
                 assert!(page.scrub.ns > 0);
             } else {
                 let expected = (crate::appkit::player_hud::scrub_frac_x(1400.0) as f64 * 100_000_000_000.0) as i64;
-                assert_eq!(reqs, vec![PlayerReq::CommitSeek(expected)], "release commits once at the final motion");
+                let seek = if playing { PlayerReq::SeekTo(expected) } else { PlayerReq::CommitSeek(expected) };
+                assert_eq!(reqs, vec![seek], "release commits once at the final motion");
             }
         }
+        assert_eq!(paused.len(), usize::from(playing), "the drag pauses a playing film once: {paused:?}");
         // Neither the key's tap debounce nor a repeated pointer-up can replay this seek.
         assert!(unsafe { ingress_token(&mut app, &mut fr, "pu:1400,870") });
         unsafe { drain_sdl(&mut app, &mut fr); }

@@ -488,6 +488,40 @@ pub(crate) struct UiPrefs {
     #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
     pub(crate) search_hints: bool,
     // ---- end performance-fixed slice
+    // ---- osd-features slice: Litefin's OSD buttons, scrub rules and Confirm on Exit
+    // (`docs/litefin-settings.md` 6, 7 and 10). Each default is Litefin's; a switch whose default is
+    // on is stored as its opposite.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) osd_buttons_location: OsdButtonsLocation,
+    /// Hide Favorite Button, switched off: the controls row carries the favourite toggle.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) osd_show_favorite: bool,
+    /// Hide Info Button, switched off: the controls row carries the Info card's button.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) osd_show_info: bool,
+    /// Hide Back Button, switched off: the header carries a back arrow.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) osd_show_back: bool,
+    /// Combine Navigation Buttons: rewind and forward count their presses in place of the chapter
+    /// and item buttons.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) osd_combine_skip: bool,
+    /// Hover Trickplay: a pointer over the seek bar shows the seek tooltip at its time.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) hover_trickplay: bool,
+    /// Confirm seeking with OK: a scrub preview waits for OK.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) confirm_seek_ok: bool,
+    /// Pause playback while scrubbing, switched off.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) scrub_pause_off: bool,
+    /// Reset seek speed on direction change: a scrub that reverses restarts at the base rate.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) reset_seek_speed: bool,
+    /// Confirm on Exit: BACK at Home asks before the app is left.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) confirm_exit: bool,
+    // ---- end osd-features slice
     #[serde(flatten)]
     pub(crate) extensions: BTreeMap<String, Value>,
 }
@@ -1432,6 +1466,9 @@ pub(crate) use playback_features::*;
 // performance-fixed slice
 mod performance_fixed;
 pub(crate) use performance_fixed::*;
+// osd-features slice
+mod osd_features;
+pub(crate) use osd_features::*;
 
 #[cfg(test)]
 mod tests {

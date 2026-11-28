@@ -28,6 +28,9 @@ mod seek_jump;
 pub(crate) mod overlay;
 #[cfg(test)]
 mod overlay_tests;
+// osd-features slice
+#[cfg(test)]
+mod osd_features_tests;
 
 use std::borrow::Cow;
 
@@ -170,6 +173,20 @@ pub(crate) struct PlayerScreen {
     /// shortcut: its open/answer state is not in `LogicalState::write` (that needs a `SHAPE` and a
     /// `SCREEN_SHAPES_PIN` bump), so a replay does not grade it; add it with the next bump.
     exit_prompt: crate::ui::decision_prompt::DecisionPrompt,
+    // ---- osd-features slice. shortcut: like `exit_prompt`, these are not in `LogicalState::write`
+    // (that needs a `SHAPE` and a `SCREEN_SHAPES_PIN` bump), so a replay does not grade them; add
+    // them with the next bump.
+    /// Hover Trickplay: the timeline position under a pointer resting on the seek bar, which the
+    /// seek tooltip shows and nothing seeks to.
+    hover_ns: Option<i64>,
+    /// Combine Navigation Buttons: rewind's (0) and forward's (1) presses, counted until the window
+    /// closes ([`input::PressCount`]).
+    presses: [input::PressCount; 2],
+    /// Pause playback while scrubbing: this scrub paused the film and owes it its Play.
+    scrub_hold: bool,
+    /// ...and the viewer pressed play or pause during this scrub, which makes the film's state
+    /// theirs until the scrub ends: it is not paused again ([`Self::viewer_transport`]).
+    scrub_yield: bool,
 }
 
 impl PlayerScreen {
@@ -200,6 +217,10 @@ impl PlayerScreen {
             clock_warm: Default::default(),
             exit_prompt: crate::ui::decision_prompt::DecisionPrompt::new(GROUP_EXIT, EXIT_CANCEL, EXIT_CONFIRM,
                 nj_platform::i18n::msg::settings_cancel_c(), nj_platform::i18n::msg::settings_playback_look_exit_action_c()),
+            hover_ns: None,
+            presses: Default::default(),
+            scrub_hold: false,
+            scrub_yield: false,
         }
     }
 
@@ -234,7 +255,12 @@ impl PlayerScreen {
         self.scrub.ns = -1;
         self.scrub.disengage();
         self.scrub.commit_at = 0;
+        self.hover_ns = None;
         if !for_reload {
+            // a real stop: the film the scrub paused is gone, so no Play is owed
+            self.scrub_hold = false;
+            self.scrub_yield = false;
+            self.presses = Default::default();
             self.seek_burst.reset();
             self.queued_jump = None;
             self.hud.until = 0;
@@ -271,6 +297,7 @@ impl PlayerScreen {
             self.hud.nav.btn,
             now,
             self.transport,
+            self.hover_ns,
             measure,
             meta,
         );
@@ -335,6 +362,8 @@ impl PlayerScreen {
             GROUP_REPAIR => self.repair_alert.is_open() && self.repair_alert.settled(),
             GROUP_FAILURE => !self.repair_alert.visible() && player_hud::failure_row_drawn(self.busy),
             GROUP_SCRUB | GROUP_ROW => hud_drawn && !failed && self.transport,
+            // osd-features slice: the header's back arrow is drawn with the header
+            GROUP_BACK => hud_drawn && !failed && crate::catalog::session::peek().ui_prefs.osd_show_back,
             _ => false,
         }
     }
@@ -343,6 +372,7 @@ impl PlayerScreen {
     fn elem_of(g: GroupId, i: u32) -> u32 {
         match g {
             GROUP_SCRUB => player_hud::ELEM_SCRUB,
+            GROUP_BACK => player_hud::ELEM_BACK,
             GROUP_ROW => player_hud::ELEM_ROW_BASE + i,
             GROUP_FAILURE => player_hud::ELEM_FAILURE_BASE + i,
             _ => REPAIR_CANCEL + i,
@@ -396,6 +426,7 @@ impl PlayerScreen {
             mix(pos as u64);
             mix(crate::player::seek_display_ns() as u64);
             mix(crate::player::TX.scrub_ns.load(Relaxed) as u64);
+            mix(self.hover_ns.map_or(u64::MAX, |ns| ns as u64)); // osd-features slice: Hover Trickplay
             // the OSD clock and "Ends at" each turn over on their own minute (paused, "Ends at"
             // moves a minute a minute, at its own second)
             let secs = crate::appkit::player_hud::local_seconds();
@@ -464,6 +495,13 @@ impl PlayerScreen {
     fn hud_drawn(&self, ps: &crate::route::PlaybackSession, now: u32) -> bool {
         self.subs_lift(ps, now) && !self.repair_alert.visible()
     }
+
+    /// Does the seek tooltip still want its trickplay still: a scrub preview, or Hover Trickplay's
+    /// pointer time (osd-features slice), on a seek row that is `drawn`. `Tick` releases it
+    /// otherwise.
+    fn preview_wanted(&self, drawn: bool) -> bool {
+        (self.scrub.ns >= 0 || self.hover_ns.is_some()) && self.transport && drawn
+    }
 }
 
 /// The focus groups [`PlayerScreen`] registers (restructure phase 12, D2): the seek bar, the
@@ -481,6 +519,8 @@ const REPAIR_CONFIRM: u32 = REPAIR_CANCEL + 1;
 const GROUP_EXIT: GroupId = GroupId(5);
 const EXIT_CANCEL: u32 = 40_100;
 const EXIT_CONFIRM: u32 = EXIT_CANCEL + 1;
+// osd-features slice: the header's back arrow (Hide Back Button off)
+const GROUP_BACK: GroupId = GroupId(6);
 
 
 impl<H: PlayerLike + crate::screens::registry::MetadataLike> Machine<H> for PlayerScreen {
@@ -516,6 +556,8 @@ impl<H: PlayerLike + crate::screens::registry::MetadataLike> Machine<H> for Play
     ///    rather than [`PlayerReq::SeekTo`], which resumes it. `App::repause_at` is still the
     ///    loop's — the screen states the INTENT and the loop performs it, which is what a request
     ///    is for.
+    ///    (osd-features slice: a playing film the scrub paused itself, under Pause playback while
+    ///    scrubbing, commits through `SeekTo` instead, whose resume is the Play the scrub owes.)
     /// 3. The lost-keyup safety commit is reproduced, on the same `Tick` as the ramp it guards.
     ///
     /// The POINTER half is here for the same reason. A click on the scrubber's registered stop
@@ -598,7 +640,8 @@ impl<H: PlayerLike + crate::screens::registry::MetadataLike> Machine<H> for Play
                 self.step_scrub_hold(tick.ms, fx);
                 self.step_tap_commit(tick.ms, fx);
                 self.step_queued_jump(H::session(cx), fx);
-                if self.scrub.ns<0 || !self.transport || !self.hud_drawn(H::session(cx),tick.ms) {
+                self.step_osd_features(H::session(cx), tick.ms, fx);
+                if !self.preview_wanted(self.hud_drawn(H::session(cx), tick.ms)) {
                     self.render.preview.release();
                 }
                 self.publish();
@@ -616,6 +659,9 @@ impl<H: PlayerLike + crate::screens::registry::MetadataLike> Machine<H> for Play
                 let ps = H::session(cx);
                 let handled = match &input.kind {
                     InputKind::Key { key, sym, wcode, edge, .. } => {
+                        // osd-features slice: a key means the pointer is not in use, so Hover
+                        // Trickplay's tooltip goes with it
+                        self.hover_ns = None;
                         self.handle_key(ps, consts::classify_input(*key, *sym, *wcode), *edge, input.at.ms, fx)
                     }
                     InputKind::Click { hit, x, .. } => {
@@ -632,11 +678,12 @@ impl<H: PlayerLike + crate::screens::registry::MetadataLike> Machine<H> for Play
                     // Enable Player Cursor, switched off (Settings > Player OSD): motion raises
                     // nothing; a click still acts.
                     InputKind::Pointer { .. } if crate::catalog::session::peek().ui_prefs.player_cursor_off => Handled::Yes,
-                    InputKind::Pointer { .. } => {
+                    InputKind::Pointer { x, y, .. } => {
                         self.drop_transport_tap();
                         self.seek_burst.reset();
                         self.hud.dismissed = false;
                         self.hud.extend(input.at.ms, input::HUD_LINGER_MS);
+                        self.hover(*x, *y);
                         self.publish();
                         Handled::Yes
                     }
@@ -755,6 +802,7 @@ impl PlayerScreen {
             self.hud.dismissed = false;
             self.hud.extend(now, input::HUD_LINGER_MS);
             self.publish();
+            self.viewer_transport();
             Self::ask(fx, PlayerReq::Transport(None));
             return Handled::Yes;
         };
@@ -773,8 +821,15 @@ impl PlayerScreen {
                 }
                 Handled::Yes
             }
+            // osd-features slice: the header's back arrow leaves as BACK does
+            e if e == player_hud::ELEM_BACK => {
+                self.leave(fx);
+                Handled::Yes
+            }
             e if e == ELEM_SCRUB => {
                 let dur = crate::player::duration_ns();
+                self.hover_ns = None;
+                self.scrub.awaiting_ok = false; // a pointer's seek commits on its release
                 if dur > 0 {
                     self.queued_jump = None;
                     self.hud.nav.focus = 0;
@@ -787,9 +842,15 @@ impl PlayerScreen {
                 Handled::Yes
             }
             e if (ELEM_ROW_BASE..ELEM_FAILURE_BASE).contains(&e) => {
+                // osd-features slice: the ring leaving the bar takes a preview that waits for OK
+                // with it, as UP and DOWN onto the row do (`key_updown`)
+                if self.scrub.awaiting_ok {
+                    self.scrub.ns = -1;
+                    self.scrub.awaiting_ok = false;
+                }
                 self.hud.nav.focus = 1;
                 self.hud.nav.btn = (e - ELEM_ROW_BASE) as i32;
-                self.row_activate(fx);
+                self.row_activate(now, fx);
                 Handled::Yes
             }
             _ => Handled::No,
@@ -835,8 +896,9 @@ impl PlayerScreen {
         self.scrub.drag = false;
         if self.scrub.ns >= 0 {
             nj_base::eventlog::log(&format!("scrub: pointer commit ns={}", self.scrub.ns));
-            Self::ask(fx, PlayerReq::CommitSeek(self.scrub.ns));
-            self.scrub.ns = -1;
+            // osd-features slice: `commit_scrub`, so a drag that paused the film plays it again
+            // with its seek
+            self.commit_scrub(fx);
         }
         self.scrub.disengage();
         self.hud.extend(now, input::HUD_LINGER_MS);
@@ -895,6 +957,7 @@ impl PlayerScreen {
         match key {
             Key::Play | Key::Pause | Key::PlayPause => {
                 if edge == Edge::Down {
+                    self.viewer_transport();
                     let play = match key {
                         Key::Play => Some(true),
                         Key::Pause => Some(false),
@@ -910,15 +973,17 @@ impl PlayerScreen {
             // `key_back`/the Stop arm did.
             // Confirm before exiting player (Settings > Playback) asks first: its own BACK cancels.
             // (a press while the question is still arriving is its own)
+            // osd-features slice: BACK first cancels a preview that waits for OK
+            Key::Back if edge == Edge::Down && self.scrub.awaiting_ok && self.scrub.ns >= 0 => {
+                self.scrub.ns = -1;
+                self.scrub.awaiting_ok = false;
+                self.hud.extend(now, input::HUD_LINGER_MS);
+                self.publish();
+                Handled::Yes
+            }
             Key::Stop | Key::Back => {
-                if edge == Edge::Down && !self.exit_prompt.is_open() {
-                    if crate::catalog::session::peek().ui_prefs.confirm_exit_player {
-                        self.exit_prompt.open(nj_platform::i18n::msg::settings_playback_look_exit_question_c(),
-                            nj_platform::i18n::msg::settings_playback_look_exit_question_body());
-                        Self::repair_focus(fx, GROUP_EXIT);
-                    } else {
-                        Self::ask(fx, PlayerReq::Exit);
-                    }
+                if edge == Edge::Down {
+                    self.leave(fx);
                 }
                 Handled::Yes
             }
@@ -958,6 +1023,19 @@ impl PlayerScreen {
     /// other control is pressed. OK Shows OSD Only spends that press on showing the transport.
     fn key_ok<H: AppLike>(&mut self, now: u32, fx: &mut Effects<'_, H>) {
         let hidden = !self.hud.visible_at_press;
+        // osd-features slice: OK commits a preview that waits for it (Confirm seeking with OK)
+        if !hidden && self.scrub.awaiting_ok && self.scrub.ns >= 0 && self.hud.nav.focus == 0 {
+            nj_base::eventlog::log(&format!("scrub: OK commit {}s", self.scrub.ns / 1_000_000_000));
+            self.commit_scrub(fx);
+            self.scrub.awaiting_ok = false;
+            self.hud.extend(now, input::HUD_LINGER_MS);
+            self.publish();
+            return;
+        }
+        if !hidden && self.hud.nav.focus == player_hud::FOCUS_BACK {
+            self.leave(fx);
+            return;
+        }
         if hidden {
             self.restore_focus(now);
         }
@@ -965,8 +1043,11 @@ impl PlayerScreen {
         let on_control = self.hud.nav.focus == 1 && !(hidden && self.hud.nav.btn == player_hud::BTN_PLAY);
         match (ok_only, on_control) {
             (true, _) => {}
-            (false, true) => self.row_activate(fx),
-            (false, false) => Self::ask(fx, PlayerReq::Transport(None)),
+            (false, true) => self.row_activate(now, fx),
+            (false, false) => {
+                self.viewer_transport();
+                Self::ask(fx, PlayerReq::Transport(None));
+            }
         }
         self.hud.extend(now, input::HUD_LINGER_MS);
         self.publish();
@@ -998,9 +1079,19 @@ impl PlayerScreen {
     /// loop's deferred press (`PlayerReq::ArmControlRow`), so every control dips and springs back
     /// before `app::playback::activate_player_row` performs it. A dimmed control (a chapter button
     /// without chapters) neither dips nor acts.
-    fn row_activate<H: AppLike>(&mut self, fx: &mut Effects<'_, H>) {
+    fn row_activate<H: AppLike>(&mut self, now: u32, fx: &mut Effects<'_, H>) {
         if self.slot.is_discs() && !self.slot.enabled(self.hud.nav.btn) {
             return;
+        }
+        // osd-features slice: combined, rewind and forward count their presses; the count is
+        // performed once its window closes (`step_osd_features`), the press still dips now
+        let btn = self.hud.nav.btn;
+        if self.slot.combined() && (btn == player_hud::BTN_REWIND || btn == player_hud::BTN_FORWARD) {
+            let d = usize::from(btn == player_hud::BTN_FORWARD);
+            self.presses[d] = self.presses[d].press(now);
+        }
+        if self.slot.is_discs() && btn == player_hud::BTN_PLAY {
+            self.viewer_transport(); // its toggle is the viewer's, like the PLAY/PAUSE keys
         }
         Self::ask(fx, PlayerReq::ArmControlRow);
     }
@@ -1013,16 +1104,23 @@ impl PlayerScreen {
         let mut hide = false;
         if !vis {
             self.restore_focus(now);
-        } else if matches!(key, consts::Key::Up) {
-            match self.hud.nav.focus {
-                0 => { self.hud.nav.focus = 1; self.hud.nav.btn = self.slot.primary_btn(); },
-                _ => {
+        } else {
+            // osd-features slice: the rows' order follows OSD Buttons Location and Hide Back Button;
+            // a Skip or Up Next stand-in is drawn over the seek row under either location
+            let prefs = crate::catalog::session::peek();
+            let below = self.slot.is_discs()
+                && prefs.ui_prefs.osd_buttons_location == crate::catalog::session::OsdButtonsLocation::Below;
+            match input::walk(self.hud.nav.focus, matches!(key, consts::Key::Up), below, prefs.ui_prefs.osd_show_back) {
+                None => {
                     hide = true;
                     self.hud.nav.focus = 0;
                 }
+                Some(1) if self.hud.nav.focus != 1 => {
+                    self.hud.nav.focus = 1;
+                    self.hud.nav.btn = self.slot.primary_btn();
+                }
+                Some(focus) => self.hud.nav.focus = focus,
             }
-        } else if self.hud.nav.focus == 1 {
-            self.hud.nav.focus = 0;
         }
         if self.hud.nav.focus != 0 || hide {
             self.scrub.ns = -1;
@@ -1100,7 +1198,9 @@ impl PlayerScreen {
             self.scrub.commit_at = 0;
             if !self.scrub.hold {
                 self.scrub.hold = true;
-                self.scrub.hold_since = now;
+                // osd-features slice: a reversal inside a session that waits for OK may carry its ramp
+                let reset = crate::catalog::session::peek().ui_prefs.reset_seek_speed;
+                self.scrub.hold_since = now.wrapping_sub(self.scrub.carried_ramp_ms(self.scrub.dir, reset));
                 self.scrub.t = now;
                 // `reveal` is deliberately NOT cleared here. Engaging the hold is not the same
                 // event as the preview MOVING: `t` is stamped now, so the advance's first pass
@@ -1131,6 +1231,9 @@ impl PlayerScreen {
         if self.scrub.reveal {
             self.scrub.ns = -1;
             self.scrub.disengage();
+        } else if crate::catalog::session::peek().ui_prefs.confirm_seek_ok {
+            // osd-features slice: Confirm seeking with OK keeps the preview until OK
+            self.scrub.await_ok(now);
         } else if self.scrub.hold {
             nj_base::eventlog::log(&format!(
                 "scrub: keyup commit (held) {}s",
@@ -1150,11 +1253,21 @@ impl PlayerScreen {
     /// is moved, and the loop's arm for it holds that pause across the seek. Clearing `ns` here
     /// rather than in the loop is the §2.3 half of the same change — `app::playback::commit_seek`
     /// used to reach into this gesture and blank it, which is a write to another owner's state.
+    ///
+    /// osd-features slice: the one exception is a playing film this scrub paused itself (Pause
+    /// playback while scrubbing), whose commit is [`PlayerReq::SeekTo`]: its resume is the Play
+    /// the scrub owes the film.
     fn commit_scrub<H: AppLike>(&mut self, fx: &mut Effects<'_, H>) {
         if self.scrub.ns < 0 {
             return;
         }
-        Self::ask(fx, PlayerReq::CommitSeek(self.scrub.ns));
+        // osd-features slice: a film the scrub paused seeks and plays again once the seek lands
+        // (`SeekTo`'s resume rides the seek), which is the Play the scrub owed it
+        if std::mem::take(&mut self.scrub_hold) {
+            Self::ask(fx, PlayerReq::SeekTo(self.scrub.ns));
+        } else {
+            Self::ask(fx, PlayerReq::CommitSeek(self.scrub.ns));
+        }
         self.scrub.ns = -1;
     }
 
@@ -1220,9 +1333,93 @@ impl PlayerScreen {
         self.hud.extend(now, input::HUD_LINGER_MS);
         self.scrub.t = now;
         if now.wrapping_sub(self.scrub.alive) > input::SCRUB_LOST_MS {
+            if crate::catalog::session::peek().ui_prefs.confirm_seek_ok {
+                // osd-features slice: the lost release ends the hold; the preview still waits for OK
+                self.scrub.await_ok(now);
+                return;
+            }
             nj_base::eventlog::log(&format!("scrub: lost keyup commit {}s", s / 1_000_000_000));
             self.commit_scrub(fx);
             self.scrub.disengage();
+        }
+    }
+
+    /// BACK, the STOP key and the header's back arrow: Confirm before exiting player (Settings >
+    /// Playback) asks first, and its own BACK cancels. A press while the question is still
+    /// arriving is its own.
+    fn leave<H: AppLike>(&mut self, fx: &mut Effects<'_, H>) {
+        if self.exit_prompt.is_open() {
+            return;
+        }
+        if crate::catalog::session::peek().ui_prefs.confirm_exit_player {
+            self.exit_prompt.open(nj_platform::i18n::msg::settings_playback_look_exit_question_c(),
+                nj_platform::i18n::msg::settings_playback_look_exit_question_body());
+            Self::repair_focus(fx, GROUP_EXIT);
+        } else {
+            Self::ask(fx, PlayerReq::Exit);
+        }
+    }
+
+    /// osd-features slice: a play or pause the viewer asks for (the PLAY / PAUSE keys, OK's toggle,
+    /// a click on the picture, the row's Play/Pause) outranks Pause playback while scrubbing: the
+    /// scrub no longer owes the film its Play, and a scrub in hand does not pause it again.
+    fn viewer_transport(&mut self) {
+        self.scrub_hold = false;
+        self.scrub_yield = self.scrub.ns >= 0;
+    }
+
+    /// osd-features slice: Hover Trickplay. A pointer resting on the seek bar's band, with no scrub
+    /// in hand, shows the tooltip at the time under it; anywhere else it shows nothing.
+    fn hover(&mut self, x: f32, y: f32) {
+        let dur = crate::player::duration_ns();
+        let on = crate::catalog::session::peek().ui_prefs.hover_trickplay && dur > 0 && self.scrub.ns < 0
+            && player_hud::scrub_hit_rect().contains(x, y);
+        self.hover_ns = on.then(|| self.pointed_ns(x, dur));
+    }
+
+    /// osd-features slice, once per frame: the header's ring when its arrow is gone, Combine
+    /// Navigation Buttons' closed windows, the preview that waits for OK, Pause playback while
+    /// scrubbing, and the hover tooltip.
+    fn step_osd_features<H: AppLike>(&mut self, ps: &crate::route::PlaybackSession, now: u32, fx: &mut Effects<'_, H>) {
+        let session = crate::catalog::session::peek();
+        let prefs = &session.ui_prefs;
+        if self.hud.nav.focus == player_hud::FOCUS_BACK && !prefs.osd_show_back {
+            self.hud.nav.focus = 0;
+        }
+        for (d, forward) in [(0, false), (1, true)] {
+            if let Some(n) = self.presses[d].due(now) {
+                self.presses[d] = Default::default();
+                Self::ask(fx, PlayerReq::RowAction(player_hud::combined_target(forward, n)));
+            }
+        }
+        let drawn = self.hud_drawn(ps, now);
+        // the preview waits for OK only while the transport shows it: the HUD hiding cancels it
+        if self.scrub.awaiting_ok && (!drawn || self.scrub.ns < 0) {
+            self.scrub.ns = -1;
+            self.scrub.awaiting_ok = false;
+        }
+        if self.scrub.ns < 0 {
+            self.scrub.ramp_ms = 0;
+            self.scrub.ramp_dir = 0;
+            self.scrub_yield = false;
+        }
+        // a scrub preview the viewer is moving pauses the film (never a reveal that moved nothing,
+        // never a pause the viewer or a track change's claim hold already holds, and never again
+        // once the viewer pressed play or pause during it)
+        let live = self.scrub.ns >= 0 && !self.scrub.reveal && !self.transport_tap
+            && (self.scrub.dir != 0 || self.scrub.drag || self.scrub.awaiting_ok || self.scrub.commit_at != 0);
+        if live && !self.scrub_hold && !self.scrub_yield && !prefs.scrub_pause_off
+            && !crate::player::TX.paused.load(std::sync::atomic::Ordering::Relaxed) && !crate::player::claim_hold::active() {
+            self.scrub_hold = true;
+            Self::ask(fx, PlayerReq::Transport(Some(false)));
+        }
+        // a scrub that ended without a seek (cancelled, or nothing to seek) gives its Play back
+        if self.scrub_hold && self.scrub.ns < 0 {
+            self.scrub_hold = false;
+            Self::ask(fx, PlayerReq::Transport(Some(true)));
+        }
+        if !drawn || self.scrub.ns >= 0 {
+            self.hover_ns = None;
         }
     }
 }
@@ -1248,6 +1445,19 @@ impl<H: PlayerLike + crate::screens::registry::MetadataLike> Focusable<H> for Pl
             out.push(GroupSpec { id: GROUP_REPAIR, kind: GroupKind::Row { wrap: false }, seat: Seat::First,
                 reachable: AxisMask::BOTH, edge: [EdgeRule::Stop; 4], extent: self.repair_rect(false, cx.measure).union(self.repair_rect(true, cx.measure)), len, elem: crate::ui::screen::ElemKind::Control });
             return;
+        }
+        // osd-features slice: the header's back arrow, under the scrubber's band in z-order
+        if crate::catalog::session::peek().ui_prefs.osd_show_back {
+            out.push(GroupSpec {
+                id: GROUP_BACK,
+                kind: GroupKind::Free,
+                seat: Seat::First,
+                reachable: AxisMask::BOTH,
+                edge: [EdgeRule::Screen; 4],
+                extent: player_hud::back_rect(),
+                len: 1,
+                elem: crate::ui::screen::ElemKind::Control,
+            });
         }
         out.push(GroupSpec {
             id: GROUP_SCRUB,
@@ -1300,6 +1510,7 @@ impl<H: PlayerLike + crate::screens::registry::MetadataLike> Focusable<H> for Pl
         }
         match *key {
             e if e == ELEM_SCRUB => Some(GROUP_SCRUB),
+            e if e == player_hud::ELEM_BACK => Some(GROUP_BACK),
             e if (ELEM_ROW_BASE..ELEM_FAILURE_BASE).contains(&e) => Some(GROUP_ROW),
             e if (ELEM_FAILURE_BASE..ELEM_FAILURE_END).contains(&e) => Some(GROUP_FAILURE),
             _ => None,
@@ -1332,6 +1543,7 @@ impl<H: PlayerLike + crate::screens::registry::MetadataLike> Focusable<H> for Pl
         }
         let rect = match *key {
             e if e == ELEM_SCRUB => player_hud::scrub_hit_rect(),
+            e if e == player_hud::ELEM_BACK => player_hud::back_rect(),
             e if (ELEM_ROW_BASE..ELEM_FAILURE_BASE).contains(&e) => {
                 if !self.slot.enabled((e - ELEM_ROW_BASE) as i32) { return None; }
                 self.slot.item_rect((e - ELEM_ROW_BASE) as i32, cx.measure)?
@@ -1358,6 +1570,7 @@ impl<H: PlayerLike + crate::screens::registry::MetadataLike> Focusable<H> for Pl
         }
         let elem = match g {
             GROUP_SCRUB => player_hud::ELEM_SCRUB,
+            GROUP_BACK => player_hud::ELEM_BACK,
             GROUP_ROW => player_hud::ELEM_ROW_BASE + self.slot.primary_btn() as u32,
             GROUP_FAILURE => player_hud::ELEM_FAILURE_BASE,
             GROUP_REPAIR => REPAIR_CANCEL,
@@ -2571,8 +2784,10 @@ mod scrub_ownership_tests {
         let target = page.scrub.ns;
         assert!(target > 0);
         assert!(!page.hud.dismissed);
+        // osd-features slice: Pause playback while scrubbing (on by default) paused the playing
+        // film, so the commit is the seek that plays it again once it lands
         assert_eq!(seeks(key(&mut page, consts::WCODE_FASTFORWARD, Edge::Up, 1_610).1),
-            vec![PlayerReq::CommitSeek(target)]);
+            vec![PlayerReq::SeekTo(target)]);
     }
 
     #[test]
@@ -2738,9 +2953,11 @@ mod scrub_ownership_tests {
         let travelled = page.scrub.ns;
         assert!(travelled > DEFAULT_HOP, "the ramp advanced past the press's own hop");
         let (_, reqs) = key(&mut page, SDLK_RIGHT, Edge::Up, 1_420);
+        // osd-features slice: `SeekTo`, the playing film being paused by the scrub (Pause playback
+        // while scrubbing, on by default)
         assert_eq!(
             seeks(reqs),
-            vec![PlayerReq::CommitSeek(travelled)],
+            vec![PlayerReq::SeekTo(travelled)],
             "a travelled hold commits AT ONCE on release — no debounce, it is not a tap",
         );
 

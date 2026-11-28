@@ -37,6 +37,8 @@ use crate::catalog::session::SegmentSource;
 use crate::catalog::session::ui_prefs::ThemeMode;
 // performance-fixed slice
 use crate::catalog::session::ui_prefs::{LibraryPageSize, ScrollAlignment, ScrollAnimation, ScrollPhysics, ScrollSmoothing};
+// osd-features slice
+use crate::catalog::session::OsdButtonsLocation;
 use super::family::HomeRowsList;
 use crate::ui::form::RowKind;
 use crate::ui::table::Row;
@@ -705,6 +707,29 @@ switch!("disable_home_cache", Performance, msg::settings_performance_fixed_home_
 switch!("disable_library_cache", Performance, msg::settings_performance_fixed_library_cache,
     msg::settings_performance_fixed_library_cache_detail, library_cache_off),
 // ---- end performance-fixed slice
+// ---- osd-features slice: Litefin's Player OSD buttons rows and Hover Trickplay, its Playback scrub
+// rows and its Controls tab's Confirm on Exit, each at Litefin's place (`LITEFIN_ORDER`,
+// `PLAYBACK_ORDER`, `OSD_FEATURES_PLACES`)
+choice!("osd_buttons_location", Osd, msg::settings_osd_features_buttons_location,
+    msg::settings_osd_features_buttons_location_detail, osd_buttons_location: OsdButtonsLocation,
+    [msg::settings_osd_features_buttons_location_above, msg::settings_osd_features_buttons_location_below]),
+switch!("osd_hide_favorite", Osd, msg::settings_osd_features_hide_favorite, msg::settings_osd_features_hide_favorite_detail,
+    !osd_show_favorite),
+switch!("osd_hide_info", Osd, msg::settings_osd_features_hide_info, msg::settings_osd_features_hide_info_detail, !osd_show_info),
+switch!("osd_hide_back", Osd, msg::settings_osd_features_hide_back, msg::settings_osd_features_hide_back_detail, !osd_show_back),
+switch!("osd_combine_skip", Osd, msg::settings_osd_features_combine_skip, msg::settings_osd_features_combine_skip_detail,
+    osd_combine_skip),
+switch!("hover_trickplay", Osd, msg::settings_osd_features_hover_trickplay, msg::settings_osd_features_hover_trickplay_detail,
+    hover_trickplay),
+switch!("confirm_seek_ok", Player, msg::settings_osd_features_confirm_seek, msg::settings_osd_features_confirm_seek_detail,
+    confirm_seek_ok),
+switch!("pause_on_scrub", Player, msg::settings_osd_features_pause_on_scrub, msg::settings_osd_features_pause_on_scrub_detail,
+    !scrub_pause_off),
+switch!("reset_seek_speed", Player, msg::settings_osd_features_reset_seek_speed,
+    msg::settings_osd_features_reset_seek_speed_detail, reset_seek_speed),
+switch!("confirm_exit", Controls, msg::settings_osd_features_confirm_exit, msg::settings_osd_features_confirm_exit_detail,
+    confirm_exit),
+// ---- end osd-features slice
 ];
 
 // ---- connection-features slice
@@ -743,8 +768,9 @@ pub(crate) fn scroll_motion(p: &UiPrefs) -> crate::ui::scroll_motion::ScrollMoti
 // rows by their place here; a row not named here follows, in table order. The Subtitles page's
 // local fields (Text size, Vertical position) and the rows beside them are placed by
 // `preferences::listed_after`, so only its other rows matter here.
-const LITEFIN_ORDER: &[&str] = &["osd_layout", "osd_gradient_opacity", "osd_focus_restore", "ok_shows_osd_only",
-    "osd_hide_unfocused_progress", "osd_hide_ends_at", "player_cursor", "osd_show_logo", "osd_logo_size", "osd_hide_year",
+const LITEFIN_ORDER: &[&str] = &["osd_layout", "osd_buttons_location", "osd_gradient_opacity", "osd_hide_favorite",
+    "osd_hide_info", "osd_hide_back", "osd_combine_skip", "osd_focus_restore", "ok_shows_osd_only",
+    "osd_hide_unfocused_progress", "osd_hide_ends_at", "player_cursor", "hover_trickplay", "osd_show_logo", "osd_logo_size", "osd_hide_year",
     "osd_hide_show_name", "osd_time_display", "osd_track_menu_opacity", "osd_button_style", "osd_focus_border",
     "osd_button_shape", "osd_unfocused_style", "osd_thumb_color", "osd_progress_color", "up_next_style", "up_next_scale",
     "subtitle_delivery", "prefer_external_subtitles", "disable_ass_styling", "pgs_engine", "subtitle_custom_size",
@@ -804,8 +830,8 @@ fn seat_browse_look(mut rows: Vec<(usize, &'static UiPrefRow)>, places: &[(&str,
 // ---- end browse-look slice
 // ---- playback-look slice: the Playback page's rows in Litefin's order, after the pages
 // `LITEFIN_ORDER` places (each key is on one page, so one list per page orders it)
-const PLAYBACK_ORDER: &[&str] = &["prewarm", "prefer_direct_play_audio", "confirm_exit_player", "seek_acceleration",
-    "skip_back", "resume_rewind", "watched_threshold", "next_up_trigger", "trickplay", "pin_subtitle_offset",
+const PLAYBACK_ORDER: &[&str] = &["prewarm", "prefer_direct_play_audio", "confirm_exit_player", "confirm_seek_ok",
+    "pause_on_scrub", "seek_acceleration", "reset_seek_speed", "skip_back", "resume_rewind", "watched_threshold", "next_up_trigger", "trickplay", "pin_subtitle_offset",
     "max_audio_channels", "transcode_audio_channels", "vbr_audio", "segment_source", "intro_segment", "credits_segment", "recap_segment", "preview_segment",
     "force_hevc", "force_hdr", "force_dolby_vision", "force_av_one", "force_vp_nine", "force_dts", "force_truehd",
     "transcode_audio_codec", "force_eac_three"];
@@ -873,6 +899,11 @@ fn theme_mode_offers(key: &str) -> Option<bool> {
     }
 }
 // ---- end theme-modes slice
+
+// ---- osd-features slice
+/// Confirm on Exit leads the Controls page, as it leads Litefin's Controls tab.
+const OSD_FEATURES_PLACES: [(&str, Option<&str>); 1] = [("confirm_exit", None)];
+// ---- end osd-features slice
 
 // ---- subtitles-osd slice: the option labels its rows share. Numbers and units are not translated,
 // as Litefin's sliders print them.
@@ -1008,6 +1039,7 @@ pub(crate) fn rows_in(table: &'static [UiPrefRow], category: SettingsCategory) -
     let mut rows: Vec<_> = table.iter().enumerate().filter(|(_, r)| r.category == category && listed(r)).collect();
     rows.sort_by_key(|(_, r)| LITEFIN_ORDER.iter().chain(PLAYBACK_ORDER).position(|k| *k == r.key).unwrap_or(usize::MAX));
     let rows = seat_browse_look(seat_browse_look(rows, &BROWSE_LOOK_PLACES), &THEME_ACCENT_PLACES);
+    let rows = seat_browse_look(rows, &OSD_FEATURES_PLACES); // osd-features slice
     seat_home_rows(seat_browse_look(rows, &THEME_MODES_PLACES)).into_iter()
 }
 
@@ -1320,8 +1352,9 @@ pub(crate) mod tests {
         let _language = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
         let keys = |c| rows_in(UI_PREF_ROWS, c).map(|(_, r)| r.key).collect::<Vec<_>>();
         // osd-look slice: its look rows among them, in Litefin's places
-        assert_eq!(keys(SettingsCategory::Osd), ["osd_layout", "osd_gradient_opacity", "osd_focus_restore", "ok_shows_osd_only",
-            "osd_hide_unfocused_progress", "osd_hide_ends_at", "player_cursor", "osd_show_logo", "osd_logo_size", "osd_hide_year",
+        assert_eq!(keys(SettingsCategory::Osd), ["osd_layout", "osd_buttons_location", "osd_gradient_opacity", "osd_hide_favorite",
+            "osd_hide_info", "osd_hide_back", "osd_combine_skip", "osd_focus_restore", "ok_shows_osd_only",
+            "osd_hide_unfocused_progress", "osd_hide_ends_at", "player_cursor", "hover_trickplay", "osd_show_logo", "osd_logo_size", "osd_hide_year",
             "osd_hide_show_name", "osd_time_display", "osd_track_menu_opacity", "osd_button_style", "osd_focus_border",
             "osd_button_shape", "osd_unfocused_style", "osd_thumb_color", "osd_progress_color", "up_next_style", "up_next_scale"]);
         assert_eq!(keys(SettingsCategory::Subtitles), ["subtitle_delivery", "prefer_external_subtitles", "disable_ass_styling",
@@ -1480,8 +1513,8 @@ pub(crate) mod tests {
     fn the_playback_look_rows_sit_at_litefins_places_and_read_out_todays_behaviour() {
         let _language = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
         assert_eq!(rows_in(UI_PREF_ROWS, SettingsCategory::Player).map(|(_, r)| r.key).collect::<Vec<_>>(), ["prewarm",
-            "prefer_direct_play_audio", "confirm_exit_player",
-            "seek_acceleration", "skip_back", "resume_rewind", "watched_threshold", "next_up_trigger", "trickplay",
+            "prefer_direct_play_audio", "confirm_exit_player", "confirm_seek_ok", "pause_on_scrub",
+            "seek_acceleration", "reset_seek_speed", "skip_back", "resume_rewind", "watched_threshold", "next_up_trigger", "trickplay",
             "pin_subtitle_offset", "max_audio_channels", "transcode_audio_channels", "vbr_audio", "segment_source", "intro_segment",
             "credits_segment", "recap_segment", "preview_segment", "force_hevc", "force_hdr", "force_dolby_vision",
             "force_av_one", "force_vp_nine", "force_dts", "force_truehd", "transcode_audio_codec", "force_eac_three"]);
@@ -1613,5 +1646,44 @@ pub(crate) mod tests {
         assert_eq!(scroll_motion(&p), ScrollMotion { vertical_instant: true, horizontal_instant: false, pace: Pace::Slower,
             curve: Curve::Fling });
         assert_eq!(p.library_page_size.0, 25);
+    }
+
+    // ---- osd-features slice
+
+    /// The slice's rows stand at Litefin's places on the Player OSD, Playback and Controls pages,
+    /// read out Litefin's defaults (the three Hide switches and Pause while scrubbing on) and each
+    /// write only its own field.
+    #[test]
+    fn the_osd_features_rows_sit_at_litefins_places_with_litefins_defaults() {
+        let _language = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
+        let keys = |c| rows_in(UI_PREF_ROWS, c).map(|(_, r)| r.key).collect::<Vec<_>>();
+        assert_eq!(keys(SettingsCategory::Controls)[0], "confirm_exit", "Confirm on Exit leads the Controls page");
+        let p = UiPrefs::default();
+        let shown = |key| row(key).unwrap().table_row(&p);
+        assert_eq!(shown("osd_buttons_location").value.as_deref(), Some("Above seek bar"));
+        for (key, on) in [("osd_hide_favorite", true), ("osd_hide_info", true), ("osd_hide_back", true),
+            ("osd_combine_skip", false), ("hover_trickplay", false), ("confirm_seek_ok", false), ("pause_on_scrub", true),
+            ("reset_seek_speed", false), ("confirm_exit", false)] {
+            assert_eq!(shown(key).toggle, Some(on), "{key}");
+        }
+        assert_eq!(row("osd_buttons_location").unwrap().choice().unwrap().len(), OsdButtonsLocation::LADDER.len());
+        let flip = |key: &str| {
+            let r = row(key).unwrap();
+            let mut q = UiPrefs::default();
+            let v = u8::from((r.get)(&q) == 0);
+            (r.set)(&mut q, v);
+            q
+        };
+        assert_eq!(flip("osd_buttons_location").osd_buttons_location, OsdButtonsLocation::Below);
+        let only = |q: UiPrefs, edit: fn(&mut UiPrefs)| { let mut want = UiPrefs::default(); edit(&mut want); q == want };
+        assert!(only(flip("osd_hide_favorite"), |p| p.osd_show_favorite = true));
+        assert!(only(flip("osd_hide_info"), |p| p.osd_show_info = true));
+        assert!(only(flip("osd_hide_back"), |p| p.osd_show_back = true));
+        assert!(only(flip("osd_combine_skip"), |p| p.osd_combine_skip = true));
+        assert!(only(flip("hover_trickplay"), |p| p.hover_trickplay = true));
+        assert!(only(flip("confirm_seek_ok"), |p| p.confirm_seek_ok = true));
+        assert!(only(flip("pause_on_scrub"), |p| p.scrub_pause_off = true));
+        assert!(only(flip("reset_seek_speed"), |p| p.reset_seek_speed = true));
+        assert!(only(flip("confirm_exit"), |p| p.confirm_exit = true));
     }
 }

@@ -67,6 +67,11 @@ const HEADING_BASE: u32 = 0x8000_0000;
 const PLAINTEXT_GROUP: GroupId = GroupId(0xF0);
 const PLAINTEXT_CANCEL_ELEM: u32 = 0x0F00;
 const PLAINTEXT_CONNECT_ELEM: u32 = 0x0F01;
+/// osd-features slice: Confirm on Exit's question, BACK at the root's (`exit_prompt`), numbered
+/// beside the plaintext question's.
+const EXIT_GROUP: GroupId = GroupId(0xF1);
+const EXIT_CANCEL_ELEM: u32 = 0x0F02;
+const EXIT_CONFIRM_ELEM: u32 = 0x0F03;
 
 const MAX_ITEMS: usize = crate::catalog_fetch::MAX_SHELF_ITEMS;
 const HERO_FLIP_CD: f32 = 0.35;
@@ -416,6 +421,11 @@ pub(crate) struct HomeScreen {
     clock: ClockWatch,
     /// The question, asked from the read-out's *Connect*.
     plaintext_alert: PlaintextAlert,
+    /// osd-features slice: Confirm on Exit's question, asked by BACK at the root, and the card it
+    /// puts the focus back on when the answer is Cancel. shortcut: not in `LogicalState::write`
+    /// (a `SHAPE` bump), like the player's exit question; add it with the next bump.
+    exit_prompt: crate::ui::decision_prompt::DecisionPrompt,
+    exit_return: Option<FocusKey<u32>>,
     backdrop: Backdrop,
     grid: Grid,
     /// The local settings this page was last built with (Litefin's Home tab), re-read whenever it
@@ -465,6 +475,9 @@ impl HomeScreen {
             plaintext: OfferWatch::default(),
             clock: ClockWatch::default(),
             plaintext_alert: PlaintextAlert::new(PLAINTEXT_GROUP, PLAINTEXT_CANCEL_ELEM, PLAINTEXT_CONNECT_ELEM),
+            exit_prompt: crate::ui::decision_prompt::DecisionPrompt::new(EXIT_GROUP, EXIT_CANCEL_ELEM, EXIT_CONFIRM_ELEM,
+                nj_platform::i18n::msg::settings_cancel_c(), nj_platform::i18n::msg::settings_osd_features_exit_action_c()),
+            exit_return: None,
             backdrop: Backdrop::new(),
             grid: Grid::new(),
             prefs,
@@ -1229,6 +1242,7 @@ impl HomeScreen {
             self.plaintext_alert.withdraw();
         }
         self.plaintext_alert.update(dt);
+        self.exit_prompt.update(dt);
         self.status_ms = (self.status_ms + dt * 1000.0)
             % (crate::ui::widgets::Spinner::PERIOD_MS as f32 * 1000.0);
         self.hero_flip_cd = (self.hero_flip_cd - dt).max(0.0);
@@ -1612,11 +1626,12 @@ impl HomeScreen {
         crate::ui::profile::phase("hm.status", || self.draw_status(view, &env, p, focus));
         crate::ui::testpat::underlay(p);
         crate::ui::testpat::draw(p);
-        if !self.plaintext_alert.visible() {
+        if !self.plaintext_alert.visible() && !self.exit_prompt.visible() {
             // the question owns the pointer while it is up; nothing under it is a target
             self.record_stops(f, view);
         }
         self.plaintext_alert.draw(f, self.entry);
+        self.exit_prompt.draw(f, self.entry);
     }
 
     /// The slide's content block and the pager. A crossfade fades the outgoing block out as it
@@ -1951,6 +1966,8 @@ impl LogicalState for HomeScreen {
             // recording can raise, and its alert only paints over a failed read-out. The clock
             // fact is `net::keypin`'s, likewise unraisable by a recording.
             plaintext: _, plaintext_alert: _, clock: _,
+            // osd-features slice: Confirm on Exit's question (the shortcut at its field)
+            exit_prompt: _, exit_return: _,
             // The session's settings: what they change is the groups and the snap, encoded below.
             prefs: _ } = self;
         c.f32(self.snap_target)
@@ -2004,7 +2021,7 @@ impl LogicalState for HomeScreen {
 
 impl<H: HomeLike> Focusable<H> for HomeScreen {
     fn groups(&self, cx: &Cx<'_, H>, out: &mut Vec<GroupSpec>) {
-        if self.plaintext_alert.groups(out) {
+        if self.exit_prompt.groups(out, cx.measure) || self.plaintext_alert.groups(out) {
             return;
         }
         let view = H::hubs(cx);
@@ -2073,7 +2090,7 @@ impl<H: HomeLike> Focusable<H> for HomeScreen {
     }
 
     fn group_of(&self, key: &u32, cx: &Cx<'_, H>) -> Option<GroupId> {
-        if let Some(answer) = self.plaintext_alert.group_of(*key) {
+        if let Some(answer) = self.exit_prompt.group_of(*key).or_else(|| self.plaintext_alert.group_of(*key)) {
             return answer;
         }
         match self.locate(*key)? {
@@ -2084,7 +2101,7 @@ impl<H: HomeLike> Focusable<H> for HomeScreen {
     }
 
     fn neighbour(&self, key: FocusKey<u32>, dir: Dir, _cx: &Cx<'_, H>) -> Step<u32> {
-        if let Some(step) = self.plaintext_alert.neighbour(key, dir) {
+        if let Some(step) = self.exit_prompt.neighbour(key, dir).or_else(|| self.plaintext_alert.neighbour(key, dir)) {
             return step;
         }
         let next = match self.locate(key.elem) {
@@ -2114,7 +2131,7 @@ impl<H: HomeLike> Focusable<H> for HomeScreen {
     }
 
     fn place(&self, key: &u32, cx: &Cx<'_, H>, at: At) -> Option<Placed> {
-        if let Some(placed) = self.plaintext_alert.place(*key) {
+        if let Some(placed) = self.exit_prompt.place(*key, cx.measure).or_else(|| self.plaintext_alert.place(*key)) {
             return placed;
         }
         let view = H::hubs(cx);
@@ -2170,7 +2187,7 @@ impl<H: HomeLike> Focusable<H> for HomeScreen {
     }
 
     fn reconcile(&self, want: FocusKey<u32>, cx: &Cx<'_, H>) -> FocusKey<u32> {
-        if let Some(key) = self.plaintext_alert.reconcile(want) {
+        if let Some(key) = self.exit_prompt.reconcile(want).or_else(|| self.plaintext_alert.reconcile(want)) {
             return key;
         }
         if let Some(located) = self.locate(want.elem) {
@@ -2211,7 +2228,7 @@ impl<H: HomeLike> Focusable<H> for HomeScreen {
     }
 
     fn seat(&self, group: GroupId, from: Placed, _cx: &Cx<'_, H>) -> FocusKey<u32> {
-        if let Some(key) = self.plaintext_alert.seat(group, self.entry) {
+        if let Some(key) = self.exit_prompt.seat(group, self.entry).or_else(|| self.plaintext_alert.seat(group, self.entry)) {
             return key;
         }
         if group == HERO_GROUP {
@@ -2278,6 +2295,21 @@ impl<H: HomeLike> Machine<H> for HomeScreen {
     type Ev = ScreenEvent<H>;
 
     fn step(&mut self, ev: &Self::Ev, cx: &Cx<'_, H>, fx: &mut Effects<'_, H>) -> Handled {
+        // osd-features slice: Confirm on Exit's question owns the page while it is up; Exit is the
+        // root's BACK, Cancel (and BACK on the question) puts the focus back where it was
+        match self.exit_prompt.step(ev, cx) {
+            crate::ui::decision_prompt::PromptStep::Pass => {}
+            crate::ui::decision_prompt::PromptStep::Done(handled) => return handled,
+            crate::ui::decision_prompt::PromptStep::Answer(exit) => {
+                if exit {
+                    fx.push(Fx::App(AppFx::Loop(LoopReq::BackAtRoot)));
+                }
+                let back = self.exit_return.take().map_or(FocusTarget::ContainerGroup(HERO_GROUP), FocusTarget::Elem);
+                self.reseat(back, cx, fx);
+                fx.invalidate(Provenance::Input);
+                return Handled::Yes;
+            }
+        }
         match self.plaintext_alert.step(ev, cx) {
             AlertStep::Pass => {}
             AlertStep::Done(handled) => return handled,
@@ -2526,6 +2558,13 @@ impl<H: HomeLike> Machine<H> for HomeScreen {
                         .filter(|key| key.entry == self.entry)
                         .map(|_| HERO_ELEM);
                     fx.push(Fx::App(AppFx::Home(HomeReq::FoldToHero)));
+                    fx.invalidate(Provenance::Input);
+                } else if crate::catalog::session::peek().ui_prefs.confirm_exit {
+                    // osd-features slice: Confirm on Exit asks first, its focus on Cancel
+                    self.exit_return = cx.focus.current.filter(|key| key.entry == self.entry);
+                    self.exit_prompt.open(nj_platform::i18n::msg::settings_osd_features_exit_question_c(),
+                        nj_platform::i18n::msg::settings_osd_features_exit_question_body());
+                    self.reseat(FocusTarget::ContainerGroup(EXIT_GROUP), cx, fx);
                     fx.invalidate(Provenance::Input);
                 } else {
                     fx.push(Fx::App(AppFx::Loop(LoopReq::BackAtRoot)));

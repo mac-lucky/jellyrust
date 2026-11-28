@@ -42,8 +42,8 @@ fn up_next() -> crate::route::UpNext {
 fn default_hud(m: &dyn Measure) {
     let p = Painter::recording();
     let look = transport_look(&UiPrefs::default());
-    draw_scrim_from(p, osd::gradient_from(UiPrefs::default().osd_gradient_opacity.fraction()));
-    draw_header(p, osd::gradient_from(0.75), "Caminandes", "- S01E03 - Llamigos (2016)", Some("21:04"), None, m);
+    draw_scrim_from(p, osd::gradient_from(UiPrefs::default().osd_gradient_opacity.fraction()), GRADIENT_TOP);
+    draw_header(p, osd::gradient_from(0.75), "Caminandes", "- S01E03 - Llamigos (2016)", Some("21:04"), None, None, m);
     let all = Controls { previous: true, next: false, restart: true, chapters: true, ..Controls::NONE };
     let rest = TransportRow::new();
     draw_controls(p, &rest, all, None, true, true, Some(("Ends at 22:15", None)), &look, m);
@@ -208,8 +208,8 @@ fn the_gradient_opacity_reaches_both_ramps() {
     let m = &nj_base::fontcov::advances::ShippedMeasure;
     let from = osd::gradient_from(crate::catalog::session::OsdGradientOpacity(40).fraction());
     let prims = capture_prims(|| {
-        draw_scrim_from(Painter::recording(), from);
-        draw_header(Painter::recording(), from, "Sintel", "", None, None, m);
+        draw_scrim_from(Painter::recording(), from, GRADIENT_TOP);
+        draw_header(Painter::recording(), from, "Sintel", "", None, None, None, m);
     });
     assert_eq!(ramps(&prims), [(osd::GRADIENT_TO, from), (from, osd::GRADIENT_TO)], "the bottom rises, the header falls");
     assert_eq!(from[3], 0.40);
@@ -221,7 +221,7 @@ fn the_gradient_opacity_reaches_both_ramps() {
 #[test]
 fn the_centered_layout_centres_the_transport_group() {
     use crate::catalog::session::OsdLayout;
-    let all = Controls { previous: true, next: true, restart: true, chapters: true, centered: false };
+    let all = Controls { previous: true, next: true, restart: true, chapters: true, ..Controls::NONE };
     let centred = all.laid_out(OsdLayout::Centered);
     let group = |c: Controls| LEFT_GROUP.iter().filter_map(|&i| btn_rect(c, i)).reduce(|a, b| a.union(b)).unwrap();
     assert_eq!(group(all).x, OSD_X);
@@ -229,7 +229,7 @@ fn the_centered_layout_centres_the_transport_group() {
     for i in RIGHT_GROUP {
         assert_eq!(btn_rect(centred, i), btn_rect(all, i), "the right group stays");
     }
-    assert_eq!((ends_at_x(all), ends_at_x(centred)), (left_group_right() + ENDS_AT_GAP, OSD_X + COMPANION_GAP));
+    assert_eq!((ends_at_x(all), ends_at_x(centred)), (left_group_right(all) + ENDS_AT_GAP, OSD_X + COMPANION_GAP));
     assert!(btn_rect(centred, BTN_SUBTITLES).unwrap().x > group(centred).x + group(centred).w, "no overlap");
     assert_eq!(ControlSlot::Discs(centred).neighbour(BTN_PLAY, true), ControlSlot::Discs(all).neighbour(BTN_PLAY, true));
     assert_ne!(centred.fingerprint(), all.fingerprint(), "a layout change is a new row");
@@ -256,7 +256,7 @@ fn the_saved_look_reaches_the_live_slot_and_hud() {
         let slot = slot(&ps, store.view());
         let ControlSlot::Discs(c) = slot else { panic!("an idle player's row is the discs") };
         let prims = crate::ui::record_walk(|| capture_prims(|| draw_hud(&ps, 1.0, &popped(BTN_SUBTITLES), &mut Default::default(),
-            &Default::default(), slot, Busy::None, 1, BTN_SUBTITLES, 0, true, m, store.view())));
+            &Default::default(), slot, Busy::None, 1, BTN_SUBTITLES, 0, true, None, m, store.view())));
         (c, prims)
     };
     let inverted = osd::buttons_theme_inverted().focus_fill;
@@ -285,7 +285,7 @@ fn the_saved_look_reaches_the_live_slot_and_hud() {
 fn the_up_next_slot_carries_the_cards_settings() {
     use crate::catalog::session::{NextUpTrigger, UpNextScale, UpNextStyle};
     use crate::metadata::{Marker, MarkerKind, Playhead};
-    let want = crate::appkit::up_next::Look { style: UpNextStyle::NoImage, scale: UpNextScale(150) };
+    let want = crate::appkit::up_next::Look { style: UpNextStyle::NoImage, scale: UpNextScale(150), below: false };
     let credits = [Marker { kind: MarkerKind::Credits, start_ms: 800_000, end_ms: 888_000, final_seg: true }];
     let head = Playhead { playing: true, pos_ns: 875 * S, dur_ns: 888 * S };
     for trigger in [NextUpTrigger::Default, NextUpTrigger::Last20] {

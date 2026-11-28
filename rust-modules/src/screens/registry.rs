@@ -259,6 +259,8 @@ pub(crate) enum PlayerReq {
     /// neither and is carried as `None`.
     Transport(Option<bool>),
     /// Seek to this position in ns and resume if paused — the Chapters strip's OK.
+    /// osd-features slice: also the commit of a scrub that paused a playing film itself (Pause
+    /// playback while scrubbing), whose resume is the Play the scrub owes the film.
     SeekTo(i64),
     /// **Commit a SCRUB to this position, and leave a paused film paused** (restructure phase 12,
     /// PX-PLAYER) — `app::playback::commit_seek`, the other half of the pair above.
@@ -305,6 +307,10 @@ pub(crate) enum PlayerReq {
     /// failure read-out's own BACK escape all perform (`exit_player`; restructure phase 12,
     /// replacing `app/run.rs`'s direct calls to it from the player's own key arms).
     Exit,
+    /// osd-features slice: perform the OSD's control `BTN_*` as if it had been pressed, whether the
+    /// row holds it or not: what Combine Navigation Buttons' counted presses of rewind or forward
+    /// came to (`player_hud::combined_target`).
+    RowAction(i32),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

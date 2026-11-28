@@ -3879,3 +3879,82 @@ fn disabling_home_caching_refetches_every_time_home_is_shown_again() {
     assert_eq!(refetches(&mut fresh, &[ScreenEvent::Enter(Enter::Fresh { focus: FocusTarget::ContainerGroup(GroupId(0)) })]), 0,
         "a first visit fetches through the boot path, not twice");
 }
+
+// ---- osd-features slice: Confirm on Exit
+
+/// Confirm on Exit: BACK at the root asks first with its focus on Cancel; Cancel, and BACK on the
+/// question, leave nothing and put the focus back where it was; only Exit is the root's BACK. Off
+/// (the default), BACK is the root's at once (`back_from_grid_folds_to_hero_before_root_back`).
+#[test]
+fn confirm_on_exit_asks_at_the_root_and_leaves_only_on_exit() {
+    let _guard = nj_base::testlock::serial();
+    let _session = crate::catalog::session::TempSession::new("osd-features-exit");
+    assert!(crate::catalog::session::ui_prefs::save(|p| p.confirm_exit = true));
+    let mut state = crate::catalog_fetch::PmsState::default();
+    let adapter = std::sync::Arc::new(crate::catalog_fetch::PmsAdapter::default());
+    crate::catalog_fetch::seed_for_test(&mut state, &adapter, 1, crate::catalog_fetch::HubState::Ready);
+    let snapshot = crate::catalog_fetch::hubs_snapshot(&state);
+    let view = snapshot.view();
+    let mut s = screen(view);
+    let hero = FocusKey { entry: s.entry, elem: HERO_ELEM };
+    let back = ScreenEvent::Input(InputEvent { at: Tick::default(), source: Source::Sdl,
+        kind: InputKind::Key { key: Key::Back, sym: 0, wcode: 0, edge: Edge::Down, at_edge: false } });
+    let commit = ScreenEvent::PressCommit(nj_machine::machine::PressId(0));
+    let leaves = |out: &[Stamped<TestHost>]| out.iter().any(|st| matches!(&st.fx, Fx::App(AppFx::Loop(LoopReq::BackAtRoot))));
+    let answer = |elem| FocusKey { entry: EntryId(7), elem };
+    // the answered question fades out before the page takes keys again
+    let settle = |s: &mut HomeScreen| for i in 1..=40 {
+        let _ = step(s, view, Some(hero), &ScreenEvent::Tick(Tick { ms: i * 16, dt_us: 16_000 }));
+    };
+
+    let (_, out, _) = step(&mut s, view, Some(hero), &back);
+    assert!(!leaves(&out) && s.exit_prompt.is_open(), "BACK asks first");
+    assert!(matches!(enter_target(&out), Some(FocusTarget::ContainerGroup(g)) if g == EXIT_GROUP));
+    assert_eq!(s.exit_prompt.seat(EXIT_GROUP, s.entry).map(|k| k.elem), Some(EXIT_CANCEL_ELEM), "its focus on Cancel");
+    let mut groups = Vec::new();
+    Focusable::<TestHost>::groups(&s, &cx(view, Some(answer(EXIT_CANCEL_ELEM))), &mut groups);
+    assert_eq!(groups.iter().map(|g| g.id).collect::<Vec<_>>(), [EXIT_GROUP], "the question owns the page");
+
+    let (_, out, _) = step(&mut s, view, Some(answer(EXIT_CANCEL_ELEM)), &commit);
+    assert!(!leaves(&out) && !s.exit_prompt.is_open(), "Cancel leaves nothing");
+    assert!(matches!(enter_target(&out), Some(FocusTarget::Elem(k)) if k == hero), "and puts the focus back");
+    settle(&mut s);
+
+    let (_, out, _) = step(&mut s, view, Some(hero), &back);
+    assert!(!leaves(&out) && s.exit_prompt.is_open());
+    let (_, out, _) = step(&mut s, view, Some(answer(EXIT_CANCEL_ELEM)), &back);
+    assert!(!leaves(&out) && !s.exit_prompt.is_open(), "BACK on the question cancels it");
+    settle(&mut s);
+
+    let (_, out, _) = step(&mut s, view, Some(hero), &back);
+    assert!(!leaves(&out));
+    let (_, out, _) = step(&mut s, view, Some(answer(EXIT_CONFIRM_ELEM)), &commit);
+    assert!(leaves(&out), "Exit is the root's BACK");
+
+    assert!(crate::catalog::session::ui_prefs::save(|p| p.confirm_exit = false));
+    let mut s = screen(view);
+    let (_, out, _) = step(&mut s, view, Some(hero), &back);
+    assert!(leaves(&out) && !s.exit_prompt.is_open(), "off: today's BACK");
+}
+
+/// The question, its text and its two answers fit the alert in every shipped language: the text
+/// needs no scroll and each answer's label fits its button.
+#[test]
+fn the_exit_question_fits_its_alert_in_every_language() {
+    use crate::ui::decision_alert::{layout, DecisionAlert, BODY_W, BUTTON_W};
+    use nj_platform::i18n::msg;
+    let m = &nj_base::fontcov::advances::ShippedMeasure;
+    for language in nj_platform::i18n::SHIPPED {
+        let _lang = nj_platform::i18n::language_on_this_thread_for_test(language);
+        let tag = language.tag();
+        let question = msg::settings_osd_features_exit_question_c().to_str().unwrap();
+        let qh = DecisionAlert::question_view(question).with_measure(m).measure_h(BODY_W);
+        let bh = DecisionAlert::body_view(msg::settings_osd_features_exit_question_body()).with_measure(m).measure_h(BODY_W);
+        assert_eq!(layout(qh, bh).scroll_max, 0.0, "{tag}: the question and its text need no scroll");
+        assert!(qh <= 2.0 * m.line_h(crate::ui::theme::size::TITLE) + 1.0, "{tag}: the question on at most two lines");
+        for label in [msg::settings_cancel_c(), msg::settings_osd_features_exit_action_c()] {
+            let w = m.width(label, crate::ui::theme::size::BODY, true);
+            assert!(w + 2.0 * crate::ui::theme::space::LG <= BUTTON_W, "{tag}: {label:?} ({w} px) fits its {BUTTON_W} px button");
+        }
+    }
+}

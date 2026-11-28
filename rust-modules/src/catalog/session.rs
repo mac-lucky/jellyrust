@@ -5871,6 +5871,8 @@ pub(crate) use ui_prefs::{OsdButtonShape, OsdButtonStyle, OsdFocusBorder, OsdGra
 pub(crate) use ui_prefs::{ForceState, PgsMode, SubtitleBurnIn, TrueHdForce};
 // playback-features slice
 pub(crate) use ui_prefs::SegmentSource;
+// osd-features slice
+pub(crate) use ui_prefs::OsdButtonsLocation;
 
 #[cfg(test)]
 mod direct_play_mode_tests {

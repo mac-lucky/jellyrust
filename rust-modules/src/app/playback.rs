@@ -627,6 +627,14 @@ pub(crate) fn player_requests(
             PlayerReq::Exit => {
                 exit_player(ps, pa, refresh_hubs_at, pages);
             }
+            // osd-features slice: what Combine Navigation Buttons' counted presses came to
+            PlayerReq::RowAction(btn) => {
+                unsafe { perform_disc(ps, pa, btn, now, repause_at, pages, bridge) };
+                if let Some(player) = super::bridge::player_mut(pages) {
+                    player.hud.extend(now, HUD_LINGER_MS);
+                    player.publish();
+                }
+            }
         }
     }
 }
@@ -1036,7 +1044,7 @@ pub(crate) unsafe fn activate_player_row(
     pages: &mut crate::ui::dispatch::Dispatcher<super::bridge::AppHost>,
     bridge: &mut super::bridge::Bridge,
 ) {
-    use crate::appkit::player_hud::{BTN_CHAPTERS, BTN_FORWARD, BTN_NEXT_CHAPTER, BTN_PLAY, BTN_PREV_CHAPTER, BTN_REWIND};
+    use crate::appkit::player_hud::{BTN_FORWARD, BTN_REWIND};
     // The cursor is the instance's; read the one field this dispatch turns on, so the container
     // is borrowed once and the arms below are free to present a panel on it.
     let btn = super::bridge::player(pages).map_or(0, |player| player.hud.nav.btn);
@@ -1057,11 +1065,36 @@ pub(crate) unsafe fn activate_player_row(
         );
     } else if !ctrl.enabled(btn) {
         return;
-    } else if btn == crate::appkit::player_hud::BTN_PREVIOUS || btn == crate::appkit::player_hud::BTN_NEXT {
+    } else if ctrl.combined() && (btn == BTN_REWIND || btn == BTN_FORWARD) {
+        // osd-features slice: Combine Navigation Buttons. The screen counts this press and asks
+        // for what the count comes to once its window closes (`PlayerReq::RowAction`).
+    } else {
+        perform_disc(ps, pa, btn, now, repause_at, pages, bridge);
+    }
+    if let Some(player) = super::bridge::player_mut(pages) {
+        player.hud.extend(now, HUD_LINGER_MS);
+        player.publish();
+    }
+}
+
+/// The OSD's control `btn`, performed: [`activate_player_row`]'s discs arm, and the control a
+/// Combine Navigation Buttons count came to (`PlayerReq::RowAction`), which the row may not hold.
+#[allow(clippy::too_many_arguments)]
+pub(crate) unsafe fn perform_disc(
+    ps: &mut crate::route::PlaybackSession,
+    pa: &mut crate::player::adapter::PlayerAdapter,
+    btn: i32,
+    now: u32,
+    repause_at: &mut i64,
+    pages: &mut crate::ui::dispatch::Dispatcher<super::bridge::AppHost>,
+    bridge: &mut super::bridge::Bridge,
+) {
+    use crate::appkit::player_hud::{BTN_CHAPTERS, BTN_FORWARD, BTN_NEXT_CHAPTER, BTN_PLAY, BTN_PREV_CHAPTER, BTN_REWIND};
+    if btn == crate::appkit::player_hud::BTN_PREVIOUS || btn == crate::appkit::player_hud::BTN_NEXT {
         let forward = btn == crate::appkit::player_hud::BTN_NEXT;
         // Recheck at activation: a queued press must not navigate an outgoing item's neighbour.
         let current = crate::appkit::player_hud::slot(ps, bridge.metadata_view());
-        if !current.is_discs() || !current.enabled(btn) { return; }
+        if !current.can(btn) { return; }
         if !forward && crate::player::intended_pos_ns(ps) >= 5_000_000_000 {
             request_seek(0);
             resume_if_paused(pa);
@@ -1076,6 +1109,7 @@ pub(crate) unsafe fn activate_player_row(
             commit_seek(target, repause_at);
         }
     } else if btn == BTN_PREV_CHAPTER || btn == BTN_NEXT_CHAPTER {
+        // a count of two on an item without chapters jumps nowhere (`chapter_jump` over no starts)
         let starts = crate::appkit::chapters_panel::chapter_starts(bridge.metadata_view());
         let at = crate::player::intended_pos_ns(ps) / 1_000_000;
         if let Some(ms) = crate::appkit::chapters_panel::chapter_jump(&starts, at, btn == BTN_NEXT_CHAPTER) {
@@ -1087,18 +1121,37 @@ pub(crate) unsafe fn activate_player_row(
         // …so the discs are what row 1 holds — the complement of the arm above, and the row's only
         // other occupant. OK on a control disc PRESENTS its panel on this page's own stack.
         super::bridge::open_player_overlay(ps, bridge.metadata_view(), pages, crate::screens::player::overlay::OverlayKind::More { quality: false });
+    } else if btn == crate::appkit::player_hud::BTN_FAVORITE {
+        // osd-features slice: Hide Favorite Button off. The detail page's heart's write: the
+        // optimistic flip at the press, a refusal flipped back (`viewstate`); the player's page is
+        // no Detail page, so there is no page to re-read.
+        if let Some(request) = favorite_request(ps, bridge.metadata_view()) {
+            bridge.viewstate_run(request);
+        }
     } else {
-        super::bridge::open_player_overlay(
-            ps,
-            bridge.metadata_view(),
-            pages,
-            crate::screens::player::overlay::OverlayKind::Tracks { tab: if btn == 0 { 1 } else { 0 } },
-        );
+        super::bridge::open_player_overlay(ps, bridge.metadata_view(), pages, disc_panel(btn));
     }
-    if let Some(player) = super::bridge::player_mut(pages) {
-        player.hud.extend(now, HUD_LINGER_MS);
-        player.publish();
-    }
+}
+
+/// The panel [`perform_disc`]'s last arm opens for control `btn`: the Info card for Info (Hide Info
+/// Button off, osd-features slice), else the track menu on the Subtitles or Audio disc's own tab.
+fn disc_panel(btn: i32) -> crate::screens::player::overlay::OverlayKind {
+    use crate::screens::player::overlay::OverlayKind;
+    if btn == crate::appkit::player_hud::BTN_INFO { OverlayKind::Info } else { OverlayKind::Tracks { tab: if btn == 0 { 1 } else { 0 } } }
+}
+
+/// osd-features slice: the write the player's Favorite button sends for the item on screen, the
+/// opposite of its state; `None` while nothing says that state (`player_hud::playing_favorite`).
+pub(crate) fn favorite_request(ps: &crate::route::PlaybackSession, meta: crate::metadata::MetadataView<'_>)
+    -> Option<crate::stores::viewstate::ViewStateCmd> {
+    let on = crate::appkit::player_hud::playing_favorite(ps, meta)?;
+    Some(crate::stores::viewstate::ViewStateCmd::Request {
+        sid: crate::route::cur_sid(ps),
+        rk: crate::route::cur_rk(ps),
+        write: crate::viewstate::Write::Favorite(!on),
+        detail: None,
+        guid: String::new(),
+    })
 }
 
 /// PAUSE — the dedicated transport key, which only ever pauses (PLAY is its other half).
@@ -1680,5 +1733,57 @@ mod player_return_tests {
             assert!(matches!(p.top(), AppArg::Home));
         }
         crate::catalog::reset_servers_for_test();
+    }
+}
+
+// ---- osd-features slice
+#[cfg(test)]
+mod osd_features_tests {
+    use crate::metadata::{Detail, Episode};
+    use crate::stores::viewstate::ViewStateCmd;
+    use crate::viewstate::Write;
+
+    /// Hide Favorite Button off: the press writes the opposite of the playing item's heart to the
+    /// playing item itself (the episode, not the show whose page holds it), and nothing while no
+    /// loaded page says its state. The request is only built here; no server is written.
+    #[test]
+    fn the_favorite_button_writes_the_opposite_of_the_playing_items_heart() {
+        let _g = nj_base::testlock::serial();
+        crate::catalog::reset_servers_for_test();
+        let sid = crate::catalog::register_for_test("player-favorite", "127.0.0.1", 1, "t", "c");
+        let origin = crate::catalog::client_for(sid).unwrap().origin();
+        crate::jf::seat::register_with(origin, crate::jf::seat::Seat::default());
+        let mut store = crate::stores::metadata::MetadataStore::default();
+        crate::metadata::install_for_test(store.state_mut(), Some(Detail { sid, rk: "100".into(), favorite: true,
+            episodes: vec![Episode { rk: "101".into(), ..Default::default() }], ..Default::default() }));
+        let mut ps = crate::route::PlaybackSession::default();
+        crate::route::swap_cur_sid_for_test(&mut ps, sid);
+        let write = |ps: &crate::route::PlaybackSession, store: &crate::stores::metadata::MetadataStore|
+            match super::favorite_request(ps, store.view()) {
+                Some(ViewStateCmd::Request { sid: s, rk, write, detail: None, .. }) if s == sid => Some((rk, write)),
+                None => None,
+                Some(_) => panic!("not a favourite write to the playing item's server"),
+            };
+        crate::route::swap_cur_rk_for_test(&mut ps, "101");
+        assert_eq!(write(&ps, &store), Some(("101".into(), Write::Favorite(true))), "the episode, not its show's heart");
+        assert!(store.run(crate::stores::metadata::MetadataCmd::SetFavoriteLocal { sid, rk: "101".into(), on: true }));
+        assert_eq!(write(&ps, &store), Some(("101".into(), Write::Favorite(false))), "a favourite is unmarked");
+        crate::route::swap_cur_rk_for_test(&mut ps, "100");
+        assert_eq!(write(&ps, &store), Some(("100".into(), Write::Favorite(false))), "the film's own heart");
+        crate::route::swap_cur_rk_for_test(&mut ps, "999");
+        assert_eq!(write(&ps, &store), None, "no page names it: nothing is written");
+        crate::jf::seat::forget(origin);
+        crate::catalog::reset_servers_for_test();
+    }
+
+    /// Hide Info Button off: Info opens the Info card; Subtitles and Audio still open the track
+    /// menu on their own tabs.
+    #[test]
+    fn the_info_button_opens_the_info_card() {
+        use crate::appkit::player_hud::{BTN_AUDIO, BTN_INFO, BTN_SUBTITLES};
+        use crate::screens::player::overlay::OverlayKind;
+        assert_eq!(super::disc_panel(BTN_INFO), OverlayKind::Info);
+        assert_eq!(super::disc_panel(BTN_SUBTITLES), OverlayKind::Tracks { tab: 1 });
+        assert_eq!(super::disc_panel(BTN_AUDIO), OverlayKind::Tracks { tab: 0 });
     }
 }

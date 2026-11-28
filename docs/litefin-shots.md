@@ -46,7 +46,14 @@ tools/litefin-shot.sh /tmp/shots/rail.png rail=1               # Favorites' labe
 tools/litefin-shot.sh /tmp/shots/popover.png library=0 rail=libraries
 tools/litefin-shot.sh /tmp/shots/rail-settings.png settings=root rail=libraries
 tools/litefin-shot.sh /tmp/shots/random.png random
+SHOT_KEYS=right tools/litefin-shot.sh /tmp/shots/scrub.png play=102 simvideo clocksink autopause=at=446020 uiprefs=confirm_seek_ok=1
+SHOT_KEYS=back tools/litefin-shot.sh /tmp/shots/exit.png heropin=0 uiprefs=confirm_exit=1   # Exit JellyRust?
 ```
+
+`SHOT_KEYS` presses remote-FIFO tokens (`right`, `ok`, `back`, `up` and the rest of
+`app::events::remote_token_key`'s names, space-separated) once the screen first rests, 0.7 s apart,
+then waits for it to rest again before the frame: a scrub preview waiting for OK, Home's exit
+question.
 
 Rail triggers:
 

@@ -83,10 +83,11 @@ pub(crate) fn action(prefs: &crate::catalog::session::UiPrefs, kind: MarkerKind)
     }
 }
 
-/// The button's rect: left-anchored at 6 %, its foot at 72 % of the panel height.
+/// The button's rect: left-anchored at 6 %, its foot at 72 % of the panel height, dropped with the
+/// bottom area under OSD Buttons Location Below (osd-features slice).
 pub(crate) fn rect(pr: Prompt, measure: &dyn nj_machine::machine::Measure) -> Rect {
     let (w, h) = OsdPill::size(pr.label(), measure);
-    Rect::new(SCR_W * 0.06, SCR_H * 0.72 - h, w, h)
+    Rect::new(SCR_W * 0.06, SCR_H * 0.72 - h + crate::appkit::player_hud::below_shift(), w, h)
 }
 
 /// Draw the button. Called by `player_hud` INSTEAD of the OSD buttons. Its slot's only item, so

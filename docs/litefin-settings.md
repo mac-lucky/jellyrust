@@ -240,12 +240,12 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 | Setting (Litefin label) | Key | Values | Litefin default | Household | JellyRust |
 |---|---|---|---|---|---|
 | OSD Layout | `player:osdLayout` | left, centered, hidden (stealth, hold Down) | left | - | exists: Player OSD > OSD layout, Left aligned and Centered (`appkit/player_hud.rs` `left_group_x`); hidden is `osd-stealth`, a layout that keeps the OSD away until Down is held |
-| OSD Buttons Location | `player:osdButtonsLocation` | above, below | above | - | feature: osd-buttons-below |
+| OSD Buttons Location | `player:osdButtonsLocation` | above, below | above | - | exists: Player OSD > OSD buttons location (`appkit/player_hud.rs` `seek_y`, `row_y`): below puts the seek row 16 over the controls row, whose foot sits on the safe frame; the `...` menu, the Skip and Up Next stand-ins and the captions' ceiling drop with the bottom area's top (`below_shift`; a stand-in stays over the seek row, so UP and DOWN walk it as above, `input::walk`), the seek tooltip rises from the seek row clear of the buttons, and the track menu, centred on the screen, stays |
 | OSD Background Gradient Opacity | `player:osdGradientOpacity` | 0 to 100, step 5 | 75 | - | exists: Player OSD > Gradient opacity (the header's and the bottom area's ramp, `ui/theme.rs` `osd::gradient_from`) |
-| Hide Favorite Button | `player:osdHideFavorite` | on, off | on | - | feature: osd-favorite-button |
-| Hide Info Button | `player:osdHideInfo` | on, off | on | - | feature: osd-info-button |
-| Hide Back Button | `player:osdHideBackButton` | on, off | on (TV) | - | feature: osd-back-button |
-| Combine Navigation Buttons | `player:osdCombineSkipButtons` | on, off | off | - | feature: osd-combined-skip |
+| Hide Favorite Button | `player:osdHideFavorite` | on, off | on | - | exists: Player OSD > Hide favorite button (on; off adds a heart before Settings that flips the item's favourite through the detail page's heart's write, refusal flipped back, `app/playback.rs` `favorite_request`, its face the loaded page's state for the film or its episode and dimmed while no page says it, `player_hud::playing_favorite`) |
+| Hide Info Button | `player:osdHideInfo` | on, off | on | - | exists: Player OSD > Hide info button (on; off adds a button before Settings that opens the Info card, `appkit/info_panel.rs`) |
+| Hide Back Button | `player:osdHideBackButton` | on, off | on (TV) | - | exists: Player OSD > Hide back button (on; off adds a back arrow before the header's title, a focus stop over the top row that leaves the player as BACK does, `player_hud::back_rect`) |
+| Combine Navigation Buttons | `player:osdCombineSkipButtons` | on, off | off | - | exists: Player OSD > Combine navigation buttons (off; on drops the chapter and item buttons, rewind and forward wear the chapter marks and count their presses inside Litefin's 350 ms window: one skips, two jump a chapter, three an item, `player_hud::combined_target`, `screens/player/input.rs` `PressCount`; only the row's buttons count: the remote's FF and REW keys and the seek bar's LEFT/RIGHT, which Litefin also counts, stay the scrub and its skips) |
 | OSD Focus Restore | `player:osdFocusRestoreMode` | always, timeout, remember, seekbar | always | - | exists: Player OSD > OSD focus restore (the ring a hidden transport comes back with; Left/Right still seek from the seek bar) |
 | OK Shows OSD Only | `player:okShowOsdOnly` | on, off | off | - | exists: Player OSD > OK shows OSD only |
 | Colored Buttons Reveal OSD | `player:osdColorButtonsReveal` | on, off | on | - | feature: remote-colour-buttons |
@@ -253,7 +253,7 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 | Hide Ends At | `player:osdHideEndsAt` | on, off | off | - | exists: Player OSD > Hide Ends at |
 | Enable Player Cursor | `player:enableMagicCursor` | on, off | on | - | exists: Player OSD > Enable player cursor (pointer motion; a click always acts) |
 | Playback Screen Lock | `player:enableScreenLock` | on, off | off | - | feature: screen-lock |
-| Hover Trickplay | `player:enableHoverTrickplay` | on, off | off | - | feature: hover-trickplay |
+| Hover Trickplay | `player:enableHoverTrickplay` | on, off | off | - | exists: Player OSD > Hover trickplay (off; on, a pointer resting on the seek bar shows the seek tooltip and its still at its time and seeks nothing, `screens/player/mod.rs` `hover`) |
 | OSD HDR Darker White | `player:osdHdrDarkerWhite` | on, off | on | - | feature: hdr-dimming |
 | Show Logo in OSD | `player:osdShowLogo` | on, off | off | - | exists: Player OSD > Show logo in OSD (the clear logo once resident, else the name) |
 | OSD Logo Size (logo on) | `player:osdLogoSize` | small, medium, large, extralarge, xxl | medium | - | exists: Player OSD > OSD logo size |
@@ -283,10 +283,10 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 | Match Display Refresh Rate (Android) | `player:autoRefreshRate` | on, off | off | - | none: Android only |
 | Auto-Switch for Interlaced Content (Tizen) | `player:interlacedBackendFallback` | on, off | on | - | none: Tizen only |
 | Confirm before exiting player | `player:confirmExitPlayer` | on, off | off | - | exists: Playback > Confirm before exiting player (BACK and STOP on the player ask first, `screens/player/mod.rs` `exit_prompt`, and BACK on the question cancels); off by default, as before |
-| Confirm seeking with OK | `player:confirmSeekWithOK` | on, off | off | - | feature: scrub-confirm |
-| Pause playback while scrubbing | `player:pausePlaybackOnScrub` | on, off | on | - | feature: scrub-pause |
+| Confirm seeking with OK | `player:confirmSeekWithOK` | on, off | off | - | exists: Playback > Confirm seeking with OK (off; on, a scrub's preview waits across presses for OK, and BACK, the transport hiding or the ring leaving the seek bar (a key or a click on a control) cancel it, `screens/player/input.rs` `Scrub::await_ok`; while the scrub's own pause holds the film the transport stays up, as Litefin's OSD does while a seek waits; a pointer's drag and the dedicated FF/REW keys' bare jumps commit as before) |
+| Pause playback while scrubbing | `player:pausePlaybackOnScrub` | on, off | on | - | exists: Playback > Pause playback while scrubbing (on, as in Litefin, which changes today's scrub: a playing film pauses on the scrub's first frame and plays again with the seek that commits it, and a scrub that seeks nothing gives the Play back; a pause the viewer holds, a play or pause they press during the scrub (it pauses nothing again until it ends, `PlayerScreen::viewer_transport`), and a track change's claim hold stay theirs, `screens/player/mod.rs` `step_osd_features`) |
 | Accelerate seek speed | `player:enableSeekAcceleration` | on, off | on | - | exists: Playback > Accelerate seek speed (`appkit/player_hud.rs` `scrub_speed`) |
-| Reset seek speed on direction change | `player:resetSeekSpeedOnDirectionChange` | on, off | off | - | feature: scrub-reversal |
+| Reset seek speed on direction change | `player:resetSeekSpeedOnDirectionChange` | on, off | off | - | exists: Playback > Reset seek speed on direction change (off, Litefin's default: a hold that reverses inside a scrub waiting for OK carries on at the speed the last hold reached; on restarts it at the base rate, as every other hold starts, a hold the same way included, where Litefin's confirm mode restarts too; outside such a scrub a hold commits on its release, `Scrub::carried_ramp_ms`) |
 | Preferred audio language (modal) | `pref:audioLang` | none, the server's languages | none | `pol` | exists: Audio & subtitles > Preferred audio language (server `AudioLanguagePreference`, `jf/preferences.rs`) |
 | Audio fallback languages 1 to 3 (same modal) | `pref:audioLangFallback1`, `2`, `3` | none, the server's languages | none | - | exists: Playback > Fallback language 1 to 3, under the account's rows, over the server's culture list (`UiPrefs::audio_fallbacks`, `route/plan.rs` `with_fallback_pick`): with no track in the account's language, the first fallback with a track picks it, ahead of the file's default even with Default audio track on (Litefin's chain never reads that setting; Jellyfin's rule still ranks the file's default over the account's language); a remembered pick outranks them |
 | Skip forward length | `player:skipForwardLength` | 5, 10, 15, 20, 30, 60 s | 10 s | - | exists: Playback > Skip forward length (`catalog/session.rs` `SkipInterval`) |
@@ -417,7 +417,7 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 
 | Setting (Litefin label) | Key | Values | Litefin default | Household | JellyRust |
 |---|---|---|---|---|---|
-| Confirm on Exit | `pref:confirmExit` | on, off | off | - | feature: exit-confirm |
+| Confirm on Exit | `pref:confirmExit` | on, off | off | - | exists: Controls > Confirm on exit (off; on, BACK at Home's root asks Exit JellyRust? with its focus on Cancel before BACK at a root does what Controls > BACK at a root says, `screens/home/mod.rs` `exit_prompt`; the sign-in, profile and first-run roots do not ask: the sign-in and profile roots leave the app only while nobody is signed in, where the settings read their defaults (`catalog/session/ui_prefs.rs` module doc), and first-run Onboard's BACK goes to the profiles) |
 | Show profiles when returning to the app | `pref:showProfilesOnResume` | on, off | off | - | fixed: off, the app resumes where it was (`player/lifecycle.rs`) |
 | Scroll Navigation (wheel) | `pref:hoverScrollNavigation` | on, off | off | `true` | feature: wheel-navigation |
 | Focus first item in Library | `pref:focusFirstItemLibrary` | on, off | on | - | exists: Controls > Focus first item in Library (`screens/library/mod.rs` `focus_first_item`) |
@@ -576,15 +576,6 @@ have (My Media lists only the libraries it opens, `jf/convert.rs` `view_item_typ
   on-screen log overlay.
 - `device-info`: Device Specifications. Needs a page with the TV model, platform and codec
   support.
-- `scrub-confirm`: Confirm seeking with OK. Needs a scrub preview that outlives the gesture until
-  OK, with its own cancel rules (HUD auto-hide, BACK, focus leaving the bar).
-- `scrub-pause`: Pause playback while scrubbing. Needs the engine paused for the gesture and
-  resumed once the seek lands, beside the claim hold's own pause (`player/claim_hold.rs`).
-- `scrub-reversal`: Reset seek speed on direction change. Off keeps the ramp's speed when a scrub
-  reverses within one session; a held scrub here commits on its release (`screens/player/mod.rs`
-  `key_scrub_release`), so a reversal is a new press from where the first landed, at the base rate,
-  which is the setting's on. Off needs a scrub that spans presses, the mechanic `scrub-confirm`
-  needs too.
 - `mp2-audio`: MP2 Audio Force State. Needs an MP2 path: the Starfish Load names no MP2 codec
   (`player/engine.rs` `audio_payload_codec`) and the bundled converter (`ff_audio_convert.rs`) has no
   MP2 decoder, so Enable could only fail; Auto and Disable are both today's, never offered.
@@ -610,8 +601,6 @@ have (My Media lists only the libraries it opens, `jf/convert.rs` `view_item_typ
 - `card-blurhash`: Disable BlurHash in Library. Its off value paints each loading Library card
   with its BlurHash; JellyRust decodes a BlurHash only to the four ambient colours
   (`jf/blurhash.rs`), and on, no placeholder, is what it draws.
-- `exit-confirm`: Confirm on Exit. Needs a decision alert before BACK leaves a root
-  (`screens/root_back.rs` picks what BACK does; nothing asks).
 - `wheel-navigation`: Scroll Navigation (wheel). Needs the wheel mapped to focus steps; every page
   scrolls itself on `InputKind::Wheel` today (`ui/screen.rs` `Screen::glides`).
 - `mdblist-awards`: Show Awards Badges. Needs a source of awards: MDBList's API reports none
@@ -619,23 +608,8 @@ have (My Media lists only the libraries it opens, `jf/convert.rs` `view_item_typ
   own award datasets (`/Plugins/MdbListRatings/AwardsByImdb`) and its icons, which JellyRust,
   asking MDBList directly (`docs/mdblist.md`), does not read. An owner decision: read that plugin
   when the server has it, or another awards source.
-- `osd-buttons-below`: OSD Buttons Location. Below puts the seek row over the controls row; the
-  track and more menus, the Skip and Up Next stand-ins and the subtitle ceiling all align to a row
-  above the seek bar (`appkit/player_hud.rs` `CTRL_Y`, `player/text_style.rs` `SUB_CEIL_Y`), and the
-  seek tooltip would cover the buttons.
-- `osd-favorite-button`: Hide Favorite Button. Off adds a favourite toggle to the controls row,
-  which writes the item's favourite state to the server.
-- `osd-info-button`: Hide Info Button. Off adds a row button that opens the Info card
-  (`appkit/info_panel.rs`): a new control, focus stop and action.
-- `osd-back-button`: Hide Back Button. Off adds a focusable back arrow to the header, a focus
-  stop the header does not have.
-- `osd-combined-skip`: Combine Navigation Buttons. On drops the item and chapter buttons and
-  counts presses of rewind and forward (two jump a chapter, three an item), a press rule the row
-  does not have.
 - `screen-lock`: Playback Screen Lock. Needs a lock control and a locked state that swallows the
   remote until it is unlocked.
-- `hover-trickplay`: Hover Trickplay. Needs the seek tooltip and its still shown for a pointer
-  over the seek bar; they draw only while a scrub is held (`appkit/player_hud.rs` `draw_hud`).
 - `subtitle-fonts`: Subtitle Font, ASS Font Family. The package ships one Latin subtitle face,
   Inter (today's, Litefin's `inter`), and per-script Noto Bold faces cut without Latin that answer
   to Inter's family (`player/ass/fonts.rs`), so a picker would hold Inter alone. Every other face
@@ -776,10 +750,10 @@ Rows per status, across all sixteen tables (361 rows):
 
 | Status | Rows |
 |---|---|
-| `exists` | 198 |
+| `exists` | 208 |
 | `fixed` | 19 |
 | `new: S1` | 1 |
-| `feature` | 83 |
+| `feature` | 73 |
 | `out` | 16 |
 | `none` | 44 |
 
@@ -792,11 +766,11 @@ Per category:
 | 3. Home | 39 | 29 | 0 | 0 | 7 | 2 | 1 |
 | 4. Details Page | 25 | 14 | 0 | 0 | 9 | 2 | 0 |
 | 5. Sidebar | 19 | 9 | 0 | 0 | 9 | 0 | 1 |
-| 6. Player OSD | 30 | 21 | 0 | 0 | 9 | 0 | 0 |
-| 7. Playback | 62 | 39 | 0 | 0 | 7 | 0 | 16 |
+| 6. Player OSD | 30 | 27 | 0 | 0 | 3 | 0 | 0 |
+| 7. Playback | 62 | 42 | 0 | 0 | 4 | 0 | 16 |
 | 8. Subtitles | 44 | 32 | 0 | 0 | 9 | 0 | 3 |
 | 9. Performance | 22 | 12 | 0 | 0 | 4 | 1 | 5 |
-| 10. Controls | 8 | 1 | 1 | 0 | 6 | 0 | 0 |
+| 10. Controls | 8 | 2 | 1 | 0 | 5 | 0 | 0 |
 | 11. Plugins | 7 | 2 | 1 | 0 | 1 | 1 | 2 |
 | 12. Account | 6 | 4 | 0 | 0 | 2 | 0 | 0 |
 | 13. Libraries (administrators only, placed before Backup) | 2 | 2 | 0 | 0 | 0 | 0 | 0 |
@@ -819,7 +793,6 @@ Rows per feature group:
 | `details-sections` | 2 |
 | `details-title-style` | 1 |
 | `device-info` | 1 |
-| `exit-confirm` | 1 |
 | `favorite-languages` | 1 |
 | `fmp4-hls` | 2 |
 | `ghost-mode` | 1 |
@@ -827,7 +800,6 @@ Rows per feature group:
 | `hero-variants` | 2 |
 | `hls-segment-length` | 1 |
 | `home-layout-editor` | 1 |
-| `hover-trickplay` | 1 |
 | `image-quality` | 1 |
 | `library-tiles` | 2 |
 | `library-view-modes` | 1 |
@@ -838,11 +810,6 @@ Rows per feature group:
 | `logo-mark` | 1 |
 | `mdblist-awards` | 1 |
 | `mp2-audio` | 1 |
-| `osd-back-button` | 1 |
-| `osd-buttons-below` | 1 |
-| `osd-combined-skip` | 1 |
-| `osd-favorite-button` | 1 |
-| `osd-info-button` | 1 |
 | `profile-pin` | 2 |
 | `rail-library-icons` | 2 |
 | `remote-colour-buttons` | 5 |
@@ -850,9 +817,6 @@ Rows per feature group:
 | `screen-lock` | 1 |
 | `screensaver` | 4 |
 | `scroll-snap` | 1 |
-| `scrub-confirm` | 1 |
-| `scrub-pause` | 1 |
-| `scrub-reversal` | 1 |
 | `secondary-subtitles` | 2 |
 | `sidebar-back-button` | 1 |
 | `sidebar-hide` | 1 |

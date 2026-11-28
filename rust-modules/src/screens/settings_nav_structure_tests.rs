@@ -174,7 +174,7 @@ fn every_moved_row_is_reachable_under_its_category() {
         "disable_home_cache", "disable_library_cache"].map(RowId::Ui));
     // subtitles-osd slice: the Player OSD page is its local rows alone
     assert_eq!(rows_of(C::Osd), ui(C::Osd).collect::<Vec<_>>());
-    assert_eq!(rows_of(C::Osd).len(), 21);
+    assert_eq!(rows_of(C::Osd).len(), 27, "osd-features slice: six more");
     let prefs = AudioPreferences::default();
     let pickers = |kind, prefs| super::super::preferences::nav_items_for_test(kind, prefs).into_iter()
         .map(|(_, d)| d).collect::<Vec<_>>();

@@ -1,0 +1,102 @@
+{
+  "settings.osd_features.buttons_location": {
+    "value": "OSD buttons location",
+    "description": "Settings row title on the Player OSD page (Litefin's OSD tab)."
+  },
+  "settings.osd_features.buttons_location.detail": {
+    "value": "Where the player buttons sit beside the seek bar.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.osd_features.buttons_location.above": {
+    "value": "Above seek bar",
+    "description": "One option of a Settings picker, also the row's trailing read-out."
+  },
+  "settings.osd_features.buttons_location.below": {
+    "value": "Below seek bar",
+    "description": "One option of a Settings picker, also the row's trailing read-out."
+  },
+  "settings.osd_features.hide_favorite": {
+    "value": "Hide favorite button",
+    "description": "Settings row title on the Player OSD page (Litefin's OSD tab)."
+  },
+  "settings.osd_features.hide_favorite.detail": {
+    "value": "Leaves the heart out of the player controls.",
+    "description": "Settings row description under its title; at most two lines."
+  },
+  "settings.osd_features.hide_info": {
+    "value": "Hide info button",
+    "description": "Settings row title on the Player OSD page (Litefin's OSD tab)."
+  },
+  "settings.osd_features.hide_info.detail": {
+    "value": "Leaves the Info button out of the player controls.",
+    "description": "Settings row description under its title; at most two lines."
+  },
+  "settings.osd_features.hide_back": {
+    "value": "Hide back button",
+    "description": "Settings row title on the Player OSD page (Litefin's OSD tab)."
+  },
+  "settings.osd_features.hide_back.detail": {
+    "value": "Leaves the back arrow out of the player header.",
+    "description": "Settings row description under its title; at most two lines."
+  },
+  "settings.osd_features.combine_skip": {
+    "value": "Combine navigation buttons",
+    "description": "Settings row title on the Player OSD page (Litefin's OSD tab)."
+  },
+  "settings.osd_features.combine_skip.detail": {
+    "value": "Two presses jump a chapter, three an item.",
+    "description": "Settings row description under its title; at most two lines."
+  },
+  "settings.osd_features.hover_trickplay": {
+    "value": "Hover trickplay",
+    "description": "Settings row title on the Player OSD page (Litefin's OSD tab)."
+  },
+  "settings.osd_features.hover_trickplay.detail": {
+    "value": "Pointing at the seek bar shows its time and still.",
+    "description": "Settings row description under its title; at most two lines."
+  },
+  "settings.osd_features.confirm_seek": {
+    "value": "Confirm seeking with OK",
+    "description": "Settings row title on the Playback page (Litefin's Playback tab)."
+  },
+  "settings.osd_features.confirm_seek.detail": {
+    "value": "A seek waits for OK; BACK cancels it.",
+    "description": "Settings row description under its title; at most two lines."
+  },
+  "settings.osd_features.pause_on_scrub": {
+    "value": "Pause playback while scrubbing",
+    "description": "Settings row title on the Playback page (Litefin's Playback tab)."
+  },
+  "settings.osd_features.pause_on_scrub.detail": {
+    "value": "Pauses while you seek and plays again once the seek lands.",
+    "description": "Settings row description under its title; at most two lines."
+  },
+  "settings.osd_features.reset_seek_speed": {
+    "value": "Reset seek speed on direction change",
+    "description": "Settings row title on the Playback page (Litefin's Playback tab)."
+  },
+  "settings.osd_features.reset_seek_speed.detail": {
+    "value": "A seek that turns around starts again at the base speed.",
+    "description": "Settings row description under its title; at most two lines."
+  },
+  "settings.osd_features.confirm_exit": {
+    "value": "Confirm on exit",
+    "description": "Settings row title on the Controls page (Litefin's Controls tab)."
+  },
+  "settings.osd_features.confirm_exit.detail": {
+    "value": "BACK at Home asks before you leave the app.",
+    "description": "Settings row description under its title; at most two lines."
+  },
+  "settings.osd_features.exit_question": {
+    "value": "Exit JellyRust?",
+    "description": "Home: the question BACK asks under Confirm on exit."
+  },
+  "settings.osd_features.exit_question.body": {
+    "value": "Are you sure you want to leave JellyRust?",
+    "description": "Home: the text under the Exit JellyRust question."
+  },
+  "settings.osd_features.exit_action": {
+    "value": "Exit",
+    "description": "Home: the answer of the Exit JellyRust question that leaves the app."
+  }
+}

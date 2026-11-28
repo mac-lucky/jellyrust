@@ -15,7 +15,9 @@
 # trigger list is docs/agent-reference.md's. ratingKeys and the reference shots: docs/litefin-shots.md.
 # Environment: SHOT_QUIET_S (2, mock and screen both still), SHOT_AFTER_S (4, earliest capture),
 # SHOT_TIMEOUT_S (180) bounds the run, KEEP=1 keeps the instance root, MOCK_JF_ARGS adds arguments to
-# the mock (`--provider-ids` for MDBList shots, `--no-admin` for a plain user). Needs `make demo-library`.
+# the mock (`--provider-ids` for MDBList shots, `--no-admin` for a plain user), SHOT_KEYS presses remote
+# tokens (`right ok back`, the FIFO's names) once the screen first rests, 0.7 s apart, and waits for
+# it to rest again before the frame. Needs `make demo-library`.
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -77,6 +79,7 @@ after=${SHOT_AFTER_S:-4}
 seen=
 still=0
 asked=
+keys=${SHOT_KEYS:-}
 while kill -0 "$run" 2>/dev/null && [ $SECONDS -lt $deadline ]; do
   size=$(grep -c '"GET ' "$sim/mock.log" || true)  # GETs only: a paused player still reports progress
   # still: no more than the 1 fps keepalive, or a paused player (its plane presents at 60)
@@ -88,6 +91,13 @@ while kill -0 "$run" 2>/dev/null && [ $SECONDS -lt $deadline ]; do
   seen=$size
   if [ -z "$asked" ] && [ $still -ge $quiet ] && [ $((SECONDS - start)) -ge "$after" ] && [ -p "$sim/nativejelly-remote" ]; then
     exec 3<> "$sim/nativejelly-remote"  # read-write: a plain open would block on a FIFO
+    if [ -n "$keys" ]; then  # the presses first, then the screen they leave, once it rests
+      for k in $keys; do printf '%s\n' "$k" >&3; sleep 0.7; done
+      exec 3>&-
+      keys=
+      still=0
+      continue
+    fi
     printf 'shot\n' >&3
     exec 3>&-
     asked=1

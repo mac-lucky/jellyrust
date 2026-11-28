@@ -210,7 +210,8 @@ fn lift_dys(
         dys.fill(-1.0);
     }
     let Some(top) = moving_top(regions, dys) else { return };
-    let lift = text_style::HUD_LIFT.min(top.max(0) as f32);
+    // osd-features slice: the ceiling drops with the bottom area under OSD Buttons Location Below
+    let lift = (text_style::HUD_LIFT - crate::appkit::player_hud::below_shift()).min(top.max(0) as f32);
     for dy in dys.iter_mut().filter(|d| **d != 0.0) {
         *dy = -lift;
     }

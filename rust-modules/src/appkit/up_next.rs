@@ -234,7 +234,8 @@ pub(crate) fn layout_at(look: Look, next_w: f32, hide_w: f32, btn_h: f32) -> Lay
     let h = pad + info_h.max(THUMB_H * k) + (ROW_PAD_BOTTOM + ACTIONS_PAD_TOP) * k + btn_h + pad;
     let pair = next_w + PILL_GAP * k + hide_w;
     let w = (CARD_W * k).min(crate::ui::consts::SCR_W * MAX_W_SHARE).max(pair + 2.0 * pad);
-    let card = Rect::new(right - w, SCR_H - CARD_RISE * k - h, w, h);
+    let drop = if look.below { crate::appkit::player_hud::BELOW_SHIFT } else { 0.0 };
+    let card = Rect::new(right - w, SCR_H - CARD_RISE * k - h + drop, w, h);
     let thumb = Rect::new(card.x + pad, card.y + pad, THUMB_W * k, THUMB_H * k);
     let info_x = if look.style == crate::catalog::session::UpNextStyle::NoImage { card.x + pad }
         else { thumb.x + thumb.w + INFO_GAP * k };
@@ -261,11 +262,14 @@ pub(crate) fn layout(look: Look, measure: &dyn nj_machine::machine::Measure) -> 
 pub(crate) struct Look {
     pub(crate) style: crate::catalog::session::UpNextStyle,
     pub(crate) scale: crate::catalog::session::UpNextScale,
+    /// osd-features slice: OSD Buttons Location Below, which drops the card with the bottom area.
+    pub(crate) below: bool,
 }
 
 impl Look {
     pub(crate) fn of(prefs: &crate::catalog::session::UiPrefs) -> Self {
-        Self { style: prefs.up_next_style, scale: prefs.up_next_scale }
+        Self { style: prefs.up_next_style, scale: prefs.up_next_scale,
+            below: prefs.osd_buttons_location == crate::catalog::session::OsdButtonsLocation::Below }
     }
 
     /// The card's type at its scale: "UP NEXT", the title, the countdown and the buttons, on the
