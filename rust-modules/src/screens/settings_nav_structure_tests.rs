@@ -147,7 +147,10 @@ fn every_moved_row_is_reachable_under_its_category() {
         t.set(category_form(c, &inputs), None);
         (0..t.table.n_rows() as usize).filter_map(|i| t.id_at(i).cloned()).collect()
     };
-    assert_eq!(rows_of(C::Display), [RowId::Language, RowId::Ui("favorite_languages"), RowId::Ui("theme_mode"), RowId::Ui("theme_color"), RowId::Ui("rounded_corners"),
+    // display-misc slice: its rows stand at their own places (`ui_pref_rows`' own test)
+    let older = |c: C| rows_of(c).into_iter()
+        .filter(|r| !matches!(r, RowId::Ui(k) if super::super::ui_pref_rows::display_misc_key(k))).collect::<Vec<_>>();
+    assert_eq!(older(C::Display), [RowId::Language, RowId::Ui("favorite_languages"), RowId::Ui("theme_mode"), RowId::Ui("theme_color"), RowId::Ui("rounded_corners"),
         RowId::Ui("time_format"), RowId::Ui("wol_on_startup"), RowId::Ui("wol_on_timeout"), RowId::Ui("wol_on_discovery"),
         RowId::Ui("wol_extended_wait"), RowId::Ui("wol_mac")]);
     let ui = |c: C| super::super::ui_pref_rows::rows_in(UI_PREF_ROWS, c).map(|(_, r)| RowId::Ui(r.key));

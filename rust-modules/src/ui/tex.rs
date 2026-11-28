@@ -242,6 +242,37 @@ fn with_source<T>(f: impl FnOnce(&dyn Source) -> T, absent: T) -> T {
     }
 }
 
+// ---- display-misc slice
+/// Where the art being asked for is drawn: the source reads it while it builds a request, to size
+/// it by the preset that surface follows (Settings > Display > Image Quality, Details Image Quality,
+/// Home > Hero Background Quality). A screen asks for such art inside [`on_surface`]; the warm and
+/// the draw of one image must ask on the same surface, or they name two keys.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Surface {
+    #[default]
+    Any,
+    Details,
+    Hero,
+}
+
+thread_local! {
+    static SURFACE: Cell<Surface> = const { Cell::new(Surface::Any) };
+}
+
+/// Run `f` with its art requests on `surface`.
+pub fn on_surface<T>(surface: Surface, f: impl FnOnce() -> T) -> T {
+    let was = SURFACE.with(|s| s.replace(surface));
+    let out = f();
+    SURFACE.with(|s| s.set(was));
+    out
+}
+
+/// The surface art is asked on now ([`on_surface`]).
+pub fn surface() -> Surface {
+    SURFACE.with(Cell::get)
+}
+// ---- end display-misc slice
+
 /// The renderer's question for art on a named server: the resident texture id, or 0 (the
 /// absent-resource rule: draw the placeholder at the final geometry; work may be
 /// in flight or deferred by the card's placement admission).

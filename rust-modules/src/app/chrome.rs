@@ -614,6 +614,38 @@ mod tests {
         assert!(!snapshot.tick_clock(610, TimeFormat::None, at), "and it stays quiet");
     }
 
+    /// display-misc slice: the rail clock reads the Time Source's instant (`UiPrefs::clock_unix`):
+    /// the TV's own clock, the server's 90 minutes ahead, then in UTC+05:30 in place of the TV's
+    /// UTC+01:00; the OSD clock moves by the server's lead too (`player_hud::local_seconds`).
+    #[test]
+    fn the_rail_and_osd_clocks_follow_the_time_source() {
+        use crate::catalog::session::ui_prefs::{TimeSource, TimezoneOffset};
+        use crate::catalog::session::{TimeFormat, UiPrefs};
+        let _serial = nj_base::testlock::serial();
+        let _session = crate::catalog::session::TempSession::new("time-source-clocks");
+        let zone = 3600;
+        let tv = |u: i64| Some(((u + zone).rem_euclid(86_400) / 60) as u32);
+        let mut prefs = UiPrefs::default();
+        let mut rail = ChromeSnapshot::default();
+        let mut show = |prefs: &UiPrefs| {
+            rail.tick_clock(prefs.clock_unix(9 * 3600, Some(5400), zone), TimeFormat::H24, tv);
+            rail.clock().to_str().unwrap().to_owned()
+        };
+        assert_eq!(show(&prefs), "10:00", "the TV's clock, whatever the server says");
+        prefs.time_source = TimeSource::Server;
+        assert_eq!(show(&prefs), "11:30", "the server's, in the TV's zone");
+        prefs.timezone_offset = TimezoneOffset(Some(330));
+        assert_eq!(show(&prefs), "16:00", "the server's, in the picked zone");
+        // the OSD clock: the server source with a measured lead of an hour
+        crate::jf::server_time::set_for_test(Some(3_600_000));
+        let own = crate::appkit::player_hud::local_seconds().expect("a local time");
+        assert!(crate::catalog::session::ui_prefs::save(|p| p.time_source = TimeSource::Server));
+        let server = crate::appkit::player_hud::local_seconds().expect("a local time");
+        crate::jf::server_time::set_for_test(None);
+        let lead = (i64::from(server) - i64::from(own)).rem_euclid(86_400);
+        assert!((3599..=3601).contains(&lead), "an hour ahead: {lead}");
+    }
+
     #[test]
     fn the_wall_clock_answers_a_minute_of_the_day() {
         assert!(unix_now() > 1_700_000_000, "the C library's clock is the real one");

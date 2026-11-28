@@ -1517,8 +1517,11 @@ fn ends_at_text(format: crate::catalog::session::TimeFormat, now_secs: Option<u3
 /// **Seconds past local midnight on the television's clock** — the OSD clock and "Ends at".
 /// A wall-clock READ-OUT: drawn, folded into the page's clock fingerprint so a new minute presents,
 /// and never part of any logical state (`ci/allow/wall.txt`). `None` before 1970 or without a zone.
+///
+/// display-misc slice: the instant is the Time Source's (`UiPrefs::clock_now`).
 pub(crate) fn local_seconds() -> Option<u32> {
     let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok()?.as_secs();
+    let secs = crate::catalog::session::peek().ui_prefs.clock_now(i64::try_from(secs).ok()?);
     let t = libc::time_t::try_from(secs).ok()?;
     // SAFETY: `localtime_r` writes only the `tm` it is handed and reads the process's zone.
     let mut tm: libc::tm = unsafe { std::mem::zeroed() };

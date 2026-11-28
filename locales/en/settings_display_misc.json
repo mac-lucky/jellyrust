@@ -1,0 +1,202 @@
+{
+  "settings.display_misc.none": {
+    "value": "None",
+    "description": "Settings > Display > Jellyfin fallback font file: the read-out and the first option when no server font is used."
+  },
+  "settings.display_misc.off": {
+    "value": "Off",
+    "description": "Settings > Display > Backdrop dim level: the option that does not dim."
+  },
+  "settings.display_misc.font": {
+    "value": "Jellyfin fallback font file",
+    "description": "Settings row title on the Display page (Litefin's Jellyfin Fallback Font File) and the title of its page: a font file from the Jellyfin server's fallback font folder."
+  },
+  "settings.display_misc.font.detail": {
+    "value": "A server font for letters the app's fonts lack.",
+    "description": "Settings row description under its title, and its page's line; at most two lines."
+  },
+  "settings.display_misc.font.loading": {
+    "value": "Loading the server's fonts…",
+    "description": "Settings > Display > Jellyfin fallback font file: page status while the server's font list loads."
+  },
+  "settings.display_misc.font.failed": {
+    "value": "Couldn't load this server's fonts.",
+    "description": "Settings > Display > Jellyfin fallback font file: page status when the server's font list did not load."
+  },
+  "settings.display_misc.font.empty": {
+    "value": "This server has no fallback fonts.",
+    "description": "Settings > Display > Jellyfin fallback font file: page status when the server's fallback font folder is empty."
+  },
+  "settings.display_misc.font.save_failed": {
+    "value": "Couldn't save. Try again.",
+    "description": "Settings > Display > Jellyfin fallback font file: page status when a pick could not be saved."
+  },
+  "settings.display_misc.image_quality": {
+    "value": "Image quality",
+    "description": "Settings row title on the Display page (Litefin's Image Quality): the size and quality every picture is asked at."
+  },
+  "settings.display_misc.image_quality.detail": {
+    "value": "The size and quality every picture is asked at.",
+    "description": "Settings row description under its title, and its picker's line; at most two lines."
+  },
+  "settings.display_misc.details_quality": {
+    "value": "Details image quality",
+    "description": "Settings row title on the Display page (Litefin's Details Image Quality): the quality of a details page's own pictures."
+  },
+  "settings.display_misc.details_quality.detail": {
+    "value": "A details page's backdrop, poster, logo, episodes.",
+    "description": "Settings row description under its title, and its picker's line; at most two lines."
+  },
+  "settings.display_misc.hero_quality": {
+    "value": "Hero background quality",
+    "description": "Settings row title on the Home page (Litefin's Hero Background Quality): the quality of the hero carousel's backdrop."
+  },
+  "settings.display_misc.hero_quality.detail": {
+    "value": "Image quality of the hero's backdrop and logo.",
+    "description": "Settings row description under its title, and its picker's line; at most two lines."
+  },
+  "settings.display_misc.quality.default": {
+    "value": "Default",
+    "description": "Image quality option: follow Image quality."
+  },
+  "settings.display_misc.quality.low": {
+    "value": "Low",
+    "description": "Image quality option (Litefin's Low)."
+  },
+  "settings.display_misc.quality.medium_low": {
+    "value": "Medium low",
+    "description": "Image quality option (Litefin's Medium Low)."
+  },
+  "settings.display_misc.quality.medium": {
+    "value": "Medium",
+    "description": "Image quality option (Litefin's Medium), every build's."
+  },
+  "settings.display_misc.quality.medium_high": {
+    "value": "Medium high",
+    "description": "Image quality option (Litefin's Medium High)."
+  },
+  "settings.display_misc.quality.high": {
+    "value": "High",
+    "description": "Image quality option (Litefin's High)."
+  },
+  "settings.display_misc.quality.very_high": {
+    "value": "Very high",
+    "description": "Image quality option (Litefin's Very High)."
+  },
+  "settings.display_misc.quality.ultra": {
+    "value": "Ultra",
+    "description": "Image quality option (Litefin's Ultra)."
+  },
+  "settings.display_misc.quality.original": {
+    "value": "Original",
+    "description": "Image quality option (Litefin's Original): the server's own picture."
+  },
+  "settings.display_misc.time_source": {
+    "value": "Time source",
+    "description": "Settings row title on the Display page (Litefin's Time Source): where the clock takes the time from."
+  },
+  "settings.display_misc.time_source.detail": {
+    "value": "Where the clock takes the time from.",
+    "description": "Settings row description under its title, and its picker's line; at most two lines."
+  },
+  "settings.display_misc.time_source.os": {
+    "value": "Device OS",
+    "description": "Time source option (Litefin's Device OS): the TV's own clock."
+  },
+  "settings.display_misc.time_source.server": {
+    "value": "Jellyfin server",
+    "description": "Time source option (Litefin's Jellyfin Server): the server's clock."
+  },
+  "settings.display_misc.timezone": {
+    "value": "Timezone offset",
+    "description": "Settings row title on the Display page (Litefin's Timezone Offset), listed under the Jellyfin server time source."
+  },
+  "settings.display_misc.timezone.detail": {
+    "value": "Your zone, for the server's time.",
+    "description": "Settings row description under its title, and its picker's line; at most two lines."
+  },
+  "settings.display_misc.timezone.auto": {
+    "value": "Automatic (device timezone)",
+    "description": "Timezone offset option (Litefin's Automatic (Device Timezone)): the TV's own zone."
+  },
+  "settings.display_misc.delay": {
+    "value": "Display time",
+    "description": "Settings row title on the Display page (Litefin's Display time): how long nothing is pressed before the screensaver."
+  },
+  "settings.display_misc.delay.detail": {
+    "value": "Idle time before the screensaver comes up.",
+    "description": "Settings row description under its title, and its picker's line; at most two lines."
+  },
+  "settings.display_misc.delay.never": {
+    "value": "Never",
+    "description": "Display time option: no screensaver."
+  },
+  "settings.display_misc.delay.m1": {
+    "value": "1 minute",
+    "description": "Display time option."
+  },
+  "settings.display_misc.delay.m5": {
+    "value": "5 minutes",
+    "description": "Display time option."
+  },
+  "settings.display_misc.delay.m10": {
+    "value": "10 minutes",
+    "description": "Display time option."
+  },
+  "settings.display_misc.delay.m30": {
+    "value": "30 minutes",
+    "description": "Display time option."
+  },
+  "settings.display_misc.style": {
+    "value": "Screensaver style",
+    "description": "Settings row title on the Display page (Litefin's Screensaver style)."
+  },
+  "settings.display_misc.style.detail": {
+    "value": "What the screensaver shows.",
+    "description": "Settings row description under its title, and its picker's line; at most two lines."
+  },
+  "settings.display_misc.style.backdrop": {
+    "value": "Backdrop",
+    "description": "Screensaver style option: the library's backdrops one after another."
+  },
+  "settings.display_misc.style.logo": {
+    "value": "Logo",
+    "description": "Screensaver style option: the app's logo on black."
+  },
+  "settings.display_misc.style.black": {
+    "value": "Black",
+    "description": "Screensaver style option: a black screen."
+  },
+  "settings.display_misc.dim": {
+    "value": "Backdrop dim level",
+    "description": "Settings row title on the Display page (Litefin's Backdrop dim level), listed in the Backdrop style."
+  },
+  "settings.display_misc.dim.detail": {
+    "value": "How dark the backdrop screensaver is.",
+    "description": "Settings row description under its title, and its picker's line; at most two lines."
+  },
+  "settings.display_misc.hide_text": {
+    "value": "Hide title and catchphrase",
+    "description": "Settings row title on the Display page (Litefin's Hide title and catchphrase): a switch, listed in the Backdrop style."
+  },
+  "settings.display_misc.hide_text.detail": {
+    "value": "No text over the screensaver's backdrops.",
+    "description": "Settings row description under its title; at most two lines."
+  },
+  "settings.display_misc.use_logo": {
+    "value": "Use logo for title",
+    "description": "Settings row title on the Display page (Litefin's Use Logo for Title): a switch, listed in the Backdrop style."
+  },
+  "settings.display_misc.use_logo.detail": {
+    "value": "The title's logo in place of its name.",
+    "description": "Settings row description under its title; at most two lines."
+  },
+  "settings.display_misc.prevent": {
+    "value": "Prevent screensaver during playback",
+    "description": "Settings row title on the Display page (Litefin's Prevent screensaver during playback): a switch."
+  },
+  "settings.display_misc.prevent.detail": {
+    "value": "No screensaver while a trailer plays.",
+    "description": "Settings row description under its title; at most two lines. A trailer is the one a details page plays behind it; a film never gets a screensaver."
+  }
+}

@@ -333,6 +333,11 @@ impl<'a> Jf<'a> {
         self.c.jf_preview_get(path, &[&self.auth_header()], max)
     }
 
+    /// display-misc slice: [`Self::preview_bytes`] within `timeout_s` (`jf::fallback_font`).
+    pub(crate) fn file_bytes(&self, path: &str, max: usize, timeout_s: i32) -> crate::catalog::ArtFetch {
+        self.c.jf_bounded_get(path, &[&self.auth_header()], max, timeout_s)
+    }
+
     pub(crate) fn get<T: DeserializeOwned>(&self, path: &str) -> Option<T> {
         let r = self.send(path, Method::Get, None)?;
         if !r.ok() {

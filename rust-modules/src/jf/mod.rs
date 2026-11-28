@@ -42,6 +42,10 @@ pub(crate) mod trickplay;
 pub(crate) mod url;
 // connection-features slice: Litefin's Wake-on-LAN
 pub mod wol;
+// display-misc slice: the server's clock (Time Source) and its fallback fonts
+pub(crate) mod server_time;
+pub(crate) mod fallback_font;
+mod screensaver;
 
 pub use api::{Jf, JfPage, JfSearch, JfShelf, SEARCH_GROUPS};
 /// mdblist slice: an item's type and provider ids, what MDBList is asked by (`mdblist::cache`).

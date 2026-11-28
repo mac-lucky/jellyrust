@@ -49,8 +49,9 @@ fn the_theme_mode_settings_are_stored_as_litefin_stores_them() {
 fn the_display_page_lists_each_switch_only_where_the_mode_offers_it() {
     let _serial = nj_base::testlock::serial();
     let _session = scratch_session("theme-modes-display");
-    let keys = || super::super::ui_pref_rows::rows_in(UI_PREF_ROWS, SettingsCategory::Display).map(|(_, r)| r.key).collect::<Vec<_>>();
-    // subtitle-features slice: Favorite Languages leads the page
+    // display-misc slice: its rows are its own test's
+    let keys = || super::super::ui_pref_rows::rows_in(UI_PREF_ROWS, SettingsCategory::Display).map(|(_, r)| r.key)
+        .filter(|k| !super::super::ui_pref_rows::display_misc_key(k)).collect::<Vec<_>>();
     assert_eq!(keys(), ["favorite_languages", "theme_mode", "theme_color", "rounded_corners", "time_format", "wol_on_startup", "wol_on_timeout", "wol_on_discovery", "wol_extended_wait", "wol_mac"], "Black");
     for (i, mode) in ThemeMode::LADDER.into_iter().enumerate() {
         assert!(crate::catalog::session::ui_prefs::save(|p| p.theme_mode = mode));

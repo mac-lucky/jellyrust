@@ -583,6 +583,39 @@ pub(crate) struct UiPrefs {
     #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
     pub(crate) favorite_languages: Vec<String>,
     // ---- end subtitle-features slice
+    // ---- display-misc slice: Litefin's Display rows JellyRust drew as fixed and Home's Hero
+    // Background Quality (`docs/litefin-settings.md` 1 and 3), each defaulting to what every build
+    // before it did. A switch whose Litefin default is on is stored as its opposite.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) image_quality: ImageQuality,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) details_image_quality: QualityOverride,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) hero_image_quality: QualityOverride,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) time_source: TimeSource,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) timezone_offset: TimezoneOffset,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) screensaver_delay: ScreensaverDelay,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) screensaver_style: ScreensaverStyle,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) backdrop_dim: BackdropDim,
+    /// Hide title and catchphrase: the backdrop screensaver draws its pictures alone.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) backdrop_hide_text: bool,
+    /// Use Logo for Title, switched off: the backdrop screensaver writes each title.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) backdrop_logo_off: bool,
+    /// Prevent screensaver during playback: the screensaver stays off the player, paused too.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) screensaver_playback_prevent: bool,
+    /// Jellyfin Fallback Font File: the server's font file (`/FallbackFont/Fonts`) by name, or
+    /// empty for none; the text system draws what the bundled faces lack with it.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) fallback_font: String,
+    // ---- end display-misc slice
     #[serde(flatten)]
     pub(crate) extensions: BTreeMap<String, Value>,
 }
@@ -1534,6 +1567,9 @@ pub(crate) use controls_debug::*;
 // subtitle-features slice
 mod subtitle_features;
 pub(crate) use subtitle_features::*;
+// display-misc slice
+mod display_misc;
+pub(crate) use display_misc::*;
 
 #[cfg(test)]
 mod tests {

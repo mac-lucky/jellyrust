@@ -136,6 +136,24 @@ pub(super) fn execute(command: PreferenceCmd) {
                 nj_machine::idle::invalidate();
             });
         }
+        // display-misc slice: the server is the one signed in when the page asked
+        PreferenceCmd::FallbackFonts { reply } => {
+            let Some(client) = crate::catalog::client_opt() else {
+                let _ = reply.send(None);
+                nj_machine::idle::invalidate();
+                return;
+            };
+            nj_base::task::spawn_small("fallback fonts", move || {
+                let _ = reply.send(client.jf().and_then(|j| crate::jf::fallback_font::list(&j)));
+                nj_machine::idle::invalidate();
+            });
+        }
+        PreferenceCmd::FallbackFont { name, reply } => {
+            let _ = nj_base::storage_worker::submit_retained(move || {
+                let _ = reply.send(crate::catalog::session::ui_prefs::save(|prefs| prefs.fallback_font = name));
+                nj_machine::idle::invalidate();
+            });
+        }
         PreferenceCmd::Ui { key, value, reply } => {
             // An unknown key (a row a newer table had) writes nothing and reports a failure.
             let Some(row) = crate::screens::ui_pref_rows::row(key) else {

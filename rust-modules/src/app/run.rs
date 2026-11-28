@@ -338,6 +338,7 @@ fn clock_and_press(app: &mut App, fr: &mut Frame) {
     // the profile chip is a stop on all three. It was `home_underlay_moving` while only Home
     // could be underneath. The account popover's glass re-snapshots off this.
     fr.underlay_moving = press_moving;
+    super::screensaver::tick(app, fr.now); // display-misc slice
 }
 
 /// **The prepare window** (spec §3.3 steps 8-9, §8.1): the frame budget's own frame, the poster
@@ -731,6 +732,10 @@ unsafe fn ingest_sdl_event_with_window(app: &mut App, fr: &mut Frame,
     // kind — rather than in each of the ~30 arms below, where the next one added would
     // silently draw nothing.
     nj_machine::idle::invalidate();
+    // display-misc slice: the key or pointer move that dismisses the screensaver does nothing else
+    if super::screensaver::swallow(app, et, clock::now()) {
+        return;
+    }
     if et == SDL_KEYDOWN
         || et == SDL_KEYUP
         || et == SDL_TEXTINPUT
@@ -896,6 +901,7 @@ unsafe fn ingest_sdl_event_with_window(app: &mut App, fr: &mut Frame,
             app.library_poll.foregrounded(fr.now);
             // Playing after an app switch, Paused after the television was switched off.
             app.player.lifecycle.settle_park_clock();
+            app.screensaver_held.restart(clock::now()); // display-misc slice: the delay starts again on return
             // controls-debug slice: Show profiles when returning to the app. A parked film is not
             // brought back: it is stopped where the park left it, as closing the app from there
             // stops it (`end_playback_for_exit`), and Who's watching comes up instead. Only after a
@@ -2687,6 +2693,8 @@ pub(crate) unsafe fn report(app: &mut App, fr: &mut Frame) {
                 AppArg::Favorites => crate::focusprobe::Screen::Favorites,
                 // seerr-discover slice: both pages probe their content like the Favorites page.
                 AppArg::Discover => crate::focusprobe::Screen::Favorites,
+                // display-misc slice: the screensaver has nothing to focus, like the Favorites page empty
+                AppArg::Screensaver => crate::focusprobe::Screen::Favorites,
                 AppArg::Content(crate::screens::registry::ContentArg::Seerr { .. }) => crate::focusprobe::Screen::Detail,
                 // The same words the heartbeat's `overlay=` uses, and — since phase 9 — from the
                 // same place: the SURFACE that is up. There is no second table; see
@@ -3328,6 +3336,7 @@ mod lifecycle_regression_tests {
         crate::player::SHARED.reset_session();
         let app = App {
             last_input: Default::default(),
+            screensaver_held: Default::default(),
             loop_t: Default::default(),
             iters_ct: Default::default(),
             loop_shown: Default::default(),
@@ -3480,6 +3489,192 @@ mod lifecycle_regression_tests {
         unsafe {
             ingest_sdl_event(app, fr);
         }
+    }
+
+    /// display-misc slice: **a key over the screensaver takes it away and does nothing else**: it
+    /// reaches no page, its key-up and its repeats neither, the page under it comes back, and the
+    /// idle clock starts again from the key.
+    #[test]
+    fn a_key_over_the_screensaver_takes_it_away_and_does_nothing_else() {
+        use nj_machine::machine::Tick;
+        let _serial = nj_base::testlock::serial();
+        let _session = crate::catalog::session::TempSession::new("screensaver-dismiss");
+        let mut app = app();
+        let mut now = 0;
+        let mut step = |app: &mut App| {
+            now += 16;
+            let inputs: Vec<_> = std::mem::take(&mut app.inputs);
+            super::super::bridge::frame(&mut app.pages, &mut app.bridge, Tick { ms: now, dt_us: 16_000 }, inputs);
+        };
+        super::super::bridge::nav_root(&mut app.pages, AppArg::Home);
+        for _ in 0..4 { step(&mut app); }
+        super::super::bridge::nav_push(&mut app.pages, AppArg::Screensaver);
+        for _ in 0..40 { step(&mut app); }
+        assert!(matches!(app.route(), AppArg::Screensaver), "premise: the screensaver is up");
+        let mut fr = Frame::begin(&app.player.session, app.bridge.metadata_view());
+        let down = crate::ui::consts::SDLK_DOWN;
+        let idle_since = clock::now().wrapping_add(1_000_000);
+        app.last_input = idle_since;
+        app.ev = super::super::events::encode_key(down, 0, true);
+        event(&mut app, &mut fr, SDL_KEYDOWN);
+        assert!(app.inputs.is_empty(), "the dismissing key reaches no page");
+        assert_ne!(app.last_input, idle_since, "the key is the idle clock's last input");
+        app.ev = super::super::events::encode_key_repeat(down, 0);
+        event(&mut app, &mut fr, SDL_KEYDOWN);
+        app.ev = super::super::events::encode_key(down, 0, false);
+        event(&mut app, &mut fr, SDL_KEYUP);
+        assert!(app.inputs.is_empty(), "nor its repeat or key-up");
+        for _ in 0..40 { step(&mut app); }
+        assert!(matches!(app.route(), AppArg::Home), "the page under it is back");
+        app.ev = super::super::events::encode_key(down, 0, true);
+        event(&mut app, &mut fr, SDL_KEYDOWN);
+        assert!(!app.inputs.is_empty(), "the next press is an ordinary one");
+    }
+
+    /// display-misc slice: **a held key without a sym stays the screensaver's to its end**: BACK
+    /// (sym 0, wcode 482) dismisses it, and its first auto-repeat, later than the 500 ms between
+    /// repeats (X11 waits 660 ms), its later repeats and its key-up are swallowed too; once its
+    /// key-up is lost, the key is free again a moment later.
+    #[test]
+    fn a_held_back_over_the_screensaver_is_swallowed_to_its_key_up() {
+        use super::super::events::{encode_key, encode_key_repeat};
+        use super::super::screensaver::swallow;
+        use crate::ui::consts::WCODE_BACK;
+        use nj_machine::machine::Tick;
+        let _serial = nj_base::testlock::serial();
+        let _session = crate::catalog::session::TempSession::new("screensaver-held-back");
+        let mut app = app();
+        let mut now = 0;
+        // forty frames: whatever navigation is parked lands
+        let mut frames = |app: &mut App| for _ in 0..40 {
+            now += 16;
+            let inputs: Vec<_> = std::mem::take(&mut app.inputs);
+            super::super::bridge::frame(&mut app.pages, &mut app.bridge, Tick { ms: now, dt_us: 16_000 }, inputs);
+        };
+        super::super::bridge::nav_root(&mut app.pages, AppArg::Home);
+        frames(&mut app);
+        super::super::bridge::nav_push(&mut app.pages, AppArg::Screensaver);
+        frames(&mut app);
+        assert!(matches!(app.route(), AppArg::Screensaver), "premise: the screensaver is up");
+        let t = 50_000;
+        app.ev = encode_key(0, WCODE_BACK, true);
+        assert!(swallow(&mut app, SDL_KEYDOWN, t), "BACK dismisses it");
+        assert!(swallow(&mut app, SDL_MOUSEMOTION, t + 10), "a move before the page leaves is the same wake-up");
+        frames(&mut app);
+        assert!(matches!(app.route(), AppArg::Home), "one page leaves, the one under it stays");
+        app.ev = encode_key_repeat(0, WCODE_BACK);
+        assert!(swallow(&mut app, SDL_KEYDOWN, t + 800), "its first repeat, 800 ms on");
+        assert!(swallow(&mut app, SDL_KEYDOWN, t + 1_200), "and the next");
+        app.ev = encode_key(0, WCODE_BACK, false);
+        assert!(swallow(&mut app, SDL_KEYUP, t + 1_300), "and its key-up");
+        app.ev = encode_key(0, WCODE_BACK, true);
+        assert!(!swallow(&mut app, SDL_KEYDOWN, t + 1_400), "the next BACK is an ordinary one");
+        super::super::bridge::nav_push(&mut app.pages, AppArg::Screensaver);
+        frames(&mut app);
+        assert!(swallow(&mut app, SDL_KEYDOWN, t + 5_000));
+        frames(&mut app);
+        app.ev = encode_key(0, crate::ui::consts::WCODE_PAUSE, true);
+        assert!(!swallow(&mut app, SDL_KEYDOWN, t + 5_100), "another key without a sym is not BACK");
+        app.ev = encode_key_repeat(0, WCODE_BACK);
+        assert!(!swallow(&mut app, SDL_KEYDOWN, t + 6_100), "a lost key-up frees the key once its repeats stop");
+    }
+
+    /// display-misc slice: **a pointer over the screensaver takes it away and does nothing else**:
+    /// a click reaches no page, its button-up neither, and a move dismisses it too.
+    #[test]
+    fn a_click_or_a_move_over_the_screensaver_takes_it_away_and_does_nothing_else() {
+        use nj_machine::machine::Tick;
+        let _serial = nj_base::testlock::serial();
+        let _session = crate::catalog::session::TempSession::new("screensaver-pointer");
+        let mut app = app();
+        let mut now = 0;
+        let mut step = |app: &mut App| {
+            now += 16;
+            let inputs: Vec<_> = std::mem::take(&mut app.inputs);
+            super::super::bridge::frame(&mut app.pages, &mut app.bridge, Tick { ms: now, dt_us: 16_000 }, inputs);
+        };
+        super::super::bridge::nav_root(&mut app.pages, AppArg::Home);
+        for _ in 0..4 { step(&mut app); }
+        let mut fr = Frame::begin(&app.player.session, app.bridge.metadata_view());
+        for et in [SDL_MOUSEBUTTONDOWN, SDL_MOUSEMOTION] {
+            super::super::bridge::nav_push(&mut app.pages, AppArg::Screensaver);
+            for _ in 0..40 { step(&mut app); }
+            assert!(matches!(app.route(), AppArg::Screensaver), "premise: the screensaver is up");
+            app.ev = [0; 128];
+            event(&mut app, &mut fr, et);
+            assert!(app.inputs.is_empty() && !app.ptr.button_down, "{et:#x} reaches no page");
+            if et == SDL_MOUSEBUTTONDOWN {
+                event(&mut app, &mut fr, SDL_MOUSEBUTTONUP);
+                assert!(app.inputs.is_empty(), "nor its button-up");
+            }
+            for _ in 0..40 { step(&mut app); }
+            assert!(matches!(app.route(), AppArg::Home), "{et:#x}: the page under it is back");
+        }
+    }
+
+    /// display-misc slice: a dismissing click whose button-up never came does not swallow the
+    /// button-up of the next click on the page under it.
+    #[test]
+    fn a_lost_button_up_does_not_swallow_the_next_click() {
+        use nj_machine::machine::Tick;
+        let _serial = nj_base::testlock::serial();
+        let _session = crate::catalog::session::TempSession::new("screensaver-lost-up");
+        let mut app = app();
+        let mut now = 0;
+        let mut step = |app: &mut App| {
+            now += 16;
+            let inputs: Vec<_> = std::mem::take(&mut app.inputs);
+            super::super::bridge::frame(&mut app.pages, &mut app.bridge, Tick { ms: now, dt_us: 16_000 }, inputs);
+        };
+        super::super::bridge::nav_root(&mut app.pages, AppArg::Home);
+        for _ in 0..4 { step(&mut app); }
+        let mut fr = Frame::begin(&app.player.session, app.bridge.metadata_view());
+        super::super::bridge::nav_push(&mut app.pages, AppArg::Screensaver);
+        for _ in 0..40 { step(&mut app); }
+        assert!(matches!(app.route(), AppArg::Screensaver), "premise: the screensaver is up");
+        app.ev = [0; 128];
+        event(&mut app, &mut fr, SDL_MOUSEBUTTONDOWN); // dismisses; its button-up is lost
+        for _ in 0..40 { step(&mut app); }
+        assert!(matches!(app.route(), AppArg::Home), "premise: the page under it is back");
+        app.ev = [0; 128];
+        event(&mut app, &mut fr, SDL_MOUSEBUTTONDOWN);
+        assert!(app.ptr.button_down, "premise: the new click reaches the page");
+        event(&mut app, &mut fr, SDL_MOUSEBUTTONUP);
+        assert!(!app.ptr.button_down, "its button-up is its own, not swallowed for the lost one");
+    }
+
+    /// display-misc slice: **the loop brings the screensaver up after Display time**, and not
+    /// while the app is in the background; the delay then counts again from the return (a film
+    /// ending does the same, `screensaver::held_off`).
+    #[test]
+    fn the_loop_brings_the_screensaver_up_after_display_time_and_not_in_the_background() {
+        use crate::catalog::session::ui_prefs::ScreensaverDelay;
+        use nj_machine::machine::Tick;
+        let _serial = nj_base::testlock::serial();
+        let _session = crate::catalog::session::TempSession::new("screensaver-due");
+        assert!(crate::catalog::session::ui_prefs::save(|p| p.screensaver_delay = ScreensaverDelay(60)));
+        let mut app = app();
+        let mut now = 0;
+        let mut step = |app: &mut App| {
+            now += 16;
+            let inputs: Vec<_> = std::mem::take(&mut app.inputs);
+            super::super::bridge::frame(&mut app.pages, &mut app.bridge, Tick { ms: now, dt_us: 16_000 }, inputs);
+        };
+        super::super::bridge::nav_root(&mut app.pages, AppArg::Home);
+        for _ in 0..4 { step(&mut app); }
+        let t = 1_000_000;
+        app.last_input = t;
+        let mut at = |app: &mut App, ms: u32| {
+            super::super::screensaver::tick(app, t + ms);
+            for _ in 0..40 { step(app); }
+            matches!(app.route(), AppArg::Screensaver)
+        };
+        assert!(!at(&mut app, 59_999), "not before Display time");
+        app.backgrounded = true;
+        assert!(!at(&mut app, 70_000), "nor in the background");
+        app.backgrounded = false;
+        assert!(!at(&mut app, 70_000 + 59_999), "the delay counts again from the return");
+        assert!(at(&mut app, 70_000 + 60_000), "and then it comes up");
     }
 
     /// **The Seerr API key reaches no log.** Typed on its page through the loop's own ingress (the

@@ -78,6 +78,10 @@ pub(crate) enum AppFx {
     /// mdblist slice: Settings > Plugins > MDBList's Test connection, the same road as Seerr's: the
     /// kept key checked on a worker (`app::bridge`), answered on `reply`.
     MdbList { reply: std::sync::mpsc::Sender<Result<crate::mdblist::Account, crate::mdblist::MdbError>> },
+    /// display-misc slice: the backdrop screensaver's slides, read on a worker from the browsed
+    /// server (`app::bridge`, `jf::Jf::screensaver_titles`) and answered on `reply`; no server, or
+    /// a refused spawn, drops the sender, which the page reads as no slides.
+    Screensaver { reply: std::sync::mpsc::Sender<Option<Vec<crate::screens::screensaver::Slide>>> },
     // ---- seerr-discover slice
     /// A Discover read or a request, made on a worker through the shared client
     /// (`seerr::live::client`) and answered on `reply`, which the page polls each tick. Off or
@@ -199,6 +203,12 @@ pub(crate) enum PreferenceCmd {
     // subtitle-features slice
     /// Settings > Display > Favorite Languages: the whole list of culture codes, in pick order.
     FavoriteLanguages { codes: Vec<String>, reply: std::sync::mpsc::Sender<bool> },
+    // display-misc slice
+    /// The signed-in server's fallback font files by name (`jf::fallback_font::list`), for Settings
+    /// > Display > Jellyfin fallback font file, on a worker; `None` when they could not be read.
+    FallbackFonts { reply: std::sync::mpsc::Sender<Option<Vec<String>>> },
+    /// That page's pick (`""` for none) to the local UI preferences.
+    FallbackFont { name: String, reply: std::sync::mpsc::Sender<bool> },
 }
 
 /// **What the item context menu asks of the loop**, once its own `step` has resolved the pressed
@@ -1684,9 +1694,12 @@ pub(crate) enum AppArg {
     /// The Settings family, rooted at this page (`SettingsPage::Root` for every real opening but
     /// the sign-in page's `SettingsPage::SignInHeaders`).
     Settings(SettingsPage),
+    /// display-misc slice: the screensaver (`screens::screensaver`), pushed over the page that was
+    /// idle and popped by the next input, which does nothing else (`app::screensaver`).
+    Screensaver,
 }
 
-pub(crate) const ARG_SHAPE: &str = "AppArg{Login,Profiles,Onboard,Home,Library,Search,Favorites,Player,Content:{Detail{sid:u32,rk:str},Person{sid:u32,key:str,guid:str,name:str,thumb:str},Filmography{sid:u32,key:str},Collection{sid:u32,rk:str,sec:i64,tag:i64,name:str},Seerr{kind:str,tmdb_id:i64}},Discover,Settings:SettingsPage{Root,Favourites,Privacy,Legal,About,Document(u8),Language,Contribute,Picker(u8,Ui:str),RootBack,Category(u8)},LibraryMenu{host:u32,target:{epoch:u32,sid:u32,section:u64},kind:u32,anchor:[u32;4]},\
+pub(crate) const ARG_SHAPE: &str = "AppArg{Login,Profiles,Onboard,Home,Library,Search,Favorites,Player,Content:{Detail{sid:u32,rk:str},Person{sid:u32,key:str,guid:str,name:str,thumb:str},Filmography{sid:u32,key:str},Collection{sid:u32,rk:str,sec:i64,tag:i64,name:str},Seerr{kind:str,tmdb_id:i64}},Discover,Screensaver,Settings:SettingsPage{Root,Favourites,Privacy,Legal,About,Document(u8),Language,Contribute,Picker(u8,Ui:str),RootBack,Category(u8)},LibraryMenu{host:u32,target:{epoch:u32,sid:u32,section:u64},kind:u32,anchor:[u32;4]},\
      PlayerOverlay{Tracks(tab:i32),Info,Chapters,More(quality:bool)},\
      AltSources{host:u32,sid:u32,rk:str,anchor:[u32;4]},\
      TracksPanel{page:i32},AboutPanel,PersonBio,CollectionAbout,SeerrSeasons{host:u32,tmdb:i64,anchor:[u32;4]},AccountMenu,\
@@ -1730,6 +1743,7 @@ impl LogicalState for AppArg {
             // 11, after the player's 10: page canon bytes are allocated forward like `ScreenId`.
             Self::Favorites => { c.u32(0).u32(11); }
             Self::Discover => { c.u32(0).u32(12); }
+            Self::Screensaver => { c.u32(0).u32(13); } // display-misc slice
             Self::Player => { c.u32(0).u32(10); }
             Self::Content(arg) => { c.u32(1); arg.write(c); }
             Self::Settings(page) => { c.u32(2); page.write(c); }
@@ -1770,7 +1784,8 @@ impl crate::ui::screen::ScreenArg for AppArg {
             | AppArg::AboutPanel
             | AppArg::PersonBio
             | AppArg::CollectionAbout
-            | AppArg::SeerrSeasons(_) => Chrome::None,
+            | AppArg::SeerrSeasons(_)
+            | AppArg::Screensaver => Chrome::None,
         }
     }
     fn id(&self) -> ScreenId {
@@ -1792,6 +1807,7 @@ impl crate::ui::screen::ScreenArg for AppArg {
             AppArg::TrackChoice(_) => 26,
             AppArg::Favorites => 27,
             AppArg::Discover => 28,
+            AppArg::Screensaver => 31, // display-misc slice
             // 19 and 20, not the 5 and 6 `Route::Account`/`Route::ItemMenu` vacated when this
             // phase deleted them, and not the 17/18 these two carried on their own branch: ids
             // are allocated forward here so a retired identity is never handed to the screen
@@ -2025,6 +2041,7 @@ where
             }
             AppArg::Favorites => Box::new(crate::screens::favorites::FavoritesScreen::new(entry, id)),
             AppArg::Discover => Box::new(crate::screens::discover::DiscoverScreen::new(entry, id)),
+            AppArg::Screensaver => Box::new(crate::screens::screensaver::ScreensaverScreen::new(entry)),
             // Phase 9: the player is an OWNED screen — the instance that holds the HUD, the scrub
             // gesture, the held-key timer, the control row's springs and the Up Next countdown,
             // and that answers `RenderStrategy::VideoPlane`. Its transport is pinned from the
@@ -2149,6 +2166,7 @@ pub(crate) fn every_surface_arg() -> Vec<AppArg> {
             | AppArg::Search
             | AppArg::Favorites
             | AppArg::Discover
+            | AppArg::Screensaver
             | AppArg::Player
             | AppArg::Content(_) => {
                 panic!("a page argument is not a surface: its word is `route=`")
@@ -2216,6 +2234,7 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
     crate::screens::discover::SHAPE,
     crate::screens::seerr_title::SHAPE,
     crate::screens::seerr_title::SEASONS_SHAPE,
+    crate::screens::screensaver::SHAPE, // display-misc slice
 ];
 
 /// The pin over [`SCREEN_SHAPES`] — bump it in the same edit that adds an entry, and say why.
@@ -2355,7 +2374,9 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
 // restore spot says its nine saved columns.
 // Previous pin: 0xcd9a_6f20_9916_3ae4. Favorite Languages' Show all: the picker (`PickerV4`) and
 // the track menu record whether every language or track is listed.
-const SCREEN_SHAPES_PIN: u64 = 0xc589_4c9d_55d6_6dbd;
+// Previous pin: 0xc589_4c9d_55d6_6dbd. display-misc slice: `AppArg` gains `Screensaver`, the idle
+// screensaver page, whose shape joins.
+const SCREEN_SHAPES_PIN: u64 = 0x5047_c847_fe66_9dcf;
 
 #[cfg(test)]
 mod arg_tests {

@@ -2552,7 +2552,9 @@ impl DetailScreen {
             let (texture, width, height) = if self.prefs.only_blurhash_backdrop {
                 (0, 0.0, 0.0)
             } else {
-                crate::ui::widgets::resolve_tex_wh_on(sid.raw(), &path, 1920, 1080, 0)
+                // display-misc slice: the page's own pictures follow Details Image Quality
+                crate::ui::tex::on_surface(crate::ui::tex::Surface::Details,
+                    || crate::ui::widgets::resolve_tex_wh_on(sid.raw(), &path, 1920, 1080, 0))
             };
             if texture != 0 {
                 p.tex_uv(
@@ -2616,7 +2618,8 @@ impl DetailScreen {
         let (tex, tw, th) = if path.is_empty() {
             (0, 0.0, 0.0)
         } else {
-            crate::ui::widgets::resolve_tex_wh_on(sid.raw(), &path, lay::POSTER_W as i32, shape.h() as i32, 0)
+            crate::ui::tex::on_surface(crate::ui::tex::Surface::Details,
+                || crate::ui::widgets::resolve_tex_wh_on(sid.raw(), &path, lay::POSTER_W as i32, shape.h() as i32, 0))
         };
         if tex != 0 {
             prose.tex_uv(tex, poster.cover_uv(tw, th, crate::ui::Crop::Centre), poster, theme::radius::base(), theme::TINT_WHITE);
@@ -2634,12 +2637,14 @@ impl DetailScreen {
         let hero_extent = (chain.content_top - lay::TOP_MARGIN).max(1.0);
         let logo_alpha = p.alpha(self.preview_chrome * preview_logo_scroll_alpha(self.scroll.pos, hero_extent, t));
         // Drawn left-aligned in a band narrowed to the contained logo, which `logo_slide` places.
-        let logo_w = crate::ui::tex::logo_src(sid.raw(), &logo_rk)
-            .map_or(band.w, |(_, sw, sh)| crate::ui::hero_logo::contain(sw, sh, band.w, band.h).0);
-        HeroLogo::new(sid.raw(), &logo_rk, title, LogoRung::Hero)
-            .align(HAlign::Left)
-            .contained()
-            .draw(logo_alpha, lay::logo_slide(band, logo_w, t), measure);
+        crate::ui::tex::on_surface(crate::ui::tex::Surface::Details, || {
+            let logo_w = crate::ui::tex::logo_src(sid.raw(), &logo_rk)
+                .map_or(band.w, |(_, sw, sh)| crate::ui::hero_logo::contain(sw, sh, band.w, band.h).0);
+            HeroLogo::new(sid.raw(), &logo_rk, title, LogoRung::Hero)
+                .align(HAlign::Left)
+                .contained()
+                .draw(logo_alpha, lay::logo_slide(band, logo_w, t), measure);
+        });
 
         hero_title(title, measure).draw(prose, Rect::new(lay::INFO_X, chain.title_y, lay::TITLE_W, 0.0));
         if let Some(d) = d {
@@ -3628,7 +3633,7 @@ impl DetailScreen {
     /// `crate::player::preview::view()` live means a frame where `preview_promoted` is still true
     /// but the machine has already dropped `picture` (EOS/failure) self-corrects immediately,
     /// rather than depending on `preview_tick` having already cleared the flag this same frame.
-    fn full_trailer(&self) -> bool {
+    pub(crate) fn full_trailer(&self) -> bool {
         self.preview_promoted && crate::player::preview::view().picture
     }
 

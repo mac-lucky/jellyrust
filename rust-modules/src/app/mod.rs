@@ -116,6 +116,8 @@ pub(crate) mod diagnostics;
 pub(crate) mod debug_overlay;
 /// controls-debug slice: what a colour button does (Settings > Controls).
 mod colour_keys;
+// display-misc slice: the idle screensaver's start and dismissal
+mod screensaver;
 pub(crate) mod words;
 pub(crate) mod clock;
 mod clock_notice;
@@ -229,6 +231,8 @@ pub(crate) struct Adapters {
 /// Nothing here becomes `pub` — only as wide as the crate.
 pub(crate) struct App {
     last_input: u32,
+    /// display-misc slice: the press that dismissed the screensaver, swallowed to its end.
+    screensaver_held: screensaver::Held,
     loop_t: u32,
     iters_ct: i32,
     loop_shown: i32,

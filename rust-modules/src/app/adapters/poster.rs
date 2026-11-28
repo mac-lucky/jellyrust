@@ -510,7 +510,9 @@ fn set_key(s: &mut Pslot, key: &str) {
 /// ~1,500–2,400 needless heap allocations a second on a 32-bit A53, on top of the `cstr` that
 /// already built the same string. Nesting keeps the hit path allocation-free (`get` borrows a
 /// `&str`) and pays for the owned key only on a real miss.
-type MemoDims = (u16, c_int, c_int, bool);
+/// display-misc slice: the last member is the Image Quality preset the path was built at
+/// ([`request_preset`]'s code), so a preset change builds its own path and never serves another's.
+type MemoDims = (u16, c_int, c_int, bool, u8);
 struct KeyMemo {
     map: std::collections::HashMap<MemoDims, std::collections::HashMap<String, (u32, String)>>,
 }
@@ -530,10 +532,11 @@ impl KeyMemo {
         w: c_int,
         h: c_int,
         png: bool,
+        preset: u8,
         gen: u32,
         build: impl FnOnce() -> String,
     ) -> &str {
-        let by_path = self.map.entry((srv, w, h, png)).or_default();
+        let by_path = self.map.entry((srv, w, h, png, preset)).or_default();
         // Bound the working set the same way the flat map did, one dimension bucket at a time.
         if by_path.len() > MEMO_CAP {
             by_path.clear();
@@ -610,7 +613,7 @@ fn built_key(srv: ServerId, path: &str, w: c_int, h: c_int, png: bool) -> Option
         let memo = unsafe {
             (*std::ptr::addr_of_mut!(KEY_MEMO)).get_or_insert_with(|| KeyMemo { map: std::collections::HashMap::new() })
         };
-        let s = memo.get_or_build(srv.raw(), path, w, h, png, 0, || path.to_owned());
+        let s = memo.get_or_build(srv.raw(), path, w, h, png, 0, 0, || path.to_owned());
         return (s.len() <= KEY_MAX).then_some(s);
     }
     let c = crate::catalog::client_for(srv)?;
@@ -621,14 +624,15 @@ fn built_key(srv: ServerId, path: &str, w: c_int, h: c_int, png: bool) -> Option
             map: std::collections::HashMap::new(),
         })
     };
-    let s = memo.get_or_build(srv.raw(), path, w, h, png, c.token_gen(), || {
+    let preset = request_preset();
+    let s = memo.get_or_build(srv.raw(), path, w, h, png, preset_code(preset), c.token_gen(), || {
         // A server-generated collection composite is replaced by the app's baked fan: one
         // synthetic key per collection and stamp, whatever box the consumer draws it in.
         if let Some(fan) = fan::fan_key(path) {
             return fan;
         }
         if crate::jf::trickplay::Request::parse(path).is_some() { return path.to_owned(); }
-        transcode_request(c, path, w, h, png)
+        transcode_request(c, path, w, h, png, preset)
     });
     if s.len() > KEY_MAX {
         warn_key_refused(s.len());
@@ -641,10 +645,36 @@ fn built_key(srv: ServerId, path: &str, w: c_int, h: c_int, png: bool) -> Option
 /// every store key and the fan baker's member fetches, so both name the same bytes on disk.
 /// Supersampled simulator renders (`surface::render_scale`, 1 on a television) ask the server
 /// for the pixels they will draw; the logical box stays the caller's.
-fn transcode_request(c: &crate::catalog::Client, path: &str, w: c_int, h: c_int, png: bool) -> String {
+///
+/// display-misc slice: `preset` is the Image Quality preset and whether the art is Home's hero
+/// ([`request_preset`]), which scale the box and pick the quality (`ImageQuality::ask`); Medium
+/// asks the box itself at 90, as every build did. The hero's logo (its one PNG) is sized as any
+/// logo, as Litefin sizes `hero-logo`.
+fn transcode_request(c: &crate::catalog::Client, path: &str, w: c_int, h: c_int, png: bool,
+    preset: (ImageQuality, bool)) -> String {
     let n = nj_base::surface::render_scale() as i64;
-    c.image_transcode_path(path, w as i64 * n, h as i64 * n, png)
+    c.image_transcode_path_at(path, preset.0.ask(preset.1 && !png, w as i64 * n, h as i64 * n), png)
 }
+
+// ---- display-misc slice
+use crate::catalog::session::ui_prefs::{ImageQuality, ImageSurface};
+
+/// The preset art asked for now is sized by, from the surface it is drawn on (`tex::surface`),
+/// and whether that surface is Home's hero, whose ladder is its own.
+fn request_preset() -> (ImageQuality, bool) {
+    let surface = match tex::surface() {
+        tex::Surface::Any => ImageSurface::Any,
+        tex::Surface::Details => ImageSurface::Details,
+        tex::Surface::Hero => ImageSurface::Hero,
+    };
+    (crate::catalog::session::peek().ui_prefs.image_preset(surface), surface == ImageSurface::Hero)
+}
+
+/// A preset's place in the memo key: one code per (preset, hero) pair.
+fn preset_code((preset, hero): (ImageQuality, bool)) -> u8 {
+    ImageQuality::LADDER.iter().position(|q| *q == preset).unwrap_or(0) as u8 | if hero { 0x80 } else { 0 }
+}
+// ---- end display-misc slice
 
 /// A refused key logs ONCE per process, with both ceilings and the length that missed them.
 ///
@@ -1893,7 +1923,9 @@ impl fan::FanIo for WorkerFanIo<'_> {
         // The box and builder a portrait card asks for the same poster with, so a member already
         // on screen (or on disk) is a cache hit rather than a second transcode at another size.
         let (w, h) = crate::ui::widgets::POSTER_RES;
-        let path = transcode_request(self.client, thumb, w, h, false);
+        // display-misc slice: a card's preset, as the card asks its poster at
+        let preset = (crate::catalog::session::peek().ui_prefs.image_preset(ImageSurface::Any), false);
+        let path = transcode_request(self.client, thumb, w, h, false, preset);
         let loaded = load_art(self.client, self.srv, &path, self.cache_gen, |b| {
             nj_gfx::img::img_decode_owned(b).map(|(w, h, px)| fan::Rgba { w, h, px })
         });
@@ -3871,7 +3903,7 @@ mod tests {
         };
         let builds = std::cell::Cell::new(0u32);
         let key = |m: &mut KeyMemo, srv: u16, w: c_int, gen: u32, built: &str| -> String {
-            m.get_or_build(srv, PATH, w, 375, false, gen, || {
+            m.get_or_build(srv, PATH, w, 375, false, 0, gen, || {
                 builds.set(builds.get() + 1);
                 built.to_owned()
             })
@@ -3918,6 +3950,66 @@ mod tests {
         assert_eq!(key(&mut m, 0, 1280, 8, "A-backdrop"), "A-backdrop");
         assert_eq!(key(&mut m, 0, 250, 8, "never built"), "A?token=a2");
         assert_eq!(builds.get(), 4);
+    }
+
+    // ---- display-misc slice
+
+    /// Each Image Quality preset asks its own request of the one builder, the hero by its own
+    /// ladder, and the memo keeps every (preset, hero) pair apart, so one preset's bytes are never
+    /// served for another; Medium asks exactly what every build asked.
+    #[test]
+    fn each_image_preset_asks_its_own_request_and_keys_apart() {
+        use crate::catalog::session::ui_prefs::ImageQuality as Q;
+        let _g = nj_base::testlock::serial();
+        let sid = crate::catalog::register_for_test("image-quality-fixture", "127.0.0.1", 1, "fixture", "fixture");
+        let c = crate::catalog::client_for(sid).expect("a registered server");
+        crate::jf::seat::register_with(c.origin(), crate::jf::seat::Seat::default());
+        const SRC: &str = "/library/metadata/42/thumb/0123456789abcdef0123456789abcdef-t1";
+        let ask = |q, hero, w, h| transcode_request(c, SRC, w, h, false, (q, hero));
+        let n = nj_base::surface::render_scale() as i64;
+        let at = |w: i64, h: i64| format!("fillWidth={}&fillHeight={}", w * n, h * n);
+        assert!(ask(Q::Medium, false, 228, 351).ends_with(&format!("{}&quality=90&tag=t1", at(228, 351))), "every build's request");
+        assert!(ask(Q::Low, false, 228, 351).contains(&format!("{}&quality=80", at(171, 263))));
+        assert!(ask(Q::VeryHigh, false, 228, 351).contains(&format!("{}&quality=95", at(342, 527))));
+        let original = ask(Q::Original, false, 228, 351);
+        assert!(original.contains(&at(342, 527)) && !original.contains("quality="),
+            "the cap's box, covered, at the server's own quality: {original}");
+        assert!(ask(Q::Low, true, 1280, 720).contains(&at(501, 282)), "the hero's own ladder");
+        let logo = transcode_request(c, "/library/metadata/42/clearLogo/0123456789abcdef0123456789abcdef-t1",
+            LOGO_REQ_W, LOGO_REQ_H, true, (Q::Low, true));
+        assert!(logo.contains(&at(450, 180)), "the hero's logo at Litefin's logo size, 0.75 of it: {logo}");
+        let codes: std::collections::HashSet<u8> = Q::LADDER.iter().flat_map(|q| [preset_code((*q, false)), preset_code((*q, true))]).collect();
+        assert_eq!(codes.len(), 2 * Q::LADDER.len(), "one code per preset and surface");
+        let mut m = KeyMemo { map: std::collections::HashMap::new() };
+        let mut key = |q| m.get_or_build(0, SRC, 228, 351, false, preset_code((q, false)), 1, || ask(q, false, 228, 351)).to_owned();
+        let (medium, low) = (key(Q::Medium), key(Q::Low));
+        assert_ne!(medium, low, "two presets are two store keys (the slot, the disk tier and the LRU all key on it)");
+        assert_eq!(key(Q::Medium), medium, "and each comes back as itself");
+        crate::jf::seat::forget(c.origin());
+    }
+
+    /// Home's on-screen set (the hero's backdrop and logo and `tex::ON_SCREEN_ART_MAX` cards at
+    /// the larger of the two card boxes, each as decoded RGBA) fits the texture pool at every
+    /// preset, Original included, because every preset stops at `MAX_SCALE`; Ultra's own 2.0 (2.23
+    /// for the hero) would not.
+    #[test]
+    fn the_texture_budget_holds_at_every_preset() {
+        use crate::catalog::session::ui_prefs::ImageQuality as Q;
+        let bytes = |w: i64, h: i64| (w * h * 4) as usize;
+        let home = |q: Q| {
+            let hero = q.ask(true, 1280, 720);
+            // a logo is a cover of its box: a square source decodes as wide as the box, square
+            let logo = q.ask(false, LOGO_REQ_W as i64, LOGO_REQ_H as i64);
+            let card = q.ask(false, 388, 222);
+            bytes(hero.w, hero.h) + bytes(logo.w, logo.w) + crate::ui::tex::ON_SCREEN_ART_MAX * bytes(card.w, card.h)
+        };
+        for q in Q::LADDER {
+            assert!(home(q) <= crate::ui::tex::TEX_RESIDENT_BYTES_MAX, "{q:?}: {} bytes", home(q));
+        }
+        assert_eq!(home(Q::Original), home(Q::Ultra), "Original stops where Ultra does");
+        assert!(home(Q::Original) < 34 << 20, "about 33 MiB at the cap: {}", home(Q::Original));
+        let uncapped = bytes(2849, 1603) + bytes(1200, 1200) + crate::ui::tex::ON_SCREEN_ART_MAX * bytes(776, 444);
+        assert!(uncapped > crate::ui::tex::TEX_RESIDENT_BYTES_MAX, "Ultra uncapped would not fit: {uncapped}");
     }
 
     /// The prefetch gate sees every stage of a fetch. If this ever loosens, the prefetch quietly

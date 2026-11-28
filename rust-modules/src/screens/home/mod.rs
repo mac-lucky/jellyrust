@@ -262,7 +262,9 @@ impl Backdrop {
         visible: bool,
     ) {
         let resolve = |h: Option<HeroRef<'_>>| {
-            h.map(|h| crate::ui::widgets::resolve_tex_wh_on(h.item.sid.raw(), &h.item.art, 1280, 720, 0))
+            // display-misc slice: the hero's art is sized by Hero Background Quality
+            h.map(|h| crate::ui::tex::on_surface(crate::ui::tex::Surface::Hero,
+                || crate::ui::widgets::resolve_tex_wh_on(h.item.sid.raw(), &h.item.art, 1280, 720, 0)))
                 .unwrap_or((0, 0.0, 0.0))
         };
         if visible {
@@ -1393,8 +1395,10 @@ impl HomeScreen {
             &mut order,
         );
         let neighbours = || order[..count].iter().filter_map(|&i| view.hero(i as usize));
+        let hero_art = crate::ui::tex::Surface::Hero; // display-misc slice: as `bind` asks them
         for hero in neighbours() {
-            crate::ui::widgets::resolve_tex_wh_on(hero.item.sid.raw(), &hero.item.art, 1280, 720, 0);
+            crate::ui::tex::on_surface(hero_art,
+                || crate::ui::widgets::resolve_tex_wh_on(hero.item.sid.raw(), &hero.item.art, 1280, 720, 0));
         }
         // Use Text Titles draws no logo, so none is warmed either.
         if self.prefs.hero_text_titles
@@ -1404,7 +1408,7 @@ impl HomeScreen {
             return;
         }
         for hero in neighbours() {
-            if crate::ui::tex::logo_warm(hero.item.sid.raw(), hero_logo_rk(hero.item))
+            if crate::ui::tex::on_surface(hero_art, || crate::ui::tex::logo_warm(hero.item.sid.raw(), hero_logo_rk(hero.item)))
                 == Warm::Claimed
             {
                 return;
@@ -3069,9 +3073,10 @@ fn hero_content(hero: &PmsMovie, source: &str, text_title: bool, mdb: Option<&[c
         (synopsis.measure_h(SYN_W) / SYN_LH).round() as usize
     };
     let top = landing_hero::logo_top(lines);
-    HeroLogo::new(hero.sid.raw(), hero_logo_rk(hero), title, HERO_LOGO)
+    // display-misc slice: the hero's logo follows Hero Background Quality, as Litefin's `hero-logo`
+    crate::ui::tex::on_surface(crate::ui::tex::Surface::Hero, || HeroLogo::new(hero.sid.raw(), hero_logo_rk(hero), title, HERO_LOGO)
         .text_only(text_title)
-        .draw(p, Rect::new(TEXT_X, top, LOGO_W, LOGO_H), measure);
+        .draw(p, Rect::new(TEXT_X, top, LOGO_W, LOGO_H), measure));
     let meta_top = top + LOGO_H + LOGO_GAP;
     draw_meta_line(p, hero, source, mdb, meta_top, measure);
     if lines > 0 {

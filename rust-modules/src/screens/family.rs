@@ -252,6 +252,10 @@ pub(crate) enum SettingsPage {
     // subtitle-features slice
     /// Settings > Display > Favorite Languages (`screens::preferences`' `FavoriteLanguagesPage`).
     FavoriteLanguages,
+    // display-misc slice
+    /// Settings > Display > Jellyfin fallback font file (`screens::fallback_font`): None, then the
+    /// server's font files.
+    FallbackFont,
 }
 
 /// home-rows slice: which list a [`SettingsPage::HomeRows`] page edits. The number is hashed:
@@ -353,6 +357,7 @@ impl SettingsPage {
             SettingsPage::SignInHeaders => return None,
             SettingsPage::DeviceInfo => SettingsPage::Category(C::About),
             SettingsPage::FavoriteLanguages => SettingsPage::Category(C::Display),
+            SettingsPage::FallbackFont => SettingsPage::Category(C::Display),
         })
     }
 
@@ -417,6 +422,7 @@ impl SettingsPage {
             // subtitle-features slice
             "favorite-languages" => SettingsPage::FavoriteLanguages,
             "picker-audio-language" => SettingsPage::Picker(PickerKind::AudioLanguage),
+            "fallback-font" => SettingsPage::FallbackFont,
             other => {
                 if let Some(word) = other.strip_prefix("cat-") {
                     return C::ALL.into_iter().find(|c| c.word() == word).map(C::page);
@@ -506,6 +512,7 @@ impl ScreenArg for SettingsPage {
             SettingsPage::SignInHeaders => 128,
             SettingsPage::DeviceInfo => 140,
             SettingsPage::FavoriteLanguages => 140, // subtitle-features slice
+            SettingsPage::FallbackFont => 152,
         })
     }
     fn title(&self) -> Option<&str> {
@@ -547,8 +554,9 @@ impl LogicalState for SettingsPage {
             | SettingsPage::WolMac
             | SettingsPage::ProxyHeaders
             | SettingsPage::SignInHeaders
-            | SettingsPage::DeviceInfo => 0,
-            | SettingsPage::FavoriteLanguages => 0,
+            | SettingsPage::DeviceInfo
+            | SettingsPage::FavoriteLanguages
+            | SettingsPage::FallbackFont => 0,
             SettingsPage::Document(i) | SettingsPage::AdminRefresh(i) => *i,
             SettingsPage::Picker(kind) => kind.code(),
             SettingsPage::Category(c) => *c as u8,
@@ -586,6 +594,7 @@ impl LogicalState for SettingsPage {
             SettingsPage::SignInHeaders => "sign-in-headers",
             SettingsPage::DeviceInfo => "device-info",
             SettingsPage::FavoriteLanguages => "favorite-languages",
+            SettingsPage::FallbackFont => "fallback-font",
         });
         if let SettingsPage::Document(i) | SettingsPage::AdminRefresh(i) = self {
             out.push_str(&format!("[{i}]"));

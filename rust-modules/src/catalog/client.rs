@@ -845,8 +845,14 @@ impl Client {
 
     /// Optional Jellyfin images/metadata: a bounded read under the ordinary credential policy.
     pub(crate) fn jf_preview_get(&self, path: &str, headers: &[&str], max: usize) -> ArtFetch {
+        self.jf_bounded_get(path, headers, max, 3)
+    }
+
+    /// display-misc slice: [`Self::jf_preview_get`] within `timeout_s`, for a file that takes far
+    /// longer than a picture to arrive (a server fallback font, `jf::fallback_font`).
+    pub(crate) fn jf_bounded_get(&self, path: &str, headers: &[&str], max: usize, timeout_s: i32) -> ArtFetch {
         if !self.may_send() { return ArtFetch::NoResponse; }
-        match http::request_probe(&self.origin, path, Method::Get, headers, max, 3, self.resolve_pin.as_ref()) {
+        match http::request_probe(&self.origin, path, Method::Get, headers, max, timeout_s, self.resolve_pin.as_ref()) {
             Ok(r) if r.ok() => {
                 // connection-features slice: the server is up; a Wake-on-LAN wake is over (`jf::wol`)
                 crate::jf::wol::answered();

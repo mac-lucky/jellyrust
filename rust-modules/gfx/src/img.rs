@@ -36,6 +36,7 @@ use nj_base::eventlog::log;
 /// | `app/adapters/poster.rs` clearLogo (PNG) | 600×240 (`app::adapters::poster::LOGO_REQ_W`/`LOGO_REQ_H`) |
 /// | `appkit/info_panel.rs` episode still | 480×270 |
 /// | `ui/widgets.rs` catalog poster (`poster_res`) | 228x351, up to 403x621 at four posters a row |
+/// | display-misc slice: any of these at an Image Quality preset | up to 1.5 times the box (`ImageQuality::ask`'s `MAX_SCALE`): 2880x1620 for the detail art |
 /// | Jellyfin trickplay sheet | up to 4096 per axis and 6,291,456 pixels; typically 3200×1800 |
 ///
 /// — plus the plex.tv sign-in QR PNG, a few hundred pixels square. Ordinary artwork asks at most
@@ -46,6 +47,12 @@ use nj_base::eventlog::log;
 /// trip it, while the classic decompression bomb (a PNG header declaring 64000×64000) is rejected
 /// from its HEADER — before a single pixel buffer is allocated, which is the whole point of a
 /// strict dimension limit over a byte budget alone.
+///
+/// display-misc slice: that is at Image Quality's default. A higher preset asks up to 1.5 times
+/// the box (2880x1620 for the detail art). The server never upscales past the source, so a
+/// backdrop or a poster comes back at most at its own size and fits the caps; only a 2:3 poster
+/// source at least 2880 px wide covers past 4096 on its long edge and is refused (the page then
+/// draws no picture there), the price of not raising them.
 ///
 /// **32 MiB** is the byte budget and the tighter of the two gates (4096² would need ~50 MiB even at
 /// 3 bytes/px, so a bomb that squeaks under the dimension caps still dies here). It sits against a

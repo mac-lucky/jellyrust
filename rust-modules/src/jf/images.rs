@@ -98,9 +98,31 @@ pub(crate) fn split_art_tag(seg: &str) -> (Option<&str>, &str) {
     }
 }
 
+/// display-misc slice: how an image is asked for, the box already scaled by its preset
+/// (`catalog::session::ImageQuality::ask`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Ask {
+    pub w: i64,
+    pub h: i64,
+    /// The JPEG quality; `None` asks for none, which is the server's own.
+    pub quality: Option<u8>,
+}
+
+impl Ask {
+    /// A `w`x`h` box at quality 90, the request every build before Image Quality made.
+    pub fn of(w: i64, h: i64) -> Self {
+        Self { w, h, quality: Some(90) }
+    }
+}
+
 /// The Jellyfin image request for an artwork path, or `None` when `src` is not one.
 /// Anonymous on every supported server (measured: 200 with no credential on 12.0), so no token.
 pub fn jf_image_path(src: &str, w: i64, h: i64, png: bool) -> Option<String> {
+    jf_image_path_at(src, Ask::of(w, h), png)
+}
+
+/// [`jf_image_path`] at a preset's [`Ask`].
+pub fn jf_image_path_at(src: &str, ask: Ask, png: bool) -> Option<String> {
     let rest = src.strip_prefix("/library/metadata/")?;
     let mut parts = rest.splitn(3, '/');
     let rk: i64 = parts.next()?.parse().ok()?;
@@ -126,7 +148,11 @@ pub fn jf_image_path(src: &str, w: i64, h: i64, png: bool) -> Option<String> {
         .or_else(|| ids::guid_of(rk))?;
     // fill, not max: the box is COVERED (never upscaled past the source), the contract every card's
     // cover crop assumes (`ui::widgets::art_uv`) — a fit leaves a 2:3 portrait in a square box short.
-    let mut q = format!("/Items/{owner}/Images/{image_type}?fillWidth={w}&fillHeight={h}&quality=90");
+    let Ask { w, h, quality } = ask;
+    let mut q = format!("/Items/{owner}/Images/{image_type}?fillWidth={w}&fillHeight={h}");
+    if let Some(quality) = quality {
+        q.push_str(&format!("&quality={quality}"));
+    }
     if let Some(tag) = tag {
         q.push_str("&tag=");
         q.push_str(&crate::catalog::urlenc_str(tag));

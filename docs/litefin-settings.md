@@ -73,11 +73,11 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 | Text scale | `litefin:textScale` | 0.8 to 1.4 in 0.05 steps | 1.0 | - | fixed: 1.0, the `theme::size` ladder (`ui/theme.rs`) |
 | Layout Direction | `layout_direction` | auto, ltr, rtl | auto | - | none: no right-to-left locale ships and the text stack has no RTL |
 | App Font | `litefin:uiFont` | poppins, system, fallback-font, noto-arabic, roboto, google, typewriter, print, console, cursive, casual, smallcaps, silkscreen, space-grotesk, retrotech, kitty, inter, proxima, baloo, poiret-one, zen-kaku-gothic-new, opendyslexic, atkinson, manrope | default (Poppins) | - | fixed: Poppins (`pkg/appfont.ttf`, `gfx/src/text.rs`) |
-| Jellyfin Fallback Font File | `pref:jellyfinFallbackFont` | the server's fallback font files | none | - | fixed: bundled chain Poppins, Inter, Noto Sans CJK (`gfx/src/text.rs`) |
+| Jellyfin Fallback Font File | `pref:jellyfinFallbackFont` | the server's fallback font files | none | - | exists: Settings > Display > Jellyfin fallback font file (a page: None, then the server's fallback font files by name, `/FallbackFont/Fonts`, `screens/fallback_font.rs`; the pick is downloaded once, off the frame thread, into a persistent folder per server beside the image cache's, not the RAM-backed runtime directory, so it outlives a reboot, and picking another drops it; it joins the text chain after the bundled faces and before the TV's DroidSansFallback, `jf/fallback_font.rs`, `gfx/src/text.rs` `Link::Server`; a file the server does not have, whose cmap does not parse, a WOFF2 among them, or that FreeType cannot open is refused with the reason logged) |
 | Icon Style | `pref:iconStyle` | default, material3 | default | - | fixed: JellyRust's own icon set (`ui/icons.rs`) |
 | Icon Variant Preference | `pref:iconVariant` | dynamic, outlined, filled | dynamic | - | fixed: dynamic, outline idle and filled when current or focused (`app/chrome.rs`) |
-| Image Quality | `pref:imageQuality` | low, medium-low, medium, medium-high, high, very-high, ultra, original | medium | - | fixed: every image is sized to the box it fills, quality 90 (`jf/images.rs`) |
-| Details Image Quality | `pref:detailsImageQuality` | default, then the eight presets | very-high | - | fixed: same rule as every image (`jf/images.rs`) |
+| Image Quality | `pref:imageQuality` | low, medium-low, medium, medium-high, high, very-high, ultra, original | medium | - | exists: Settings > Display > Image quality (Medium, Litefin's default, is every build's rule: each image asked at the box it fills, quality 90; the others scale the box by Litefin's map, 0.75 to 2.0, at its quality, 80 to 99, and Original, Litefin's untouched source, asks with no quality; every preset stops at 1.5 times the box and covers it, so Ultra and Original are 1.5 here and Home's on-screen art stays inside the 44 MiB texture pool, about 33 MiB at the cap, `catalog/session/ui_prefs/display_misc.rs` `ImageQuality::ask`; the poster store keys each preset apart, `app/adapters/poster.rs` `request_preset`; Home's hero logo is sized by the logo map, as Litefin sizes `hero-logo`) |
+| Details Image Quality | `pref:detailsImageQuality` | default, then the eight presets | very-high | - | exists: Settings > Display > Details image quality (Default, which follows Image quality, as every build drew, where Litefin's default is Very High; a details page's backdrop, poster, logo and episode stills, `ui/tex.rs` `Surface::Details`) |
 | Theme Mode | `litefin:themeMode` | black, ambient, ember, sunset, nocturne, abyss, cyberpunk, tinted, tinted-light, classic-dark, frost, paper, classic-light | black | - | exists: Settings > Display > Theme mode (Litefin's thirteen modes in its picker's order, Black (OLED) the default and every build before it; each mode's page, alternate shade, surface, card, panel, inks, divider and control films from `LM _applyDynamicTheme` and its stylesheet, `ui/theme_modes.rs`, a colour Litefin states translucent composited over the mode's page where the JellyRust role was opaque, Tinted derived from the accent by `getTintedColors` and Light Tinted by `getTintedLightColors`; Frost, Paper and Light Classic flip the chrome to dark ink as `frost.css` / `paper.css` restate it for a light canvas (the white overlay ramp, the idle rail icons, the idle buttons, the hero's pale wash and copy, the modal dim, the focus border), while what stands on artwork and the player over video keep their dark chrome; Light Tinted keeps Tinted's button and input plates, where Litefin's dynamic block hands it `#eeeeee` under cream labels; Light Classic, which restates no hero vignette, stands its hero's copy in the ink on its own page at Frost's alphas at every Text Vignette Contrast level; Frost's and Paper's hero clearLogo casts `.hero-logo`'s drop shadow in their ink at .4; on the light canvases the focused rich-metadata table is the accent at .07 and a season's episode row the mode's card, where Litefin's accent-dark panel would sit under dark inks; Settings' category column is `--sidebar-bg`, the alternate shade in Tinted, Light Tinted, Dark Classic and Light Classic; the details backdrop gradient is the page colour; not drawn: the atmosphere layers some modes paint under the page) |
 | Theme Color (modal) | `litefin:themeColor` | the 50 swatches listed below | `#6b6ede` | - | exists: Settings > Display > Theme color (Litefin's 50 swatches in its picker's ten-a-row grid, the one under focus named in a pill on the title line and the current one marked, `screens/preferences/swatches.rs`; every accent role and the shades Litefin derives from it follow the pick, `ui/theme.rs` `Palette::of`, by Litefin's own formulas, except that a swatch whose Litefin ink would read under Litefin's own default pair's 2.99:1 takes Litefin's ink of the other polarity on the accent, while what stands on the page, such as the selected plate and the OSD's Theme Inverted marks, keeps Litefin's pick) |
 | Lighter Background (tinted, tinted-light, classic-dark, classic-light only) | `litefin:lighterBackground` | on, off | off | - | exists: Settings > Display > Lighter background (listed only in Tinted, Light Tinted, Dark Classic and Light Classic, where it swaps the page with its alternate shade, `ui/theme_modes.rs`) |
@@ -89,15 +89,15 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 | Hover Border Style | `litefin:hoverBorderStyle` | white, follow-theme, inverted, black, hidden | white | - | none: a pointer hover is focus in JellyRust's one focus engine |
 | Rounded Corners | `litefin:roundedCorners` | on, off | on | - | exists: Settings > Display > Rounded corners (on, 12 and 16 as every build drew; off, square: both rungs, a card image and its 3px ring are 0, as are the menus, alerts and chapter stills that keep their own corner while it is on, `ui/theme.rs` `radius`, `card_ring_rad`, where Litefin's own off is `base.css` 4 until a details page loads its `:root` 8 and 12, and 0 on its legacy tier; circles by shape and the corners Litefin writes in pixels, such as the rail's squircle, the alphabet bar and the toggle, stay) |
 | Time Format | `player:timeFormat` | 12h, 24h, none | 12h | `24h` | new: S1 (today 24h, `ui/widgets.rs` `clock_text`, `appkit/player_hud.rs` `clock_24h`) |
-| Time Source | `player:timeSource` | browser, os, server | browser | - | fixed: the TV's local time (`app/chrome.rs` `local_minute`) |
-| Timezone Offset (server time only) | `player:timeZoneOffset` | auto, UTC-12:00 to UTC+14:00 (38 offsets) | auto | - | none: only applies to the server time source |
-| Display time (screensaver delay) | `pref:screensaverDelay` | never, 1, 5, 10, 30 minutes | never | - | fixed: never, JellyRust has no screensaver (`app/boot.rs`) |
-| Screensaver style | `pref:screensaverType` | backdrop, logo, black | backdrop | - | feature: screensaver |
-| Backdrop dim level | `pref:backdropDimmer` | off, 10% to 90% | 30% | - | feature: screensaver |
-| Hide title and catchphrase | `pref:backdropHideText` | on, off | off | - | feature: screensaver |
-| Use Logo for Title | `pref:backdropUseLogo` | on, off | on | - | feature: screensaver |
+| Time Source | `player:timeSource` | browser, os, server | browser | - | exists: Settings > Display > Time source (Device OS, the TV's clock and every build's, or Jellyfin server: the server's UTC time from `/GetUTCTime`, measured NTP-style at sign-in and every 15 minutes as Litefin's, `jf/server_time.rs`; a native app has no browser clock, so Litefin's Browser and Device OS are one clock here, the picker offers the two that differ, and a stored `browser` reads as Device OS; the rail clock, the OSD clock and both Ends at follow it, `UiPrefs::clock_now`) |
+| Timezone Offset (server time only) | `player:timeZoneOffset` | auto, UTC-12:00 to UTC+14:00 (38 offsets) | auto | - | exists: Settings > Display > Timezone offset (listed under the Jellyfin server source, as Litefin's; Automatic is the TV's own zone, the rest Litefin's 38 offsets under its labels) |
+| Display time (screensaver delay) | `pref:screensaverDelay` | never, 1, 5, 10, 30 minutes | never | - | exists: Settings > Display > Display time (Never, Litefin's default and every build's; after the delay with no key or pointer move the screensaver page comes up over any page but the player and a trailer promoted to full screen, never under a surface such as Settings or a menu, `app/screensaver.rs`; the delay starts again when a film or trailer ends and on a return to the app, as Litefin's restarts on `player:stopped`; the next key or pointer move takes it away and does nothing else, its whole press included) |
+| Screensaver style | `pref:screensaverType` | backdrop, logo, black | backdrop | - | exists: Settings > Display > Screensaver style (Backdrop: up to 50 random films and series with a backdrop, 10 s each with a 1.5 s crossfade once the next is resident, one whose picture fails or is not there a slide later passed over, as Litefin's moves on every interval; Logo: the app's mark in the middle of black, swelling every 3 s, the scale half of Litefin's `tada`, where Litefin picks one of seven animations; Black; signed out, or with no backdrops, the logo, as Litefin's falls back, `screens/screensaver.rs`) |
+| Backdrop dim level | `pref:backdropDimmer` | off, 10% to 90% | 30% | - | exists: Settings > Display > Backdrop dim level (30%, Litefin's; listed in the Backdrop style, as Litefin's) |
+| Hide title and catchphrase | `pref:backdropHideText` | on, off | off | - | exists: Settings > Display > Hide title and catchphrase (off; listed in the Backdrop style) |
+| Use Logo for Title | `pref:backdropUseLogo` | on, off | on | - | exists: Settings > Display > Use logo for title (on; the clear logo at most 500x180, else the name; listed in the Backdrop style) |
 | Include music library | `pref:backdropIncludeMusic` | on, off | off | - | none: JellyRust does not browse music libraries (`jf/convert.rs` `section`) |
-| Prevent screensaver during playback (webOS) | `pref:suppressScreensaverOnPlayback` | on, off | off | - | fixed: webOS never blanks a foreground native app, playback included (`app/boot.rs`) |
+| Prevent screensaver during playback (webOS) | `pref:suppressScreensaverOnPlayback` | on, off | off | - | exists: Settings > Display > Prevent screensaver during playback (off, Litefin's; the screensaver never comes over the player, whose page owns the video plane, nor over a trailer promoted to full screen, which Litefin plays in its player, so neither gets one either way; on, it also waits while a details page's background trailer plays; Litefin's switch blocks the TV's own screensaver, which never blanks a foreground native app, `app/boot.rs`) |
 | Play Theme Songs | `pref:playThemeSongs` | on, off | off | - | feature: theme-songs |
 | Play Theme Songs Once | `pref:playThemeSongsOnce` | on, off | on | - | feature: theme-songs |
 | Theme Song Volume | `pref:themeSongVolume` | 10% to 100% | 30% | - | feature: theme-songs |
@@ -168,7 +168,7 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 | Hero Carousel | `pref:heroCarousel` | on, off | on | - | exists: Settings > Home > Hero carousel (`screens/home/mod.rs` `hero_on`; off, Home opens on its rows and asks for no pool) |
 | Hero Style | `pref:heroCarouselStyle` | banner, semi-immersive, immersive, immersive-performance | immersive-performance | - | feature: hero-variants |
 | Compact Mode | `pref:heroCarouselCompact` | on, off | on | `false` | feature: hero-variants |
-| Hero Background Quality | `pref:heroImageQuality` | default, then the eight image presets | default | - | feature: image-quality |
+| Hero Background Quality | `pref:heroImageQuality` | default, then the eight image presets | default | - | exists: Settings > Home > Hero background quality (Default, which follows Image quality, Litefin's; a preset scales the hero's 1280x720 backdrop and its logo by Litefin's `hero-immersive-performance` widths, 450 to 2560 of its Medium 1150, to the same 1.5 stop, `ui/tex.rs` `Surface::Hero`) |
 | Carousel Switch Timer | `pref:heroCarouselInterval` | 2, 4, 5, 8, 10, 15, 20, 25, 30, 40, 60 s | 8 s | - | exists: Settings > Home > Carousel switch timer (`screens/home/mod.rs` `auto_s`) |
 | Carousel Item Count | `pref:heroCarouselCount` | 1-10, 12, 15, 20, 25, 30 | 5 | - | exists: Settings > Home > Carousel item count (`catalog_fetch.rs` `HomeFetch`, `OWN_HERO_MAX`; the whole carousel, however many servers feed it) |
 | Show MDB Ratings & Awards (MDBList plugin on) | `pref:heroCarouselMdbList` | on, off | on | - | exists: Settings > Plugins > MDBList > Show MDB ratings in the hero (`screens/home/mod.rs` `hero_mdb_marks`; the ratings only, as MDBList's API reports no awards: see Show Awards Badges) |
@@ -422,7 +422,7 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 | Show profiles when returning to the app | `pref:showProfilesOnResume` | on, off | off | - | exists: Controls > Show profiles when returning to the app (`app/run.rs` foreground, `bridge::profiles_on_resume`; Who's watching over the page, with several Jellyfin users kept); a film parked in the background is stopped at the parked position, as closing the app from there stops it, rather than reloaded behind an in-player picker |
 | Scroll Navigation (wheel) | `pref:hoverScrollNavigation` | on, off | off | `true` | exists: Controls > Scroll navigation (`bridge::wheel_tick`); on, the household value, is what every build did: a notch is one focus step; off, a page that scrolls itself (`Screen::glides`: Home, Library, Detail) takes the notch as a row of scroll |
 | Focus first item in Library | `pref:focusFirstItemLibrary` | on, off | on | - | exists: Controls > Focus first item in Library (`screens/library/mod.rs` `focus_first_item`) |
-| Red Button Action | `pref:remoteRedAction` | none, home, playPause, screensaver, sleepTimer, playerSubtitles, playerAudio, playerSettings, playerSubtitleOffset, playerQueue, playerChapters, playerPlaybackInfo, playerShowOsd, playerToggleOsdLayout, playerPreviousChapter, playerNextChapter, sendWol, randomItem | none | - | exists: Controls > Red button action (`app/colour_keys.rs`, `wcode` 486); Toggle Screensaver (JellyRust has no screensaver, `feature: screensaver`), Sleep Timer (no sleep timer), Player: Open Queue Menu (no queue panel) and Player: Toggle Stealth Mode (OSD Layout has no stealth mode) are left out of the picker |
+| Red Button Action | `pref:remoteRedAction` | none, home, playPause, screensaver, sleepTimer, playerSubtitles, playerAudio, playerSettings, playerSubtitleOffset, playerQueue, playerChapters, playerPlaybackInfo, playerShowOsd, playerToggleOsdLayout, playerPreviousChapter, playerNextChapter, sendWol, randomItem | none | - | exists: Controls > Red button action (`app/colour_keys.rs`, `wcode` 486); Toggle Screensaver (the screensaver comes up on Display time alone, `app/screensaver.rs`), Sleep Timer (no sleep timer), Player: Open Queue Menu (no queue panel) and Player: Toggle Stealth Mode (OSD Layout has no stealth mode) are left out of the picker |
 | Green Button Action | `pref:remoteGreenAction` | same list | none | - | exists: Controls > Green button action (`wcode` 487), the Red row's list |
 | Yellow Button Action | `pref:remoteYellowAction` | same list | none | - | exists: Controls > Yellow button action (`wcode` 488), the Red row's list |
 | Blue Button Action | `pref:remoteBlueAction` | same list | none | - | exists: Controls > Blue button action (`wcode` 489), the Red row's list |
@@ -557,8 +557,6 @@ have (My Media lists only the libraries it opens, `jf/convert.rs` `view_item_typ
 - `logo-button`: Litefin Logo, Keep Dedicated Sidebar Button. Visible as Settings or Home makes the
   logo a focusable rail control with a focus state and a label pill, and hides the item it
   stands for; JellyRust's logo is a picture, never focused (Hidden alone would be a switch).
-- `screensaver`: Screensaver style, Backdrop dim level, Hide title and catchphrase, Use Logo for
-  Title. Needs an idle screensaver page; webOS never blanks a foreground native app.
 - `theme-songs`: Play Theme Songs, Play Theme Songs Once, Theme Song Volume. Needs audio playback
   of an item's theme song outside the video player.
 - `hdr-dimming`: OSD HDR Darker White, HDR Text Color, HDR Text Opacity, PGS HDR Opacity. Needs
@@ -629,9 +627,6 @@ have (My Media lists only the libraries it opens, `jf/convert.rs` `view_item_typ
   Home's do (`screens/home/mod.rs` `style`).
 - `live-tv`: Hide Live TV from My Media. JellyRust has no Live TV page for the tile to open, so My
   Media lists only the libraries it opens (`jf/api.rs` `home_shelves`); showing it needs that page.
-- `image-quality`: Hero Background Quality. A preset changes the backdrop's request size, and the
-  poster store's memo, disk cache and LRU key on that size (`ui/widgets.rs` `warm_tex_on`), so
-  presets need their own cache policy; Display's Image Quality rows would share it.
 - `sidebar-back-button`: Sidebar Back Button. All adds a back control to the rail, a new item with
   its own key and BACK's behaviour; Auto is none on a TV, the rail JellyRust draws.
 - `logo-mark`: Sidebar Logo Color. Its values other than icon colours draw a one-colour logo, and
@@ -733,20 +728,20 @@ Rows per status, across all sixteen tables (361 rows):
 
 | Status | Rows |
 |---|---|
-| `exists` | 229 |
-| `fixed` | 14 |
+| `exists` | 241 |
+| `fixed` | 8 |
 | `new: S1` | 1 |
-| `feature` | 57 |
+| `feature` | 52 |
 | `out` | 16 |
-| `none` | 44 |
+| `none` | 43 |
 
 Per category:
 
 | Category | Rows | exists | fixed | new | feature | out | none |
 |---|---|---|---|---|---|---|---|
-| 1. Display | 40 | 12 | 14 | 1 | 7 | 0 | 6 |
+| 1. Display | 40 | 23 | 8 | 1 | 3 | 0 | 5 |
 | 2. Layout | 26 | 17 | 0 | 0 | 7 | 2 | 0 |
-| 3. Home | 39 | 29 | 0 | 0 | 7 | 2 | 1 |
+| 3. Home | 39 | 30 | 0 | 0 | 6 | 2 | 1 |
 | 4. Details Page | 25 | 14 | 0 | 0 | 9 | 2 | 0 |
 | 5. Sidebar | 19 | 9 | 0 | 0 | 9 | 0 | 1 |
 | 6. Player OSD | 30 | 28 | 0 | 0 | 2 | 0 | 0 |
@@ -780,7 +775,6 @@ Rows per feature group:
 | `hero-variants` | 2 |
 | `hls-segment-length` | 1 |
 | `home-layout-editor` | 1 |
-| `image-quality` | 1 |
 | `library-tiles` | 2 |
 | `library-view-modes` | 1 |
 | `live-tv` | 1 |
@@ -794,7 +788,6 @@ Rows per feature group:
 | `rail-library-icons` | 2 |
 | `rows-modern` | 3 |
 | `screen-lock` | 1 |
-| `screensaver` | 4 |
 | `scroll-snap` | 1 |
 | `sidebar-back-button` | 1 |
 | `sidebar-hide` | 1 |

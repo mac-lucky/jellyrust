@@ -923,6 +923,8 @@ pub(crate) unsafe fn construct(
     if !controlled { crate::dev::scenarios::arm_wol_mac(); }
     // subtitle-features slice - dev: /tmp/nativejelly-favlangs=<code>,... - preset Favorite Languages
     if !controlled { crate::dev::scenarios::arm_favorite_languages(); }
+    // display-misc slice - dev: /tmp/nativejelly-fallbackfont=<name> - preset the server fallback font
+    if !controlled { crate::dev::scenarios::arm_fallback_font(); }
     // The Seerr connection Settings keeps (`seerr::store`), read once; nothing is dialled here.
     // dev: /tmp/nativejelly-seerr=<url> + seerrkey=<key> - a connection for this run only
     if !controlled {
@@ -1392,6 +1394,7 @@ pub(crate) unsafe fn construct(
     if !controlled { crate::lab::start_control(); }
     let mut app = App {
         last_input,
+        screensaver_held: Default::default(),
         loop_t,
         iters_ct,
         loop_shown,

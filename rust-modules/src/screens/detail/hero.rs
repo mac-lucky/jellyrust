@@ -489,6 +489,8 @@ fn clock_after(format: crate::catalog::session::TimeFormat, ahead_ms: i64) -> Op
         .duration_since(std::time::UNIX_EPOCH)
         .ok()?
         .as_secs() as i64;
+    // display-misc slice: on the Time Source's clock (`UiPrefs::clock_now`)
+    let now = crate::catalog::session::peek().ui_prefs.clock_now(now);
     let at = (now + ahead_ms / 1000) as libc::time_t;
     // SAFETY: `localtime_r` writes only the `tm` it is handed and reads `at`; both outlive the call.
     let mut tm: libc::tm = unsafe { std::mem::zeroed() };

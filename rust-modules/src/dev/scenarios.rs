@@ -481,6 +481,18 @@ pub(crate) fn arm_wol_mac() {
     nj_base::eventlog::log(&format!("wolmac: landed={_landed}"));
 }
 
+// ---- display-misc slice
+/// `/tmp/nativejelly-fallbackfont=<file name>` - set Settings > Display's Jellyfin fallback font
+/// file through the real write, as a pick on its page does (a name the server lists; the text
+/// system fetches it from there, `jf::fallback_font`).
+pub(crate) fn arm_fallback_font() {
+    let Some(name) = nj_base::devtrig::read("fallbackfont") else { return };
+    let _landed = crate::catalog::session::ui_prefs::save(|p| p.fallback_font = name.trim().to_owned());
+    #[cfg(feature = "devtriggers")]
+    nj_base::eventlog::log(&format!("fallbackfont: landed={_landed}"));
+}
+// ---- end display-misc slice
+
 /// `/tmp/nativejelly-wolwaking=<seconds>` - open the wake window for that long without sending a
 /// packet, so a shot can show the sign-in and Home loading states while a server wakes (point
 /// `pms-origin` at a port nothing answers to keep Home loading). Absent in shipping builds.

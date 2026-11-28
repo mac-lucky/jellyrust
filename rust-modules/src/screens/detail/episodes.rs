@@ -255,7 +255,8 @@ fn draw_row(
     let (tex, tw, th) = if ep.thumb.is_empty() {
         (0, 0.0, 0.0)
     } else {
-        widgets::resolve_tex_wh_on(d.sid.raw(), &ep.thumb, 640, 360, 0)
+        // display-misc slice: a detail page's episode stills follow Details Image Quality
+        crate::ui::tex::on_surface(crate::ui::tex::Surface::Details, || widgets::resolve_tex_wh_on(d.sid.raw(), &ep.thumb, 640, 360, 0))
     };
     if tex != 0 {
         p.tex_uv(tex, thumb.cover_uv(tw, th, crate::ui::Crop::Centre), thumb, card_radius(), theme::TINT_WHITE);

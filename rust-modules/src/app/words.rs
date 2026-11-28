@@ -38,6 +38,7 @@ pub(crate) fn route_word(route: &AppArg) -> &'static str {
         AppArg::Search => "search",
         AppArg::Favorites => crate::screens::registry::word::FAVORITES,
         AppArg::Discover => crate::screens::registry::word::DISCOVER,
+        AppArg::Screensaver => crate::screens::screensaver::NAME, // display-misc slice
         AppArg::Player => "player",
         AppArg::Home => "home",
         // Not pages: a surface's word is ` overlay=`, and none of these reaches the page stack's
@@ -72,7 +73,7 @@ pub(crate) fn route_word(route: &AppArg) -> &'static str {
 /// holds one and asks about it. Its two readers are this module's word derivation and
 /// `app::bridge`'s argument tests, which used to keep a second copy of the same list.
 #[cfg(test)]
-pub(crate) fn every_route() -> [AppArg; 13] {
+pub(crate) fn every_route() -> [AppArg; 14] {
     use crate::screens::registry::ContentArg;
     let sid = crate::catalog::ServerId::UNSET;
     [
@@ -91,6 +92,7 @@ pub(crate) fn every_route() -> [AppArg; 13] {
         AppArg::Player,
         AppArg::Discover,
         AppArg::Content(ContentArg::Seerr { kind: crate::seerr::models::MediaKind::Movie, tmdb_id: 1 }),
+        AppArg::Screensaver, // display-misc slice
     ]
 }
 

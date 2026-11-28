@@ -156,8 +156,15 @@ impl Client {
     /// the built PATH (the sole path-returning method): posters uses it as the LRU key AND the
     /// http_get path. `src_path` is the raw thumb/art path; encoding is centralized in enc().
     pub fn image_transcode_path(&self, src_path: &str, w: i64, h: i64, png: bool) -> String {
+        self.image_transcode_path_at(src_path, crate::jf::images::Ask::of(w, h), png)
+    }
+
+    /// display-misc slice: [`Self::image_transcode_path`] at an Image Quality preset's request
+    /// ([`crate::jf::images::Ask`]); a Plex transcode takes its box alone.
+    pub fn image_transcode_path_at(&self, src_path: &str, ask: crate::jf::images::Ask, png: bool) -> String {
+        let (w, h) = (ask.w, ask.h);
         if self.jf().is_some() {
-            return crate::jf::images::jf_image_path(src_path, w, h, png).unwrap_or_else(|| src_path.to_string());
+            return crate::jf::images::jf_image_path_at(src_path, ask, png).unwrap_or_else(|| src_path.to_string());
         }
         let mut q = QueryBuilder::new("/photo/:/transcode")
             .int("width", w)

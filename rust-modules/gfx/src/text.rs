@@ -29,6 +29,7 @@
 //!
 //! **The chain, in order:** Poppins (`appfont.ttf`) -> Inter (`appfont-inter.ttf`, for Cyrillic,
 //! Greek and the Latin Extended letters Poppins lacks) -> the **bundled** `appfont-cjk.ttf` -> the
+//! Jellyfin server's fallback font when Settings > Display picks one ([`Link::Server`]) -> the
 //! television's own `/usr/share/fonts/DroidSansFallback.ttf`. The bundled face is the guarantee,
 //! because a submission is graded on whatever firmware the reviewer happens to have; the system
 //! face behind it is free insurance, measured present on webOS 4.10.0 (2026-08-23: 11172/11172
@@ -41,7 +42,8 @@
 //! fallback's ink at every rung of `theme::size`: measured host-side through FreeType with
 //! SDL_ttf's own metric arithmetic, Noto Sans CJK's ink top is 16..53 px against Inter's 22..70 px
 //! ascent for 22..72 px sizes, and its descent is shallower at every rung. Swept across the whole
-//! Hangul / Han / Kana / fullwidth repertoire the fallback's ink reaches 0.842–0.939 em above the
+//! Hangul / Han / Kana / fullwidth repertoire (the bundled CJK face; a server font is not measured,
+//! so marks it draws above the base face's ascent are lost to the guard below) the fallback's ink reaches 0.842–0.939 em above the
 //! baseline against Inter's 0.9688 em ascent, so the `y < 0` guard in [`render_runs`] discards only
 //! blank rows. The single exception in the font is **U+3031** (a vertical-writing kana repeat mark,
 //! 1.323 em), which SDL_ttf already clips inside its own run surface before the compositor sees it.
@@ -789,6 +791,10 @@ enum Link {
     /// codepoints: all of Hangul, Kana, Han and CJK punctuation. Shipped rather than borrowed
     /// because a submission is graded on whichever firmware the reviewer has.
     Cjk = 2,
+    /// display-misc slice: the Jellyfin server's fallback font file the viewer picked (Settings >
+    /// Display > Jellyfin fallback font file), after the bundled faces; empty until one is set
+    /// ([`set_server_fallback`]).
+    Server = 3,
     /// The television's own `DroidSansFallback.ttf`. Free insurance behind the bundled face —
     /// measured on webOS 4.10.0 as covering the same Hangul/Han/Kana ground — and it costs
     /// nothing when it is absent, as it is on the desktop simulator and the macOS app.
@@ -797,9 +803,9 @@ enum Link {
     /// grades symbols, not filesystems, so it has nothing to say about a font PATH on the other 13
     /// releases; we have no images for them. This is precisely why link 2 is bundled rather than
     /// borrowed — this link is a bonus that may or may not exist, and the code treats it as such.
-    Sys = 3,
+    Sys = 4,
 }
-const CHAIN: [Link; 4] = [Link::Base, Link::Inter, Link::Cjk, Link::Sys];
+const CHAIN: [Link; 5] = [Link::Base, Link::Inter, Link::Cjk, Link::Server, Link::Sys];
 
 /// The Inter link's two faces, cut by `tools/cut-inter.py` and staged beside the binary.
 const INTER_FONT: &str = "appfont-inter.ttf";
@@ -814,10 +820,13 @@ static mut FONTS_INTER: [*mut TtfFont; FONT_SLOTS] = [std::ptr::null_mut(); FONT
 static mut FONTS_INTER_B: [*mut TtfFont; FONT_SLOTS] = [std::ptr::null_mut(); FONT_SLOTS];
 static mut FONTS_CJK: [*mut TtfFont; FONT_SLOTS] = [std::ptr::null_mut(); FONT_SLOTS];
 static mut FONTS_SYS: [*mut TtfFont; FONT_SLOTS] = [std::ptr::null_mut(); FONT_SLOTS];
+static mut FONTS_SRV: [*mut TtfFont; FONT_SLOTS] = [std::ptr::null_mut(); FONT_SLOTS];
+/// The server fallback font's file ([`Link::Server`]), once one is set.
+static mut SERVER_FONT: Option<std::path::PathBuf> = None;
 /// Per-link coverage, read from the file's cmap on FIRST NEED and never again. `None` after
 /// `COV_TRIED` means the file is absent or unreadable, i.e. the link is empty.
-static mut COV: [Option<nj_base::fontcov::Coverage>; 4] = [None, None, None, None];
-static mut COV_TRIED: [bool; 4] = [false; 4];
+static mut COV: [Option<nj_base::fontcov::Coverage>; 5] = [None, None, None, None, None];
+static mut COV_TRIED: [bool; 5] = [false; 5];
 
 /// The ONE place a link's file is named — both the coverage read and the `TTF_OpenFont` go
 /// through it, so the two can never disagree about which file a link is.
@@ -829,6 +838,8 @@ fn link_file(link: Link) -> std::path::PathBuf {
         Link::Base => nj_base::paths::in_app_dir("appfont.ttf"),
         Link::Inter => nj_base::paths::in_app_dir(INTER_FONT),
         Link::Cjk => nj_base::paths::in_app_dir(CJK_FONT),
+        // SAFETY: main render thread only, as every face and coverage static here.
+        Link::Server => unsafe { (*addr_of!(SERVER_FONT)).clone() }.unwrap_or_default(),
         Link::Sys => std::path::PathBuf::from(DROIDSANS_FALLBACK),
     }
 }
@@ -843,7 +854,8 @@ fn link_file(link: Link) -> std::path::PathBuf {
 unsafe fn link_covers(link: Link, cp: u32) -> bool {
     let i = link as usize;
     let tried = &mut *addr_of_mut!(COV_TRIED);
-    if !tried[i] {
+    // the server link's coverage arrives with its file (`set_server_fallback`), never read here
+    if !tried[i] && link != Link::Server {
         tried[i] = true;
         let path = link_file(link);
         let cov = &mut *addr_of_mut!(COV);
@@ -893,6 +905,7 @@ unsafe fn link_font(link: Link, sz: c_int, bold: c_int) -> *mut TtfFont {
         Link::Inter if inter_bold => &mut *addr_of_mut!(FONTS_INTER_B),
         Link::Inter => &mut *addr_of_mut!(FONTS_INTER),
         Link::Cjk => &mut *addr_of_mut!(FONTS_CJK),
+        Link::Server => &mut *addr_of_mut!(FONTS_SRV),
         _ => &mut *addr_of_mut!(FONTS_SYS),
     };
     if arr[sz].is_null() {
@@ -908,6 +921,12 @@ unsafe fn link_font(link: Link, sz: c_int, bold: c_int) -> *mut TtfFont {
         if !arr[sz].is_null() {
             // The same light-hinting contract the base face is opened under (see `font_at`).
             TTF_SetFontHinting(arr[sz], TTF_HINTING_LIGHT);
+        } else if link == Link::Server {
+            // display-misc slice: a cmap that parsed is no promise FreeType can open the outlines;
+            // the file leaves the chain once, logged, rather than being reopened at every miss
+            log(&format!("font chain: Server {} refused: TTF_OpenFont failed", c.to_string_lossy()));
+            *addr_of_mut!(SERVER_FONT) = None;
+            (*addr_of_mut!(COV))[Link::Server as usize] = None;
         }
     }
     arr[sz]
@@ -1084,6 +1103,47 @@ unsafe fn render_runs(
     }
     free_all(&parts);
     Some((out, w, h))
+}
+
+/// display-misc slice: **the Jellyfin server's fallback font joins the chain** after the bundled
+/// faces ([`Link::Server`]), or leaves it for `None`. `coverage` is the file's cmap, read off the
+/// frame thread by whoever fetched it (a file whose cmap does not parse never gets here), so
+/// setting it opens nothing: its faces open on first need, like the CJK face's. Every cached
+/// string, width and line fit is dropped, since a run that drew tofu may now draw glyphs. Main
+/// render thread only.
+///
+/// shortcut: the faces a replaced font had opened are not closed (there is no `TTF_CloseFont`
+/// binding), so each pick leaks at most one face per size used; bind it, with its fw-compat
+/// review, if picks ever become frequent.
+pub fn set_server_fallback(font: Option<(std::path::PathBuf, nj_base::fontcov::Coverage)>) {
+    // SAFETY: main render thread only, as every static of the chain and the cache.
+    unsafe {
+        let i = Link::Server as usize;
+        match font {
+            Some((path, cov)) => {
+                log(&format!("font chain: Server {} codepoints={}", path.display(), cov.len()));
+                *addr_of_mut!(SERVER_FONT) = Some(path);
+                (*addr_of_mut!(COV))[i] = Some(cov);
+            }
+            None => {
+                *addr_of_mut!(SERVER_FONT) = None;
+                (*addr_of_mut!(COV))[i] = None;
+            }
+        }
+        (*addr_of_mut!(COV_TRIED))[i] = true;
+        *addr_of_mut!(FONTS_SRV) = [std::ptr::null_mut(); FONT_SLOTS];
+        *addr_of_mut!(ELIDE_CACHE) = None;
+        let cache = &mut *addr_of_mut!(TCACHE_A);
+        for e in cache.iter_mut() {
+            if e.tex != 0 {
+                crate::gfx::tex_ledger::deleted(e.tex);
+                glDeleteTextures(1, &e.tex);
+            }
+            *e = TCacheEntry::ZERO;
+        }
+    }
+    FITTED_LINES.with(|cache| cache.borrow_mut().entries.clear());
+    MEASURED_BOUNDS.with(|cache| cache.borrow_mut().entries.clear());
 }
 
 pub fn init_text() {
@@ -2120,11 +2180,12 @@ mod tests {
     /// The real shipped cmaps, parsed once for the whole test binary (see `fontcov::shipped`).
     /// `Link::Sys` is `None` on purpose: the television's DroidSansFallback does not exist on a
     /// build host, so this is also the "the chain is SHORT" configuration under test.
-    fn chain() -> [Option<&'static fontcov::Coverage>; 4] {
+    fn chain() -> [Option<&'static fontcov::Coverage>; 5] {
         [
             fontcov::shipped("appfont.ttf").as_ref().ok(),
             fontcov::shipped("appfont-inter.ttf").as_ref().ok(),
             fontcov::shipped("appfont-cjk.ttf").as_ref().ok(),
+            None, // display-misc slice: no server fallback font picked
             None,
         ]
     }
@@ -2203,6 +2264,43 @@ mod tests {
         );
         assert_eq!(runs_of("Θίασος"), vec![(Link::Inter, "Θίασος")]);
         assert_partitions("Ο Θίασος · Ирония");
+    }
+
+    /// display-misc slice: a server fallback font draws only what no bundled face does, after
+    /// them and before the TV's own: a Thai title's letters go to it, its digits and spaces stay
+    /// Poppins', a Korean one stays the bundled face's; setting it registers its coverage and
+    /// file, and `None` takes it out again.
+    #[test]
+    fn a_server_fallback_font_draws_what_the_bundled_faces_lack() {
+        let thai = std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../pkg/fonts/subs/NotoSansThai-Bold.ttf"));
+        let server = fontcov::of_file(&thai).expect("the subtitle Thai face reads as a font");
+        let cov = chain();
+        let covers = |link: Link, cp: u32| match link {
+            Link::Server => server.contains(cp),
+            l => cov[l as usize].is_some_and(|c| c.contains(cp)),
+        };
+        let runs = |s: &'static str| split_runs_with(s, covers)
+            .map(|r| r.at[..r.n].iter().map(|&(l, a, b)| (l, &s[a..b])).collect::<Vec<_>>());
+        const FILM: &str = "\u{e20}\u{e32}\u{e1e}\u{e22}\u{e19}\u{e15}\u{e23}\u{e4c}"; // Thai for "film"
+        const GAME: &str = "\u{ac8c}\u{c784}"; // Korean for "game"
+        assert_eq!(runs(concat!("\u{e20}\u{e32}\u{e1e}\u{e22}\u{e19}\u{e15}\u{e23}\u{e4c}", " 2006")),
+            Some(vec![(Link::Server, FILM), (Link::Base, " 2006")]));
+        assert_eq!(runs(GAME), Some(vec![(Link::Cjk, GAME)]), "the bundled face still comes first");
+        assert!(split(FILM).is_none(), "without it, one run in the base face: its boxes");
+        let _g = nj_base::testlock::serial();
+        set_server_fallback(Some((thai.clone(), fontcov::of_file(&thai).unwrap())));
+        // SAFETY: the test holds the serial lock; the chain's statics are this thread's.
+        unsafe {
+            assert_eq!((*addr_of!(SERVER_FONT)).as_deref(), Some(thai.as_path()));
+            assert!((*addr_of!(COV))[Link::Server as usize].as_ref().is_some_and(|c| c.contains(0xe01)));
+            assert!(link_covers(Link::Server, 0xe01));
+        }
+        set_server_fallback(None);
+        // SAFETY: as above.
+        unsafe {
+            assert!((*addr_of!(SERVER_FONT)).is_none());
+            assert!(!link_covers(Link::Server, 0xe01), "taken out of the chain");
+        }
     }
 
     #[test]

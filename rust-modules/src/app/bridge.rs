@@ -771,7 +771,17 @@ impl Bridge {
         // The clock runs on the sign-in pages too, which wear no rail (`draw_page_clock`).
         let (now, local) = RAIL_CLOCK;
         let session = crate::catalog::session::peek();
-        if self.chrome.tick_clock(now(), session.ui_prefs.time_format, local) {
+        // display-misc slice: the clock reads the Time Source's instant (`UiPrefs::clock_now`)
+        let server_clock = session.ui_prefs.time_source == crate::catalog::session::ui_prefs::TimeSource::Server;
+        #[cfg(not(test))]
+        crate::jf::server_time::ensure_synced(server_clock);
+        let now = if server_clock { session.ui_prefs.clock_now(now()) } else { now() };
+        if self.chrome.tick_clock(now, session.ui_prefs.time_format, local) {
+            nj_machine::idle::invalidate();
+        }
+        // display-misc slice: the server's fallback font joins the text chain once it is on disk
+        if let Some(font) = crate::jf::fallback_font::poll(&session.ui_prefs.fallback_font) {
+            nj_gfx::text::set_server_fallback(font);
             nj_machine::idle::invalidate();
         }
         // The card settings every card this frame builds wears (`tile_facts::look`).
@@ -1573,6 +1583,7 @@ impl Bridge {
             AppFx::Favorites { reply } => fetch_favorites(reply),
             AppFx::Seerr { reply } => check_seerr(reply),
             AppFx::MdbList { reply } => check_mdblist(reply),
+            AppFx::Screensaver { reply } => fetch_screensaver(reply), // display-misc slice
             AppFx::SeerrCall { call, reply } => seerr_call(call, reply),
         }
     }
@@ -2754,6 +2765,24 @@ fn land_random(d: &mut Dispatcher<AppHost>, rig: &mut Bridge) {
     let Some((sid, rk)) = picked else { return };
     if d.nav.top_page().map(|top| top.id) != Some(page) || d.nav.modals.input_owner().is_some() { return; }
     open_detail(d, rig, sid, &rk, None, None);
+}
+
+/// display-misc slice: the backdrop screensaver's slides (`AppFx::Screensaver`), read on a worker
+/// from the browsed server: each title with a backdrop, its logo's key and its first tagline.
+fn fetch_screensaver(reply: std::sync::mpsc::Sender<Option<Vec<crate::screens::screensaver::Slide>>>) {
+    let sid = crate::catalog::current_server();
+    let Some(client) = crate::catalog::client_for(sid) else { return };
+    nj_base::task::spawn_small("screensaver", move || {
+        let slides = client.jf().and_then(|jf| jf.screensaver_titles()).map(|items| items.iter().filter_map(|it| {
+            let art = crate::jf::images::backdrop(it);
+            (!art.is_empty()).then(|| crate::screens::screensaver::Slide {
+                sid: sid.raw(), art, logo_rk: crate::jf::ids::intern(&it.id).to_string(), name: it.name.clone(),
+                tagline: it.taglines.first().cloned().unwrap_or_default(),
+            })
+        }).collect());
+        let _ = reply.send(slides);
+        nj_machine::idle::invalidate();
+    });
 }
 
 /// The Favorites page's lists (`AppFx::Favorites`), read on a worker from the browsed server. A

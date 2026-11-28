@@ -24,7 +24,7 @@ import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 USER_ID = "a" * 32
 SERVER_ID = "b" * 32
@@ -222,7 +222,8 @@ CHAPTER_SEGMENTS = False
 CHAPTERED = {2011002: [(0, "Prologue"), (4_000, "Opening"), (20_000, "Story"), (150_000, "Credits")]}
 # Routes the demo leaves to the synthetic handlers: sign-in, the user's configuration, cultures,
 # playback reports.
-SHARED = ("/Users/", "/Localization/", "/QuickConnect/", "/Sessions/")
+SHARED = ("/Users/", "/Localization/", "/QuickConnect/", "/Sessions/",
+          "/GetUTCTime", "/FallbackFont/")  # display-misc slice: the server's clock and fonts
 # subtitle-features slice: `--two-subs` gives every demo film that plays a file two external text
 # subtitle tracks, English and Polish, served as SubRip at the path an external track's key names
 # (`/Videos/{item}/{source}/Subtitles/{index}/0/Stream.srt`): a cue every 4 s, an overlapping second
@@ -247,6 +248,13 @@ def two_subs_srt(index: int, duration_ms: int) -> bytes:
     stamp = lambda ms: f"{ms // 3_600_000:02}:{ms // 60_000 % 60:02}:{ms // 1000 % 60:02},{ms % 1000:03}"
     blocks = [f"{i}\n{stamp(a)} --> {stamp(b)}\n{text}\n" for i, (a, b, text) in enumerate(sorted(cues), start=1)]
     return "\n".join(blocks).encode()
+
+# display-misc slice: `--utc-offset` moves the clock /GetUTCTime answers by that many seconds;
+# `--fallback-font` paths are the server's fallback font files (by file name); `--retitle` renames
+# a demo item, for a title in a script the bundled fonts lack.
+UTC_OFFSET_S = 0
+FALLBACK_FONTS: list = []
+RETITLE: dict = {}
 
 
 def gid(rk: int) -> str:
@@ -383,6 +391,8 @@ class DemoJf:
                                           "ChildCount": len(films), "ImageTags": {}, "BackdropImageTags": [],
                                           "UserData": {"PlaybackPositionTicks": 0, "PlayCount": 0, "Played": False}}
         self.dto.update({g: self.boxset(c) for g, c in self.boxsets.items()})
+        for rk, name in RETITLE.items():  # display-misc slice: `--retitle`
+            self.dto[gid(rk)].update(Name=name, SortName=name)
         self.missing = {}
         for season, n, name in MISSING:
             known = self.dto[gid(season)]
@@ -859,6 +869,19 @@ class Handler(BaseHTTPRequestHandler):
             }))
         if path == "/Localization/Cultures":
             return self._send(200, json_bytes(CULTURES))
+        if path == "/GetUTCTime":  # display-misc slice: Jellyfin's UtcTimeResponse
+            stamp = time.strftime("%Y-%m-%dT%H:%M:%S.0000000Z", time.gmtime(time.time() + UTC_OFFSET_S))
+            return self._send(200, json_bytes({"RequestReceptionTime": stamp, "ResponseTransmissionTime": stamp}))
+        if path == "/FallbackFont/Fonts":
+            return self._send(200, json_bytes([{"Name": f.name, "Size": f.stat().st_size,
+                                                "DateCreated": "2026-11-01T00:00:00.0000000Z",
+                                                "DateModified": "2026-11-01T00:00:00.0000000Z"} for f in FALLBACK_FONTS]))
+        if path.startswith("/FallbackFont/Fonts/"):
+            name = unquote(path[len("/FallbackFont/Fonts/"):])
+            font = next((f for f in FALLBACK_FONTS if f.name == name), None)
+            if font is None:
+                return self._send(404, b"{}")
+            return self._send(200, font.read_bytes(), "application/octet-stream")
         if path == "/UserViews":
             views = user_views(VIEWS, {k: v[-1] for k, v in parse_qs(urlparse(self.path).query).items()})
             return self._send(200, json_bytes({"Items": views, "TotalRecordCount": len(views)}))
@@ -991,6 +1014,12 @@ def main():
                    help="with --demo: films that play a file get two external text subtitle tracks (English, Polish)")
     p.add_argument("--two-subs-missing", action="store_true",
                    help="with --two-subs: the Polish track's file answers 404 (a failed subtitle fetch)")
+    p.add_argument("--utc-offset", type=int, default=0, metavar="S",
+                   help="answer /GetUTCTime S seconds ahead of this machine's clock (the server time source)")
+    p.add_argument("--fallback-font", action="append", default=[], metavar="PATH",
+                   help="list this font file as one of the server's fallback fonts (/FallbackFont/Fonts) and serve it")
+    p.add_argument("--retitle", action="append", default=[], metavar="RK=NAME",
+                   help="with --demo: rename the item with this ratingKey (a title the bundled fonts lack)")
     p.add_argument("--expect-header", action="append", default=[], metavar="NAME",
                    help="log, per request, whether it carried this reverse proxy header (by name; values never)")
     args = p.parse_args()
@@ -1009,6 +1038,10 @@ def main():
     global TWO_SUBS, TWO_SUBS_MISSING
     TWO_SUBS = args.two_subs
     TWO_SUBS_MISSING = args.two_subs_missing
+    global UTC_OFFSET_S
+    UTC_OFFSET_S = args.utc_offset
+    FALLBACK_FONTS.extend(pathlib.Path(f) for f in args.fallback_font)
+    RETITLE.update((int(k), v) for k, v in (r.split("=", 1) for r in args.retitle))
     serve(args.host, args.port, args.demo)
 
 

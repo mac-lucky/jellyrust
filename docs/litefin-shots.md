@@ -227,11 +227,30 @@ shows the debug overlay (positions: top left, top right, bottom left, bottom rig
 with `uiprefs=hud_mode=1,hud_position=<0-3>` Stats for nerds compact in a corner (top right, top
 left, bottom right, bottom left).
 
+Litefin's Image Quality, Time Source, screensaver and fallback font rows are at today's behaviour
+by default. `uiprefs=image_quality=<0-7>` picks a preset (0 Low, 2 Medium, 7 Original), and
+`details_image_quality=<0-8>` / `hero_image_quality=<0-8>` the two overrides (0 Default, then the
+presets); the mock scales each image to the size asked, so Low reads soft on Home's hero and
+`detail=105` (`heropin=0` keeps Home's hero still for the capture). Very High and above trip the
+render set's 64 MiB ceiling in a Retina capture, whose 3840x2160 drawable makes the frame cache
+33 MB where the TV's is 8 MB (a debug assert, and no frame at rest); a 1:1 drawable
+(`SIM_W=960 SIM_H=540` in a copy of this script) measures Original at about 44 MB on Home and
+`detail=105`, texture pool 35 MB of 44 MiB. `uiprefs=time_source=1` reads the clock from the server and
+`MOCK_JF_ARGS='--utc-offset 5400'` sets the mock's clock 90 minutes ahead, so the rail clock moves
+off the Mac's; `timezone_offset=<n>` picks a zone (0 Automatic, 16 UTC+01:00). The screensaver's
+shortest Display time is a minute: `uiprefs=screensaver_delay=1,screensaver_style=<0-2>` (Backdrop,
+Logo, Black) with `screensaverms=<ms>` puts it up that long after the last input instead
+(`app::screensaver`, a dev trigger), and `SHOT_KEYS` takes it away again.
+`MOCK_JF_ARGS='--fallback-font pkg/fonts/subs/NotoSansThai-Bold.ttf --retitle 105=<Thai text>'`
+serves a fallback font and gives `detail=105` a title the bundled faces lack; `settings=fallback-font`
+boots the font's page, and `fallbackfont=<file name>` picks one (`dev::scenarios::arm_fallback_font`).
+
 Knobs: `SHOT_QUIET_S` (2), `SHOT_AFTER_S` (4, earliest capture), `SHOT_TIMEOUT_S` (180),
 `KEEP=1` keeps the instance root (events log, `mock.log`, `sim.out`), `SHOT_KEYS` (remote FIFO
 tokens sent before the shot), `SHOT_MAX_FPS` (1; 3 for a shot of Stats for nerds or the debug
 overlay, which repaint at up to 2 Hz), `MOCK_JF_ARGS` adds options to
-the mock (`--no-admin`, `--provider-ids`, `--card-badges`, `--home-rows`, `--expect-header <name>`). `NJ_LOCALE` passes through.
+the mock (`--no-admin`, `--provider-ids`, `--card-badges`, `--home-rows`, `--expect-header <name>`, `--utc-offset <s>`,
+`--fallback-font <path>`, `--retitle <rk>=<name>`). `NJ_LOCALE` passes through.
 
 Traps:
 

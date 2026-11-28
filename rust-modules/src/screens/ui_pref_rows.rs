@@ -43,6 +43,9 @@ use crate::catalog::session::OsdButtonsLocation;
 use crate::catalog::session::ui_prefs::{ColourAction, HudMode, HudPosition, OverlayPosition, OverlaySize};
 // subtitle-features slice
 use crate::catalog::session::ui_prefs::{SecondarySubtitlePosition, SecondarySubtitleSize, SubtitleShadowOpacity};
+// display-misc slice
+use crate::catalog::session::ui_prefs::{BackdropDim, ImageQuality, QualityOverride, ScreensaverDelay, ScreensaverStyle, TimeSource,
+    TimezoneOffset};
 use super::family::HomeRowsList;
 use crate::ui::form::RowKind;
 use crate::ui::table::Row;
@@ -798,6 +801,48 @@ UiPrefRow { key: "favorite_languages", category: SettingsCategory::Display,
     // `uiprefs=favorite_languages=0` clears the list; a language is picked on its page
     get: |p| u8::from(!p.favorite_languages.is_empty()), set: |p, v| if v == 0 { p.favorite_languages.clear() } },
 // ---- end subtitle-features slice
+// ---- display-misc slice: Litefin's Display rows JellyRust drew as fixed, then Home's Hero
+// Background Quality, in Litefin's order; `seat_display_misc` puts each at Litefin's place, and
+// `display_misc_offers` lists Timezone Offset and the backdrop rows only where Litefin shows them.
+UiPrefRow { key: "fallback_font", category: SettingsCategory::Display,
+    // picked on its page, from the server's list (`screens::fallback_font`)
+    kind: UiPrefKind::Page { page: SettingsPage::FallbackFont, value: |p| match p.fallback_font.as_str() {
+        "" => (msg::settings_display_misc_none().to_string(), false),
+        name => (name.to_string(), true),
+    } },
+    title: msg::settings_display_misc_font, detail: msg::settings_display_misc_font_detail, get: |_| 0, set: |_, _| {} },
+UiPrefRow { key: "image_quality", category: SettingsCategory::Display, kind: UiPrefKind::Choice(QUALITIES),
+    title: msg::settings_display_misc_image_quality, detail: msg::settings_display_misc_image_quality_detail,
+    get: |p| pick(&ImageQuality::LADDER, p.image_quality), set: |p, v| p.image_quality = at(&ImageQuality::LADDER, v) },
+UiPrefRow { key: "details_image_quality", category: SettingsCategory::Display, kind: UiPrefKind::Choice(QUALITY_OVERRIDES),
+    title: msg::settings_display_misc_details_quality, detail: msg::settings_display_misc_details_quality_detail,
+    get: |p| pick(&QualityOverride::LADDER, p.details_image_quality),
+    set: |p, v| p.details_image_quality = at(&QualityOverride::LADDER, v) },
+choice!("time_source", Display, msg::settings_display_misc_time_source, msg::settings_display_misc_time_source_detail,
+    time_source: TimeSource, [msg::settings_display_misc_time_source_os, msg::settings_display_misc_time_source_server]),
+UiPrefRow { key: "timezone_offset", category: SettingsCategory::Display, kind: UiPrefKind::Choice(TIMEZONES),
+    title: msg::settings_display_misc_timezone, detail: msg::settings_display_misc_timezone_detail,
+    get: |p| pick(TimezoneOffset::LADDER, p.timezone_offset.0),
+    set: |p, v| p.timezone_offset = TimezoneOffset(at(TimezoneOffset::LADDER, v)) },
+number!("screensaver_delay", Display, msg::settings_display_misc_delay, msg::settings_display_misc_delay_detail,
+    screensaver_delay: ScreensaverDelay, [msg::settings_display_misc_delay_never, msg::settings_display_misc_delay_m1,
+    msg::settings_display_misc_delay_m5, msg::settings_display_misc_delay_m10, msg::settings_display_misc_delay_m30]),
+choice!("screensaver_style", Display, msg::settings_display_misc_style, msg::settings_display_misc_style_detail,
+    screensaver_style: ScreensaverStyle, [msg::settings_display_misc_style_backdrop, msg::settings_display_misc_style_logo,
+    msg::settings_display_misc_style_black]),
+number!("backdrop_dim", Display, msg::settings_display_misc_dim, msg::settings_display_misc_dim_detail, backdrop_dim: BackdropDim, [
+    msg::settings_display_misc_off, || "10%", || "20%", || "30%", || "40%", || "50%", || "60%", || "70%", || "80%", || "90%"]),
+switch!("backdrop_hide_text", Display, msg::settings_display_misc_hide_text, msg::settings_display_misc_hide_text_detail,
+    backdrop_hide_text),
+switch!("backdrop_use_logo", Display, msg::settings_display_misc_use_logo, msg::settings_display_misc_use_logo_detail,
+    !backdrop_logo_off),
+switch!("screensaver_playback", Display, msg::settings_display_misc_prevent, msg::settings_display_misc_prevent_detail,
+    screensaver_playback_prevent),
+UiPrefRow { key: "hero_image_quality", category: SettingsCategory::Home, kind: UiPrefKind::Choice(QUALITY_OVERRIDES),
+    title: msg::settings_display_misc_hero_quality, detail: msg::settings_display_misc_hero_quality_detail,
+    get: |p| pick(&QualityOverride::LADDER, p.hero_image_quality),
+    set: |p, v| p.hero_image_quality = at(&QualityOverride::LADDER, v) },
+// ---- end display-misc slice
 ];
 
 // ---- subtitle-features slice
@@ -811,6 +856,81 @@ fn favorite_languages_readout(p: &UiPrefs) -> String {
     }
 }
 // ---- end subtitle-features slice
+
+// ---- display-misc slice
+/// `ImageQuality::LADDER`'s labels (Litefin's).
+const QUALITIES: &[fn() -> &'static str] = &[msg::settings_display_misc_quality_low, msg::settings_display_misc_quality_medium_low,
+    msg::settings_display_misc_quality_medium, msg::settings_display_misc_quality_medium_high, msg::settings_display_misc_quality_high,
+    msg::settings_display_misc_quality_very_high, msg::settings_display_misc_quality_ultra, msg::settings_display_misc_quality_original];
+/// `QualityOverride::LADDER`'s labels: Default, then the presets.
+const QUALITY_OVERRIDES: &[fn() -> &'static str] = &[msg::settings_display_misc_quality_default,
+    msg::settings_display_misc_quality_low, msg::settings_display_misc_quality_medium_low,
+    msg::settings_display_misc_quality_medium, msg::settings_display_misc_quality_medium_high, msg::settings_display_misc_quality_high,
+    msg::settings_display_misc_quality_very_high, msg::settings_display_misc_quality_ultra, msg::settings_display_misc_quality_original];
+/// `TimezoneOffset::LADDER`'s labels: Automatic, then Litefin's own, which it does not translate.
+const TIMEZONES: &[fn() -> &'static str] = &[msg::settings_display_misc_timezone_auto,
+    || "UTC-12:00 (Baker Island)", || "UTC-11:00 (Samoa, Niue)", || "UTC-10:00 (Hawaii, Tahiti)",
+    || "UTC-09:30 (Marquesas Islands)", || "UTC-09:00 (Alaska)", || "UTC-08:00 (Pacific Time - US/Canada)",
+    || "UTC-07:00 (Mountain Time - US/Canada)", || "UTC-06:00 (Central Time - US/Canada, Mexico)",
+    || "UTC-05:00 (Eastern Time - US/Canada, Bogota)", || "UTC-04:00 (Atlantic Time, Santiago, Caracas)",
+    || "UTC-03:30 (Newfoundland)", || "UTC-03:00 (Buenos Aires, Sao Paulo)", || "UTC-02:00 (South Georgia, Mid-Atlantic)",
+    || "UTC-01:00 (Azores, Cape Verde)", || "UTC+00:00 (London, Dublin, Lisbon, Casablanca, UTC)",
+    || "UTC+01:00 (Berlin, Paris, Rome, Madrid, Warsaw)", || "UTC+02:00 (Cairo, Athens, Jerusalem, Helsinki, Kyiv)",
+    || "UTC+03:00 (Riyadh, Moscow, Istanbul, Nairobi, Baghdad)", || "UTC+03:30 (Tehran)",
+    || "UTC+04:00 (Dubai, Baku, Tbilisi, Yerevan)", || "UTC+04:30 (Kabul)", || "UTC+05:00 (Karachi, Tashkent, Yekaterinburg)",
+    || "UTC+05:30 (India Standard Time - New Delhi, Mumbai)", || "UTC+05:45 (Kathmandu)", || "UTC+06:00 (Dhaka, Almaty, Astana)",
+    || "UTC+06:30 (Yangon, Cocos Islands)", || "UTC+07:00 (Bangkok, Jakarta, Hanoi)",
+    || "UTC+08:00 (Singapore, Beijing, Hong Kong, Perth)", || "UTC+08:45 (Eucla)", || "UTC+09:00 (Tokyo, Seoul)",
+    || "UTC+09:30 (Adelaide, Darwin)", || "UTC+10:00 (Sydney, Melbourne, Brisbane, Vladivostok)", || "UTC+10:30 (Lord Howe Island)",
+    || "UTC+11:00 (Solomon Islands, Noumea)", || "UTC+12:00 (Auckland, Fiji, Kamchatka)", || "UTC+12:45 (Chatham Islands)",
+    || "UTC+13:00 (Tonga, Samoa, Phoenix Islands)", || "UTC+14:00 (Line Islands, Kiritimati)"];
+
+/// Whether the viewer's settings list the row `key`, as Litefin's tab shows it: Timezone Offset
+/// only under the server time source, the backdrop rows only in the Backdrop style; `None` for any
+/// other row.
+fn display_misc_offers(key: &str) -> Option<bool> {
+    let prefs = || crate::catalog::session::peek().ui_prefs.clone();
+    match key {
+        "timezone_offset" => Some(prefs().time_source == TimeSource::Server),
+        "backdrop_dim" | "backdrop_hide_text" | "backdrop_use_logo" => Some(prefs().screensaver_style == ScreensaverStyle::Backdrop),
+        _ => None,
+    }
+}
+
+/// Litefin's Display tab lists the fallback font and the two image rows ahead of its theme rows,
+/// and Time Source, Timezone Offset and the screensaver after Time Format; its Home tab, Hero
+/// Background Quality after the hero's own switch. Each chain follows its anchor in order, a row
+/// the page does not list leaving no gap.
+const DISPLAY_MISC_PLACES: [(Option<&str>, &[&str]); 3] = [
+    (None, &["fallback_font", "image_quality", "details_image_quality"]),
+    (Some("time_format"), &["time_source", "timezone_offset", "screensaver_delay", "screensaver_style", "backdrop_dim",
+        "backdrop_hide_text", "backdrop_use_logo", "screensaver_playback"]),
+    (Some("hero_carousel"), &["hero_image_quality"]),
+];
+
+/// Is `key` one of the slice's rows? (The older slices' order tests leave them out.)
+#[cfg(test)]
+pub(crate) fn display_misc_key(key: &str) -> bool {
+    DISPLAY_MISC_PLACES.iter().any(|(_, chain)| chain.contains(&key))
+}
+
+fn seat_display_misc(mut rows: Vec<(usize, &'static UiPrefRow)>) -> Vec<(usize, &'static UiPrefRow)> {
+    for (anchor, chain) in DISPLAY_MISC_PLACES {
+        let mut at = match anchor {
+            None => 0,
+            Some(a) => match rows.iter().position(|(_, r)| r.key == a) { Some(i) => i + 1, None => continue },
+        };
+        for key in chain {
+            let Some(from) = rows.iter().position(|(_, r)| r.key == *key) else { continue };
+            let row = rows.remove(from);
+            let to = if from < at { at - 1 } else { at };
+            rows.insert(to, row);
+            at = to + 1;
+        }
+    }
+    rows
+}
+// ---- end display-misc slice
 
 // ---- connection-features slice
 /// Reverse Proxy Headers' read-out: how many headers the server signed in to has.
@@ -1023,6 +1143,7 @@ pub(crate) fn listed(r: &UiPrefRow) -> bool {
     #[cfg(test)]
     if SEERR_LISTED.with(std::cell::Cell::get) { return true; }
     if let Some(offered) = theme_mode_offers(r.key) { return offered; } // theme-modes slice
+    if let Some(offered) = display_misc_offers(r.key) { return offered; } // display-misc slice
     // connection-features slice: a server's headers, while there is a server to set them for
     if r.key == "proxy_headers" { return crate::jf::store::this_server().is_some(); }
     !SEERR_ROWS.contains(&r.key) || crate::seerr::live::connected()
@@ -1139,7 +1260,8 @@ pub(crate) fn rows_in(table: &'static [UiPrefRow], category: SettingsCategory) -
     let rows = seat_browse_look(rows, &OSD_FEATURES_PLACES); // osd-features slice
     let rows = seat_browse_look(seat_browse_look(rows, &THEME_MODES_PLACES), &SUBTITLE_FEATURES_PLACES); // subtitle-features slice
     let rows = seat_home_rows(rows);
-    seat_browse_look(rows, &CONTROLS_DEBUG_PLACES).into_iter() // controls-debug slice
+    let rows = seat_browse_look(rows, &CONTROLS_DEBUG_PLACES); // controls-debug slice
+    seat_display_misc(rows).into_iter() // display-misc slice
 }
 
 impl UiPrefRow {
@@ -1341,8 +1463,8 @@ pub(crate) mod tests {
     #[test]
     fn the_home_and_details_rows_follow_litefins_tabs() {
         let _language = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
-        let keys = |c| rows_in(UI_PREF_ROWS, c).map(|(_, r)| r.key).filter(|k| !browse_look_key(k) && !HOME_ROWS.contains(k))
-            .collect::<Vec<_>>();
+        let keys = |c| rows_in(UI_PREF_ROWS, c).map(|(_, r)| r.key)
+            .filter(|k| !browse_look_key(k) && !HOME_ROWS.contains(k) && !display_misc_key(k)).collect::<Vec<_>>();
         assert_eq!(keys(SettingsCategory::Home), ["home_initial_focus", "home_rows_limit", "prefer_episode_images", "next_up_days",
             "hide_library_labels", "hero_carousel", "hero_interval", "hero_count", "hero_ignore_watched", "hero_text_titles"]);
         assert_eq!(keys(SettingsCategory::Details), ["score_visibility", "overview_lines", "always_show_more", "hide_original_title",
@@ -1562,7 +1684,8 @@ pub(crate) mod tests {
     #[test]
     fn the_browse_look_rows_stand_in_litefins_order() {
         let _language = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
-        let keys = |c| rows_in(UI_PREF_ROWS, c).map(|(_, r)| r.key).filter(|k| !HOME_ROWS.contains(k)).collect::<Vec<_>>();
+        let keys = |c| rows_in(UI_PREF_ROWS, c).map(|(_, r)| r.key).filter(|k| !HOME_ROWS.contains(k) && !display_misc_key(k))
+            .collect::<Vec<_>>();
         assert_eq!(keys(SettingsCategory::Layout), ["grid_columns", "card_size", "card_label_scale", "swap_episode_titles", "card_labels",
             "card_label_align", "loop_text", "badge_style", "card_ratings", "card_rating_source", "card_rating_icon",
             "hide_episode_counts", "hide_progress_bar", "quality_badges", "episode_badges", "season_badges", "favorite_badges"]);
@@ -1661,6 +1784,8 @@ pub(crate) mod tests {
         let _session = crate::catalog::session::TempSession::new("theme-accent-display");
         let _language = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
         let keys = rows_in(UI_PREF_ROWS, SettingsCategory::Display).map(|(_, r)| r.key).collect::<Vec<_>>();
+        // display-misc slice: its rows stand at their own places (its own test), so leave them out
+        let keys: Vec<_> = keys.into_iter().filter(|k| !display_misc_key(k)).collect();
         assert_eq!(keys, ["favorite_languages", "theme_mode", "theme_color", "rounded_corners", "time_format", "wol_on_startup", "wol_on_timeout", "wol_on_discovery", "wol_extended_wait", "wol_mac"],
             "Favorite Languages leads (subtitle-features slice), then Theme Mode (theme-modes slice), Wake-on-LAN ends the page (connection-features slice)");
         let read = |p: &UiPrefs, key| {
@@ -1834,5 +1959,70 @@ pub(crate) mod tests {
         (row("scroll_navigation").unwrap().set)(&mut q, 0);
         (row("hud_position").unwrap().set)(&mut q, 2);
         assert_eq!((q.remote_blue, q.wheel_navigation_off, q.hud_position), (ColourAction::SendWol, true, HudPosition::BottomRight));
+    }
+
+    // ---- display-misc slice
+
+    /// The slice's rows stand at Litefin's places: the font and the two image rows ahead of Theme
+    /// Mode, Time Source and the screensaver rows after Time Format, Hero Background Quality after
+    /// the hero's switch; Timezone Offset is listed only under the server source and the backdrop
+    /// rows only in the Backdrop style. Every default reads out what every build did, and each
+    /// value writes its own field alone.
+    #[test]
+    fn the_display_misc_rows_sit_at_litefins_places_and_read_out_todays_behaviour() {
+        let _serial = nj_base::testlock::serial();
+        let _session = crate::catalog::session::TempSession::new("display-misc-rows");
+        let _language = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
+        let keys = |c| rows_in(UI_PREF_ROWS, c).map(|(_, r)| r.key).collect::<Vec<_>>();
+        let display = keys(SettingsCategory::Display);
+        assert_eq!(display[..4], ["fallback_font", "image_quality", "details_image_quality", "theme_mode"]);
+        let at = |k: &str| display.iter().position(|x| *x == k).unwrap_or_else(|| panic!("{k} listed"));
+        assert_eq!(display[at("time_format") + 1..at("time_format") + 8], ["time_source", "screensaver_delay", "screensaver_style",
+            "backdrop_dim", "backdrop_hide_text", "backdrop_use_logo", "screensaver_playback"], "no Timezone Offset on the TV's clock");
+        assert_eq!(display[at("screensaver_playback") + 1], "wol_on_startup", "Wake-on-LAN still ends the page");
+        let home = keys(SettingsCategory::Home);
+        let hero = home.iter().position(|k| *k == "hero_carousel").unwrap();
+        assert_eq!(home[hero + 1], "hero_image_quality");
+        crate::catalog::session::ui_prefs::save(|p| {
+            p.time_source = TimeSource::Server;
+            p.screensaver_style = ScreensaverStyle::Logo;
+        });
+        let display = keys(SettingsCategory::Display);
+        let at = |k: &str| display.iter().position(|x| *x == k);
+        assert_eq!(at("timezone_offset"), at("time_source").map(|i| i + 1), "the zone follows the server source");
+        assert!(["backdrop_dim", "backdrop_hide_text", "backdrop_use_logo"].iter().all(|k| at(k).is_none()), "no backdrop rows for the logo");
+        let p = UiPrefs::default();
+        let read = |key| { let t = row(key).unwrap().table_row(&p); t.value.map(|v| v.to_string()).or(t.toggle.map(|on| on.to_string())).unwrap() };
+        for (key, want) in [("fallback_font", "None"), ("image_quality", "Medium"), ("details_image_quality", "Default"),
+            ("hero_image_quality", "Default"), ("time_source", "Device OS"), ("timezone_offset", "Automatic (device timezone)"),
+            ("screensaver_delay", "Never"), ("screensaver_style", "Backdrop"), ("backdrop_dim", "30%"), ("backdrop_hide_text", "false"),
+            ("backdrop_use_logo", "true"), ("screensaver_playback", "false")] {
+            assert_eq!(read(key), want, "{key}");
+        }
+        assert_eq!(row("image_quality").unwrap().choice().unwrap().len(), ImageQuality::LADDER.len());
+        assert_eq!(row("details_image_quality").unwrap().choice().unwrap().len(), QualityOverride::LADDER.len());
+        assert_eq!(row("timezone_offset").unwrap().choice().unwrap().len(), TimezoneOffset::LADDER.len());
+        let at = |key: &str| UI_PREF_ROWS.iter().position(|r| r.key == key).unwrap();
+        let mine: Vec<_> = UI_PREF_ROWS[at("fallback_font")..=at("hero_image_quality")].iter().collect();
+        assert_eq!(mine.len(), 12);
+        for r in mine.iter().filter(|r| !matches!(r.kind, UiPrefKind::Page { .. })) {
+            for v in 0..r.choice().map_or(2, |o| o.len()) as u8 {
+                let mut p = UiPrefs::default();
+                (r.set)(&mut p, v);
+                assert_eq!((r.get)(&p), v, "{}={v} round-trips", r.key);
+                let touched = mine.iter().filter(|o| (o.get)(&p) != (o.get)(&UiPrefs::default())).count();
+                assert!(touched <= 1, "{}={v} writes only its own field", r.key);
+            }
+        }
+        let mut q = UiPrefs::default();
+        (row("timezone_offset").unwrap().set)(&mut q, 17);
+        (row("backdrop_use_logo").unwrap().set)(&mut q, 0);
+        (row("screensaver_delay").unwrap().set)(&mut q, 2);
+        assert_eq!((q.timezone_offset.0, q.backdrop_logo_off, q.screensaver_delay.0), (Some(120), true, 300));
+        let mut font = UiPrefs::default();
+        font.fallback_font = "NotoSansThai-Bold.ttf".into();
+        let t = row("fallback_font").unwrap().table_row(&font);
+        assert_eq!(t.value.as_deref(), Some("NotoSansThai-Bold.ttf"), "the server's file name, as the server's text");
+        assert_eq!(row("fallback_font").unwrap().activation(), RowKind::Nav(SettingsPage::FallbackFont));
     }
 }

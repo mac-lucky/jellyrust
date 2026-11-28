@@ -62,3 +62,7 @@ pub(crate) mod home_rows;
 pub(crate) mod connection;
 /// controls-debug slice: Settings > About > Device Specifications.
 pub(crate) mod device_info;
+/// display-misc slice: Settings > Display > Jellyfin fallback font file, the server's font list.
+pub(crate) mod fallback_font;
+/// display-misc slice: the idle screensaver (Settings > Display > Display time).
+pub(crate) mod screensaver;
