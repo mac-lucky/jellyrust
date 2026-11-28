@@ -2294,9 +2294,13 @@ mod tests {
         // `PmsMovie` gained `score:f32` (the Home hero's star) and `unplayed:i64` (the card's
         // unplayed-count badge), carried by both the hubs record and the hubs initial state.
         //
-        // **Removing the consent owner moves it to this value**: AppFrameV5 drops its subhash,
-        // AppInit its three answers, and ControlledHomeInitV7 its captured decision.
-        assert_eq!(crate::ui::rec::state_fp(APP_SHAPES), 0xb86a_0115_7ccb_5942);
+        // **Removing the consent owner moved it to 0xb86a_0115_7ccb_5942**: AppFrameV5 drops its
+        // subhash, AppInit its three answers, and ControlledHomeInitV7 its captured decision.
+        //
+        // **The card badges' facts move it to this value.** `PmsMovie` gained `critic:f32`,
+        // `favorite:bool` and `quality:str` (the rating, favourite and quality badges), carried by
+        // both the hubs record and the hubs initial state.
+        assert_eq!(crate::ui::rec::state_fp(APP_SHAPES), 0x77ec_3458_47c1_01e2);
     }
 
     /// The gate at the REAL hubs landing site, through the recording the driver loads: a result

@@ -567,6 +567,7 @@ pub(crate) fn draw(p: Painter, id: Icon, r: Rect, tint: [f32; 4]) {
             d.push(id as u64);
             d.extend(tint.map(|c| u64::from(c.to_bits())));
         });
+        crate::ui::draw_census::note_icon(id, r, tint);
     }
     // A text-recording painter submits no primitive; rasterising the mask for it would only
     // spend the transition's prewarm budget on something it then does not draw.

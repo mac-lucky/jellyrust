@@ -178,3 +178,32 @@ fn a_frame_publishes_the_card_settings_to_its_cards() {
     frame(&mut d, &mut rig, AppArg::Home, tick(2), vec![]);
     assert_eq!(tile_facts::look(), crate::ui::tile::CardLook::default(), "and back");
 }
+
+/// browse-look slice: a frame hands the session's Sidebar settings to the rail: the look it draws,
+/// the focus targets laid by Sidebar Items Alignment, and Disable Sidebar Animation's instant mode.
+#[test]
+fn a_frame_hands_the_sidebar_settings_to_the_rail() {
+    use crate::catalog::session::ui_prefs::{self, SidebarAlign, SidebarSelected};
+    use crate::ui::widgets::{rail_item_rect, rail_item_rect_in, RailAlign, RailInk, RailLook};
+    let _g = nj_base::testlock::serial();
+    let _session = crate::catalog::session::TempSession::new("rail-sidebar-look");
+    let mut d = Dispatcher::<AppHost>::new();
+    let mut rig = Bridge::for_test(|| 0);
+    for t in 0..30 { frame(&mut d, &mut rig, AppArg::Home, tick(t), vec![]); }
+    let items = |d: &Dispatcher<AppHost>| d.nav.tabs.strip.iter()
+        .filter(|m| m.group == crate::ui::containers::tabs::STRIP && m.elem != crate::app::chrome::ACCOUNT_KEY)
+        .map(|m| m.target).collect::<Vec<_>>();
+    let n = items(&d).len();
+    assert!(n > 0, "Home wears the rail");
+    assert_eq!(items(&d), (0..n).map(|i| rail_item_rect(i, n)).collect::<Vec<_>>(), "today's centred block");
+    assert_eq!((rig.chrome.rail(None, false, None).look, rig.rail.is_instant()), (RailLook::default(), false));
+    assert!(ui_prefs::save(|p| {
+        p.sidebar_align = SidebarAlign::Bottom;
+        p.sidebar_selected = SidebarSelected::Accent;
+        p.sidebar_animation_off = true;
+    }));
+    frame(&mut d, &mut rig, AppArg::Home, tick(30), vec![]);
+    assert_eq!(items(&d), (0..n).map(|i| rail_item_rect_in(i, n, RailAlign::Bottom)).collect::<Vec<_>>());
+    assert_eq!(rig.chrome.rail(None, false, None).look, RailLook { align: RailAlign::Bottom, selected: RailInk::Accent, ..RailLook::default() });
+    assert!(rig.rail.is_instant());
+}

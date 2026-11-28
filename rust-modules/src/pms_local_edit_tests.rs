@@ -193,3 +193,21 @@ fn scoped_optimistic_edit_cannot_restore_an_unpinned_sibling_library() {
     assert!(hub_item(&o.state, 0, 0).unwrap().watched);
     reset(&mut o.state, &o.adapter);
 }
+
+/// browse-look slice: a favourite flips the heart flag on every row naming the item, the deck's
+/// card and the shelves' alike, and moves nothing else about it.
+#[test]
+fn a_favourite_flips_every_row_that_names_it_and_nothing_else() {
+    let _g = nj_base::testlock::serial();
+    let mut b = SourceBuild {
+        cw: vec![CwItem { last_viewed_at: 9, m: started(0, "7") }],
+        shelves: vec![shelf(0, "Recently Added", "home.movies.recent", &["7", "8"])],
+    };
+    let before = b.cw[0].m.resume_ms;
+    assert!(apply_edit(&mut b, sid(0), "7", LocalEdit::Favorite(true)));
+    assert!(b.cw[0].m.favorite && b.shelves[0].items[0].favorite && !b.shelves[0].items[1].favorite);
+    assert_eq!((b.cw[0].m.resume_ms, b.cw.len()), (before, 1), "still on the deck, at its point");
+    assert!(apply_edit(&mut b, sid(0), "7", LocalEdit::Favorite(false)));
+    assert!(!b.cw[0].m.favorite && !b.shelves[0].items[0].favorite);
+    assert!(!apply_edit(&mut b, sid(1), "7", LocalEdit::Favorite(true)), "another server's 7 is another item");
+}

@@ -20,7 +20,7 @@ pub const fn card_image(box_w: f32, ratio: f32) -> (f32, f32) {
 /// Card box edge to its picture: the 3px transparent card border plus the 3px focus ring.
 pub const CARD_INSET: f32 = 3.0 + crate::ui::theme::FOCUS_RING_W;
 /// The classic poster's card box (4.2: 240 on a 264 pitch; Latest rows, seasons, similar, cast).
-const POSTER_BOX: f32 = 240.0;
+pub(crate) const POSTER_BOX: f32 = 240.0;
 /// The poster's visible image, 228 x 351 (4.2).
 pub const CARD_W: f32 = card_image(POSTER_BOX, 1.5).0;
 pub const CARD_H: f32 = card_image(POSTER_BOX, 1.5).1;

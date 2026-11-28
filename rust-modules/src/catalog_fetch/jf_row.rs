@@ -4,7 +4,8 @@
 //! `ProductionYear`, `OfficialRating`, `CommunityRating`, `RunTimeTicks`, `Overview`,
 //! `PremiereDate`, `UserData`, `SeriesId`/`SeriesName`, `IndexNumber`/`ParentIndexNumber`,
 //! `ChildCount`/`RecursiveItemCount`, the image tags and `MediaSources[0]`. The row it builds is the one `parse_item` builds from the
-//! same item, field for field (graded below), so nothing a screen draws or a cache keys on moves.
+//! same item, field for field (graded below), so nothing a screen draws or a cache keys on moves;
+//! the one exception is the quality badge's dynamic range and the item's own size ([`quality`]).
 use super::{clean, PmsMovie, KIND_COLLECTION};
 use crate::catalog::ServerId;
 use crate::jf::models::BaseItemDto;
@@ -89,6 +90,8 @@ pub(crate) fn row(it: &BaseItemDto, sid: ServerId, sec: i64) -> PmsMovie {
     m.year = it.production_year.unwrap_or(0) as c_int;
     m.rating = clean(it.official_rating.as_deref().unwrap_or(""));
     m.score = it.community_rating.unwrap_or(0.0) as f32;
+    m.critic = it.critic_rating.map(|c| c / 10.0).unwrap_or(0.0) as f32;
+    m.favorite = ud.is_favorite;
     m.dur_ns = ticks::to_ms(it.run_time_ticks.unwrap_or(0)) * 1_000_000;
     m.resume_ms = if kind == KIND_COLLECTION { 0 } else { ticks::to_ms(ud.playback_position_ticks) };
     // Poster: an episode wears its series' poster (its own image is a 16:9 still, kept in `still`
@@ -108,11 +111,25 @@ pub(crate) fn row(it: &BaseItemDto, sid: ServerId, sec: i64) -> PmsMovie {
         (m.vcodec, m.acodec) = convert::primary_codecs(source);
         m.part = convert::part_key(&it.id, source);
     }
+    m.quality = quality(it);
     if let Some(blur) = images::ultra_blur(it).and_then(|u| u.corners()) {
         m.blur = blur;
         m.has_blur = true;
     }
     m
+}
+
+/// The quality badge's words: the first video stream of `MediaSources[0]` (a played row's, with its
+/// dynamic range), else the item's own `Width`/`Height`, which a listing asks for in its `Fields`.
+/// The Plex model has neither the range nor the item's own size, so a row built through
+/// `parse_item` reads its media's resolution alone; the rest of the row is the same.
+fn quality(it: &BaseItemDto) -> String {
+    let video = it.media_sources.first().and_then(|s| s.media_streams.iter().find(|v| v.kind == "Video"));
+    match video {
+        Some(v) if v.width.unwrap_or(0) > 0 || v.height.unwrap_or(0) > 0 =>
+            super::quality_label(v.width.unwrap_or(0), v.height.unwrap_or(0), v.video_range_type.as_deref().unwrap_or("")),
+        _ => super::quality_label(it.width.unwrap_or(0), it.height.unwrap_or(0), ""),
+    }
 }
 
 /// A library (`/UserViews` entry) as a My Media tile: its name and its own Primary image, which
@@ -213,6 +230,28 @@ mod tests {
         }
         assert_eq!(row(&dto(fixtures[0]), ServerId::UNSET, 0).score, 7.1, "CommunityRating is the score");
         assert_eq!(row(&dto(fixtures[1]), ServerId::UNSET, 0).score, 0.0, "no rating, no score");
+    }
+
+    /// browse-look slice: the optional badges' facts. The critic score is on the Plex scale (out of
+    /// 10), the favourite is the viewer's, and the quality badge reads the played media's video
+    /// stream, dynamic range included, else the item's own size from the listing's `Width,Height`.
+    #[test]
+    fn a_row_carries_its_ratings_favourite_and_quality() {
+        let sid = ServerId::from_raw(2);
+        let film = dto(r#"{"Id":"46edf81507b5c8eda566778b2a316c29","Name":"F","Type":"Movie","CommunityRating":6.5,"CriticRating":91,
+            "Width":1920,"Height":800,"UserData":{"IsFavorite":true,"Played":false}}"#);
+        let m = row(&film, sid, 0);
+        assert_eq!((m.score, m.critic, m.favorite, m.quality.as_str()), (6.5, 9.1, true, "1080p"));
+        let played = dto(r#"{"Id":"36edf81507b5c8eda566778b2a316c29","Name":"P","Type":"Movie","Width":1280,"Height":720,
+            "MediaSources":[{"Id":"36edf81507b5c8eda566778b2a316c29","MediaStreams":[
+              {"Type":"Video","Index":0,"Codec":"hevc","Width":3840,"Height":1608,"VideoRangeType":"DOVIWithHDR10"}]}]}"#);
+        assert_eq!(row(&played, sid, 0).quality, "4K DV", "the stream wins over the item's size");
+        assert_eq!(row(&dto(r#"{"Id":"46edf81507b5c8eda566778b2a316c29","Name":"F","Type":"Movie"}"#), sid, 0).quality, "",
+            "no size, no badge");
+        for (w, h, range, want) in [(3840, 2160, "", "4K"), (1920, 1080, "HDR10", "1080p HDR"), (1280, 720, "HDR10Plus", "720p HDR10+"),
+            (720, 480, "HLG", "SD HDR"), (0, 0, "HDR10", "")] {
+            assert_eq!(super::super::quality_label(w, h, range), want);
+        }
     }
 
     /// A show or a season carries the episodes still to watch for its card's badge; a film none.

@@ -6,6 +6,8 @@
 //! accent ring and 1.02 pop on focus, and the title and subtitle left-aligned under EVERY card —
 //! so the home `Grid` and the detail Related row are literally the same component.
 //! [`RowStyle::HOME`] is the single source of the shelf's motion and geometry that both screens read.
+//! Left-aligned is the default: Card Label Alignment (`TileLabel::align`) can centre the lines or
+//! set them at the column's end.
 //!
 //! What stays per-caller is only the x/`base_y` positioning loop, because home threads `env.sp` and
 //! splits the loop across the `Grid`'s two-pass **cross-row** focused-last z-order (invariant #3 in
@@ -121,7 +123,29 @@ impl RowStyle {
             self.radius * s
         }
     }
+
+    // ---- browse-look slice
+    /// **Card Size Scale** (Litefin's `classicCardSizeScale`, `VirtualCardRow`'s classic branch):
+    /// this classic shelf style with its card box grown to step `step` of [`CARD_SIZE_STEPS`] and
+    /// its margin with it, rounded as Litefin rounds it; the 3px border and ring do not grow. Step 0
+    /// is the style itself, exactly.
+    pub(crate) const fn card_sized(self, landscape: bool, step: usize) -> RowStyle {
+        if step == 0 || step >= CARD_SIZE_STEPS.len() {
+            return self;
+        }
+        let pct = CARD_SIZE_STEPS[step] as f32;
+        let margin = CARD_SIZE_MARGINS[step];
+        // the box times the percent, then divided: exact for every step, where `* 1.2` is not
+        let (w, h) = if landscape { card_image(LANDSCAPE_BOX * pct / 100.0, 0.5625) } else { card_image(crate::ui::consts::POSTER_BOX * pct / 100.0, 1.5) };
+        RowStyle { w, h, gap: margin + 2.0 * CARD_INSET, margin_x: CONTENT_LEFT + 60.0 + margin * 0.5 + CARD_INSET, ..self }
+    }
 }
+
+/// Card Size Scale's steps in percent, and the card margin Litefin rounds at each
+/// (`Math.round(24 * scale)`).
+pub(crate) const CARD_SIZE_STEPS: [u16; 11] = [100, 105, 110, 115, 120, 125, 130, 135, 140, 145, 150];
+const CARD_SIZE_MARGINS: [f32; 11] = [24.0, 25.0, 26.0, 28.0, 29.0, 30.0, 31.0, 32.0, 34.0, 35.0, 36.0];
+// ---- end browse-look slice
 
 /// Per-row animation state: a focus-scale spring per cell + the horizontal scroll spring. `Copy` so
 /// a grid can build `vec![CardRow::new(); n]` and carry a surviving row over by value.
@@ -651,7 +675,7 @@ pub(crate) fn draw_cell(
     let rad = sty.tile_radius(rect, s);
     // Hide Progress Bar dresses a catalog card only; art without a row keeps its caller's bar.
     let bar = match &art { Art::Poster(Some(m)) | Art::Still(Some(m)) => m.look.progress_bar, _ => true };
-    let own = art_label(&art).map(|own| TileLabel { reveal: label.reveal, settle_lag: label.settle_lag, ..own });
+    let own = art_label(&art).map(|own| TileLabel { reveal: label.reveal, settle_lag: label.settle_lag, scale: label.scale, ..own });
     let label = own.as_ref().unwrap_or(label);
     // `card` takes the RESTING rect and the scale, not the popped rect: whatever it sets from the
     // tile's size (a fan's live name) must not re-layout on every frame of a pop. Litefin's ring has
@@ -691,6 +715,13 @@ pub(crate) struct TileLabel {
     pub two_lines: bool,
     /// A focused title that overflows marquees (Loop Overflowing Text); without it it elides.
     pub marquee: bool,
+    /// Card Label Alignment: where each line sits in the card's column (a marquee runs from its
+    /// start, as an overflowing line has no room to align in).
+    pub align: crate::ui::tile::LabelAlign,
+    /// Card Label Scale in percent, one of [`CARD_SIZE_STEPS`]: the block's type and line boxes
+    /// ([`label_type`]). Home's rows set it ([`TileLabel::scaled`]); every other screen's pitch is
+    /// built from the 100% block, so it stays there.
+    pub scale: u16,
 }
 
 /// **Hand-written, not derived, for one field**: `reveal` defaults to 1 (fully on screen), where a
@@ -704,6 +735,8 @@ impl Default for TileLabel {
             settle_lag: 0.0,
             two_lines: false,
             marquee: true,
+            align: crate::ui::tile::LabelAlign::Start,
+            scale: 100,
         }
     }
 }
@@ -718,6 +751,11 @@ impl TileLabel {
     /// will REST, and the block only translates with it on the way there.
     pub(crate) fn settling(mut self, lag: f32) -> Self {
         self.settle_lag = lag;
+        self
+    }
+    /// Set at Card Label Scale `pct` (a screen whose pitch follows [`TileLabel::height_at`]).
+    pub(crate) fn scaled(mut self, pct: u16) -> Self {
+        self.scale = pct;
         self
     }
     /// Title only — the plain poster shelf.
@@ -741,17 +779,22 @@ impl TileLabel {
     /// screen cannot drift. Each line is exactly one line: a title too wide for its card marquees in
     /// place under focus and elides at rest, a subtitle elides.
     pub(crate) fn height(caption: bool) -> f32 {
+        Self::height_at(caption, 100)
+    }
+    /// [`TileLabel::height`] at Card Label Scale `pct`: the drop stays, the line boxes grow.
+    pub(crate) fn height_at(caption: bool, pct: u16) -> f32 {
+        let t = label_type(pct);
         UNDER_DROP
-            + UNDER_LINE_H
+            + t.line_h
             + if caption {
-                UNDER_LINE_GAP + UNDER_CAPTION_H
+                UNDER_LINE_GAP + t.caption_h
             } else {
                 0.0
             }
     }
     /// [`TileLabel::height`] for a block that has whatever THIS one has.
     fn own_height(&self) -> f32 {
-        Self::height(self.caption.is_some() || self.two_lines)
+        Self::height_at(self.caption.is_some() || self.two_lines, self.scale)
     }
     /// This label as the viewer's card settings word it: Card Labels drops its subtitle, wraps its
     /// title onto two lines or hides it, and Loop Overflowing Text says whether a focused title
@@ -759,7 +802,7 @@ impl TileLabel {
     /// a screen dresses the words it lends a card with no row (a person, a tag, an extra) with the
     /// same settings, so every card on a page reads alike.
     pub(crate) fn dressed(self, look: CardLook) -> Self {
-        let label = TileLabel { marquee: look.loop_titles, ..self };
+        let label = TileLabel { marquee: look.loop_titles, align: look.label_align, ..self };
         match look.labels {
             CardLabels::TitleAndSubtitle => label,
             CardLabels::TitleOnly => TileLabel { caption: None, ..label },
@@ -927,6 +970,36 @@ pub(crate) const UNDER_LABEL_H: f32 = UNDER_DROP + UNDER_LINE_H + UNDER_LINE_GAP
 /// The title's and the subtitle's type: Litefin's 19.2px at 600 and 16px at 400, on their rungs.
 const TITLE_SZ: std::os::raw::c_int = theme::size::lf::S19;
 const CAPTION_SZ: std::os::raw::c_int = theme::size::lf::S16;
+
+// ---- browse-look slice: Card Label Scale
+/// The title's and the subtitle's rungs at each of [`CARD_SIZE_STEPS`]' percents: Litefin's 19.2
+/// and 16 px times the step (`--card-title-font-scale`), each on its nearest rung. Step 0 is
+/// [`TITLE_SZ`] and [`CAPTION_SZ`].
+const LABEL_SCALE_TYPE: [(std::os::raw::c_int, std::os::raw::c_int); 11] = {
+    use theme::size::lf::*;
+    [(S19, S16), (S20, S17), (S21, S18), (S22, S18), (S24, S19), (S24, S20), (S25, S21), (S26, S22), (S27, S22),
+        (S28, S24), (S29, S24)]
+};
+
+/// A label block's type and line boxes at one Card Label Scale step.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(crate) struct LabelType {
+    pub(crate) title: std::os::raw::c_int,
+    pub(crate) caption: std::os::raw::c_int,
+    pub(crate) line_h: f32,
+    pub(crate) caption_h: f32,
+}
+
+/// The block's type at `pct` percent (an unknown percent reads as 100): the rungs above, and the
+/// line boxes grown by the step as Litefin's 1.5 line height grows with its type; the drop and the
+/// gap between the lines stay.
+pub(crate) fn label_type(pct: u16) -> LabelType {
+    let step = CARD_SIZE_STEPS.iter().position(|s| *s == pct).unwrap_or(0);
+    let s = f32::from(CARD_SIZE_STEPS[step]) / 100.0;
+    let (title, caption) = LABEL_SCALE_TYPE[step];
+    LabelType { title, caption, line_h: UNDER_LINE_H * s, caption_h: UNDER_CAPTION_H * s }
+}
+// ---- end browse-look slice
 /// The label column's inset from the picture's left and right edges: `.card-info` spans the card
 /// box inside its 3px border with 4px of side padding (4.2 Labels: "padding 12 top, 4 sides"), and
 /// the picture is that border plus the ring in from the box, so the text sits `4 - ring` = 1px in.
@@ -1114,13 +1187,13 @@ pub(crate) fn label_band(p: Painter, rect: Rect, sty: &RowStyle) -> (f32, f32) {
 /// looping [`marquee_x`] inside it — see the section doc above. Reports to [`nj_machine::idle`]
 /// only on a frame the marquee is actually gliding, so a screen of short (or resting) titles costs
 /// the present gate nothing.
-fn title_marquee(p: Painter, x: f32, w: f32, text: &std::ffi::CStr, y: f32, measure: &dyn nj_machine::machine::Measure) {
-    let run_w = measure.width(text, TITLE_SZ, true);
+fn title_marquee(p: Painter, x: f32, w: f32, text: &std::ffi::CStr, y: f32, ty: LabelType, measure: &dyn nj_machine::machine::Measure) {
+    let run_w = measure.width(text, ty.title, true);
     if run_w <= w {
         // a fitting title RELEASES the clock, so an overflowing one focused again later starts
         // from its rest beat rather than resuming mid-glide
         MARQUEE_KEY.with(|k| k.borrow_mut().clear());
-        p.text(text.as_ptr(), x, y, TITLE_SZ, theme::TEXT_PRIMARY, 0, 1);
+        p.text(text.as_ptr(), x, y, ty.title, theme::TEXT_PRIMARY, 0, 1);
         return;
     }
     let t_ms = marquee_phase(marquee_clock(&text.to_string_lossy()), run_w, w);
@@ -1135,9 +1208,9 @@ fn title_marquee(p: Painter, x: f32, w: f32, text: &std::ffi::CStr, y: f32, meas
         nj_machine::idle::wake();
     }
     let off = marquee_x(t_ms, run_w, w);
-    p.clip(Rect::new(x, y - 6.0, w, UNDER_LINE_H + 12.0));
-    p.text(text.as_ptr(), x - off, y, TITLE_SZ, theme::TEXT_PRIMARY, 0, 1);
-    p.text(text.as_ptr(), x - off + run_w + MARQUEE_GAP, y, TITLE_SZ, theme::TEXT_PRIMARY, 0, 1);
+    p.clip(Rect::new(x, y - 6.0, w, ty.line_h + 12.0));
+    p.text(text.as_ptr(), x - off, y, ty.title, theme::TEXT_PRIMARY, 0, 1);
+    p.text(text.as_ptr(), x - off + run_w + MARQUEE_GAP, y, ty.title, theme::TEXT_PRIMARY, 0, 1);
     p.clip_clear();
 }
 
@@ -1145,7 +1218,8 @@ fn title_marquee(p: Painter, x: f32, w: f32, text: &std::ffi::CStr, y: f32, meas
 /// white) and the subtitle (S16, 0.8 white) left aligned in the card's column, one line each, each
 /// centred in its CSS line box — Poppins' cap band sits exactly where Chromium centres its content
 /// area, so `text_vcenter_y` reproduces Litefin's placement. At rest a long title elides; the
-/// `focused` one marquees.
+/// `focused` one marquees. Card Label Scale sets both on larger rungs in taller line boxes
+/// ([`label_type`]).
 fn draw_label_block(
     p: Painter,
     rect: Rect,
@@ -1157,44 +1231,55 @@ fn draw_label_block(
 ) {
     let (x, w) = place_label(p, rect, sty, label.settle_lag);
     let line = bottom + UNDER_DROP;
+    let ty = label_type(label.scale);
+    // Card Label Alignment: a line's anchor and the text call's alignment (0 left, 1 centre, 2 right)
+    let (ax, align) = match label.align {
+        crate::ui::tile::LabelAlign::Start => (x, 0),
+        crate::ui::tile::LabelAlign::Center => (x + w * 0.5, 1),
+        crate::ui::tile::LabelAlign::End => (x + w, 2),
+    };
     if let Some(t) = &label.title {
-        let y = nj_gfx::text::text_vcenter_y(TITLE_SZ, 1, line + UNDER_LINE_H * 0.5);
+        let y = nj_gfx::text::text_vcenter_y(ty.title, 1, line + ty.line_h * 0.5);
         if label.two_lines {
             // the second line takes the subtitle's place, a title line further down
-            let (first, second) = two_line_title(&t.to_string_lossy(), w, measure);
+            let (first, second) = two_line_title(&t.to_string_lossy(), w, ty.title, measure);
             let run = |text: &str| std::ffi::CString::new(text).unwrap_or_default();
-            p.text(run(&first).as_ptr(), x, y, TITLE_SZ, theme::TEXT_PRIMARY, 0, 1);
+            p.text(run(&first).as_ptr(), ax, y, ty.title, theme::TEXT_PRIMARY, align, 1);
             if let Some(second) = second {
-                let y2 = nj_gfx::text::text_vcenter_y(TITLE_SZ, 1, line + UNDER_LINE_H * 1.5);
-                p.text(run(&second).as_ptr(), x, y2, TITLE_SZ, theme::TEXT_PRIMARY, 0, 1);
+                let y2 = nj_gfx::text::text_vcenter_y(ty.title, 1, line + ty.line_h * 1.5);
+                p.text(run(&second).as_ptr(), ax, y2, ty.title, theme::TEXT_PRIMARY, align, 1);
             }
-        } else if focused && label.marquee {
-            title_marquee(p, x, w, t, y, measure);
+        } else if focused && label.marquee && (align == 0 || measure.width(t, ty.title, true) > w) {
+            title_marquee(p, x, w, t, y, ty, measure);
         } else {
-            let run = measure.fit_line(&t.to_string_lossy(), w, TITLE_SZ, true);
-            p.text(run.as_ptr(), x, y, TITLE_SZ, theme::TEXT_PRIMARY, 0, 1);
+            if focused && label.marquee {
+                // a fitting focused title releases the clock, as `title_marquee` does for one
+                MARQUEE_KEY.with(|k| k.borrow_mut().clear());
+            }
+            let run = measure.fit_line(&t.to_string_lossy(), w, ty.title, true);
+            p.text(run.as_ptr(), ax, y, ty.title, theme::TEXT_PRIMARY, align, 1);
         }
     }
     if let Some(c) = &label.caption {
-        let mid = line + UNDER_LINE_H + UNDER_LINE_GAP + UNDER_CAPTION_H * 0.5;
-        let y = nj_gfx::text::text_vcenter_y(CAPTION_SZ, 0, mid);
-        let run = measure.fit_line(&c.to_string_lossy(), w, CAPTION_SZ, false);
-        p.text(run.as_ptr(), x, y, CAPTION_SZ, theme::TEXT_SECONDARY, 0, 0);
+        let mid = line + ty.line_h + UNDER_LINE_GAP + ty.caption_h * 0.5;
+        let y = nj_gfx::text::text_vcenter_y(ty.caption, 0, mid);
+        let run = measure.fit_line(&c.to_string_lossy(), w, ty.caption, false);
+        p.text(run.as_ptr(), ax, y, ty.caption, theme::TEXT_SECONDARY, align, 0);
     }
 }
 
 /// A title broken for Card Labels' two lines inside `w`: the words that fit the first line, and
 /// the rest elided onto the second. A title that fits is one line; one whose first word does not
 /// fit elides on the first line alone.
-fn two_line_title(title: &str, w: f32, measure: &dyn nj_machine::machine::Measure) -> (String, Option<String>) {
-    let fits = |t: &str| measure.width_str(t, TITLE_SZ, true) <= w;
+fn two_line_title(title: &str, w: f32, sz: std::os::raw::c_int, measure: &dyn nj_machine::machine::Measure) -> (String, Option<String>) {
+    let fits = |t: &str| measure.width_str(t, sz, true) <= w;
     if fits(title) {
         return (title.to_owned(), None);
     }
     let breaks = title.char_indices().filter(|&(_, c)| c == ' ').map(|(i, _)| i);
     match breaks.take_while(|&i| fits(&title[..i])).last() {
-        Some(i) => (title[..i].to_owned(), Some(measure.fit_line(title[i + 1..].trim_start(), w, TITLE_SZ, true).to_string_lossy().into_owned())),
-        None => (measure.fit_line(title, w, TITLE_SZ, true).to_string_lossy().into_owned(), None),
+        Some(i) => (title[..i].to_owned(), Some(measure.fit_line(title[i + 1..].trim_start(), w, sz, true).to_string_lossy().into_owned())),
+        None => (measure.fit_line(title, w, sz, true).to_string_lossy().into_owned(), None),
     }
 }
 
@@ -1933,14 +2018,14 @@ mod card_look_tests {
     fn a_two_line_title_breaks_between_words() {
         let measure = &nj_base::fontcov::advances::ShippedMeasure;
         let w = measure.width_str("Everything Everywhere", TITLE_SZ, true) + 1.0;
-        assert_eq!(two_line_title("Up", w, measure), ("Up".into(), None));
-        let (first, second) = two_line_title("Everything Everywhere All at Once", w, measure);
+        assert_eq!(two_line_title("Up", w, TITLE_SZ, measure), ("Up".into(), None));
+        let (first, second) = two_line_title("Everything Everywhere All at Once", w, TITLE_SZ, measure);
         assert_eq!((first.as_str(), second.as_deref()), ("Everything Everywhere", Some("All at Once")));
-        let (first, second) = two_line_title("Everything Everywhere All at Once and Again and Again and Again", w, measure);
+        let (first, second) = two_line_title("Everything Everywhere All at Once and Again and Again and Again", w, TITLE_SZ, measure);
         assert_eq!(first, "Everything Everywhere");
         let second = second.unwrap();
         assert!(second.ends_with('\u{2026}') && measure.width_str(&second, TITLE_SZ, true) <= w, "{second}");
-        let (first, second) = two_line_title("Supercalifragilisticexpialidocious", 80.0, measure);
+        let (first, second) = two_line_title("Supercalifragilisticexpialidocious", 80.0, TITLE_SZ, measure);
         assert!(second.is_none() && first.ends_with('\u{2026}'), "one word too long elides on the first line");
     }
 
@@ -2002,5 +2087,208 @@ mod card_look_tests {
         let show = |look| TileFacts { kind: TileKind::Show, title: "Caminandes", unplayed: 4, look, ..Default::default() };
         assert_eq!(badges(show(CardLook::default())), ["4"]);
         assert!(badges(show(CardLook { episode_counts: false, ..Default::default() })).is_empty());
+    }
+}
+
+// ---- browse-look slice: the card settings it adds (label alignment, the optional badges, Badge
+// Style) and Card Size Scale, each reaching the draw
+#[cfg(test)]
+mod browse_look_tests {
+    use super::*;
+    use crate::ui::draw_census::{capture, capture_runs};
+    use crate::ui::tile::{CardLook, CardRating, LabelAlign, RatingIcon};
+
+    fn badges(m: &TileFacts<'_>) -> Vec<crate::ui::draw_census::TextRun> {
+        let rect = Rect::new(200.0, 200.0, CARD_W, CARD_H);
+        capture_runs(|| crate::ui::widgets::card_badges(Painter::recording(), rect, m))
+    }
+
+    fn texts(m: &TileFacts<'_>) -> Vec<String> {
+        badges(m).into_iter().map(|r| r.text).collect()
+    }
+
+    fn film(look: CardLook) -> TileFacts<'static> {
+        TileFacts { title: "Sintel", score: 7.14, critic: 7.3, favorite: true, quality: "4K DV", look, ..Default::default() }
+    }
+
+    /// At the defaults a card wears exactly the marks it wore before these settings.
+    #[test]
+    fn the_defaults_add_no_mark() {
+        let _serial = nj_base::testlock::serial();
+        let _lang = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
+        assert!(texts(&film(CardLook::default())).is_empty(), "a rated, 4K favourite film: no badge by default");
+        let season = TileFacts { kind: TileKind::Season, season_index: 2, title: "Season 2", ..Default::default() };
+        assert!(texts(&season).is_empty());
+        let rect = Rect::new(200.0, 200.0, CARD_W, CARD_H);
+        let draws = |m: TileFacts<'_>| capture(|| crate::ui::widgets::card_badges(Painter::recording(), rect, &m)).len();
+        assert_eq!(draws(film(CardLook::default())), 0);
+    }
+
+    /// Each badge setting puts its badge on the picture, in its corner's row.
+    #[test]
+    fn each_badge_setting_reaches_the_picture() {
+        let _serial = nj_base::testlock::serial();
+        let _lang = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
+        let d = CardLook::default();
+        let community = CardRating { critic: false, icon: RatingIcon::Star, watched_only: false };
+        assert_eq!(texts(&film(CardLook { rating: Some(community), ..d })), ["7.1"]);
+        assert_eq!(texts(&film(CardLook { rating: Some(CardRating { critic: true, icon: RatingIcon::Source, watched_only: false }), ..d })), ["73%"]);
+        assert_eq!(texts(&film(CardLook { quality: true, ..d })), ["4K DV"]);
+        let season = |look| TileFacts { kind: TileKind::Season, season_index: 2, title: "Season 2", look, ..Default::default() };
+        assert_eq!(texts(&season(CardLook { season_badges: true, ..d })), ["Season 2"]);
+        let rect = Rect::new(200.0, 200.0, CARD_W, CARD_H);
+        let draws = |m: TileFacts<'_>| capture(|| crate::ui::widgets::card_badges(Painter::recording(), rect, &m));
+        let heart = draws(film(CardLook { favorite_badges: true, ..d }));
+        assert_eq!(heart.len(), 1, "the heart's plate");
+        assert_eq!((heart[0].1.x, heart[0].1.y + heart[0].1.h), (rect.x + 12.0, rect.y + rect.h - 12.0), "bottom left, 12 in");
+        let not_favourite = TileFacts { favorite: false, ..film(CardLook { favorite_badges: true, ..d }) };
+        assert!(draws(not_favourite).is_empty(), "only a favourite wears the heart");
+        // the rating stands beside the episode code, the quality beside the unplayed count
+        let ep = TileFacts { kind: TileKind::Episode, season_index: 1, ep_index: 3, score: 8.0, quality: "1080p",
+            look: CardLook { rating: Some(community), quality: true, ..d }, ..Default::default() };
+        let runs = badges(&ep);
+        assert_eq!(runs.iter().map(|r| r.text.as_str()).collect::<Vec<_>>(), ["S01E03", "8.0", "1080p"]);
+        assert!(runs[1].at.x > runs[0].at.x + 40.0, "the rating follows the code");
+        let show = TileFacts { kind: TileKind::Show, unplayed: 4, quality: "4K", look: CardLook { quality: true, ..d }, ..Default::default() };
+        let runs = badges(&show);
+        assert_eq!(runs.iter().map(|r| r.text.as_str()).collect::<Vec<_>>(), ["4", "4K"]);
+        assert!(runs[1].at.x < runs[0].at.x, "the quality stands left of the count");
+        // nothing to show, nothing drawn: no score, a person's card, no resolution
+        assert!(texts(&TileFacts { score: 0.0, ..film(CardLook { rating: Some(community), ..d }) }).is_empty());
+        assert!(texts(&TileFacts { kind: TileKind::Person, ..film(CardLook { rating: Some(community), ..d }) }).is_empty());
+        assert!(texts(&TileFacts { quality: "", ..film(CardLook { quality: true, ..d }) }).is_empty());
+    }
+
+    /// Card Rating Icon reaches the glyph: Star draws the star before either score, Source the
+    /// tomato and its calyx before a critic score (and still the star before a community one), and
+    /// None no glyph, the score then centred in its plate alone.
+    #[test]
+    fn the_rating_icon_reaches_the_glyph() {
+        use crate::ui::draw_census::capture_icons;
+        use crate::ui::icons::Icon;
+        let _serial = nj_base::testlock::serial();
+        let rect = Rect::new(200.0, 200.0, CARD_W, CARD_H);
+        let rated = |critic, icon| film(CardLook { rating: Some(CardRating { critic, icon, watched_only: false }), ..Default::default() });
+        let glyphs = |m: TileFacts<'_>| capture_icons(|| crate::ui::widgets::card_badges(Painter::recording(), rect, &m))
+            .into_iter().map(|(icon, _, _)| icon).collect::<Vec<_>>();
+        assert_eq!(glyphs(rated(false, RatingIcon::Star)), [Icon::Star]);
+        assert_eq!(glyphs(rated(true, RatingIcon::Star)), [Icon::Star]);
+        assert_eq!(glyphs(rated(true, RatingIcon::Source)), [Icon::Tomato, Icon::TomatoCalyx]);
+        assert_eq!(glyphs(rated(false, RatingIcon::Source)), [Icon::Star], "a community score's own mark is the star");
+        assert!(glyphs(rated(true, RatingIcon::None)).is_empty());
+        // the glyph stands before the score, and without one the score is centred alone
+        let star = capture_icons(|| crate::ui::widgets::card_badges(Painter::recording(), rect, &rated(false, RatingIcon::Star)));
+        let with = badges(&rated(false, RatingIcon::Star));
+        assert!(star[0].1.x + star[0].1.w <= with[0].at.x, "the star precedes the score");
+        let bare = badges(&rated(false, RatingIcon::None));
+        assert!(bare[0].at.x < with[0].at.x, "the score moves into the glyph's room");
+    }
+
+    /// Score Visibility holds on cards: under Watched only a watched card shows its score.
+    #[test]
+    fn a_watched_only_rating_waits_for_the_watch() {
+        let _serial = nj_base::testlock::serial();
+        let _lang = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
+        let look = CardLook { rating: Some(CardRating { critic: false, icon: RatingIcon::Star, watched_only: true }), ..Default::default() };
+        assert!(texts(&film(look)).is_empty(), "an unwatched film hides its score");
+        assert_eq!(texts(&TileFacts { watched: true, ..film(look) }), ["7.1"]);
+    }
+
+    /// Badge Style Dark inks every badge white inside an edge; tinted (and Auto) the accent's ink.
+    #[test]
+    fn badge_style_dark_reskins_every_badge() {
+        let _serial = nj_base::testlock::serial();
+        let ep = |dark| TileFacts { kind: TileKind::Episode, season_index: 1, ep_index: 3,
+            look: CardLook { dark_badges: dark, ..Default::default() }, ..Default::default() };
+        assert_eq!(badges(&ep(false))[0].ink, theme::cards_lf::BADGE_INK);
+        assert_eq!(badges(&ep(true))[0].ink, theme::cards_lf::BADGE_DARK_INK);
+        let rect = Rect::new(200.0, 200.0, CARD_W, CARD_H);
+        let tags = |m: TileFacts<'_>| capture(|| crate::ui::widgets::card_badges(Painter::recording(), rect, &m))
+            .into_iter().map(|(tag, _)| tag).filter(|t| *t != 100).collect::<Vec<_>>();
+        assert_ne!(tags(ep(false)), tags(ep(true)), "the dark plate is a rimmed rect, the tinted one a plain one");
+    }
+
+    /// Card Label Alignment moves every line in the card's column; the default is the start.
+    #[test]
+    fn label_alignment_reaches_every_line() {
+        let _serial = nj_base::testlock::serial();
+        let measure = &nj_base::fontcov::advances::ShippedMeasure;
+        let card = Rect::new(CARD_LEFT, 300.0, CARD_W, CARD_H);
+        let at = |align| {
+            let label = TileLabel { align, ..TileLabel::titled("Up", "2009") };
+            capture_runs(|| draw_label_block(Painter::recording(), card, &RowStyle::HOME, &label, card.y + card.h, false, measure))
+        };
+        let (start, centre, end) = (at(LabelAlign::Start), at(LabelAlign::Center), at(LabelAlign::End));
+        assert_eq!(TileLabel::default().align, LabelAlign::Start);
+        assert_eq!(TileLabel::default().dressed(CardLook::default()).align, LabelAlign::Start, "the default look");
+        for i in 0..2 {
+            assert!(start[i].at.x < centre[i].at.x && centre[i].at.x < end[i].at.x, "line {i}: {start:?} {centre:?} {end:?}");
+            let (x, w) = place_label(Painter::recording(), card, &RowStyle::HOME, 0.0);
+            assert_eq!(start[i].at.x, x, "the start is the column's edge");
+            assert_eq!((centre[i].at.x, end[i].at.x), (x + w * 0.5, x + w), "anchored on the column's middle and its end");
+        }
+        let dressed = TileLabel::titled("Up", "2009").dressed(CardLook { label_align: LabelAlign::End, ..Default::default() });
+        assert_eq!(dressed.align, LabelAlign::End, "the card setting dresses the label");
+    }
+
+    /// Card Size Scale's first step is the style itself; the others grow the card box and its
+    /// margin as Litefin's classic row does.
+    #[test]
+    fn card_size_scale_grows_the_card_and_its_margin() {
+        let same = |a: RowStyle, b: RowStyle| (a.w, a.h, a.gap, a.margin_x) == (b.w, b.h, b.gap, b.margin_x);
+        assert!(same(RowStyle::HOME.card_sized(false, 0), RowStyle::HOME));
+        assert!(same(RowStyle::EPISODE.card_sized(true, 0), RowStyle::EPISODE));
+        let big = RowStyle::HOME.card_sized(false, 10);
+        assert_eq!((big.w, big.gap), (360.0 - 2.0 * CARD_INSET, 36.0 + 2.0 * CARD_INSET), "a 360 box on Litefin's 36 margin");
+        assert_eq!(big.margin_x, CONTENT_LEFT + 60.0 + 18.0 + CARD_INSET);
+        assert_eq!(RowStyle::EPISODE.card_sized(true, 4).w, 480.0 - 2.0 * CARD_INSET, "120%: a 480 landscape box");
+        assert!((RowStyle::HOME.card_sized(false, 4).h / RowStyle::HOME.h - 1.2).abs() < 0.01);
+    }
+
+    /// Card Label Scale: 100% is the block every build drew; a larger step sets the title and the
+    /// subtitle on larger rungs in taller line boxes, the block's declared height following, and a
+    /// catalog card's own words take the step from the row's label.
+    #[test]
+    fn card_label_scale_grows_the_label_block() {
+        let _serial = nj_base::testlock::serial();
+        let measure = &nj_base::fontcov::advances::ShippedMeasure;
+        assert_eq!(TileLabel::default().scale, 100);
+        assert_eq!(label_type(100), LabelType { title: TITLE_SZ, caption: CAPTION_SZ, line_h: UNDER_LINE_H, caption_h: UNDER_CAPTION_H });
+        assert_eq!(label_type(123), label_type(100), "an unknown percent reads as 100");
+        assert_eq!((TileLabel::height_at(true, 100), TileLabel::height_at(false, 100)), (TileLabel::height(true), TileLabel::height(false)));
+        assert_eq!(TileLabel::height(true), UNDER_LABEL_H);
+        let steps: Vec<_> = CARD_SIZE_STEPS.iter().map(|p| label_type(*p)).collect();
+        assert!(steps.windows(2).all(|w| w[1].title >= w[0].title && w[1].caption >= w[0].caption && w[1].line_h > w[0].line_h));
+        assert_eq!((steps[10].title, steps[10].caption), (theme::size::lf::S29, theme::size::lf::S24), "150%: 28.8 and 24 px");
+        assert!((TileLabel::height_at(true, 150) - (UNDER_DROP + 1.5 * UNDER_LINE_H + UNDER_LINE_GAP + 1.5 * UNDER_CAPTION_H)).abs() < 1e-3);
+        // the drawn block, through `draw_cell`, as Home lends a catalog card its row's label
+        let card = Rect::new(CARD_LEFT, 300.0, CARD_W, CARD_H);
+        let film = TileFacts { title: "Up", year: 2009, ..Default::default() };
+        let runs = |pct| capture_runs(|| draw_cell(Painter::recording(), Art::Poster(Some(film)), card, 1.0, &RowStyle::HOME, None,
+            &TileLabel::default().scaled(pct), false, measure));
+        let (normal, big) = (runs(100), runs(150));
+        assert_eq!(normal.iter().map(|r| r.size).collect::<Vec<_>>(), [TITLE_SZ, CAPTION_SZ], "today's type");
+        assert_eq!(big.iter().map(|r| r.size).collect::<Vec<_>>(), [theme::size::lf::S29, theme::size::lf::S24]);
+        assert!(big[1].at.y - big[0].at.y > normal[1].at.y - normal[0].at.y, "the subtitle drops with the taller title line");
+        assert_eq!((normal[0].text.as_str(), big[0].text.as_str()), ("Up", "Up"));
+    }
+
+    /// A grown card asks for art at least its own size, so no step stretches a texture onto the
+    /// panel; at 100% both shapes ask for the boxes they always asked for.
+    #[test]
+    fn a_grown_card_asks_for_its_own_size() {
+        use crate::ui::widgets::{card_art_request, Art};
+        let m = TileFacts { kind: TileKind::Episode, src: 1, thumb: "/t", still: "/s", ..Default::default() };
+        let ask = |art: Art<'_>, w: f32| card_art_request(&art, w).map(|(_, _, w, h)| (w, h)).unwrap();
+        assert_eq!(ask(Art::Still(Some(m)), RowStyle::EPISODE.w), (388, 222));
+        assert_eq!(ask(Art::Poster(Some(m)), RowStyle::HOME.w), crate::ui::widgets::POSTER_RES);
+        for step in 1..CARD_SIZE_STEPS.len() {
+            for (landscape, base) in [(true, RowStyle::EPISODE), (false, RowStyle::HOME)] {
+                let sty = base.card_sized(landscape, step);
+                let art = if landscape { Art::Still(Some(m)) } else { Art::Poster(Some(m)) };
+                let (w, h) = ask(art, sty.w);
+                assert!(w as f32 >= sty.w - 0.01 && h as f32 >= sty.h - 1.0, "step {step} landscape={landscape}: {w}x{h} for {}x{}", sty.w, sty.h);
+            }
+        }
     }
 }

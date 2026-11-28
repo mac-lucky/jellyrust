@@ -3962,12 +3962,25 @@ pub(crate) fn run(state: &mut MetadataState, adapter: &std::sync::Arc<MetadataAd
             true
         }
         MetadataCmd::SetWatchedLocal { sid, rk, on } => set_watched_local(state, sid, &rk, on),
-        MetadataCmd::SetFavoriteLocal { sid, rk, on } => state
-            .current
-            .as_mut()
-            .filter(|d| crate::catalog::same_item((d.sid, &d.rk), (sid, &rk)) && d.favorite != on)
-            .map(|d| d.favorite = on)
-            .is_some(),
+        MetadataCmd::SetFavoriteLocal { sid, rk, on } => {
+            // browse-look slice: a Related or collection card naming the item wears its heart too
+            let tiles = state.current.as_mut().is_some_and(|d| {
+                let members = d.collection.iter_mut().flat_map(|c| c.members.iter_mut());
+                let mut hit = false;
+                for m in d.related.iter_mut().chain(members).filter(|m| crate::catalog::same_item((m.sid, &m.rk), (sid, &rk))) {
+                    crate::catalog_fetch::RowEdit::Favorite(on).apply(m);
+                    hit = true;
+                }
+                hit
+            });
+            let heart = state
+                .current
+                .as_mut()
+                .filter(|d| crate::catalog::same_item((d.sid, &d.rk), (sid, &rk)) && d.favorite != on)
+                .map(|d| d.favorite = on)
+                .is_some();
+            heart || tiles
+        }
         MetadataCmd::SelectVersion { sid, rk, part } => state
             .current
             .as_mut()

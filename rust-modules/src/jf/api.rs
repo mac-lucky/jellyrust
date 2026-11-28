@@ -57,9 +57,10 @@ pub const SEARCH_GROUPS: [(&str, &str, &str); 4] = [
 ];
 
 /// `Fields=` for list endpoints: what a poster grid and a shelf draw, without the per-item
-/// `MediaSources` a detail page needs (those make a 50-row page ~40x larger).
+/// `MediaSources` a detail page needs (those make a 50-row page ~40x larger). `Width,Height` are
+/// the item's own size, which the card's quality badge reads (`jf_row::quality`).
 const LIST_FIELDS: &str =
-    "PrimaryImageAspectRatio,Overview,Genres,DateCreated,ChildCount,RecursiveItemCount,ProviderIds,Taglines";
+    "PrimaryImageAspectRatio,Overview,Genres,DateCreated,ChildCount,RecursiveItemCount,ProviderIds,Taglines,Width,Height";
 /// …and for rows that may be PLAYED straight from the list (episodes, Up Next, Continue
 /// Watching): those need their media sources so the route can pick a part without a detail read.
 const PLAYABLE_FIELDS: &str =

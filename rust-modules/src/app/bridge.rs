@@ -788,6 +788,9 @@ impl Bridge {
             return;
         };
         self.chrome.set_order(super::chrome::rail_order(&session.ui_prefs));
+        // browse-look slice: the Sidebar settings' look and Disable Sidebar Animation
+        self.chrome.set_look(super::chrome::rail_look(&session.ui_prefs));
+        self.rail.set_instant(session.ui_prefs.sidebar_animation_off);
         if let Some(io) = &self.home_io {
             refresh_chrome(&mut self.chrome, &self.measure, self.directory.view(),
                 Some((&io.profile, &io.preferences)));

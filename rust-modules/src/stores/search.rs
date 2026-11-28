@@ -20,6 +20,8 @@ pub(crate) enum SearchCmd {
     Reset,
     /// The optimistic half of a view-state write, on the result shelves.
     SetWatchedLocal { sid: crate::catalog::ServerId, rk: String, on: bool },
+    /// browse-look slice: the optimistic half of a favourite write, on the result shelves.
+    SetFavoriteLocal { sid: crate::catalog::ServerId, rk: String, on: bool },
 }
 
 /// One Search owner: logical state, the worker adapter all current fetches capture, and notice.

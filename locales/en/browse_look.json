@@ -1,0 +1,273 @@
+{
+  "settings.browse_look.card_size": {
+    "value": "Card size",
+    "description": "Settings row title (Layout page): how large the cards in Home's rows are, as a percentage."
+  },
+  "settings.browse_look.card_size.detail": {
+    "value": "How large the cards in Home's rows are.",
+    "description": "Settings row description under 'Card size' and its picker's explanation; at most two lines."
+  },
+  "settings.browse_look.card_label_scale": {
+    "value": "Card label scale",
+    "description": "Settings row title (Layout page): how large the text under the cards in Home's rows is, as a percentage."
+  },
+  "settings.browse_look.card_label_scale.detail": {
+    "value": "How large the text under Home's cards is.",
+    "description": "Settings row description under 'Card label scale' and its picker's explanation; at most two lines."
+  },
+  "settings.browse_look.card_label_align": {
+    "value": "Card label alignment",
+    "description": "Settings row title (Layout page): where the text under a card lines up."
+  },
+  "settings.browse_look.card_label_align.detail": {
+    "value": "Where the text under each card lines up.",
+    "description": "Settings row description under 'Card label alignment'; at most two lines."
+  },
+  "settings.browse_look.align_center": {
+    "value": "Center",
+    "description": "Settings picker option and value read-out: centred (card labels, sidebar items)."
+  },
+  "settings.browse_look.align_start": {
+    "value": "Start",
+    "description": "Settings picker option and value read-out: lined up at the start (left) edge."
+  },
+  "settings.browse_look.align_end": {
+    "value": "End",
+    "description": "Settings picker option and value read-out: lined up at the end (right) edge."
+  },
+  "settings.browse_look.align_top": {
+    "value": "Top",
+    "description": "Settings picker option and value read-out of 'Sidebar items alignment': at the top."
+  },
+  "settings.browse_look.align_bottom": {
+    "value": "Bottom",
+    "description": "Settings picker option and value read-out of 'Sidebar items alignment': at the bottom."
+  },
+  "settings.browse_look.badge_style": {
+    "value": "Badge style",
+    "description": "Settings row title (Layout page): how the marks on a card's picture are coloured."
+  },
+  "settings.browse_look.badge_style.detail": {
+    "value": "How the marks on a card's picture are colored.",
+    "description": "Settings row description under 'Badge style'; at most two lines."
+  },
+  "settings.browse_look.badge_style.auto": {
+    "value": "Auto",
+    "description": "Settings picker option of 'Badge style': follow the layout (the accent here)."
+  },
+  "settings.browse_look.badge_style.tinted": {
+    "value": "Accent",
+    "description": "Settings picker option of 'Badge style': badges filled with the accent colour."
+  },
+  "settings.browse_look.badge_style.dark": {
+    "value": "Dark",
+    "description": "Settings picker option of 'Badge style': translucent dark badges with white text."
+  },
+  "settings.browse_look.card_ratings": {
+    "value": "Rating badges on cards",
+    "description": "Settings row title (Layout page), a switch: cards show their score on the picture."
+  },
+  "settings.browse_look.card_ratings.detail": {
+    "value": "A card shows its score on its picture.",
+    "description": "Settings row description under 'Rating badges on cards'; at most two lines."
+  },
+  "settings.browse_look.rating_source": {
+    "value": "Card rating source",
+    "description": "Settings row title (Layout page): which score a card's rating badge shows."
+  },
+  "settings.browse_look.rating_source.detail": {
+    "value": "Which score the rating badge shows.",
+    "description": "Settings row description under 'Card rating source'; at most two lines."
+  },
+  "settings.browse_look.rating_source.community": {
+    "value": "Community",
+    "description": "Settings picker option of 'Card rating source': the audience score out of 10."
+  },
+  "settings.browse_look.rating_source.critic": {
+    "value": "Critics",
+    "description": "Settings picker option of 'Card rating source': the critics' score as a percentage."
+  },
+  "settings.browse_look.rating_icon": {
+    "value": "Card rating icon",
+    "description": "Settings row title (Layout page): the small mark before a card's score."
+  },
+  "settings.browse_look.rating_icon.detail": {
+    "value": "The mark before a card's score.",
+    "description": "Settings row description under 'Card rating icon'; at most two lines."
+  },
+  "settings.browse_look.rating_icon.star": {
+    "value": "Star",
+    "description": "Settings picker option of 'Card rating icon': a star."
+  },
+  "settings.browse_look.rating_icon.source": {
+    "value": "Source",
+    "description": "Settings picker option of 'Card rating icon': the score's own logo (a tomato for critics)."
+  },
+  "settings.browse_look.rating_icon.none": {
+    "value": "None",
+    "description": "Settings picker option of 'Card rating icon': no mark."
+  },
+  "settings.browse_look.quality_badges": {
+    "value": "Quality badges",
+    "description": "Settings row title (Layout page), a switch: cards show their resolution and HDR on the picture."
+  },
+  "settings.browse_look.quality_badges.detail": {
+    "value": "A card shows its resolution and HDR.",
+    "description": "Settings row description under 'Quality badges'; at most two lines."
+  },
+  "settings.browse_look.season_badges": {
+    "value": "Season badges",
+    "description": "Settings row title (Layout page), a switch: a season's card shows its number on the picture."
+  },
+  "settings.browse_look.season_badges.detail": {
+    "value": "A season's card shows its number.",
+    "description": "Settings row description under 'Season badges'; at most two lines."
+  },
+  "settings.browse_look.favorite_badges": {
+    "value": "Favorite badges",
+    "description": "Settings row title (Layout page), a switch: a favourite's card shows a heart on the picture."
+  },
+  "settings.browse_look.favorite_badges.detail": {
+    "value": "A favorite's card shows a heart.",
+    "description": "Settings row description under 'Favorite badges'; at most two lines."
+  },
+  "settings.browse_look.hero_vignette": {
+    "value": "Text vignette contrast",
+    "description": "Settings row title (Home page): how dark the shade behind the hero's title and text is."
+  },
+  "settings.browse_look.hero_vignette.detail": {
+    "value": "A dark shade behind the hero's title and text.",
+    "description": "Settings row description under 'Text vignette contrast'; at most two lines."
+  },
+  "settings.browse_look.transparent": {
+    "value": "Transparent",
+    "description": "Settings picker option and value read-out: no shade or ground at all."
+  },
+  "settings.browse_look.hero_zoom": {
+    "value": "Zoom effect",
+    "description": "Settings row title (Home page), a switch: the hero's backdrop slowly zooms in."
+  },
+  "settings.browse_look.hero_zoom.detail": {
+    "value": "The hero's backdrop slowly zooms in.",
+    "description": "Settings row description under 'Zoom effect'; at most two lines."
+  },
+  "settings.browse_look.hero_fill": {
+    "value": "BlurHash color fill",
+    "description": "Settings row title (Home page), a switch: the backdrop's blurred colours fill the hero around it. BlurHash is a name, keep it."
+  },
+  "settings.browse_look.hero_fill.detail": {
+    "value": "The backdrop's colors fill the hero around it.",
+    "description": "Settings row description under 'BlurHash color fill'; at most two lines."
+  },
+  "settings.browse_look.hero_indicator": {
+    "value": "Indicator style",
+    "description": "Settings row title (Home page): how the hero shows which slide is on screen."
+  },
+  "settings.browse_look.hero_indicator.detail": {
+    "value": "How the hero shows which slide is on screen.",
+    "description": "Settings row description under 'Indicator style'; at most two lines."
+  },
+  "settings.browse_look.hero_indicator.dots": {
+    "value": "Dots",
+    "description": "Settings picker option of 'Indicator style': small dots."
+  },
+  "settings.browse_look.hero_indicator.lines": {
+    "value": "Lines",
+    "description": "Settings picker option of 'Indicator style': thin lines."
+  },
+  "settings.browse_look.hero_indicator.progress": {
+    "value": "Progress pill",
+    "description": "Settings picker option of 'Indicator style': a pill that fills until the next slide."
+  },
+  "settings.browse_look.hero_animation": {
+    "value": "Indicator animation",
+    "description": "Settings row title (Home page), a switch: the progress pill fills over the slide's time."
+  },
+  "settings.browse_look.hero_animation.detail": {
+    "value": "The progress pill fills until the next slide.",
+    "description": "Settings row description under 'Indicator animation'; at most two lines."
+  },
+  "settings.browse_look.sidebar_align": {
+    "value": "Sidebar items alignment",
+    "description": "Settings row title (Sidebar page): where the sidebar's items stand."
+  },
+  "settings.browse_look.sidebar_align.detail": {
+    "value": "Where the sidebar's items stand.",
+    "description": "Settings row description under 'Sidebar items alignment'; at most two lines."
+  },
+  "settings.browse_look.sidebar_selected": {
+    "value": "Sidebar selected color",
+    "description": "Settings row title (Sidebar page): the colour of the current page's icon."
+  },
+  "settings.browse_look.sidebar_selected.detail": {
+    "value": "The color of the current page's icon.",
+    "description": "Settings row description under 'Sidebar selected color'; at most two lines."
+  },
+  "settings.browse_look.sidebar_unselected": {
+    "value": "Sidebar unselected color",
+    "description": "Settings row title (Sidebar page): the colour of the other icons."
+  },
+  "settings.browse_look.sidebar_unselected.detail": {
+    "value": "The color of the other icons.",
+    "description": "Settings row description under 'Sidebar unselected color'; at most two lines."
+  },
+  "settings.browse_look.color_white": {
+    "value": "White",
+    "description": "Settings picker option and value read-out: the colour white."
+  },
+  "settings.browse_look.color_accent": {
+    "value": "Accent",
+    "description": "Settings picker option and value read-out: the app's accent colour."
+  },
+  "settings.browse_look.color_grey": {
+    "value": "Grey",
+    "description": "Settings picker option and value read-out: the colour grey."
+  },
+  "settings.browse_look.color_black": {
+    "value": "Black",
+    "description": "Settings picker option and value read-out: the colour black."
+  },
+  "settings.browse_look.sidebar_collapsed": {
+    "value": "Collapsed sidebar color",
+    "description": "Settings row title (Sidebar page): the ground behind the sidebar."
+  },
+  "settings.browse_look.sidebar_collapsed.detail": {
+    "value": "The ground behind the sidebar.",
+    "description": "Settings row description under 'Collapsed sidebar color'; at most two lines."
+  },
+  "settings.browse_look.plate_theme": {
+    "value": "Theme",
+    "description": "Settings picker option of 'Collapsed sidebar color': the theme's own sidebar colour."
+  },
+  "settings.browse_look.plate_semi": {
+    "value": "Semi-transparent",
+    "description": "Settings picker option of 'Collapsed sidebar color': a see-through dark ground."
+  },
+  "settings.browse_look.plate_tinted": {
+    "value": "Tinted",
+    "description": "Settings picker option of 'Collapsed sidebar color': a see-through ground tinted with the accent."
+  },
+  "settings.browse_look.sidebar_shadows": {
+    "value": "Sidebar icon shadows",
+    "description": "Settings row title (Sidebar page), a switch: the sidebar's icons cast a soft shadow."
+  },
+  "settings.browse_look.sidebar_shadows.detail": {
+    "value": "The sidebar's icons cast a soft shadow.",
+    "description": "Settings row description under 'Sidebar icon shadows'; at most two lines."
+  },
+  "settings.browse_look.sidebar_animation": {
+    "value": "Disable sidebar animation",
+    "description": "Settings row title (Sidebar page), a switch: the sidebar changes focus without motion."
+  },
+  "settings.browse_look.sidebar_animation.detail": {
+    "value": "The sidebar changes focus without motion.",
+    "description": "Settings row description under 'Disable sidebar animation'; at most two lines."
+  },
+  "browse_look.season_badge": {
+    "value": "Season {season}",
+    "args": {
+      "season": "i64"
+    },
+    "description": "A badge on a season's card picture, with the season's number (the setting Season badges)."
+  }
+}

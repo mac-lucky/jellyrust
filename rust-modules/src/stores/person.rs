@@ -23,7 +23,8 @@ pub(crate) enum PersonCmd {
     Reset,
     /// The optimistic half of a view-state write, on the person's shelves.
     SetWatchedLocal { sid: ServerId, rk: String, on: bool },
-    /// The optimistic half of a favourite write on the person `(sid, key)` themselves.
+    /// The optimistic half of a favourite write on the person `(sid, key)` themselves, or on the
+    /// filmography's cards for the item `(sid, key)`.
     SetFavoriteLocal { sid: ServerId, key: String, on: bool },
 }
 

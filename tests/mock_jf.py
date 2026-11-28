@@ -179,6 +179,10 @@ def json_bytes(obj) -> bytes:
 
 DEMO = None  # the DemoJf `--demo` serves; None serves the synthetic library above
 PROVIDER_IDS = False  # `--provider-ids`: demo films and series carry the ids tests/mock_mdblist.py answers for
+# `--card-badges`: every title carries the two scores and the pinned favourites `UserData.IsFavorite`,
+# for the card rating and favourite badges (the demo catalog states no scores, so a title without
+# mock_pms's own gets a fixed one from its ratingKey)
+CARD_BADGES = False
 # A demo film's or series' TMDB id is this plus its ratingKey (synthetic, not TMDB's own):
 # tests/mock_seerr.py --demo serves the same ids, so a detail page's Seerr rows find their title.
 DEMO_TMDB = 900_000
@@ -375,6 +379,10 @@ class DemoJf:
                        ("IndexNumber", it.get("index")), ("ParentIndexNumber", it.get("parentIndex"))):
             if v:
                 d[key] = v
+        if CARD_BADGES and kind in ("movie", "show", "season", "episode"):
+            # Jellyfin's two scores: the audience's out of 10 and the critics' percent
+            d["CommunityRating"] = round(it.get("audienceRating") or 5.0 + rk * 37 % 50 / 10, 1)
+            d["CriticRating"] = round((it.get("rating") or 4.0 + rk * 53 % 60 / 10) * 10)
         if it.get("originallyAvailableAt"):
             d["PremiereDate"] = it["originallyAvailableAt"] + "T00:00:00.0000000Z"
         # A season has no artwork of its own here and an episode only its still: both borrow the
@@ -415,12 +423,14 @@ class DemoJf:
         return d
 
     def user_data(self, it):
+        # `--card-badges`: the pinned favourites wear IsFavorite, as Jellyfin's UserData does
+        favourite = {"IsFavorite": True} if CARD_BADGES and int(it["ratingKey"]) in self.FAVOURITE_RKS else {}
         if it["type"] in ("show", "season"):
             leaves, seen = it.get("leafCount", 0), it.get("viewedLeafCount", 0)
             return {"UnplayedItemCount": leaves - seen, "Played": 0 < leaves <= seen,
-                    "PlayCount": 0, "PlaybackPositionTicks": 0}
+                    "PlayCount": 0, "PlaybackPositionTicks": 0, **favourite}
         u = {"PlaybackPositionTicks": it.get("viewOffset", 0) * TICKS_PER_MS,
-             "PlayCount": it.get("viewCount", 0), "Played": it.get("viewCount", 0) > 0}
+             "PlayCount": it.get("viewCount", 0), "Played": it.get("viewCount", 0) > 0, **favourite}
         if it.get("lastViewedAt"):
             u["LastPlayedDate"] = iso(it["lastViewedAt"])
         if it.get("viewOffset") and it.get("duration"):
@@ -873,6 +883,8 @@ def main():
                    help="with --demo: give films an IMDb id and series a TMDB id that tests/mock_mdblist.py answers for")
     p.add_argument("--config", default="{}",
                    help='a JSON object merged into the user\'s configuration, e.g. \'{"DisplayMissingEpisodes": true}\'')
+    p.add_argument("--card-badges", action="store_true",
+                   help="give every title its scores and the pinned favourites IsFavorite (the card badges)")
     p.add_argument("--no-admin", action="store_true",
                    help="serve a user who does not administer the server (refused the library refreshes)")
     args = p.parse_args()
@@ -881,6 +893,8 @@ def main():
     CONFIG.update(json.loads(args.config))
     global PROVIDER_IDS
     PROVIDER_IDS = args.provider_ids
+    global CARD_BADGES
+    CARD_BADGES = args.card_badges
     serve(args.host, args.port, args.demo)
 
 

@@ -723,6 +723,10 @@ fn resettle(p: &mut Person) {
 ///
 /// Returns whether anything matched. **MAIN THREAD.**
 fn set_watched_local(state: &mut PersonState, sid: ServerId, rk: &str, on: bool) -> bool {
+    edit_local(state, sid, rk, crate::catalog_fetch::RowEdit::Watched(on))
+}
+
+fn edit_local(state: &mut PersonState, sid: ServerId, rk: &str, edit: crate::catalog_fetch::RowEdit) -> bool {
     let Some(p) = state.current.as_mut() else {
         return false;
     };
@@ -734,7 +738,7 @@ fn set_watched_local(state: &mut PersonState, sid: ServerId, rk: &str, on: bool)
         .flat_map(|sh| sh.items.iter_mut())
     {
         if crate::catalog::same_item((m.sid, &m.rk), (sid, rk)) {
-            crate::catalog_fetch::set_watched(m, on);
+            edit.apply(m);
             hit = true;
         }
     }
@@ -964,7 +968,11 @@ impl PersonState {
             PersonCmd::SetWatchedLocal { sid, rk, on } => {
                 set_watched_local(self, sid, &rk, on)
             }
-            PersonCmd::SetFavoriteLocal { sid, key, on } => set_favorite_local(self, sid, &key, on),
+            // the person's own heart, and (browse-look slice) a filmography card's
+            PersonCmd::SetFavoriteLocal { sid, key, on } => {
+                let heart = set_favorite_local(self, sid, &key, on);
+                edit_local(self, sid, &key, crate::catalog_fetch::RowEdit::Favorite(on)) || heart
+            }
         }
     }
 }

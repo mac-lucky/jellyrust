@@ -20,15 +20,16 @@ impl Favorite {
 
     /// `(path, IncludeItemTypes, SortBy, SortOrder, Fields)` as `FavoritesPage.js` asks, plus the
     /// episode counts a show's or season's watched check and unwatched badge are read from
-    /// (`catalog_fetch::jf_row`), which the server sends only when asked.
+    /// (`catalog_fetch::jf_row`), and a film's or episode's own `Width,Height` its quality badge
+    /// reads (`jf_row::quality`), which the server sends only when asked.
     fn query(self) -> (&'static str, &'static str, &'static str, &'static str, &'static str) {
         match self {
-            Self::Movies => ("/Items", "Movie", "SortName", "Ascending", "DateCreated,ProductionYear,MediaSourceCount"),
+            Self::Movies => ("/Items", "Movie", "SortName", "Ascending", "DateCreated,ProductionYear,MediaSourceCount,Width,Height"),
             Self::Series => ("/Items", "Series", "SortName", "Ascending",
                 "ProductionYear,UnplayedItemCount,UserData,MediaSourceCount,RecursiveItemCount,ChildCount"),
             Self::Seasons => ("/Items", "Season", "SortName", "Ascending",
                 "ParentTitle,ProductionYear,UnplayedItemCount,UserData,RecursiveItemCount,ChildCount"),
-            Self::Episodes => ("/Items", "Episode", "DateCreated", "Descending", "ParentTitle,Overview,RunTimeTicks,IndexNumber,ParentIndexNumber"),
+            Self::Episodes => ("/Items", "Episode", "DateCreated", "Descending", "ParentTitle,Overview,RunTimeTicks,IndexNumber,ParentIndexNumber,Width,Height"),
             Self::People => ("/Persons", "", "SortName", "Ascending", ""),
         }
     }
@@ -146,6 +147,10 @@ mod tests {
             assert!(p.contains("RecursiveItemCount") && p.contains("ChildCount"), "leaf counts asked: {p}");
         }
         assert!(paths[3].contains("SortBy=DateCreated&SortOrder=Descending"), "episodes newest first: {}", paths[3]);
+        // a film's and an episode's quality badge reads its own size, also sent only when asked
+        for p in [&paths[0], &paths[3]] {
+            assert!(p.contains("Width%2CHeight"), "the size asked: {p}");
+        }
         assert!(paths[4].starts_with("/Persons?"), "people come from /Persons: {}", paths[4]);
         super::super::seat::forget(client.origin());
     }

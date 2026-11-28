@@ -613,8 +613,12 @@ impl SecItems {
             }
         }
     }
-    /// A read scan first: an optimistic edit must not clone unrelated retained pages.
+    #[cfg(test)]
     fn set_watched(&mut self, sid: ServerId, rk: &str, on: bool) -> bool {
+        self.edit_rows(sid, rk, crate::catalog_fetch::RowEdit::Watched(on))
+    }
+    /// A read scan first: an optimistic edit must not clone unrelated retained pages.
+    fn edit_rows(&mut self, sid: ServerId, rk: &str, edit: crate::catalog_fetch::RowEdit) -> bool {
         let matches = |m: &PmsMovie| crate::catalog::same_item((m.sid, &m.rk), (sid, rk));
         let mut hit = false;
         for p in 0..self.pages.len() {
@@ -630,7 +634,7 @@ impl SecItems {
                 .flatten()
                 .filter(|m| matches(m))
             {
-                crate::catalog_fetch::set_watched(m, on);
+                edit.apply(m);
                 hit = true;
             }
         }
@@ -1159,9 +1163,12 @@ impl BrowseState {
         }
     }
     fn set_watched_local(&mut self, sid: ServerId, rk: &str, on: bool) -> bool {
+        self.edit_local(sid, rk, crate::catalog_fetch::RowEdit::Watched(on))
+    }
+    fn edit_local(&mut self, sid: ServerId, rk: &str, edit: crate::catalog_fetch::RowEdit) -> bool {
         let mut hit = false;
         for state in &mut self.states {
-            hit |= state.items.set_watched(sid, rk, on);
+            hit |= state.items.edit_rows(sid, rk, edit);
         }
         hit
     }
@@ -2191,6 +2198,12 @@ impl BrowseState {
                 listing || hubs
             }
             BrowseCmd::LeftTheDeck { sid, rk } => self.hubs_left_the_deck(sid, &rk),
+            BrowseCmd::SetFavoriteLocal { sid, rk, on } => {
+                let edit = crate::catalog_fetch::RowEdit::Favorite(on);
+                let listing = self.edit_local(sid, &rk, edit);
+                let hubs = self.hubs_edit_local(sid, &rk, edit);
+                listing || hubs
+            }
         }
     }
     fn maybe_discover_owned(

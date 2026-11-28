@@ -130,6 +130,15 @@ const ROW_TITLE_LH: f32 = 48.0;
 /// then 28 to the next row. A picture's x is its style's `margin_x` ([`card_x`]).
 const ROW_CARDS_DY: f32 = ROW_TITLE_LH + 14.0 + 24.0 + CARD_INSET;
 const ROW_FOOT: f32 = (CARD_INSET - theme::FOCUS_RING_W) + 38.0 + 28.0;
+
+/// [`ROW_FOOT`] at Card Label Scale `pct`: the 38 under the labels grows with them, as Litefin's
+/// row padding does (`calc(38px * var(--card-title-font-scale))`). 100% is [`ROW_FOOT`] itself.
+fn row_foot(pct: u16) -> f32 {
+    if pct == 100 {
+        return ROW_FOOT;
+    }
+    (CARD_INSET - theme::FOCUS_RING_W) + 38.0 * f32::from(pct) / 100.0 + 28.0
+}
 /// The rows' bottom padding: how far above the screen's foot the last row may rest.
 const ROWS_PAD_BOTTOM: f32 = 60.0;
 
@@ -287,7 +296,7 @@ impl Backdrop {
 
     /// The ground: the outgoing layer under the incoming one while `crossfade` (the incoming
     /// share) runs, each at its own Ken Burns scale, masked into the page.
-    fn draw(&self, p: Painter, crossfade: Option<f32>, zoom: (f32, f32)) {
+    fn draw(&self, p: Painter, crossfade: Option<f32>, zoom: (f32, f32), dress: crate::ui::widgets::HeroDress) {
         let layer = |tex: (u32, f32, f32), zoom: f32, a: f32| HeroArt { tex: tex.0, size: (tex.1, tex.2), zoom, a };
         let t = crossfade.unwrap_or(1.0);
         let layers = [
@@ -295,7 +304,7 @@ impl Backdrop {
             layer(self.tex, zoom.0, reveal(self.tex.0, &self.art) * t),
         ];
         let layers = if crossfade.is_some() { &layers[..] } else { &layers[1..] };
-        crate::ui::widgets::hero_backdrop(p, layers);
+        crate::ui::widgets::hero_backdrop_dressed(p, layers, dress);
     }
 }
 
@@ -510,7 +519,7 @@ impl HomeScreen {
     fn label_h(&self, row: usize) -> f32 {
         match self.my_media(row) {
             true if self.prefs.hide_library_labels => 0.0,
-            my_media => card_row::TileLabel::height(!my_media),
+            my_media => card_row::TileLabel::height_at(!my_media, self.prefs.card_label_scale.0),
         }
     }
 
@@ -518,7 +527,7 @@ impl HomeScreen {
     /// one's reveal): none on My Media with Hide Library Labels.
     fn row_label(&self, row: usize) -> card_row::TileLabel {
         let hidden = self.prefs.hide_library_labels && self.my_media(row);
-        card_row::TileLabel::default().revealed(if hidden { 0.0 } else { 1.0 })
+        card_row::TileLabel::default().revealed(if hidden { 0.0 } else { 1.0 }).scaled(self.prefs.card_label_scale.0)
     }
 
     pub(crate) fn restore(&mut self, memory: &HomeMemory) {
@@ -736,7 +745,7 @@ impl HomeScreen {
         }
         for (row, shelf) in rows.iter().zip(&mut self.grid.shelves) {
             if let Some(&(_, scroll)) = self.restored_scroll.iter().find(|(group, _)| *group == row.group.0) {
-                shelf.restore_scroll(scroll, row.elems.len(), style(row.landscape));
+                shelf.restore_scroll(scroll, row.elems.len(), style(row.landscape, self.prefs.card_size));
             }
         }
         // Two provider rows may share identities and elements. A patch of one would otherwise
@@ -941,7 +950,53 @@ impl HomeScreen {
 
     /// The Ken Burns scales of the incoming and the outgoing slide.
     fn zooms(&self) -> (f32, f32) {
+        if self.prefs.hero_zoom_off {
+            return (1.0, 1.0);
+        }
         (landing_hero::zoom_at(self.hero_zoom), landing_hero::zoom_at(self.outgoing_zoom))
+    }
+
+    // ---- browse-look slice: the hero's Indicator Style and its dress
+    /// Whether the switch timer is counting on screen: the condition `update`'s countdown runs on,
+    /// and what the Progress pill shows.
+    fn timer_running(&self, view: HubsView<'_>) -> bool {
+        !self.covered && !self.hero_pinned && self.snap.pos < 0.05 && view.hero_count() > 1
+    }
+
+    /// The pager as Indicator Style and Indicator Animation draw it: the Progress pill fills over
+    /// the switch timer while it counts, and is whole without the animation.
+    fn dot_style(&self, view: HubsView<'_>) -> crate::ui::widgets::DotStyle {
+        use crate::catalog::session::ui_prefs::HeroIndicator;
+        use crate::ui::widgets::DotStyle;
+        match self.prefs.hero_indicator {
+            HeroIndicator::Dots => DotStyle::Dots,
+            HeroIndicator::Lines => DotStyle::Lines,
+            HeroIndicator::Progress if !self.prefs.hero_indicator_animation => DotStyle::Progress(1.0),
+            HeroIndicator::Progress => DotStyle::Progress(if self.timer_running(view) {
+                (1.0 - self.hero_auto / self.auto_s()).clamp(0.0, 1.0)
+            } else {
+                0.0
+            }),
+        }
+    }
+
+    /// The Progress pill is filling: a page that otherwise rests presents while it does.
+    fn pill_filling(&self, view: HubsView<'_>) -> bool {
+        self.prefs.hero_indicator == crate::catalog::session::ui_prefs::HeroIndicator::Progress
+            && self.prefs.hero_indicator_animation
+            && self.timer_running(view)
+    }
+
+    /// The hero ground's BlurHash fill (the two slides' colours crossfading with them) and its
+    /// text vignette.
+    fn hero_dress(&self, view: HubsView<'_>) -> crate::ui::widgets::HeroDress {
+        let corners = |h: Option<HeroRef<'_>>| h.filter(|h| h.item.has_blur).map_or([[0.0; 3]; 4], |h| h.item.blur);
+        let (new, old) = (corners(self.selected_hero(view)), corners(self.outgoing_hero(view)));
+        let fill = (self.prefs.hero_blurhash_fill && (new, old) != ([[0.0; 3]; 4], [[0.0; 3]; 4])).then(|| {
+            let t = self.crossfade().filter(|_| self.outgoing_hero(view).is_some()).unwrap_or(1.0);
+            std::array::from_fn(|i| std::array::from_fn(|c| old[i][c] + (new[i][c] - old[i][c]) * t))
+        });
+        crate::ui::widgets::HeroDress { fill, vignette: self.prefs.hero_vignette.0 }
     }
 
     fn locate(&self, elem: u32) -> Option<Located> {
@@ -1029,7 +1084,7 @@ impl HomeScreen {
 
     /// The style row `row` draws its cards with.
     fn style(&self, row: usize) -> &'static RowStyle {
-        style(self.rows.get(row).is_some_and(|r| r.landscape))
+        style(self.rows.get(row).is_some_and(|r| r.landscape), self.prefs.card_size)
     }
 
     /// Whether row `row` is My Media, whose tiles are libraries.
@@ -1040,7 +1095,7 @@ impl HomeScreen {
     /// Row `row`'s height in the flow: its title, its cards, their labels (a library tile carries
     /// only its name) and the gap to the next row.
     fn pitch(&self, row: usize) -> f32 {
-        ROW_CARDS_DY + self.style(row).h + self.label_h(row) + ROW_FOOT
+        ROW_CARDS_DY + self.style(row).h + self.label_h(row) + row_foot(self.prefs.card_label_scale.0)
     }
 
     /// Row `row`'s top in the flow, from the first row's.
@@ -1157,7 +1212,7 @@ impl HomeScreen {
             // countdown here and restart it exactly once when the last surface is dismissed.
         } else if self.hero_pinned {
             // Held by `HomeCmd::PinHero`: no countdown, no flip.
-        } else if self.snap.pos < 0.05 && view.hero_count() > 1 {
+        } else if self.timer_running(view) {
             // Spelled as an assignment, not `-= dt`: bit-for-bit identical arithmetic to the
             // pre-D4 accumulator, deliberately UNCHANGED — `hero_auto` is HASHED `LogicalState`
             // (`SHAPE`'s `hero_auto:f32`) across three committed replay fixtures, and a
@@ -1239,6 +1294,7 @@ impl HomeScreen {
         // this is the term that keeps it doing so; a longer timer idles between zoom and flip.
         let zooming = !self.covered
             && !self.hero_pinned
+            && !self.prefs.hero_zoom_off
             && art_on_screen
             && self.hero_zoom < landing_hero::ZOOM_S
             && selected.is_some_and(|h| !h.item.art.is_empty());
@@ -1249,6 +1305,7 @@ impl HomeScreen {
         let moving = self.outgoing.is_some()
             || snap_moving
             || zooming
+            || self.pill_filling(view)
             || matches!(status_read(view), Some((_, StatusKind::Working, _)));
         if moving {
             fx.note(PresentEvent::Motion);
@@ -1506,7 +1563,7 @@ impl HomeScreen {
         let hero = p.translate(0.0, -page_y);
         if page_y < HERO_ART_END {
             crate::ui::profile::phase("hm.backdrop", || {
-                self.backdrop.draw(hero, self.crossfade(), self.zooms())
+                self.backdrop.draw(hero, self.crossfade(), self.zooms(), self.hero_dress(view))
             });
         }
         if page_y < DOTS_FOOT {
@@ -1552,6 +1609,7 @@ impl HomeScreen {
         }
         if view.hero_count() > 1 {
             PageDots::new(view.hero_count())
+                .style(self.dot_style(view))
                 .active(self.carousel_index(view))
                 .right_at(DOTS_RIGHT, DOTS_FOOT - PageDots::DOT)
                 .draw(env, p);
@@ -2338,7 +2396,7 @@ impl<H: HomeLike> Machine<H> for HomeScreen {
                             (self.grid.shelves.get_mut(row), self.rows.get(row))
                         {
                             let count = hub.elems.len();
-                            let sty = style(hub.landscape);
+                            let sty = style(hub.landscape, self.prefs.card_size);
                             let scroll = shelf.scroll_target(col, count, sty);
                             shelf.restore_scroll(scroll, count, sty);
                         }
@@ -2632,9 +2690,24 @@ const ROW_CENTRE_X: f32 = (CONTENT_LEFT + SCR_W) * 0.5;
 const POSTER_ROW: RowStyle = RowStyle { centre_x: Some(ROW_CENTRE_X), ..RowStyle::HOME };
 const LANDSCAPE_ROW: RowStyle = RowStyle { centre_x: Some(ROW_CENTRE_X), ..RowStyle::EPISODE };
 
-/// The card style of a landscape row (Litefin's 16:9 box) or a poster row.
-fn style(landscape: bool) -> &'static RowStyle {
-    if landscape { &LANDSCAPE_ROW } else { &POSTER_ROW }
+/// The card style of a landscape row (Litefin's 16:9 box) or a poster row, at the viewer's Card
+/// Size Scale.
+fn style(landscape: bool, size: crate::catalog::session::ui_prefs::CardSize) -> &'static RowStyle {
+    let step = card_row::CARD_SIZE_STEPS.iter().position(|s| *s == size.0).unwrap_or(0);
+    if landscape { &LANDSCAPE_ROWS[step] } else { &POSTER_ROWS[step] }
+}
+
+/// browse-look slice: both shapes at every Card Size Scale step, built once.
+static POSTER_ROWS: [RowStyle; 11] = sized_rows(POSTER_ROW, false);
+static LANDSCAPE_ROWS: [RowStyle; 11] = sized_rows(LANDSCAPE_ROW, true);
+const fn sized_rows(base: RowStyle, landscape: bool) -> [RowStyle; 11] {
+    let mut out = [base; 11];
+    let mut i = 1;
+    while i < out.len() {
+        out[i] = base.card_sized(landscape, i);
+        i += 1;
+    }
+    out
 }
 
 fn is_my_media(identity: &HomeHubIdentity) -> bool {

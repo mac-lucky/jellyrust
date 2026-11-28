@@ -93,6 +93,8 @@ pub(crate) enum BrowseCmd {
         sid: ServerId,
         rk: String,
     },
+    /// browse-look slice: the optimistic half of a favourite write, on the grid and the shelves.
+    SetFavoriteLocal { sid: ServerId, rk: String, on: bool },
 }
 
 /// The production owner of Browse's main-thread state, worker transport and notice generation.

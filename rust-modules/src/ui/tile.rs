@@ -69,12 +69,56 @@ pub struct CardLook {
     pub progress_bar: bool,
     /// The episode code as a badge on the picture; without it the code is written into the label.
     pub episode_badges: bool,
+    // ---- browse-look slice
+    /// Card Label Alignment: where the label's lines sit in the card's column.
+    pub label_align: LabelAlign,
+    /// Badge Style Dark: translucent black badges with white ink, rather than the accent.
+    pub dark_badges: bool,
+    /// The rating badge beside the episode code, when ratings are on.
+    pub rating: Option<CardRating>,
+    /// The resolution (and dynamic range) badge beside the unplayed count.
+    pub quality: bool,
+    /// A season's `Season N` badge where an episode wears its code.
+    pub season_badges: bool,
+    /// A favourite's heart, bottom left.
+    pub favorite_badges: bool,
 }
+
+/// Card Label Alignment, inside the card's own column.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum LabelAlign {
+    Center,
+    #[default]
+    Start,
+    End,
+}
+
+/// The score a card's rating badge shows and the mark before it (Litefin's Card Rating Source and
+/// Icon).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct CardRating {
+    /// The critic score (a percent and, with [`RatingIcon::Source`], the tomato) rather than the
+    /// community one (one decimal and the star).
+    pub critic: bool,
+    pub icon: RatingIcon,
+    /// Score Visibility Watched: only a watched item shows its score (Mystery shows no badge).
+    pub watched_only: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum RatingIcon {
+    Star,
+    /// The score's own mark: the tomato for a critic score, the star for a community one.
+    Source,
+    None,
+}
+// ---- end browse-look slice
 
 impl Default for CardLook {
     fn default() -> Self {
         Self { labels: CardLabels::TitleAndSubtitle, swap_episode_titles: false, loop_titles: true, episode_counts: true,
-            progress_bar: true, episode_badges: true }
+            progress_bar: true, episode_badges: true, label_align: LabelAlign::Start, dark_badges: false, rating: None,
+            quality: false, season_badges: false, favorite_badges: false }
     }
 }
 
@@ -132,6 +176,14 @@ pub struct TileFacts<'a> {
     pub blur: Option<[[f32; 3]; 4]>,
     /// How the viewer's settings dress the card (see [`CardLook`]).
     pub look: CardLook,
+    // ---- browse-look slice: the facts the optional badges read
+    /// The community score out of 10, 0 for none.
+    pub score: f32,
+    /// The critic score out of 10, 0 for none.
+    pub critic: f32,
+    pub favorite: bool,
+    /// The quality badge's words (`4K`, `1080p HDR`), empty when the row knows no resolution.
+    pub quality: &'a str,
 }
 
 impl Tile for TileFacts<'_> {

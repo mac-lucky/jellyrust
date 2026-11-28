@@ -557,14 +557,18 @@ impl super::BrowseState {
     }
 
     pub(super) fn hubs_set_watched_local(&mut self, sid: ServerId, rk: &str, on: bool) -> bool {
+        self.hubs_edit_local(sid, rk, crate::catalog_fetch::RowEdit::Watched(on))
+    }
+
+    pub(super) fn hubs_edit_local(&mut self, sid: ServerId, rk: &str, edit: crate::catalog_fetch::RowEdit) -> bool {
         let mut hit = false;
         for st in self.states_mut() {
-            if edit_watched(&mut st.hubs.committed, sid, rk, on) {
+            if edit_rows(&mut st.hubs.committed, sid, rk, edit) {
                 st.hubs.revised();
                 hit = true;
             }
             if let Some(staged) = st.hubs.staged.as_mut() {
-                edit_watched(staged, sid, rk, on);
+                edit_rows(staged, sid, rk, edit);
             }
         }
         hit
@@ -592,7 +596,7 @@ impl super::BrowseState {
     }
 }
 
-fn edit_watched(shelves: &mut Arc<Vec<Shelf>>, sid: ServerId, rk: &str, on: bool) -> bool {
+fn edit_rows(shelves: &mut Arc<Vec<Shelf>>, sid: ServerId, rk: &str, edit: crate::catalog_fetch::RowEdit) -> bool {
     if !shelves
         .iter()
         .flat_map(|shelf| shelf.items.iter())
@@ -605,7 +609,7 @@ fn edit_watched(shelves: &mut Arc<Vec<Shelf>>, sid: ServerId, rk: &str, on: bool
         .flat_map(|shelf| shelf.items.iter_mut())
     {
         if crate::catalog::same_item((item.sid, &item.rk), (sid, rk)) {
-            crate::catalog_fetch::set_watched(item, on);
+            edit.apply(item);
         }
     }
     true

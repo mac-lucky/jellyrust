@@ -173,10 +173,38 @@ pub struct PmsMovie {
     /// round-trips canonically.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub(crate) unplayed: i64,
+    // ---- browse-look slice: what a card's optional badges read, each kept off the wire at its
+    // default so a recording made before them still round-trips canonically.
+    /// The critic score out of 10 (Jellyfin `CriticRating` / 10, Plex `rating`), 0 for none.
+    #[serde(default, skip_serializing_if = "no_score")]
+    pub(crate) critic: f32,
+    /// The viewer's favourite (Jellyfin `UserData.IsFavorite`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) favorite: bool,
+    /// The quality badge's words ([`quality_label`]), empty when the row knows no resolution.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub(crate) quality: String,
 }
 
 fn no_score(score: &f32) -> bool {
     *score == 0.0
+}
+
+/// **Litefin's quality badge words** (`CardRenderer.getQualityBadgeHtml`): the resolution class
+/// by its relaxed bounds (a widescreen crop keeps its class), then the dynamic range the video
+/// stream reports, Dolby Vision first, as webOS plays it. Empty without a size.
+pub(crate) fn quality_label(w: i64, h: i64, range_type: &str) -> String {
+    let (max, min) = (w.max(h), w.min(h));
+    let res = match () {
+        _ if max >= 3000 || min >= 2000 => "4K",
+        _ if max >= 1600 || min >= 900 => "1080p",
+        _ if max >= 1000 || min >= 600 => "720p",
+        _ if max > 0 => "SD",
+        _ => return String::new(),
+    };
+    let r = range_type.to_ascii_lowercase();
+    let range = if r.contains("dovi") { "DV" } else if r.contains("hdr10plus") { "HDR10+" } else if r.contains("hdr") || r == "hlg" { "HDR" } else { "" };
+    if range.is_empty() { res.to_owned() } else { format!("{res} {range}") }
 }
 
 fn is_zero(v: &i64) -> bool {
@@ -380,6 +408,8 @@ pub(crate) fn parse_item(it: &crate::catalog::Metadata, sid: ServerId) -> PmsMov
     m.year = it.year as c_int;
     m.rating = clean(&it.content_rating);
     m.score = it.audience_rating as f32;
+    m.critic = it.rating as f32;
+    m.favorite = it.favorite;
     m.dur_ns = if it.duration > 0 {
         it.duration * 1_000_000
     } else {
@@ -420,6 +450,8 @@ pub(crate) fn parse_item(it: &crate::catalog::Metadata, sid: ServerId) -> PmsMov
     if let Some(md) = it.media.first() {
         m.vcodec = clean(&md.video_codec);
         m.acodec = clean(&md.audio_codec);
+        // the Plex model carries no dynamic range on the media, so its badge is the resolution
+        m.quality = quality_label(md.width, md.height, "");
         if let Some(p0) = md.part.first() {
             m.part = clean(&p0.key);
         }
@@ -672,6 +704,8 @@ pub(crate) enum LocalEdit {
     /// The item has been hidden from Continue Watching (`removeFromContinueWatching`) — it leaves
     /// the deck and NOTHING else about it changes, which is exactly what that endpoint does.
     LeftTheDeck,
+    /// browse-look slice: the viewer's favourite flag, which a card's heart reads.
+    Favorite(bool),
 }
 
 /// Apply `edit` to every shelf row naming `(sid, rk)` and re-commit Home under the retained Browse
@@ -743,6 +777,33 @@ fn apply_edit(b: &mut SourceBuild, sid: ServerId, rk: &str, edit: LocalEdit) -> 
             let before = b.cw.len();
             b.cw.retain(|c| !mine(&c.m));
             b.cw.len() != before
+        }
+        LocalEdit::Favorite(on) => {
+            let rows = b.cw.iter_mut().map(|c| &mut c.m).chain(b.shelves.iter_mut().flat_map(|s| s.items.iter_mut()));
+            let mut hit = false;
+            for m in rows.filter(|m| mine(m)) {
+                RowEdit::Favorite(on).apply(m);
+                hit = true;
+            }
+            hit
+        }
+    }
+}
+
+/// browse-look slice: what an optimistic edit changes on one row, for the stores that hold their
+/// own rows (`browse`, `search`, `person`, `collection`, `metadata`'s Related): its watch state
+/// ([`set_watched`]) or the viewer's favourite flag.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum RowEdit {
+    Watched(bool),
+    Favorite(bool),
+}
+
+impl RowEdit {
+    pub(crate) fn apply(self, m: &mut PmsMovie) {
+        match self {
+            RowEdit::Watched(on) => set_watched(m, on),
+            RowEdit::Favorite(on) => m.favorite = on,
         }
     }
 }
@@ -2265,6 +2326,20 @@ pub(crate) fn seed_two_library_home_for_test(
     remember_roster(state, &scope);
     state.seen_facts = facts_key();
     adopt_browse_scope(state, &scope);
+    commit(state, build);
+}
+
+/// browse-look slice: give every seeded row BlurHash corners, `blur(rk)`, and re-commit.
+#[cfg(test)]
+pub(crate) fn blur_seeded_for_test(state: &mut PmsState, blur: impl Fn(&str) -> [[f32; 3]; 4]) {
+    nj_base::testlock::assert_held("the pms hub catalog (blur_seeded_for_test)");
+    for b in state.srcs.iter_mut().filter_map(|s| s.last.as_mut()) {
+        let rows = b.shelves.iter_mut().flat_map(|s| s.items.iter_mut()).chain(b.cw.iter_mut().map(|c| &mut c.m));
+        for m in rows {
+            (m.blur, m.has_blur) = (blur(&m.rk), true);
+        }
+    }
+    let build = merge_with_scope(&state.srcs, &BrowseScope::standalone());
     commit(state, build);
 }
 

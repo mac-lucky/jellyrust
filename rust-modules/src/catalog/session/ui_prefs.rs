@@ -279,6 +279,60 @@ pub(crate) struct UiPrefs {
     #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
     pub(crate) subtitle_shadow_color: SubtitleShadowColor,
     // ---- end osd-look slice
+    // ---- browse-look slice: Litefin's card, hero and rail looks (`docs/litefin-settings.md` 2, 3
+    // and 5). Each default is the look every build before it drew; a switch whose default is on is
+    // stored as its opposite.
+    /// Card Size Scale: Home's row cards, in percent.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) card_size: CardSize,
+    /// Card Label Scale: the type under Home's row cards, in percent.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) card_label_scale: CardLabelScale,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) card_label_align: CardLabelAlign,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) badge_style: BadgeStyle,
+    /// Show Rating Badges on Cards.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) card_ratings: bool,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) card_rating_source: CardRatingSource,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) card_rating_icon: CardRatingIcon,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) quality_badges: bool,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) season_badges: bool,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) favorite_badges: bool,
+    /// Text Vignette Contrast, in percent; 0 is Transparent.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) hero_vignette: HeroVignette,
+    /// Enable Zoom Effect, switched off: the hero's backdrop holds still.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) hero_zoom_off: bool,
+    /// BlurHash Color Fill: the slide's BlurHash colours fill the hero around its backdrop.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) hero_blurhash_fill: bool,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) hero_indicator: HeroIndicator,
+    /// Indicator Animation: the Progress pill fills over the switch timer.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) hero_indicator_animation: bool,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) sidebar_align: SidebarAlign,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) sidebar_selected: SidebarSelected,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) sidebar_unselected: SidebarUnselected,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) sidebar_collapsed: SidebarCollapsed,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) sidebar_icon_shadows: bool,
+    /// Disable Sidebar Animation: the rail's pop, colours, label and popover change at once.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) sidebar_animation_off: bool,
+    // ---- end browse-look slice
     #[serde(flatten)]
     pub(crate) extensions: BTreeMap<String, Value>,
 }
@@ -1023,6 +1077,140 @@ impl UiPrefs {
     }
 }
 // ---- end seerr-discover slice
+// ---- browse-look slice: the card, hero and rail looks -----------------------------------------
+
+numeric_choice!(
+    /// Litefin's Card Size Scale, 100% to 150% in steps of 5.
+    CardSize, 100, [100, 105, 110, 115, 120, 125, 130, 135, 140, 145, 150]);
+numeric_choice!(
+    /// Litefin's Card Label Scale from 100% up, in steps of 5 (its 80% to 95% set a subtitle below
+    /// the type ladder).
+    CardLabelScale, 100, [100, 105, 110, 115, 120, 125, 130, 135, 140, 145, 150]);
+numeric_choice!(
+    /// Litefin's Text Vignette Contrast; 0 is Transparent. The household's hero style draws no
+    /// vignette at any level, so Transparent is the look every build before the setting drew.
+    HeroVignette, 0, [0, 10, 20, 30, 40, 50, 60, 70, 80, 90]);
+
+/// Card Label Alignment, in Litefin's order.
+#[derive(Serialize, Deserialize, Default, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum CardLabelAlign {
+    Center,
+    #[default]
+    Start,
+    End,
+}
+
+/// Badge Style. Auto follows the rows' layout, and JellyRust's classic rows are tinted.
+#[derive(Serialize, Deserialize, Default, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum BadgeStyle {
+    #[default]
+    Auto,
+    Tinted,
+    Dark,
+}
+
+#[derive(Serialize, Deserialize, Default, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum CardRatingSource {
+    #[default]
+    Community,
+    Critic,
+}
+
+/// Card Rating Icon: a star, the source's own mark (the tomato for a critic score), or none.
+#[derive(Serialize, Deserialize, Default, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum CardRatingIcon {
+    #[default]
+    Star,
+    Source,
+    None,
+}
+
+/// The hero's Indicator Style.
+#[derive(Serialize, Deserialize, Default, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum HeroIndicator {
+    #[default]
+    Dots,
+    Lines,
+    Progress,
+}
+
+/// Sidebar Items Alignment: where the item block sits between the logo and the account.
+#[derive(Serialize, Deserialize, Default, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum SidebarAlign {
+    Top,
+    #[default]
+    Center,
+    Bottom,
+}
+
+/// Sidebar Selected Color: the current page's icon at rest.
+#[derive(Serialize, Deserialize, Default, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum SidebarSelected {
+    #[default]
+    White,
+    Accent,
+    Grey,
+    Black,
+}
+
+/// Sidebar Unselected Color: every other icon at rest.
+#[derive(Serialize, Deserialize, Default, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum SidebarUnselected {
+    #[default]
+    Grey,
+    White,
+    Black,
+    Accent,
+}
+
+/// Collapsed Sidebar Color: the plate behind the rail.
+#[derive(Serialize, Deserialize, Default, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum SidebarCollapsed {
+    Theme,
+    Black,
+    Semi,
+    TintedSemi,
+    #[default]
+    Transparent,
+}
+
+impl CardLabelAlign {
+    pub(crate) const LADDER: [Self; 3] = [Self::Center, Self::Start, Self::End];
+}
+impl BadgeStyle {
+    pub(crate) const LADDER: [Self; 3] = [Self::Auto, Self::Tinted, Self::Dark];
+}
+impl CardRatingSource {
+    pub(crate) const LADDER: [Self; 2] = [Self::Community, Self::Critic];
+}
+impl CardRatingIcon {
+    pub(crate) const LADDER: [Self; 3] = [Self::Star, Self::Source, Self::None];
+}
+impl HeroIndicator {
+    pub(crate) const LADDER: [Self; 3] = [Self::Dots, Self::Lines, Self::Progress];
+}
+impl SidebarAlign {
+    pub(crate) const LADDER: [Self; 3] = [Self::Top, Self::Center, Self::Bottom];
+}
+impl SidebarSelected {
+    pub(crate) const LADDER: [Self; 4] = [Self::White, Self::Accent, Self::Grey, Self::Black];
+}
+impl SidebarUnselected {
+    pub(crate) const LADDER: [Self; 4] = [Self::Grey, Self::White, Self::Black, Self::Accent];
+}
+impl SidebarCollapsed {
+    pub(crate) const LADDER: [Self; 5] = [Self::Theme, Self::Black, Self::Semi, Self::TintedSemi, Self::Transparent];
+}
+// ---- end browse-look slice
 
 // osd-look slice: its option types live beside this file (after `ladder!`, which they use)
 mod osd_look;
@@ -1448,5 +1636,59 @@ mod tests {
         assert_eq!(Percent(35).fraction(), 0.35);
         assert_eq!(OsdFocusRestore::LADDER.map(|m| (m.lands_on_play(0), m.lands_on_play(10_000))),
             [(Some(true), Some(true)), (None, Some(true)), (None, None), (Some(false), Some(false))]);
+    }
+
+    // ---- browse-look slice
+
+    /// Every default is the look every build before these settings drew, and none is written.
+    #[test]
+    fn the_browse_look_defaults_are_todays_look() {
+        let p = UiPrefs::default();
+        assert_eq!((p.card_size.0, p.card_label_scale.0, p.hero_vignette.0), (100, 100, 0));
+        assert_eq!((p.card_label_align, p.badge_style), (CardLabelAlign::Start, BadgeStyle::Auto));
+        assert_eq!((p.card_rating_source, p.card_rating_icon), (CardRatingSource::Community, CardRatingIcon::Star));
+        assert!(!p.card_ratings && !p.quality_badges && !p.season_badges && !p.favorite_badges);
+        assert!(!p.hero_zoom_off && !p.hero_blurhash_fill && !p.hero_indicator_animation);
+        assert_eq!(p.hero_indicator, HeroIndicator::Dots);
+        assert_eq!((p.sidebar_align, p.sidebar_selected, p.sidebar_unselected, p.sidebar_collapsed),
+            (SidebarAlign::Center, SidebarSelected::White, SidebarUnselected::Grey, SidebarCollapsed::Transparent));
+        assert!(!p.sidebar_icon_shadows && !p.sidebar_animation_off);
+        assert_eq!(serde_json::to_string(&p).unwrap(), "{}");
+    }
+
+    /// Litefin's stored names round-trip; a value no picker offers reads as that setting's default.
+    #[test]
+    fn a_browse_look_value_round_trips_and_an_unknown_one_softens() {
+        let s: Session = serde_json::from_str(r#"{"ui_prefs":{"card_size":125,"card_label_align":"center","badge_style":"dark",
+            "card_rating_source":"critic","card_rating_icon":"source","hero_vignette":70,"hero_indicator":"progress",
+            "sidebar_align":"bottom","sidebar_selected":"accent","sidebar_unselected":"white","sidebar_collapsed":"tinted-semi"}}"#)
+            .unwrap();
+        let p = &s.ui_prefs;
+        assert_eq!((p.card_size.0, p.hero_vignette.0), (125, 70));
+        assert_eq!((p.card_label_align, p.badge_style, p.card_rating_icon), (CardLabelAlign::Center, BadgeStyle::Dark, CardRatingIcon::Source));
+        assert_eq!((p.hero_indicator, p.sidebar_align, p.sidebar_collapsed), (HeroIndicator::Progress, SidebarAlign::Bottom, SidebarCollapsed::TintedSemi));
+        let back: UiPrefs = serde_json::from_str(&serde_json::to_string(p).unwrap()).unwrap();
+        assert_eq!(&back, p);
+        let s: Session = serde_json::from_str(r#"{"ui_prefs":{"card_size":123,"hero_vignette":75,"hero_indicator":"bars",
+            "sidebar_selected":"red","quality_badges":true}}"#).unwrap();
+        let p = &s.ui_prefs;
+        assert_eq!((p.card_size, p.hero_vignette, p.hero_indicator), (CardSize::default(), HeroVignette::default(), HeroIndicator::Dots));
+        assert_eq!(p.sidebar_selected, SidebarSelected::White);
+        assert!(p.quality_badges, "a neighbour keeps its value");
+    }
+
+    #[test]
+    fn the_browse_look_ladders_are_litefins() {
+        assert_eq!(CardSize::LADDER.len(), 11);
+        assert_eq!((CardSize::LADDER[0], CardSize::LADDER[10]), (100, 150));
+        assert_eq!(HeroVignette::LADDER, [0, 10, 20, 30, 40, 50, 60, 70, 80, 90]);
+        let names = |v: Vec<String>, want: &[&str]| assert_eq!(v, want.iter().map(|n| format!("\"{n}\"")).collect::<Vec<_>>());
+        names(CardLabelAlign::LADDER.iter().map(|v| serde_json::to_string(v).unwrap()).collect(), &["center", "start", "end"]);
+        names(BadgeStyle::LADDER.iter().map(|v| serde_json::to_string(v).unwrap()).collect(), &["auto", "tinted", "dark"]);
+        names(HeroIndicator::LADDER.iter().map(|v| serde_json::to_string(v).unwrap()).collect(), &["dots", "lines", "progress"]);
+        names(SidebarSelected::LADDER.iter().map(|v| serde_json::to_string(v).unwrap()).collect(), &["white", "accent", "grey", "black"]);
+        names(SidebarUnselected::LADDER.iter().map(|v| serde_json::to_string(v).unwrap()).collect(), &["grey", "white", "black", "accent"]);
+        names(SidebarCollapsed::LADDER.iter().map(|v| serde_json::to_string(v).unwrap()).collect(),
+            &["theme", "black", "semi", "tinted-semi", "transparent"]);
     }
 }

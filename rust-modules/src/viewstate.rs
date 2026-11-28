@@ -402,10 +402,16 @@ fn edit_local_with_owners(
             });
         }
         // The detail page's heart (an item's) and the person page's (a person's key): each is a
-        // no-op where it does not hold `rk`.
+        // no-op where it does not hold `rk`. Every card naming the item flips its heart badge too
+        // (browse-look slice): Home's rows, the Library's grid and shelves, Search, a collection,
+        // and the Related and filmography cards the two pages above walk with their hearts.
         Write::Favorite(on) => {
             metadata(crate::stores::metadata::MetadataCmd::SetFavoriteLocal { sid, rk: rk.to_string(), on });
             person(crate::stores::person::PersonCmd::SetFavoriteLocal { sid, key: rk.to_string(), on });
+            hubs(crate::stores::hubs::HubsCmd::EditItem { sid, rk: rk.to_string(), edit: crate::catalog_fetch::LocalEdit::Favorite(on) }).changed;
+            browse(crate::stores::browse::BrowseCmd::SetFavoriteLocal { sid, rk: rk.to_string(), on });
+            search(crate::stores::search::SearchCmd::SetFavoriteLocal { sid, rk: rk.to_string(), on });
+            collection(crate::stores::collection::CollectionCmd::SetFavoriteLocal { sid, rk: rk.to_string(), on });
         }
     }
     nj_machine::idle::invalidate(); // the tick/veil/bar just changed with no spring behind it
@@ -533,11 +539,16 @@ pub(crate) fn pump_with_gate(
             for (osid, ork) in &done.also {
                 edit_local_with_owners(*osid, ork, r.w, browse, hubs, person, collection, search, metadata);
             }
+            // Every card flipped its heart at the press; a favourite the server refused flips them
+            // back, since no hub refetch will (the page's own heart comes back with its re-read).
+            if let (false, Write::Favorite(on)) = (done.ok, r.w) {
+                edit_local_with_owners(r.sid, &r.rk, Write::Favorite(!on), browse, hubs, person, collection, search, metadata);
+            }
             // The refresh is owed whether or not the server took it: on success it is the reconcile,
             // and on failure it is what puts the optimistic edit back to whatever the server really
             // says. A server that can answer neither question leaves the shelves exactly as they
             // are — `pms.rs`'s per-source rule, unchanged. A favourite is on no hub: its page's
-            // re-read (`detail`) is the whole reconcile.
+            // re-read (`detail`) and, when refused, the flip back above are the whole reconcile.
             if !matches!(r.w, Write::Favorite(_)) { self.want_hubs = true; }
             if let Some(detail) = r.detail {
                 self.want_detail = Some(detail);
@@ -1325,6 +1336,27 @@ mod tests {
         assert_ne!(Write::Favorite(true).family(), Write::Watched.family());
     }
 
+    /// browse-look slice: a favourite reaches every store that holds a card for the item, so the
+    /// heart badge on Home, the Library, Search and a collection follows the press at once.
+    #[test]
+    fn a_favourite_reaches_every_card_of_the_item() {
+        use crate::stores::{browse::BrowseCmd, collection::CollectionCmd, hubs::HubsCmd, search::SearchCmd};
+        let _g = nj_base::testlock::serial();
+        let (mut hubs, mut browse, mut search, mut collection) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+        edit_local_with_owners(SRV_A, "4", Write::Favorite(true), &mut |cmd| { browse.push(cmd); true },
+            &mut |cmd| { hubs.push(cmd); crate::stores::StoreOutcome::default() }, &mut |_| false,
+            &mut |cmd| { collection.push(cmd); true }, &mut |cmd| { search.push(cmd); true }, &mut |_| false);
+        assert!(matches!(hubs.as_slice(), [HubsCmd::EditItem { sid, rk, edit: crate::catalog_fetch::LocalEdit::Favorite(true) }]
+            if *sid == SRV_A && rk == "4"), "{hubs:?}");
+        assert!(matches!(browse.as_slice(), [BrowseCmd::SetFavoriteLocal { sid, rk, on: true }] if *sid == SRV_A && rk == "4"));
+        assert!(matches!(search.as_slice(), [SearchCmd::SetFavoriteLocal { sid, rk, on: true }] if *sid == SRV_A && rk == "4"));
+        assert!(matches!(collection.as_slice(), [CollectionCmd::SetFavoriteLocal { sid, rk, on: true }] if *sid == SRV_A && rk == "4"));
+        // and the row edit itself flips the flag the card reads, on a hub's rows as on any store's
+        let mut m = crate::catalog_fetch::PmsMovie { rk: "4".into(), ..Default::default() };
+        crate::catalog_fetch::RowEdit::Favorite(true).apply(&mut m);
+        assert!(m.favorite && !m.watched, "only the favourite moves");
+    }
+
     /// The EDIT the landing applies to a fanned-out copy: the same local flip the press made for
     /// the copy in hand, applied to a `(server, ratingKey)` that could not be known any earlier —
     /// and applied to that PAIR, so the identical key on our own server is left alone. Graded
@@ -1476,16 +1508,28 @@ mod tests {
         let target = crate::stores::viewstate::DetailRefresh { sid: SRV_B, rk: "film".into(), keep: None };
         let mut state = ViewStateState::default();
         let adapter = Arc::new(ViewStateAdapter::default());
-        let request = req(&mut state, "film", Write::Favorite(true), Some(target.clone()));
+        let mut request = req(&mut state, "film", Write::Favorite(true), Some(target.clone()));
+        request.sid = SRV_B;
         let id = request.id;
         state.sent = Some(request);
         *adapter.mail.lock().unwrap_or_else(|e| e.into_inner()) =
             Some(Completion { id, done: Done { ok: false, also: Vec::new() } });
-        let mut hub_refetches = 0;
-        let _ = state.pump(&adapter, &mut |_| false,
-            &mut |_| { hub_refetches += 1; crate::stores::StoreOutcome::default() },
+        let (mut hub_refetches, mut hub_edits, mut browse) = (0, Vec::new(), Vec::new());
+        let _ = state.pump(&adapter, &mut |cmd| { browse.push(cmd); true },
+            &mut |cmd| {
+                match cmd {
+                    crate::stores::hubs::HubsCmd::RefetchHubs => hub_refetches += 1,
+                    other => hub_edits.push(other),
+                }
+                crate::stores::StoreOutcome::default()
+            },
             &mut |_| false, &mut |_| false, &mut |_| false, &mut |_| false);
         assert_eq!(state.take_detail_refresh(), Some(target), "the page re-reads the server's answer");
         assert_eq!(hub_refetches, 0, "a favourite changes no hub");
+        // the hearts the press put on every card come off again
+        assert!(matches!(hub_edits.as_slice(), [crate::stores::hubs::HubsCmd::EditItem { sid, rk,
+            edit: crate::catalog_fetch::LocalEdit::Favorite(false) }] if *sid == SRV_B && rk == "film"), "{hub_edits:?}");
+        assert!(matches!(browse.as_slice(), [crate::stores::browse::BrowseCmd::SetFavoriteLocal { sid, rk, on: false }]
+            if *sid == SRV_B && rk == "film"), "{browse:?}");
     }
 }

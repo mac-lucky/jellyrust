@@ -138,17 +138,19 @@ impl CollectionState {
             // The item menu's Mark watched/unwatched reaches every store that can be drawing the
             // item (`viewstate`'s fan-out); a member's disc must flip on this page too, not one
             // refetch later.
-            CollectionCmd::SetWatchedLocal { sid, rk, on } => {
-                let Some(c) = self.current.as_mut() else { return false };
-                let mut hit = false;
-                for item in c.items.iter_mut()
-                    .filter(|item| crate::catalog::same_item((item.sid, &item.rk), (sid, &rk))) {
-                    crate::catalog_fetch::set_watched(item, on);
-                    hit = true;
-                }
-                hit
-            }
+            CollectionCmd::SetWatchedLocal { sid, rk, on } => self.edit_local(sid, &rk, crate::catalog_fetch::RowEdit::Watched(on)),
+            CollectionCmd::SetFavoriteLocal { sid, rk, on } => self.edit_local(sid, &rk, crate::catalog_fetch::RowEdit::Favorite(on)),
         }
+    }
+
+    fn edit_local(&mut self, sid: ServerId, rk: &str, edit: crate::catalog_fetch::RowEdit) -> bool {
+        let Some(c) = self.current.as_mut() else { return false };
+        let mut hit = false;
+        for item in c.items.iter_mut().filter(|item| crate::catalog::same_item((item.sid, &item.rk), (sid, rk))) {
+            edit.apply(item);
+            hit = true;
+        }
+        hit
     }
 
     fn refresh_if_client_changed(&mut self, adapter: &CollectionAdapter) -> bool {

@@ -246,7 +246,8 @@ fn store(command: &crate::stores::StoreCmd) -> Result<Value, &'static str> {
                 CollectionCmd::Open { target } => json!({"open":[target.id.sid.raw(),target.id.rk,target.id.sec,target.id.tag,target.id.name,target.want]}),
                 CollectionCmd::Close => json!("close"),
                 CollectionCmd::Reset => json!("reset"),
-                CollectionCmd::SetWatchedLocal { .. } => return Err("unsupported controlled collection command"),
+                CollectionCmd::SetWatchedLocal { .. } | CollectionCmd::SetFavoriteLocal { .. } =>
+                    return Err("unsupported controlled collection command"),
             }})
         }
         _ => return Err("unsupported Home store command"),

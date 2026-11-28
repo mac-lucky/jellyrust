@@ -29,6 +29,7 @@ tools/litefin-shot.sh /tmp/shots/series.png detail=201          # Caminandes
 tools/litefin-shot.sh /tmp/shots/person.png detail=105 detailsec=2 detailok   # Vanja Rukavina
 tools/litefin-shot.sh /tmp/shots/settings.png settings=root
 tools/litefin-shot.sh /tmp/shots/no-hero.png uiprefs=hero_carousel=0   # any UI_PREF_ROWS key=option
+MOCK_JF_ARGS=--card-badges tools/litefin-shot.sh /tmp/shots/badges.png library=0 uiprefs=card_ratings=1,quality_badges=1,favorite_badges=1
 tools/litefin-shot.sh /tmp/shots/home-settings.png settings=cat-home      # the account rows, from the mock
 tools/litefin-shot.sh /tmp/shots/order.png settings=libraries-order       # my-media, latest, grouped
 tools/litefin-shot.sh /tmp/shots/place.png settings=picker-library-position   # the first view's place
@@ -168,7 +169,7 @@ MOCK_JF_ARGS=--provider-ids tools/litefin-shot.sh /tmp/shots/mdb-detail.png deta
 
 Knobs: `SHOT_QUIET_S` (2), `SHOT_AFTER_S` (4, earliest capture), `SHOT_TIMEOUT_S` (180),
 `KEEP=1` keeps the instance root (events log, `mock.log`, `sim.out`), `MOCK_JF_ARGS` adds options to
-the mock (`--no-admin`, `--provider-ids`). `NJ_LOCALE` passes through.
+the mock (`--no-admin`, `--provider-ids`, `--card-badges`). `NJ_LOCALE` passes through.
 
 Traps:
 
@@ -199,6 +200,11 @@ its first 13 hex digits, so the keys are mock_pms's and `tests/screenshots/scene
 
 Clear logos: 101, 102, 103 only. Films without a backdrop (110, 112, 113 and others) fall back to
 their poster's BlurHash for the ambient wash.
+
+Scores and favourites: the demo catalog states no scores and marks no favourite, so the card
+rating and favourite badges have nothing to show until `MOCK_JF_ARGS=--card-badges`: every title
+then carries `CommunityRating` and `CriticRating` (fixed ones from its ratingKey), and the Favorites
+page's pinned set (`FAVOURITE_RKS` in `tests/mock_jf.py`) wears `UserData.IsFavorite`.
 
 ## What the demo serves
 

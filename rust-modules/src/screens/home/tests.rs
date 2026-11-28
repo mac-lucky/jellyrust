@@ -744,7 +744,7 @@ fn the_rows_keep_litefins_measures() {
     assert!(!s.rows[1].landscape);
     assert_eq!(s.pitch(1), ROW_PITCH, "a poster row is the shared shelf pitch");
     for landscape in [false, true] {
-        assert_eq!(style(landscape).centre_x, Some(1010.0), "rows centre their focus in x 100..1920");
+        assert_eq!(style(landscape, Default::default()).centre_x, Some(1010.0), "rows centre their focus in x 100..1920");
     }
     let cap = title_cap_top(100.0, &FixtureMeasure);
     let caps = FixtureMeasure.cap_h(theme::size::lf::S32);
@@ -3539,4 +3539,149 @@ fn the_hero_meta_line_keeps_its_shared_by_run_still_when_mdblist_lands() {
     assert!(pills > 0.0);
     assert_eq!(landed.1, at + pills, "then the pills in its place, and no star");
     assert_eq!(line("", Some(&[])).1, line("", None).1, "our own server's slide, unanswered: today's line");
+}
+
+// ---- browse-look slice: the Home look settings, each reaching the hero or the rows
+
+fn seeded(slides: usize) -> (crate::catalog_fetch::PmsState, std::sync::Arc<crate::catalog_fetch::PmsAdapter>) {
+    let mut state = crate::catalog_fetch::PmsState::default();
+    let adapter = std::sync::Arc::new(crate::catalog_fetch::PmsAdapter::default());
+    crate::catalog_fetch::seed_for_test(&mut state, &adapter, slides, crate::catalog_fetch::HubState::Ready);
+    (state, adapter)
+}
+
+/// **Enable Zoom Effect, off**: the slide holds its box at 1.0 and a single slide's Home is a
+/// still page from its first frame (on, `the_ken_burns_zoom_presents_while_it_grows_and_rests_when_whole`
+/// is the moving half).
+#[test]
+fn with_the_zoom_off_the_hero_holds_still() {
+    let _guard = nj_base::testlock::serial();
+    let (state, _adapter) = seeded(1);
+    let snapshot = crate::catalog_fetch::hubs_snapshot(&state);
+    let view = snapshot.view();
+    let mut s = screen(view);
+    assert!(!s.prefs.hero_zoom_off, "the zoom is on by default");
+    s.prefs.hero_zoom_off = true;
+    presents(&mut s, view, None, 30); // the first frames' own settling
+    assert_eq!(presents(&mut s, view, None, 120), 0, "a still page");
+    assert_eq!((s.hero_zoom, s.zooms()), (0.0, (1.0, 1.0)));
+    s.hero_zoom = 6.0; // a zoom already under way when the setting goes off
+    assert_eq!(s.zooms(), (1.0, 1.0), "the box is whole-size at once");
+}
+
+/// **Indicator Animation, the two motion tests**: the Progress pill fills over the switch timer
+/// while the hero counts on screen, presenting every frame (here with the zoom off, so the pill is
+/// the only thing moving); put away, or with the animation off, the page is silent and the pill is
+/// empty or whole.
+#[test]
+fn the_progress_pill_fills_while_the_timer_runs_and_rests_otherwise() {
+    use crate::catalog::session::ui_prefs::HeroIndicator;
+    use crate::ui::widgets::DotStyle;
+    let _guard = nj_base::testlock::serial();
+    let (state, _adapter) = seeded(3);
+    let snapshot = crate::catalog_fetch::hubs_snapshot(&state);
+    let view = snapshot.view();
+    assert!(view.hero_count() > 1);
+    let mut s = screen(view);
+    assert_eq!(s.dot_style(view), DotStyle::Dots, "today's dots by default");
+    s.prefs.hero_zoom_off = true;
+    s.prefs.hero_indicator = HeroIndicator::Progress;
+    presents(&mut s, view, None, 30);
+    assert_eq!(presents(&mut s, view, None, 60), 0, "without the animation the pill rests");
+    assert_eq!(s.dot_style(view), DotStyle::Progress(1.0), "and is whole");
+    s.prefs.hero_indicator_animation = true;
+    s.hero_auto = s.auto_s();
+    assert_eq!(presents(&mut s, view, None, 120), 120, "a filling pill presents every frame");
+    let DotStyle::Progress(fill) = s.dot_style(view) else { panic!("a pill") };
+    assert!((fill - 120.0 * 0.016 / s.auto_s()).abs() < 0.01, "filled by the time gone: {fill}");
+    s.covered = true;
+    assert_eq!(presents(&mut s, view, None, 60), 0, "covered, the timer holds and so does the pill");
+    assert_eq!(s.dot_style(view), DotStyle::Progress(0.0));
+    s.covered = false;
+    s.prefs.hero_indicator = HeroIndicator::Lines;
+    assert_eq!(presents(&mut s, view, None, 60), 0, "lines never animate");
+    assert_eq!(s.dot_style(view), DotStyle::Lines);
+}
+
+/// Text Vignette Contrast and BlurHash Color Fill dress the hero ground; at their defaults it is the
+/// bare ground every build drew, and a slide with no colours fills nothing.
+#[test]
+fn the_hero_dress_follows_the_home_settings() {
+    let _guard = nj_base::testlock::serial();
+    let (state, _adapter) = seeded(1);
+    let snapshot = crate::catalog_fetch::hubs_snapshot(&state);
+    let view = snapshot.view();
+    let mut s = screen(view);
+    assert_eq!(s.hero_dress(view), crate::ui::widgets::HeroDress::default());
+    s.prefs.hero_vignette = crate::catalog::session::ui_prefs::HeroVignette(70);
+    s.prefs.hero_blurhash_fill = true;
+    let dress = s.hero_dress(view);
+    assert_eq!(dress.vignette, 70);
+    let blurred = s.selected_hero(view).is_some_and(|h| h.item.has_blur);
+    assert_eq!(dress.fill.is_some(), blurred, "the fill is the slide's own colours, when it has any");
+}
+
+/// BlurHash Color Fill on slides that carry colours: the fill is the slide's own corners, and
+/// through a flip the outgoing slide's colours blend into the incoming one's with the crossfade.
+#[test]
+fn the_blurhash_fill_is_the_slides_colours_and_crossfades_with_it() {
+    let _guard = nj_base::testlock::serial();
+    let (mut state, _adapter) = seeded(3);
+    // each slide's own grey, read back from its key
+    let tone = |rk: &str| (rk.bytes().map(f32::from).sum::<f32>() % 7.0 + 1.0) / 8.0;
+    crate::catalog_fetch::blur_seeded_for_test(&mut state, |rk| [[tone(rk); 3]; 4]);
+    let snapshot = crate::catalog_fetch::hubs_snapshot(&state);
+    let view = snapshot.view();
+    let mut s = screen(view);
+    assert_eq!(s.hero_dress(view).fill, None, "off by default, colours or not");
+    s.prefs.hero_blurhash_fill = true;
+    let own = |h: Option<crate::catalog_fetch::HeroRef<'_>>| h.expect("a slide").item.blur;
+    let first = own(s.selected_hero(view));
+    assert_eq!(s.hero_dress(view).fill, Some(first), "the slide's own corners");
+    assert!(s.flip(view, 1));
+    let next = own(s.selected_hero(view));
+    assert_ne!(first, next, "the fixture's slides differ");
+    assert_eq!(s.hero_dress(view).fill, Some(first), "the flip starts on the outgoing slide's colours");
+    s.hero_slide.jump(0.25);
+    let fill = s.hero_dress(view).fill.expect("filled");
+    let want = first[0][0] + (next[0][0] - first[0][0]) * 0.25;
+    assert!((fill[0][0] - want).abs() < 1e-6, "a quarter of the way to the incoming slide's: {} vs {want}", fill[0][0]);
+    s.hero_slide.jump(1.0);
+    s.outgoing = None;
+    assert_eq!(s.hero_dress(view).fill, Some(next), "and the incoming slide's once it stands alone");
+}
+
+/// Card Label Scale sets Home's row labels larger and grows each row by the block and by the 38
+/// under it (Litefin's scaled row padding); the default is today's shelf.
+#[test]
+fn card_label_scale_grows_homes_labels_and_rows() {
+    let _guard = nj_base::testlock::serial();
+    let mut s = settled_on(3, 1);
+    let pitch = s.pitch(1);
+    assert_eq!((pitch, s.row_label(1).scale), (ROW_PITCH, 100));
+    s.prefs.card_label_scale = crate::catalog::session::ui_prefs::CardLabelScale(150);
+    assert_eq!(s.row_label(1).scale, 150, "every card of the row takes the step");
+    let grown = card_row::TileLabel::height_at(true, 150) - card_row::TileLabel::height(true);
+    assert!((s.pitch(1) - (pitch + grown + 19.0)).abs() < 1e-3, "{} vs {pitch} + {grown} + 19", s.pitch(1));
+    assert_eq!(s.label_h(1), card_row::TileLabel::height_at(true, 150));
+    assert_eq!(card_row::CARD_SIZE_STEPS[..], crate::catalog::session::ui_prefs::CardLabelScale::LADDER[..],
+        "the label steps are the card steps");
+}
+
+/// Card Size Scale grows Home's cards and so its rows' pitch; the default is today's shelf.
+#[test]
+fn card_size_scale_grows_homes_rows() {
+    let _guard = nj_base::testlock::serial();
+    let mut s = settled_on(3, 1);
+    let (sty, pitch) = (*s.style(1), s.pitch(1));
+    assert_eq!((sty.w, sty.h, sty.gap, sty.margin_x), (POSTER_ROW.w, POSTER_ROW.h, POSTER_ROW.gap, POSTER_ROW.margin_x));
+    assert_eq!(pitch, ROW_PITCH);
+    s.prefs.card_size = crate::catalog::session::ui_prefs::CardSize(150);
+    let big = *s.style(1);
+    assert!(big.w > sty.w * 1.4 && big.h > sty.h * 1.4, "{} x {}", big.w, big.h);
+    assert!(s.pitch(1) > pitch + 0.4 * sty.h, "the row grows with its cards");
+    assert!(s.style(0).w > LANDSCAPE_ROW.w * 1.4, "the landscape rows grow too");
+    assert_eq!(big.centre_x, POSTER_ROW.centre_x, "and still centre their focus");
+    assert_eq!(card_row::CARD_SIZE_STEPS.len(), crate::catalog::session::ui_prefs::CardSize::LADDER.len());
+    assert!(card_row::CARD_SIZE_STEPS.iter().zip(crate::catalog::session::ui_prefs::CardSize::LADDER).all(|(a, b)| a == b));
 }

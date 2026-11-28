@@ -23,6 +23,9 @@ use crate::catalog::session::{CardLabels, GridColumns, RailItem, SidebarFocus};
 use crate::catalog::session::{OsdButtonShape, OsdButtonStyle, OsdFocusBorder, OsdGradientOpacity, OsdLayout, OsdProgressColor,
     OsdThumbColor, OsdTrackMenuOpacity, OsdUnfocusedStyle, SubtitleBorderOpacity, SubtitleBorderWidth, SubtitleEdge,
     SubtitleShadowColor, SubtitleWeight, UpNextScale, UpNextStyle};
+// browse-look slice
+use crate::catalog::session::ui_prefs::{BadgeStyle, CardLabelAlign, CardLabelScale, CardRatingIcon, CardRatingSource, CardSize, HeroIndicator,
+    HeroVignette, SidebarAlign, SidebarCollapsed, SidebarSelected, SidebarUnselected};
 use crate::ui::form::RowKind;
 use crate::ui::table::Row;
 use nj_platform::i18n::msg;
@@ -475,6 +478,62 @@ choice!("subtitle_shadow_color", Subtitles, msg::settings_subtitles_shadow_color
     msg::settings_subtitles_color_cyan, msg::settings_subtitles_color_blue, msg::settings_subtitles_color_red,
     msg::settings_subtitles_color_green, msg::settings_subtitles_color_magenta, msg::settings_subtitles_color_grey]),
 // ---- end osd-look slice
+// ---- browse-look slice: Litefin's card, hero and rail looks; `BROWSE_LOOK_PLACES` seats each among
+// its page's rows in Litefin's order.
+number!("card_size", Layout, msg::settings_browse_look_card_size, msg::settings_browse_look_card_size_detail,
+    card_size: CardSize, [|| "100%", || "105%", || "110%", || "115%", || "120%", || "125%", || "130%", || "135%", || "140%",
+    || "145%", || "150%"]),
+number!("card_label_scale", Layout, msg::settings_browse_look_card_label_scale, msg::settings_browse_look_card_label_scale_detail,
+    card_label_scale: CardLabelScale, [|| "100%", || "105%", || "110%", || "115%", || "120%", || "125%", || "130%", || "135%",
+    || "140%", || "145%", || "150%"]),
+choice!("card_label_align", Layout, msg::settings_browse_look_card_label_align, msg::settings_browse_look_card_label_align_detail,
+    card_label_align: CardLabelAlign, [msg::settings_browse_look_align_center, msg::settings_browse_look_align_start,
+    msg::settings_browse_look_align_end]),
+choice!("badge_style", Layout, msg::settings_browse_look_badge_style, msg::settings_browse_look_badge_style_detail,
+    badge_style: BadgeStyle, [msg::settings_browse_look_badge_style_auto, msg::settings_browse_look_badge_style_tinted,
+    msg::settings_browse_look_badge_style_dark]),
+switch!("card_ratings", Layout, msg::settings_browse_look_card_ratings, msg::settings_browse_look_card_ratings_detail, card_ratings),
+choice!("card_rating_source", Layout, msg::settings_browse_look_rating_source, msg::settings_browse_look_rating_source_detail,
+    card_rating_source: CardRatingSource, [msg::settings_browse_look_rating_source_community,
+    msg::settings_browse_look_rating_source_critic]),
+choice!("card_rating_icon", Layout, msg::settings_browse_look_rating_icon, msg::settings_browse_look_rating_icon_detail,
+    card_rating_icon: CardRatingIcon, [msg::settings_browse_look_rating_icon_star, msg::settings_browse_look_rating_icon_source,
+    msg::settings_browse_look_rating_icon_none]),
+switch!("quality_badges", Layout, msg::settings_browse_look_quality_badges, msg::settings_browse_look_quality_badges_detail,
+    quality_badges),
+switch!("season_badges", Layout, msg::settings_browse_look_season_badges, msg::settings_browse_look_season_badges_detail,
+    season_badges),
+switch!("favorite_badges", Layout, msg::settings_browse_look_favorite_badges, msg::settings_browse_look_favorite_badges_detail,
+    favorite_badges),
+number!("hero_vignette", Home, msg::settings_browse_look_hero_vignette, msg::settings_browse_look_hero_vignette_detail,
+    hero_vignette: HeroVignette, [msg::settings_browse_look_transparent, || "10%", || "20%", || "30%", || "40%", || "50%",
+    || "60%", || "70%", || "80%", || "90%"]),
+switch!("hero_zoom", Home, msg::settings_browse_look_hero_zoom, msg::settings_browse_look_hero_zoom_detail, !hero_zoom_off),
+switch!("hero_blurhash_fill", Home, msg::settings_browse_look_hero_fill, msg::settings_browse_look_hero_fill_detail,
+    hero_blurhash_fill),
+choice!("hero_indicator", Home, msg::settings_browse_look_hero_indicator, msg::settings_browse_look_hero_indicator_detail,
+    hero_indicator: HeroIndicator, [msg::settings_browse_look_hero_indicator_dots, msg::settings_browse_look_hero_indicator_lines,
+    msg::settings_browse_look_hero_indicator_progress]),
+switch!("hero_indicator_animation", Home, msg::settings_browse_look_hero_animation, msg::settings_browse_look_hero_animation_detail,
+    hero_indicator_animation),
+choice!("sidebar_align", Sidebar, msg::settings_browse_look_sidebar_align, msg::settings_browse_look_sidebar_align_detail,
+    sidebar_align: SidebarAlign, [msg::settings_browse_look_align_top, msg::settings_browse_look_align_center,
+    msg::settings_browse_look_align_bottom]),
+choice!("sidebar_selected", Sidebar, msg::settings_browse_look_sidebar_selected, msg::settings_browse_look_sidebar_selected_detail,
+    sidebar_selected: SidebarSelected, [msg::settings_browse_look_color_white, msg::settings_browse_look_color_accent,
+    msg::settings_browse_look_color_grey, msg::settings_browse_look_color_black]),
+choice!("sidebar_unselected", Sidebar, msg::settings_browse_look_sidebar_unselected,
+    msg::settings_browse_look_sidebar_unselected_detail, sidebar_unselected: SidebarUnselected, [
+    msg::settings_browse_look_color_grey, msg::settings_browse_look_color_white, msg::settings_browse_look_color_black,
+    msg::settings_browse_look_color_accent]),
+choice!("sidebar_collapsed", Sidebar, msg::settings_browse_look_sidebar_collapsed, msg::settings_browse_look_sidebar_collapsed_detail,
+    sidebar_collapsed: SidebarCollapsed, [msg::settings_browse_look_plate_theme, msg::settings_browse_look_color_black,
+    msg::settings_browse_look_plate_semi, msg::settings_browse_look_plate_tinted, msg::settings_browse_look_transparent]),
+switch!("sidebar_icon_shadows", Sidebar, msg::settings_browse_look_sidebar_shadows, msg::settings_browse_look_sidebar_shadows_detail,
+    sidebar_icon_shadows),
+switch!("sidebar_animation_off", Sidebar, msg::settings_browse_look_sidebar_animation,
+    msg::settings_browse_look_sidebar_animation_detail, sidebar_animation_off),
+// ---- end browse-look slice
 ];
 
 // ---- osd-look slice: the Player OSD and Subtitles pages in Litefin's order. A page lists its
@@ -491,6 +550,54 @@ const LITEFIN_ORDER: &[&str] = &["osd_layout", "osd_gradient_opacity", "osd_focu
     "subtitle_shadow_color", "ass_overrides", "ass_override_fonts", "ass_font_scale", "ass_bottom_offset",
     "ass_override_outline_shadow", "ass_outline", "ass_shadow", "ass_line_height", "ass_letter_spacing"];
 // ---- end osd-look slice
+
+// ---- browse-look slice
+/// Where each of the slice's rows stands on its page, Litefin's order among the rows already
+/// there: after the row named, or at the page's head for `None`. The table lists the rows in that
+/// order, so a row may follow one placed before it.
+const BROWSE_LOOK_PLACES: [(&str, Option<&str>); 21] = [
+    ("card_size", Some("grid_columns")),
+    ("card_label_scale", Some("card_size")),
+    ("card_label_align", Some("card_labels")),
+    ("badge_style", Some("loop_text")),
+    ("card_ratings", Some("badge_style")),
+    ("card_rating_source", Some("card_ratings")),
+    ("card_rating_icon", Some("card_rating_source")),
+    ("quality_badges", Some("hide_progress_bar")),
+    ("season_badges", Some("episode_badges")),
+    ("favorite_badges", Some("season_badges")),
+    ("hero_vignette", Some("hero_text_titles")),
+    ("hero_zoom", Some("hero_vignette")),
+    ("hero_blurhash_fill", Some("hero_zoom")),
+    ("hero_indicator", Some("hero_blurhash_fill")),
+    ("hero_indicator_animation", Some("hero_indicator")),
+    ("sidebar_align", None),
+    ("sidebar_selected", Some("sidebar_focus")),
+    ("sidebar_unselected", Some("sidebar_selected")),
+    ("sidebar_collapsed", Some("sidebar_unselected")),
+    ("sidebar_icon_shadows", Some("sidebar_collapsed")),
+    ("sidebar_animation_off", Some("sidebar_icon_shadows")),
+];
+
+/// `rows` (one page's, in the table's order) with the slice's rows moved to their places; a row
+/// whose anchor is not listed keeps its table place.
+fn seat_browse_look(mut rows: Vec<(usize, &'static UiPrefRow)>) -> Vec<(usize, &'static UiPrefRow)> {
+    for (key, after) in BROWSE_LOOK_PLACES {
+        let Some(from) = rows.iter().position(|(_, r)| r.key == key) else { continue };
+        let to = match after {
+            None => 0,
+            Some(anchor) => match rows.iter().position(|(_, r)| r.key == anchor) {
+                Some(at) if at < from => at + 1,
+                Some(at) => at,
+                None => continue,
+            },
+        };
+        let row = rows.remove(from);
+        rows.insert(to.min(rows.len()), row);
+    }
+    rows
+}
+// ---- end browse-look slice
 
 // ---- subtitles-osd slice: the option labels its rows share. Numbers and units are not translated,
 // as Litefin's sliders print them.
@@ -570,7 +677,7 @@ pub(crate) fn row(key: &str) -> Option<&'static UiPrefRow> {
 pub(crate) fn rows_in(table: &'static [UiPrefRow], category: SettingsCategory) -> impl Iterator<Item = (usize, &'static UiPrefRow)> {
     let mut rows: Vec<_> = table.iter().enumerate().filter(|(_, r)| r.category == category && listed(r)).collect();
     rows.sort_by_key(|(_, r)| LITEFIN_ORDER.iter().position(|k| *k == r.key).unwrap_or(usize::MAX));
-    rows.into_iter()
+    seat_browse_look(rows).into_iter()
 }
 
 impl UiPrefRow {
@@ -759,7 +866,7 @@ pub(crate) mod tests {
     #[test]
     fn the_home_and_details_rows_follow_litefins_tabs() {
         let _language = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
-        let keys = |c| rows_in(UI_PREF_ROWS, c).map(|(_, r)| r.key).collect::<Vec<_>>();
+        let keys = |c| rows_in(UI_PREF_ROWS, c).map(|(_, r)| r.key).filter(|k| !browse_look_key(k)).collect::<Vec<_>>();
         assert_eq!(keys(SettingsCategory::Home), ["home_initial_focus", "home_rows_limit", "prefer_episode_images", "next_up_days",
             "hide_library_labels", "hero_carousel", "hero_interval", "hero_count", "hero_ignore_watched", "hero_text_titles"]);
         assert_eq!(keys(SettingsCategory::Details), ["score_visibility", "overview_lines", "always_show_more", "hide_original_title",
@@ -818,7 +925,7 @@ pub(crate) mod tests {
     #[test]
     fn the_layout_and_sidebar_rows_follow_litefins_tabs() {
         let _language = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
-        let keys = |c| rows_in(UI_PREF_ROWS, c).map(|(_, r)| r.key).collect::<Vec<_>>();
+        let keys = |c| rows_in(UI_PREF_ROWS, c).map(|(_, r)| r.key).filter(|k| !browse_look_key(k)).collect::<Vec<_>>();
         assert_eq!(keys(SettingsCategory::Layout), ["grid_columns", "swap_episode_titles", "card_labels", "loop_text",
             "hide_episode_counts", "hide_progress_bar", "episode_badges"]);
         assert_eq!(keys(SettingsCategory::Sidebar), ["sidebar_focus", "sidebar_home", "sidebar_favorites", "sidebar_search",
@@ -963,5 +1070,60 @@ pub(crate) mod tests {
         assert_eq!(p.osd_gradient_opacity.0, 0, "0 % is the first option");
         (row("subtitle_shadow_color").unwrap().set)(&mut p, 7);
         assert_eq!(p.subtitle_shadow_color, SubtitleShadowColor::Red);
+    }
+
+    // ---- browse-look slice
+
+    pub(super) fn browse_look_key(key: &str) -> bool {
+        BROWSE_LOOK_PLACES.iter().any(|(k, _)| *k == key)
+    }
+
+    /// Litefin's Layout, Home and Sidebar tabs, row for row in its order around the rows other
+    /// slices placed, each new row reading today's look at its default.
+    #[test]
+    fn the_browse_look_rows_stand_in_litefins_order() {
+        let _language = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
+        let keys = |c| rows_in(UI_PREF_ROWS, c).map(|(_, r)| r.key).collect::<Vec<_>>();
+        assert_eq!(keys(SettingsCategory::Layout), ["grid_columns", "card_size", "card_label_scale", "swap_episode_titles", "card_labels",
+            "card_label_align", "loop_text", "badge_style", "card_ratings", "card_rating_source", "card_rating_icon",
+            "hide_episode_counts", "hide_progress_bar", "quality_badges", "episode_badges", "season_badges", "favorite_badges"]);
+        assert_eq!(keys(SettingsCategory::Home), ["home_initial_focus", "home_rows_limit", "prefer_episode_images", "next_up_days",
+            "hide_library_labels", "hero_carousel", "hero_interval", "hero_count", "hero_ignore_watched", "hero_text_titles",
+            "hero_vignette", "hero_zoom", "hero_blurhash_fill", "hero_indicator", "hero_indicator_animation"]);
+        assert_eq!(keys(SettingsCategory::Sidebar), ["sidebar_align", "sidebar_focus", "sidebar_selected", "sidebar_unselected",
+            "sidebar_collapsed", "sidebar_icon_shadows", "sidebar_animation_off", "sidebar_home", "sidebar_favorites",
+            "sidebar_search", "sidebar_random", "sidebar_libraries", "sidebar_settings"]);
+        assert!(BROWSE_LOOK_PLACES.iter().all(|(k, _)| row(k).is_some()), "every placed row is a row");
+        let p = UiPrefs::default();
+        let read = |key| { let t = row(key).unwrap().table_row(&p); t.value.map(|v| v.to_string()).or(t.toggle.map(|on| on.to_string())).unwrap() };
+        for (key, want) in [("card_size", "100%"), ("card_label_scale", "100%"), ("card_label_align", "Start"), ("badge_style", "Auto"), ("card_ratings", "false"),
+            ("card_rating_source", "Community"), ("card_rating_icon", "Star"), ("quality_badges", "false"), ("season_badges", "false"),
+            ("favorite_badges", "false"), ("hero_vignette", "Transparent"), ("hero_zoom", "true"), ("hero_blurhash_fill", "false"),
+            ("hero_indicator", "Dots"), ("hero_indicator_animation", "false"), ("sidebar_align", "Center"),
+            ("sidebar_selected", "White"), ("sidebar_unselected", "Grey"), ("sidebar_collapsed", "Transparent"),
+            ("sidebar_icon_shadows", "false"), ("sidebar_animation_off", "false")] {
+            assert_eq!(read(key), want, "{key}");
+        }
+        let mut q = UiPrefs::default();
+        (row("hero_zoom").unwrap().set)(&mut q, 0);
+        assert!(q.hero_zoom_off, "switching the zoom off stores its opposite");
+        (row("card_size").unwrap().set)(&mut q, 10);
+        assert_eq!(q.card_size.0, 150);
+        (row("card_label_scale").unwrap().set)(&mut q, 4);
+        assert_eq!(q.card_label_scale.0, 120);
+        (row("hero_vignette").unwrap().set)(&mut q, 7);
+        assert_eq!(q.hero_vignette.0, 70);
+        (row("sidebar_collapsed").unwrap().set)(&mut q, 3);
+        assert_eq!(q.sidebar_collapsed, SidebarCollapsed::TintedSemi);
+        let ladders = [("card_size", CardSize::LADDER.len()), ("card_label_scale", CardLabelScale::LADDER.len()),
+            ("card_label_align", CardLabelAlign::LADDER.len()),
+            ("badge_style", BadgeStyle::LADDER.len()), ("card_rating_source", CardRatingSource::LADDER.len()),
+            ("card_rating_icon", CardRatingIcon::LADDER.len()), ("hero_vignette", HeroVignette::LADDER.len()),
+            ("hero_indicator", HeroIndicator::LADDER.len()), ("sidebar_align", SidebarAlign::LADDER.len()),
+            ("sidebar_selected", SidebarSelected::LADDER.len()), ("sidebar_unselected", SidebarUnselected::LADDER.len()),
+            ("sidebar_collapsed", SidebarCollapsed::LADDER.len())];
+        for (key, n) in ladders {
+            assert_eq!(row(key).unwrap().choice().unwrap().len(), n, "{key}: one label per option");
+        }
     }
 }

@@ -78,6 +78,10 @@ pub(crate) fn of(m: &PmsMovie) -> TileFacts<'_> {
         composite_thumb: m.kind == KIND_COLLECTION && is_composite_thumb(&m.thumb),
         blur: m.has_blur.then_some(m.blur),
         look: look(),
+        score: m.score,
+        critic: m.critic,
+        favorite: m.favorite,
+        quality: &m.quality,
     }
 }
 
@@ -96,6 +100,27 @@ pub(crate) fn look_of(p: &crate::catalog::session::UiPrefs) -> CardLook {
         episode_counts: !p.hide_episode_counts,
         progress_bar: !p.hide_progress_bar,
         episode_badges: !p.episode_badges_off,
+        // browse-look slice
+        label_align: match p.card_label_align {
+            crate::catalog::session::ui_prefs::CardLabelAlign::Center => crate::ui::tile::LabelAlign::Center,
+            crate::catalog::session::ui_prefs::CardLabelAlign::Start => crate::ui::tile::LabelAlign::Start,
+            crate::catalog::session::ui_prefs::CardLabelAlign::End => crate::ui::tile::LabelAlign::End,
+        },
+        dark_badges: p.badge_style == crate::catalog::session::ui_prefs::BadgeStyle::Dark,
+        // Score Visibility holds on cards as on the detail page: Mystery shows none, Watched only
+        // a watched item's
+        rating: (p.card_ratings && p.score_visibility.shows(true)).then(|| {
+            use crate::catalog::session::ui_prefs::{CardRatingIcon as Icon, CardRatingSource};
+            use crate::ui::tile::RatingIcon;
+            crate::ui::tile::CardRating {
+                critic: p.card_rating_source == CardRatingSource::Critic,
+                icon: match p.card_rating_icon { Icon::Star => RatingIcon::Star, Icon::Source => RatingIcon::Source, Icon::None => RatingIcon::None },
+                watched_only: !p.score_visibility.shows(false),
+            }
+        }),
+        quality: p.quality_badges,
+        season_badges: p.season_badges,
+        favorite_badges: p.favorite_badges,
     }
 }
 
@@ -296,5 +321,40 @@ mod tests {
             .join().unwrap();
         assert!(publish(&UiPrefs::default()));
         assert_eq!(of(&PmsMovie::default()).look, CardLook::default());
+    }
+
+    // ---- browse-look slice
+
+    /// Each browse-look card setting reaches its field of the card look, and a row carries the facts
+    /// its optional badges read.
+    #[test]
+    fn the_browse_look_card_settings_reach_the_card() {
+        use crate::catalog::session::ui_prefs::{BadgeStyle, CardLabelAlign, CardRatingIcon, CardRatingSource};
+        use crate::catalog::session::UiPrefs;
+        use crate::ui::tile::{CardRating, LabelAlign, RatingIcon};
+        let one = |edit: fn(&mut UiPrefs)| {
+            let mut p = UiPrefs::default();
+            edit(&mut p);
+            look_of(&p)
+        };
+        let d = CardLook::default();
+        assert_eq!(one(|p| p.card_label_align = CardLabelAlign::Center), CardLook { label_align: LabelAlign::Center, ..d });
+        assert_eq!(one(|p| p.card_label_align = CardLabelAlign::End), CardLook { label_align: LabelAlign::End, ..d });
+        assert_eq!(one(|p| p.badge_style = BadgeStyle::Dark), CardLook { dark_badges: true, ..d });
+        assert_eq!(one(|p| p.badge_style = BadgeStyle::Tinted), d, "tinted is what auto draws on the classic rows");
+        assert_eq!(one(|p| p.card_rating_source = CardRatingSource::Critic), d, "the source alone shows no badge");
+        assert_eq!(one(|p| { p.card_ratings = true; p.card_rating_source = CardRatingSource::Critic; p.card_rating_icon = CardRatingIcon::None; }),
+            CardLook { rating: Some(CardRating { critic: true, icon: RatingIcon::None, watched_only: false }), ..d });
+        // Score Visibility: Mystery hides the badge, Watched keeps it for watched items only
+        use crate::catalog::session::ScoreVisibility;
+        assert_eq!(one(|p| { p.card_ratings = true; p.score_visibility = ScoreVisibility::Mystery; }), d);
+        assert_eq!(one(|p| { p.card_ratings = true; p.score_visibility = ScoreVisibility::Watched; }),
+            CardLook { rating: Some(CardRating { critic: false, icon: RatingIcon::Star, watched_only: true }), ..d });
+        assert_eq!(one(|p| p.quality_badges = true), CardLook { quality: true, ..d });
+        assert_eq!(one(|p| p.season_badges = true), CardLook { season_badges: true, ..d });
+        assert_eq!(one(|p| p.favorite_badges = true), CardLook { favorite_badges: true, ..d });
+        let m = PmsMovie { score: 7.1, critic: 8.4, favorite: true, quality: "4K".into(), ..Default::default() };
+        let f = of(&m);
+        assert_eq!((f.score, f.critic, f.favorite, f.quality), (7.1, 8.4, true, "4K"));
     }
 }

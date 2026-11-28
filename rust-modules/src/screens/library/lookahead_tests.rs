@@ -252,6 +252,34 @@ fn a_wider_grid_poster_asks_for_a_box_that_covers_it() {
     });
 }
 
+/// The Episodes grid's four stills a row are wider than the episode card, yet they ask for the one
+/// classic still box every build asked for, in the draw and in the lookahead: a still asks for
+/// its own box only at a Card Size Scale step, which only Home's rows take.
+#[test]
+fn the_episodes_grid_asks_for_the_classic_still_box() {
+    let _guard = nj_base::testlock::serial();
+    reset(usize::MAX);
+    let fixture = Fixture::art_listing(true);
+    let mut page = fixture.screen();
+    let style = page.layout.style();
+    assert!(style.w > crate::ui::card_row::RowStyle::EPISODE.w + 1.0, "the grid's still is the wider one: {}", style.w);
+    let view = fixture.listing.view();
+    let art = parts::grid_art(view.item(0).unwrap());
+    let rect = Rect::new(0.0, 0.0, style.w, style.h);
+    crate::ui::widgets::resolve_card_art(crate::ui::Painter::root(), rect, style.w, &art);
+    let drawn = LOG.with(|l| l.borrow_mut().probes.pop().unwrap());
+    assert_eq!((drawn.2, drawn.3), (388, 222), "the draw");
+    let layout = page.layout;
+    let scroll = layout.row_reveal(20);
+    page.pair.detail.set_geometry(layout, scroll, layout, scroll);
+    frames(&mut page, &fixture, 40, 2);
+    LOG.with(|l| {
+        let l = l.borrow();
+        assert!(!l.claims.is_empty());
+        assert!(l.claims.iter().all(|(_, _, w, h)| (*w, *h) == (388, 222)), "the lookahead: {:?}", l.claims.first());
+    });
+}
+
 /// A card popping or letting go asks for its resting key on every frame of the move, through the
 /// real card draw: `draw_cell` hands `card` the rect it scaled back by `1/s`, so the width it reads
 /// is the resting one plus f32 noise, and a whole-pixel width (four to six a row) must not ceil

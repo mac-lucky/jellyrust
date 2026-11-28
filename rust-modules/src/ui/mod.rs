@@ -373,6 +373,23 @@ pub(crate) mod draw_census {
         f();
         PRIMS.with(|l| l.borrow_mut().take()).unwrap_or_default()
     }
+    thread_local! {
+        static ICONS: RefCell<Option<Vec<(crate::ui::icons::Icon, Rect, [f32; 4])>>> = const { RefCell::new(None) };
+    }
+    /// A glyph handed to a recording painter (`icons::draw`, which rasterises nothing for one).
+    pub(crate) fn note_icon(id: crate::ui::icons::Icon, r: Rect, tint: [f32; 4]) {
+        ICONS.with(|l| {
+            if let Some(v) = l.borrow_mut().as_mut() {
+                v.push((id, r, tint));
+            }
+        });
+    }
+    /// Every glyph drawn while `f` runs, as `(icon, rect, tint)`: which mark, where, in what ink.
+    pub(crate) fn capture_icons(f: impl FnOnce()) -> Vec<(crate::ui::icons::Icon, Rect, [f32; 4])> {
+        ICONS.with(|l| *l.borrow_mut() = Some(Vec::new()));
+        f();
+        ICONS.with(|l| l.borrow_mut().take()).unwrap_or_default()
+    }
 }
 
 fn declared_text_bounds(s: *const c_char, sz: c_int, bold: c_int) -> (f32,f32) {

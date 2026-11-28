@@ -313,6 +313,7 @@ impl Art<'_> {
 
 /// The size a landscape still is transcoded at — [`crate::ui::card_row::RowStyle::EPISODE`]'s
 /// 388 x 221.6 picture, rounded, so the server scales once and the texture is 1:1 on the panel.
+/// A still at a Card Size Scale step asks for its own box ([`still_res`]).
 const STILL_RES: (c_int, c_int) = (388, 222);
 /// The box a portrait poster card asks the transcoder for: the classic poster's 228 x 351 picture
 /// (`consts::CARD_W`/`CARD_H`); the Library grid's seven-column poster samples it down, and a
@@ -333,6 +334,19 @@ pub(crate) fn poster_res(w: f32) -> (c_int, c_int) {
     // whole-pixel width arrives with f32 noise either side; that noise must not ceil to the next key.
     let w = (w - 0.01).ceil() as c_int;
     (w, (w * POSTER_RES.1 + POSTER_RES.0 - 1) / POSTER_RES.0)
+}
+
+/// [`poster_res`] for a landscape still: [`STILL_RES`] at every width but a grown Card Size Scale
+/// step's (Home's rows above 100%), which asks for its own width at that box's aspect. Any other
+/// wider still (the Library's Episodes grid, four a row) keeps the one box every build asked for.
+pub(crate) fn still_res(w: f32) -> (c_int, c_int) {
+    use crate::ui::card_row::{RowStyle, CARD_SIZE_STEPS};
+    // the steps' widths are 20 apart; 0.5 absorbs the f32 noise a popped card reads its width with
+    if !(1..CARD_SIZE_STEPS.len()).any(|step| (RowStyle::EPISODE.card_sized(true, step).w - w).abs() < 0.5) {
+        return STILL_RES;
+    }
+    let w = (w - 0.01).ceil() as c_int;
+    (w, (w * STILL_RES.1 + STILL_RES.0 - 1) / STILL_RES.0)
 }
 
 /// **Which artwork a landscape tile draws, in order of preference.** The episode's own still, the
@@ -403,11 +417,12 @@ pub(crate) fn resolve_card_art(p: Painter, rect: Rect, rest_w: f32, art: &Art<'_
 /// The `(server, path, width, height)` [`resolve_card_art`] asks the source for, for a screen that
 /// must WARM exactly that key (the Library's at-rest lookahead). [`resolve_card_art`] resolves
 /// through this, so the two cannot name different keys; `screens/library/lookahead_tests.rs::the_lookahead_asks_for_the_key_the_card_draw_resolves` pins it. `None` for an empty slot.
-/// A poster's box follows the card's resting picture width `rest_w` ([`poster_res`]).
+/// A poster's and a still's box follow the card's resting picture width `rest_w` ([`poster_res`],
+/// [`still_res`]).
 pub(crate) fn card_art_request<'a>(art: &Art<'a>, rest_w: f32) -> Option<(u16, &'a str, c_int, c_int)> {
     Some(match art {
         Art::Poster(m) => { let m = (*m)?; let (w, h) = poster_res(rest_w); (m.src, m.thumb, w, h) }
-        Art::Still(m) => { let m = (*m)?; (m.src, still_key(&m), STILL_RES.0, STILL_RES.1) }
+        Art::Still(m) => { let m = (*m)?; let (w, h) = still_res(rest_w); (m.src, still_key(&m), w, h) }
         Art::Thumb { sid, key, res } | Art::Person { sid, key, res } => (*sid, *key, res.0, res.1),
     })
 }
@@ -641,10 +656,11 @@ pub(crate) fn play_trailer_verb() -> &'static str { nj_platform::i18n::msg::widg
 
 // ---- Card badges: Litefin's tinted marks on the artwork (`docs/litefin-look.md` 4.2 Badges) ----
 //
-// The household's badge style resolves to `tinted` (spec 0): accent fill, lavender ink, no border.
-// Three of Litefin's badges reach a card here: the episode code top-left, a show's or season's
-// unplayed count top-right and the watched check bottom-right. Its favourite heart is off by
-// default (`pref:showFavoriteBadges`, unset in the household).
+// The household's badge style resolves to `tinted` (spec 0): accent fill, lavender ink, no border;
+// Badge Style Dark swaps in translucent black. By default three of Litefin's badges reach a card:
+// the episode code top-left, a show's or season's unplayed count top-right and the watched check
+// bottom-right. The Layout settings add the rating beside the code, the quality beside the count,
+// a season's number and the favourite heart (all off by default, as in the household).
 
 /// Every badge's height and its inset from the picture's edges (base.css `.played-badge`,
 /// `.episode-badge`: 40 tall, 12 in).
@@ -700,38 +716,141 @@ fn count_badge_w(text_w: f32) -> f32 {
     (text_w + 2.0 * CARD_BADGE_PAD_X).max(CARD_BADGE_H)
 }
 
-/// A catalog card's badges, those the viewer's card settings keep ([`TileFacts::look`]: Show
-/// Episode Badges, Hide Episode Counts). The code is measured through the live-font
+/// A catalog card's badges, those the viewer's card settings keep ([`TileFacts::look`]): the
+/// episode code (or a season's `Season N`) top left with the rating beside it, the unplayed count
+/// top right with the quality badge to its left, the favourite heart bottom left and the watched
+/// check bottom right, all in Badge Style's skin. The texts are measured through the live-font
 /// [`LegacyMeasure`]: `card` has no measure in its draw chain (the collection fan's name is
 /// measured the same way).
 pub(crate) fn card_badges(p: Painter, card: Rect, m: &TileFacts<'_>) {
-    if let Some(code) = episode_code(m).filter(|_| m.look.episode_badges).and_then(|c| CString::new(c).ok()) {
-        use nj_machine::machine::Measure;
-        let w = LegacyMeasure.width(&code, CARD_BADGE_SZ, true) + 2.0 * CARD_BADGE_PAD_X;
-        let r = badge_rect(card, w, BadgeCorner::TopLeft);
-        p.rrect(r, theme::radius::BASE, theme::radius::BASE, theme::cards_lf::BADGE_FILL);
+    use nj_machine::machine::Measure;
+    let skin = BadgeSkin::of(m.look.dark_badges);
+    let text_w = |t: &CStr| LegacyMeasure.width(t, CARD_BADGE_SZ, true);
+    // the top-left row: the code, then the rating beside it (`.card-top-left-badges`, 8 apart)
+    let mut left = card.x + CARD_BADGE_INSET;
+    let code = episode_code(m).filter(|_| m.look.episode_badges)
+        .or_else(|| (m.kind == TileKind::Season && m.look.season_badges)
+            .then(|| nj_platform::i18n::msg::browse_look_season_badge(i64::from(m.season_index))));
+    if let Some(code) = code.and_then(|c| CString::new(c).ok()) {
+        let r = badge_rect(card, text_w(&code) + 2.0 * CARD_BADGE_PAD_X, BadgeCorner::TopLeft);
+        skin.plate(p, r, theme::radius::BASE);
         let y = nj_gfx::text::text_vcenter_y(CARD_BADGE_SZ, 1, r.cy());
-        p.text(code.as_ptr(), r.x + CARD_BADGE_PAD_X, y, CARD_BADGE_SZ, theme::cards_lf::BADGE_INK, 0, 1);
+        p.text(code.as_ptr(), r.x + CARD_BADGE_PAD_X, y, CARD_BADGE_SZ, skin.ink, 0, 1);
+        left = r.x + r.w + CARD_BADGE_GAP;
     }
-    if let Some(count) = (m.unplayed > 0 && m.look.episode_counts).then(|| CString::new(m.unplayed.to_string()).ok()).flatten() {
-        use nj_machine::machine::Measure;
-        let r = badge_rect(card, count_badge_w(LegacyMeasure.width(&count, CARD_BADGE_SZ, true)), BadgeCorner::TopRight);
-        p.rrect(r, theme::radius::LG, theme::radius::LG, theme::cards_lf::BADGE_FILL);
+    if let Some((text, icon)) = card_rating(m) {
+        let text = CString::new(text).unwrap_or_default();
+        let lead = if icon.is_some() { CARD_BADGE_GLYPH + CARD_RATING_GAP } else { 0.0 };
+        let r = Rect::new(left, card.y + CARD_BADGE_INSET, (lead + text_w(&text) + 2.0 * CARD_BADGE_PAD_X).max(CARD_BADGE_H), CARD_BADGE_H);
+        skin.plate(p, r, theme::radius::BASE);
+        let x = r.cx() - (lead + text_w(&text)) * 0.5;
+        let g = Rect::new(x, r.cy() - CARD_BADGE_GLYPH * 0.5, CARD_BADGE_GLYPH, CARD_BADGE_GLYPH);
+        match icon {
+            Some(crate::ui::tile::RatingIcon::Source) => {
+                crate::ui::icons::draw(p, crate::ui::icons::Icon::Tomato, g, theme::RATING_FRESH);
+                crate::ui::icons::draw(p, crate::ui::icons::Icon::TomatoCalyx, g, theme::RATING_LEAF);
+            }
+            Some(_) => crate::ui::icons::draw(p, crate::ui::icons::Icon::Star, g, skin.ink),
+            None => {}
+        }
         let y = nj_gfx::text::text_vcenter_y(CARD_BADGE_SZ, 1, r.cy());
-        p.text(count.as_ptr(), r.cx(), y, CARD_BADGE_SZ, theme::cards_lf::BADGE_INK, 1, 1);
+        p.text(text.as_ptr(), x + lead, y, CARD_BADGE_SZ, skin.ink, 0, 1);
+    }
+    // the top-right row: the count at the corner, the quality to its left
+    let mut right = card.x + card.w - CARD_BADGE_INSET;
+    if let Some(count) = (m.unplayed > 0 && m.look.episode_counts).then(|| CString::new(m.unplayed.to_string()).ok()).flatten() {
+        let r = badge_rect(card, count_badge_w(text_w(&count)), BadgeCorner::TopRight);
+        skin.plate(p, r, theme::radius::LG);
+        let y = nj_gfx::text::text_vcenter_y(CARD_BADGE_SZ, 1, r.cy());
+        p.text(count.as_ptr(), r.cx(), y, CARD_BADGE_SZ, skin.ink, 1, 1);
+        right = r.x - CARD_BADGE_GAP;
+    }
+    if let Some(quality) = (m.look.quality && !m.quality.is_empty()).then(|| CString::new(m.quality).ok()).flatten() {
+        let w = text_w(&quality) + 2.0 * CARD_BADGE_PAD_X;
+        let r = Rect::new(right - w, card.y + CARD_BADGE_INSET, w, CARD_BADGE_H);
+        skin.plate(p, r, theme::radius::BASE);
+        let y = nj_gfx::text::text_vcenter_y(CARD_BADGE_SZ, 1, r.cy());
+        p.text(quality.as_ptr(), r.x + CARD_BADGE_PAD_X, y, CARD_BADGE_SZ, skin.ink, 0, 1);
+    }
+    if m.favorite && m.look.favorite_badges {
+        // over a progress bar the bottom badges stand 18 up rather than 12 (`.has-progress`)
+        let lift = if m.resume.is_some() && m.look.progress_bar { CARD_BADGE_PROGRESS_LIFT } else { 0.0 };
+        let r = Rect::new(card.x + CARD_BADGE_INSET, card.y + card.h - CARD_BADGE_INSET - lift - CARD_BADGE_H, CARD_BADGE_H, CARD_BADGE_H);
+        skin.plate(p, r, theme::radius::LG);
+        let g = CARD_BADGE_GLYPH;
+        crate::ui::icons::draw(p, crate::ui::icons::Icon::HeartFill, Rect::new(r.cx() - g * 0.5, r.cy() - g * 0.5, g, g), skin.heart);
     }
     if poster_mark(m) == PosterMark::Watched {
         let r = badge_rect(card, CARD_BADGE_H, BadgeCorner::BottomRight);
-        p.rrect(r, theme::radius::LG, theme::radius::LG, theme::cards_lf::BADGE_FILL);
+        skin.plate(p, r, theme::radius::LG);
         let g = CARD_BADGE_CHECK;
         crate::ui::icons::draw(
             p,
             crate::ui::icons::Icon::Check,
             Rect::new(r.cx() - g * 0.5, r.cy() - g * 0.5, g, g),
-            theme::cards_lf::BADGE_INK,
+            skin.ink,
         );
     }
 }
+
+// ---- browse-look slice: the optional badges' geometry and Badge Style's two skins
+/// Air between two badges of one corner's row (`.card-top-left-badges`, `-right-badges` `gap: 8px`).
+const CARD_BADGE_GAP: f32 = 8.0;
+/// The rating's mark and the favourite's heart, 18 across (`.card-rating-badge svg`, the heart's
+/// 18px svg); the mark stands 6 before the score.
+const CARD_BADGE_GLYPH: f32 = 18.0;
+const CARD_RATING_GAP: f32 = 6.0;
+/// How much higher the bottom badges stand over a progress bar: 18 from the edge instead of 12.
+const CARD_BADGE_PROGRESS_LIFT: f32 = 6.0;
+
+/// Badge Style's skin: the accent with its lavender ink (tinted, the classic rows' auto), or
+/// translucent black with white ink inside a faint white edge (dark, `html[data-badge-style]`).
+struct BadgeSkin {
+    fill: [f32; 4],
+    ink: [f32; 4],
+    rim: Option<[f32; 4]>,
+    heart: [f32; 4],
+}
+
+impl BadgeSkin {
+    fn of(dark: bool) -> Self {
+        use theme::cards_lf as lf;
+        if dark {
+            Self { fill: lf::BADGE_DARK_FILL, ink: lf::BADGE_DARK_INK, rim: Some(lf::BADGE_DARK_RIM), heart: lf::HEART_DARK }
+        } else {
+            Self { fill: lf::BADGE_FILL, ink: lf::BADGE_INK, rim: None, heart: lf::BADGE_INK }
+        }
+    }
+
+    fn plate(&self, p: Painter, r: Rect, rad: f32) {
+        match self.rim {
+            Some(rim) => p.rect_rimmed_w(r, rad, self.fill, self.fill, rim, 0.0, 1.0),
+            None => p.rrect(r, rad, rad, self.fill),
+        }
+    }
+}
+
+/// The rating badge's words and mark for `m` under the card settings: a community score to one
+/// decimal, a critic one as a whole percent; `None` with ratings off, for a person's card, for an
+/// unwatched item under Score Visibility Watched, or for an item the server scored no such score
+/// (Litefin's `getCardRatingBadgeHtml`).
+pub(crate) fn card_rating(m: &TileFacts<'_>) -> Option<(String, Option<crate::ui::tile::RatingIcon>)> {
+    use crate::ui::tile::RatingIcon;
+    let rating = m.look.rating?;
+    if matches!(m.kind, TileKind::Person | TileKind::Crew | TileKind::Other) || (rating.watched_only && !m.watched) { return None; }
+    let (value, text) = if rating.critic {
+        (m.critic, format!("{}%", (m.critic * 10.0).round() as i32))
+    } else {
+        (m.score, format!("{:.1}", m.score))
+    };
+    let icon = match rating.icon {
+        RatingIcon::None => None,
+        RatingIcon::Source if rating.critic => Some(RatingIcon::Source),
+        _ => Some(RatingIcon::Star),
+    };
+    (value > 0.0).then_some((text, icon))
+}
+// ---- end browse-look slice
 
 // ---- seerr-discover slice
 /// **Seerr's status on a card** (Litefin's `.seerr-card-icon`): where the title stands on the
@@ -1642,6 +1761,125 @@ pub(crate) fn hero_backdrop(p: Painter, layers: &[HeroArt]) {
     }
 }
 
+// ---- browse-look slice: the hero's BlurHash fill and its text vignette -----------------------
+
+/// How the viewer's Home settings dress the hero ground. The default is the bare ground every
+/// build before them drew.
+#[derive(Clone, Copy, Default, Debug, PartialEq)]
+pub(crate) struct HeroDress {
+    /// BlurHash Color Fill: the slide's four corner colours (a ring from the top left) filling the
+    /// hero around its art.
+    pub(crate) fill: Option<[[f32; 3]; 4]>,
+    /// Text Vignette Contrast in percent, 0 (Transparent) to 90.
+    pub(crate) vignette: u16,
+}
+
+/// The BlurHash canvas' feather, `(v down the hero, alpha)`: whole to 42% of the height from the
+/// bottom, gone at the bottom edge (`.hero-blurhash-fill-canvas` `mask-image`, read top down).
+const FILL_FEATHER: [(f32, f32); 7] = [(0.0, 1.0), (0.42, 1.0), (0.58, 0.75), (0.72, 0.38), (0.84, 0.12), (0.94, 0.02), (1.0, 0.0)];
+/// The fill's own text-side darkening, `(u across the screen, alpha)` (`.hero-blurhash-fill-vignette`).
+const FILL_SHADE: [(f32, f32); 7] = [(0.0, 0.92), (0.16, 0.80), (0.36, 0.56), (0.58, 0.28), (0.78, 0.08), (0.92, 0.0), (1.0, 0.0)];
+/// Text Vignette Contrast's gradient spans the left 65% of the slide (`.hero-item::before`).
+const VIGNETTE_W: f32 = 0.65;
+
+/// **The hero ground, dressed**: [`hero_backdrop`] as every build drew it, or with BlurHash Color
+/// Fill the same art over the slide's colours, then Text Vignette Contrast's shade over both.
+pub(crate) fn hero_backdrop_dressed(p: Painter, layers: &[HeroArt], dress: HeroDress) {
+    match dress.fill {
+        None => hero_backdrop(p, layers),
+        Some(corners) => hero_backdrop_filled(p, layers, corners),
+    }
+    hero_vignette(p, dress.vignette);
+}
+
+/// Text Vignette Contrast's alphas at the gradient's start and its 45% stop (Litefin's
+/// `_applyHeroVignetteVariables`: a perceptual curve over 70, linear below); `None` for
+/// Transparent.
+pub(crate) fn vignette_alphas(level: u16) -> Option<(f32, f32)> {
+    match level {
+        0 => None,
+        90.. => Some((0.96, 0.65)),
+        80.. => Some((0.84, 0.52)),
+        70.. => Some((0.72, 0.40)),
+        _ => {
+            let start = (f32::from(level) / 100.0).min(0.7);
+            Some((start, start * 0.5))
+        }
+    }
+}
+
+fn hero_vignette(p: Painter, level: u16) {
+    let Some((start, mid)) = vignette_alphas(level) else { return };
+    let (w, h) = (VIGNETTE_W * crate::ui::consts::SCR_W, crate::ui::landing_hero::HEIGHT);
+    let (a, b, c) = (theme::scrim(start), theme::scrim(mid), theme::scrim(0.0));
+    p.grad4(Rect::new(0.0, 0.0, 0.45 * w, h), [a, b, b, a]);
+    p.grad4(Rect::new(0.45 * w, 0.0, 0.55 * w, h), [b, c, c, b]);
+}
+
+/// The fill's colour on the page at `(x, y)` of the slide: the corners' bilinear blend, feathered
+/// into the page toward the hero's foot and shaded on the text side.
+fn fill_ground(corners: [[f32; 3]; 4], x: f32, y: f32) -> [f32; 4] {
+    use crate::ui::landing_hero::{mask, HEIGHT};
+    let (u, v) = ((x / crate::ui::consts::SCR_W).clamp(0.0, 1.0), (y / HEIGHT).clamp(0.0, 1.0));
+    let lerp = |a: [f32; 3], b: [f32; 3], t: f32| [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+    let [tl, tr, br, bl] = corners;
+    let c = lerp(lerp(tl, tr, u), lerp(bl, br, u), v);
+    let canvas = theme::mix(theme::SURFACE_APP, [c[0], c[1], c[2], 1.0], mask(&FILL_FEATHER, v));
+    theme::mix(canvas, theme::scrim(1.0), mask(&FILL_SHADE, u))
+}
+
+/// Quads over the grid `xs` x `ys` (each sorted), each corner coloured by `ink`; a quad with
+/// nothing to show is skipped.
+fn ramp_grid(p: Painter, xs: &[f32], ys: &[f32], ink: impl Fn(f32, f32) -> [f32; 4]) {
+    for y in ys.windows(2).filter(|y| y[1] > y[0]) {
+        for x in xs.windows(2).filter(|x| x[1] > x[0]) {
+            let k = [ink(x[0], y[0]), ink(x[1], y[0]), ink(x[1], y[1]), ink(x[0], y[1])];
+            if k.iter().any(|c| c[3] > 0.002) {
+                p.grad4(Rect::new(x[0], y[0], x[1] - x[0], y[1] - y[0]), k);
+            }
+        }
+    }
+}
+
+/// `stops` mapped by `f` and joined with `extra`, sorted, inside `lo..=hi`.
+fn grid_stops(stops: &[(f32, f32)], f: impl Fn(f32) -> f32, extra: &[f32], lo: f32, hi: f32) -> Vec<f32> {
+    let mut v: Vec<f32> = stops.iter().map(|s| f(s.0)).chain(extra.iter().copied()).map(|x| x.clamp(lo, hi)).collect();
+    v.sort_by(f32::total_cmp);
+    v.dedup();
+    v
+}
+
+/// [`hero_backdrop`] over the slide's BlurHash colours: the fill as the ground of the whole slide,
+/// the art over it, and the two masks laid as THAT ground rather than the page's, which leaves
+/// the art at alpha `m` over the fill exactly as the bare masks leave it over the page.
+fn hero_backdrop_filled(p: Painter, layers: &[HeroArt], corners: [[f32; 3]; 4]) {
+    use crate::ui::landing_hero::{art_box, mask, HEIGHT, MASK_X, MASK_Y};
+    let w = crate::ui::consts::SCR_W;
+    let g = |x: f32, y: f32| fill_ground(corners, x, y);
+    let feather = grid_stops(&FILL_FEATHER, |v| v * HEIGHT, &[], 0.0, HEIGHT);
+    ramp_grid(p, &grid_stops(&FILL_SHADE, |u| u * w, &[], 0.0, w), &feather, g);
+    let end = MASK_Y[MASK_Y.len() - 1].0 * HEIGHT;
+    let mut zoom: Option<f32> = None;
+    for l in layers.iter().filter(|l| l.tex != 0 && l.a > 0.01) {
+        let b = art_box(l.zoom);
+        let mut uv = b.cover_uv(l.size.0, l.size.1, crate::ui::Crop::Centre);
+        uv[1] = 0.0;
+        uv[3] *= (end - b.y) / b.h;
+        p.tex_uv(l.tex, uv, Rect::new(b.x, b.y, b.w, end - b.y), 0.0, theme::with_a(theme::TINT_WHITE, l.a));
+        zoom = Some(zoom.map_or(l.zoom, |z: f32| z.max(l.zoom)));
+    }
+    let Some(zoom) = zoom else { return };
+    let b = art_box(zoom);
+    let (x0, x1) = (b.x.max(0.0), (b.x + b.w).min(w));
+    let shade_xs = grid_stops(&FILL_SHADE, |u| u * w, &[x0, x1], x0, x1);
+    let xs = grid_stops(&MASK_X, |u| b.x + u * b.w, &shade_xs, x0, x1);
+    let ys = grid_stops(&FILL_FEATHER, |v| v * HEIGHT, &[b.y.max(0.0), end], b.y.max(0.0), end);
+    ramp_grid(p, &xs, &ys, |x, y| theme::with_a(g(x, y), 1.0 - mask(&MASK_X, (x - b.x) / b.w)));
+    let ys = grid_stops(&MASK_Y, |v| v * HEIGHT, &ys, b.y.max(0.0), end);
+    ramp_grid(p, &shade_xs, &ys, |x, y| theme::with_a(g(x, y), 1.0 - mask(&MASK_Y, y / HEIGHT)));
+}
+// ---- end browse-look slice
+
 /// The focused hero's accent band at `band` (0..1) over the whole slide, its copy included:
 /// transparent at the foot, peaking a fifth of the way up and gone at the top
 /// (`.hero-carousel-container::after`, whose stacking context keeps it under the rows).
@@ -1950,10 +2188,34 @@ pub struct PageDots {
     pub active: usize,
     pub x: f32,
     pub y: f32,
+    /// The hero's Indicator Style (browse-look slice); the dots by default.
+    pub(crate) style: DotStyle,
 }
+
+/// Litefin's three hero indicators (`.hero-carousel-container.indicator-*`).
+#[derive(Clone, Copy, PartialEq, Debug, Default)]
+pub(crate) enum DotStyle {
+    /// 8px dots 10 apart, the current one white.
+    #[default]
+    Dots,
+    /// 3px segments sharing a 280-wide row 8 apart, the current one white; never narrower than
+    /// 24, the row growing instead.
+    Lines,
+    /// 8px pills 12 apart, the current one 32 long in the accent's ink and filled with the accent
+    /// to this fraction of the switch timer (1 with Indicator Animation off).
+    Progress(f32),
+}
+
 impl PageDots {
     const GAP: f32 = 10.0; // edge gap between neighbours
     pub(crate) const DOT: f32 = 8.0; // every dot's diameter: the current one is lit, not longer
+    // browse-look slice: the Lines and Progress geometry
+    const LINES_W: f32 = 280.0;
+    const LINE_H: f32 = 3.0;
+    const LINE_GAP: f32 = 8.0;
+    const LINE_MIN_W: f32 = 24.0;
+    const PILL_GAP: f32 = 12.0;
+    const PILL_ACTIVE_W: f32 = 32.0;
 
     pub fn new(count: usize) -> Self {
         Self {
@@ -1961,7 +2223,12 @@ impl PageDots {
             active: 0,
             x: 0.0,
             y: 0.0,
+            style: DotStyle::Dots,
         }
+    }
+    pub(crate) fn style(mut self, style: DotStyle) -> Self {
+        self.style = style;
+        self
     }
     /// the lit dot (0-based); clamped into range so a stale index degrades to the last dot.
     pub fn active(mut self, i: usize) -> Self {
@@ -1989,15 +2256,68 @@ impl PageDots {
         if self.count == 0 {
             return 0.0;
         }
-        self.count as f32 * Self::DOT + (self.count - 1) as f32 * Self::GAP
+        let gaps = (self.count - 1) as f32;
+        match self.style {
+            DotStyle::Dots => self.count as f32 * Self::DOT + gaps * Self::GAP,
+            DotStyle::Lines => self.count as f32 * self.line_w() + gaps * Self::LINE_GAP,
+            DotStyle::Progress(_) => self.count as f32 * Self::DOT + (Self::PILL_ACTIVE_W - Self::DOT) + gaps * Self::PILL_GAP,
+        }
+    }
+
+    /// A Lines segment's width: its share of the 280 row, floored at 24 (`min-width: 24px`).
+    fn line_w(&self) -> f32 {
+        let n = self.count.max(1) as f32;
+        ((Self::LINES_W - (n - 1.0) * Self::LINE_GAP) / n).max(Self::LINE_MIN_W)
+    }
+
+    /// Each indicator's rect, left to right, every style resting on the dots' foot line.
+    pub(crate) fn rects(&self) -> Vec<Rect> {
+        let n = self.count;
+        match self.style {
+            DotStyle::Dots => (0..n).map(|d| Rect::new(self.x + d as f32 * (Self::DOT + Self::GAP), self.y, Self::DOT, Self::DOT)).collect(),
+            DotStyle::Lines => {
+                let w = self.line_w();
+                let y = self.y + Self::DOT - Self::LINE_H;
+                (0..n).map(|d| Rect::new(self.x + d as f32 * (w + Self::LINE_GAP), y, w, Self::LINE_H)).collect()
+            }
+            DotStyle::Progress(_) => {
+                let mut x = self.x;
+                (0..n).map(|d| {
+                    let w = if d == self.active { Self::PILL_ACTIVE_W } else { Self::DOT };
+                    let r = Rect::new(x, self.y, w, Self::DOT);
+                    x += w + Self::PILL_GAP;
+                    r
+                }).collect()
+            }
+        }
     }
 }
 impl View for PageDots {
     fn draw(&self, _e: &Env, p: Painter) {
-        for d in 0..self.count {
-            let col = if d == self.active { theme::home_lf::DOT_ACTIVE } else { theme::home_lf::DOT_IDLE };
-            let x = self.x + d as f32 * (Self::DOT + Self::GAP);
-            p.rect(Rect::new(x, self.y, Self::DOT, Self::DOT), Self::DOT * 0.5, col, col, 0.0);
+        use theme::home_lf as lf;
+        for (d, r) in self.rects().into_iter().enumerate() {
+            let on = d == self.active;
+            match self.style {
+                DotStyle::Dots => {
+                    let col = if on { lf::DOT_ACTIVE } else { lf::DOT_IDLE };
+                    p.rect(r, Self::DOT * 0.5, col, col, 0.0);
+                }
+                DotStyle::Lines => {
+                    let col = if on { lf::DOT_ACTIVE } else { lf::LINE_IDLE };
+                    p.rrect(r, Self::LINE_H * 0.5, Self::LINE_H * 0.5, col);
+                }
+                DotStyle::Progress(fill) if on => {
+                    let rad = Self::DOT * 0.5;
+                    p.rrect(r, rad, rad, lf::PILL_ACTIVE);
+                    let fw = r.w * fill.clamp(0.0, 1.0);
+                    if fw > 0.0 {
+                        let fr = rad.min(fw * 0.5);
+                        p.rrect(Rect::new(r.x, r.y, fw, r.h), fr, fr, lf::PILL_FILL);
+                    }
+                }
+                // its 1px edge is the fill's own white .2, so the pill is one plate
+                DotStyle::Progress(_) => p.rrect(r, Self::DOT * 0.5, Self::DOT * 0.5, lf::PILL_IDLE),
+            }
         }
     }
 }
@@ -4859,7 +5179,8 @@ const K_TAB_SCROLL: f32 = 240.0;
 // ---- The Litefin rail: the left icon rail every page but the player wears ---------------------
 //
 // `docs/litefin-look.md` 3 (modern-collapsed): a transparent 100px rail, the logo at the top, the
-// nav items as one block centred between the logo header and the footer, the account avatar at
+// nav items as one block centred between the logo header and the footer (the Sidebar settings'
+// defaults; [`RailLook`] is what they change), the account avatar at
 // the foot, and the item's NAME only as a tooltip pill beside the focused icon. The Libraries item
 // opens a floating popover listing the server's libraries. Geometry and inks are `theme::sidebar`;
 // what the items ARE is the application's (`app::chrome`), which hands this module captured
@@ -4917,6 +5238,8 @@ pub(crate) struct AvatarRead<'a> {
 pub(crate) struct ChromeRead<'a> {
     pub(crate) avatar: AvatarRead<'a>,
     pub(crate) avatar_focus: f32,
+    /// The rail's Sidebar look, which the lifted avatar wears too.
+    pub(crate) look: RailLook,
 }
 
 /// What the rail draws this frame.
@@ -4932,7 +5255,85 @@ pub(crate) struct RailRead<'a> {
     pub(crate) row_active: Option<usize>,
     /// The item the popover hangs from.
     pub(crate) opener: usize,
+    /// How the viewer's Sidebar settings dress it (browse-look slice).
+    pub(crate) look: RailLook,
 }
+
+// ---- browse-look slice: the Sidebar settings' look of the rail
+/// How the viewer's Sidebar settings dress the rail. The default is the rail every build before
+/// them drew: the block centred, the current page's icon white, the others grey, no plate and no
+/// shadows.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub(crate) struct RailLook {
+    pub(crate) align: RailAlign,
+    /// Sidebar Selected Color: the current page's icon at rest.
+    pub(crate) selected: RailInk,
+    /// Sidebar Unselected Color: every other icon at rest.
+    pub(crate) idle: RailIdleInk,
+    pub(crate) plate: RailPlate,
+    pub(crate) shadows: bool,
+}
+
+/// Sidebar Items Alignment: where the item block sits in the band between logo and account.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub(crate) enum RailAlign {
+    Top,
+    #[default]
+    Center,
+    Bottom,
+}
+
+/// A rail icon's resting ink, by role (Litefin's `data-sidebar-selected-color`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub(crate) enum RailInk {
+    #[default]
+    White,
+    Accent,
+    /// The secondary text ink.
+    Grey,
+    Black,
+}
+
+/// An idle rail icon's ink (`data-sidebar-unselected-color`): its grey is the rail's own `#bcbebf`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub(crate) enum RailIdleInk {
+    #[default]
+    Grey,
+    White,
+    Black,
+    Accent,
+}
+
+/// Collapsed Sidebar Color: the plate behind the 100px rail (`.sidebar.*-collapsed`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub(crate) enum RailPlate {
+    /// The theme's sidebar ground.
+    Theme,
+    Black,
+    /// The sidebar ground at .4.
+    Semi,
+    /// The accent's dark shade at .85.
+    TintedSemi,
+    #[default]
+    Transparent,
+}
+
+impl RailLook {
+    pub(crate) fn selected_ink(self) -> [f32; 4] {
+        use theme::sidebar as sb;
+        match self.selected { RailInk::White => sb::ICON_ACTIVE, RailInk::Accent => sb::ICON_ACCENT, RailInk::Grey => sb::ICON_GREY, RailInk::Black => sb::ICON_BLACK }
+    }
+    pub(crate) fn idle_ink(self) -> [f32; 4] {
+        use theme::sidebar as sb;
+        match self.idle { RailIdleInk::Grey => sb::ICON_IDLE, RailIdleInk::White => sb::ICON_ACTIVE, RailIdleInk::Black => sb::ICON_BLACK, RailIdleInk::Accent => sb::ICON_ACCENT }
+    }
+    pub(crate) fn plate_fill(self) -> Option<[f32; 4]> {
+        use theme::sidebar as sb;
+        match self.plate { RailPlate::Theme => Some(sb::PLATE_THEME), RailPlate::Black => Some(sb::PLATE_BLACK), RailPlate::Semi => Some(sb::PLATE_SEMI),
+            RailPlate::TintedSemi => Some(sb::PLATE_TINTED), RailPlate::Transparent => None }
+    }
+}
+// ---- end browse-look slice
 
 /// Where the remote is on the rail: a slot of the column (the items, then the avatar at
 /// `items.len()`), or a popover row.
@@ -4963,8 +5364,19 @@ const RAIL_BAND_BOTTOM: f32 = RAIL_AVATAR.y - theme::sidebar::PAD_Y;
 
 /// Nav item `i` of `n`: a 100x72 box, the block vertically centred in its band.
 pub(crate) fn rail_item_rect(i: usize, n: usize) -> Rect {
+    rail_item_rect_in(i, n, RailAlign::Center)
+}
+
+/// [`rail_item_rect`] with the block at the top, the centre or the foot of its band (Sidebar Items
+/// Alignment; a block taller than the band starts at its top, as Litefin's does when it overflows).
+pub(crate) fn rail_item_rect_in(i: usize, n: usize, align: RailAlign) -> Rect {
     let block = theme::sidebar::ITEM_H * n as f32;
-    let top = RAIL_BAND_TOP + (RAIL_BAND_BOTTOM - RAIL_BAND_TOP - block) * 0.5;
+    let room = RAIL_BAND_BOTTOM - RAIL_BAND_TOP - block;
+    let top = RAIL_BAND_TOP + match align {
+        RailAlign::Top => 0.0,
+        RailAlign::Center => room * 0.5,
+        RailAlign::Bottom => room.max(0.0),
+    };
     Rect::new(0.0, top + theme::sidebar::ITEM_H * i as f32, theme::sidebar::RAIL_W, theme::sidebar::ITEM_H)
 }
 
@@ -5035,19 +5447,34 @@ pub(crate) struct RailRender {
     rows: Vec<Spring>,
     open: Spring,
     logo: std::cell::Cell<u32>,
+    /// Disable Sidebar Animation (browse-look slice): every spring lands at once.
+    instant: bool,
 }
 
 impl RailRender {
     pub(crate) fn new() -> Self {
-        Self { slots: Vec::new(), rows: Vec::new(), open: Spring::at(0.0), logo: std::cell::Cell::new(0) }
+        Self { slots: Vec::new(), rows: Vec::new(), open: Spring::at(0.0), logo: std::cell::Cell::new(0), instant: false }
+    }
+
+    /// Disable Sidebar Animation: the pop, the colours, the label and the popover reach their
+    /// focus state in the frame focus moves, as Litefin's `.no-animation` drops every transition.
+    pub(crate) fn set_instant(&mut self, instant: bool) {
+        self.instant = instant;
+    }
+
+    #[cfg(test)]
+    pub(crate) fn is_instant(&self) -> bool {
+        self.instant
     }
 
     /// Step every spring toward this frame's focus. `slots` counts the column (items + avatar),
     /// `rows` the open popover's rows (0 while closed).
     pub(crate) fn update(&mut self, slots: usize, rows: usize, focus: RailFocus, dt: f32) {
+        let instant = self.instant;
+        let step = |s: &mut Spring, target: f32| if instant { s.jump(target) } else { s.step_zeta(target, K_RAIL, ZETA_RAIL, dt) };
         self.slots.resize(slots, Spring::at(0.0));
         for (i, s) in self.slots.iter_mut().enumerate() {
-            s.step_zeta(if focus.slot == Some(i) { 1.0 } else { 0.0 }, K_RAIL, ZETA_RAIL, dt);
+            step(s, if focus.slot == Some(i) { 1.0 } else { 0.0 });
         }
         if rows == 0 {
             // A closed popover leaves nothing to animate out (Litefin hides it at once); the next
@@ -5058,9 +5485,9 @@ impl RailRender {
         }
         self.rows.resize(rows, Spring::at(0.0));
         for (j, s) in self.rows.iter_mut().enumerate() {
-            s.step_zeta(if focus.row == Some(j) { 1.0 } else { 0.0 }, K_RAIL, ZETA_RAIL, dt);
+            step(s, if focus.row == Some(j) { 1.0 } else { 0.0 });
         }
-        self.open.step_zeta(1.0, K_RAIL, ZETA_RAIL, dt);
+        step(&mut self.open, 1.0);
     }
 
     /// Slot `i`'s focus amount this frame, overshoot included.
@@ -5086,21 +5513,20 @@ impl RailRender {
     }
 
     /// Paint the rail: the logo, the item column, the avatar and, while it is open, the popover.
-    /// The ground is transparent — the page shows through (3).
+    /// The ground is transparent, the page showing through (3), unless Collapsed Sidebar Color
+    /// picks a plate.
     pub(crate) fn draw(&self, p: Painter, read: RailRead<'_>) {
-        let tex = self.logo_tex();
-        if tex != 0 {
-            // The icon is an app tile on its own dark ground, so it keeps a tile's corner.
-            p.tex(tex, RAIL_LOGO, theme::radius::BASE, theme::TINT_WHITE);
-        }
+        let look = read.look;
+        draw_rail_plate(p, look);
+        draw_rail_logo(p, self.logo_tex(), look);
         let n = read.items.len();
         let open = !read.rows.is_empty();
         for (i, item) in read.items.iter().enumerate() {
             let active = read.active == Some(i) || (open && i == read.opener);
-            draw_rail_item(p, rail_item_rect(i, n), item, active, self.slot_focus(i));
+            draw_rail_item(p, rail_item_rect_in(i, n, look.align), item, active, self.slot_focus(i), look);
         }
         let avatar_f = self.slot_focus(n);
-        draw_rail_avatar(p, read.avatar, avatar_f);
+        draw_rail_avatar(p, read.avatar, avatar_f, look);
         let f = rail_amount(avatar_f);
         if f > 0.004 {
             draw_rail_label(p, RAIL_AVATAR, read.avatar.name, read.avatar.name_w, avatar_f);
@@ -5113,7 +5539,7 @@ impl RailRender {
     fn draw_popover(&self, p: Painter, read: RailRead<'_>) {
         use theme::sidebar as sb;
         let n = read.items.len();
-        let panel = rail_popover_rect(rail_item_rect(read.opener, n), read.rows.len());
+        let panel = rail_popover_rect(rail_item_rect_in(read.opener, n, read.look.align), read.rows.len());
         let o = self.open.pos;
         let a = rail_amount(o);
         if a <= 0.004 {
@@ -5151,18 +5577,54 @@ impl Default for RailRender {
     }
 }
 
-/// One nav item: idle no squircle and a grey outline mark; active a white .14 squircle and the
-/// filled mark in white; focused the accent squircle, the filled mark in lavender, both popped
-/// 1.08, and the label pill beside it (3 States).
-fn draw_rail_item(p: Painter, slot: Rect, item: &RailEntry, active: bool, f: f32) {
-    draw_rail_mark(p, slot, item.icon, item.icon_on, active, f);
+/// One nav item: idle no squircle and the outline mark in Sidebar Unselected Color's ink (grey by
+/// default); active a white .14 squircle and the filled mark in Sidebar Selected Color's (white by
+/// default); focused the accent squircle, the filled mark in lavender, both popped 1.08, and the
+/// label pill beside it (3 States).
+fn draw_rail_item(p: Painter, slot: Rect, item: &RailEntry, active: bool, f: f32, look: RailLook) {
+    draw_rail_mark(p, slot, item.icon, item.icon_on, active, f, look);
     if rail_amount(f) > 0.004 {
         draw_rail_label(p, slot, &item.label, item.label_w, f);
     }
 }
 
+/// The logo, and under it Sidebar Icon Shadows' soft shadow when they are on.
+fn draw_rail_logo(p: Painter, tex: u32, look: RailLook) {
+    if tex == 0 {
+        return;
+    }
+    if look.shadows {
+        p.shadow(RAIL_LOGO, theme::radius::BASE, RAIL_SHADOW_BLUR, RAIL_SHADOW_DY, theme::sidebar::ICON_SHADOW);
+    }
+    // The icon is an app tile on its own dark ground, so it keeps a tile's corner.
+    p.tex(tex, RAIL_LOGO, theme::radius::BASE, theme::TINT_WHITE);
+}
+
+/// Collapsed Sidebar Color: a plate behind the whole 100px rail, when it is not transparent.
+fn draw_rail_plate(p: Painter, look: RailLook) {
+    if let Some(fill) = look.plate_fill() {
+        p.rrect(Rect::new(0.0, 0.0, theme::sidebar::RAIL_W, crate::ui::consts::SCR_H), 0.0, 0.0, fill);
+    }
+}
+
+/// Sidebar Icon Shadows' drop shadow under every rail icon, the logo and the avatar
+/// (`drop-shadow(0 2px 6px rgba(0,0,0,.45))`). An icon's is its own mask, offset and spread by a
+/// ring of soft copies; the logo's and the avatar's, whose shapes are their plates, the plate's.
+const RAIL_SHADOW_DY: f32 = 2.0;
+const RAIL_SHADOW_BLUR: f32 = 6.0;
+/// The spread copies' offsets around the shadow's centre, and each copy's share of its alpha.
+const RAIL_SHADOW_TAPS: [(f32, f32); 4] = [(-1.5, 0.0), (1.5, 0.0), (0.0, -1.5), (0.0, 1.5)];
+
+fn draw_rail_icon_shadow(p: Painter, mark: crate::ui::icons::Icon, r: Rect) {
+    let ink = theme::sidebar::ICON_SHADOW;
+    let tap = theme::with_a(ink, ink[3] / RAIL_SHADOW_TAPS.len() as f32 * 2.0);
+    for (dx, dy) in RAIL_SHADOW_TAPS {
+        crate::ui::icons::draw(p, mark, Rect::new(r.x + dx, r.y + RAIL_SHADOW_DY + dy, r.w, r.h), tap);
+    }
+}
+
 /// A slot's squircle and mark, in its idle, active or focused state.
-fn draw_rail_mark(p: Painter, slot: Rect, icon: crate::ui::icons::Icon, icon_on: crate::ui::icons::Icon, active: bool, f: f32) {
+fn draw_rail_mark(p: Painter, slot: Rect, icon: crate::ui::icons::Icon, icon_on: crate::ui::icons::Icon, active: bool, f: f32, look: RailLook) {
     use theme::sidebar as sb;
     let fc = rail_amount(f);
     let s = 1.0 + (sb::FOCUS_SCALE - 1.0) * f;
@@ -5178,10 +5640,14 @@ fn draw_rail_mark(p: Painter, slot: Rect, icon: crate::ui::icons::Icon, icon_on:
         let rim = lerp4(rest_rim, sb::SQUIRCLE_FOCUS_RIM, fc);
         p.rect_rimmed_w(sq, sb::SQUIRCLE_RAD * s, fill, fill, rim, 0.0, 1.0);
     }
-    let rest_ink = if active { sb::ICON_ACTIVE } else { sb::ICON_IDLE };
+    let rest_ink = if active { look.selected_ink() } else { look.idle_ink() };
     let ink = lerp4(rest_ink, sb::ICON_FOCUS, fc);
     let mark = if active || fc > 0.5 { icon_on } else { icon };
-    crate::ui::icons::draw(p, mark, centred(slot, sb::ICON).scaled(s), ink);
+    let at = centred(slot, sb::ICON).scaled(s);
+    if look.shadows {
+        draw_rail_icon_shadow(p, mark, at);
+    }
+    crate::ui::icons::draw(p, mark, at, ink);
 }
 
 /// The focused slot's name: an accent pill at x=92, growing from 0.9 and fading in with focus.
@@ -5200,14 +5666,17 @@ fn draw_rail_label(p: Painter, slot: Rect, label: &CStr, label_w: f32, f: f32) {
 /// The account at the foot of the rail: the user's picture as a 40px circle with a 2px lavender
 /// ring on focus, or — with no picture — the account mark, styled like any nav item (3,
 /// `Sidebar.js:_renderUserAvatar`).
-fn draw_rail_avatar(p: Painter, data: AvatarRead<'_>, f: f32) {
+fn draw_rail_avatar(p: Painter, data: AvatarRead<'_>, f: f32, look: RailLook) {
     use theme::sidebar as sb;
     let r = centred(RAIL_AVATAR, sb::AVATAR);
     let d = r.w;
     let (t, tw, th) = if data.thumb.is_empty() { (0, 0.0, 0.0) } else { resolve_tex_wh_on(data.src, data.thumb, 128, 128, 0) };
     if t == 0 {
-        draw_rail_mark(p, RAIL_AVATAR, crate::ui::icons::Icon::Account, crate::ui::icons::Icon::AccountFill, false, f);
+        draw_rail_mark(p, RAIL_AVATAR, crate::ui::icons::Icon::Account, crate::ui::icons::Icon::AccountFill, false, f, look);
         return;
+    }
+    if look.shadows {
+        p.shadow(r, d * 0.5, RAIL_SHADOW_BLUR, RAIL_SHADOW_DY, sb::ICON_SHADOW);
     }
     p.rrect(r, d * 0.5, d * 0.5, sb::AVATAR_FILL);
     p.tex_uv(t, r.cover_uv(tw, th, crate::ui::Crop::Centre), r, d * 0.5, theme::TINT_WHITE);
@@ -5241,6 +5710,7 @@ pub(crate) fn redraw_rail_avatar(read: crate::ui::screen::ScrimLiftRead<'_>) {
         Painter::root().alpha(crate::ui::nav::chrome_alpha()),
         chrome.avatar,
         chrome.avatar_focus,
+        chrome.look,
     ));
 }
 
@@ -6659,3 +7129,7 @@ mod hero_text_tests;
 #[cfg(test)]
 #[path = "widgets_art_crop_tests.rs"]
 mod art_crop_tests;
+
+#[cfg(test)]
+#[path = "widgets_browse_look_tests.rs"]
+mod browse_look_tests;

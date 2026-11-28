@@ -515,6 +515,22 @@ pub mod sidebar {
     pub const CLOCK_RIGHT: f32 = 50.0;
     pub const CLOCK_LINE_H: f32 = 33.6;
     pub const CLOCK_INK: [f32; 4] = with_a(WHITE, 0.90);
+
+    // browse-look slice: the Sidebar settings' inks and plates (`styles/sidebar.css`)
+    /// Sidebar Selected / Unselected Color's other inks: the accent, the secondary text's grey
+    /// (`--jf-text-secondary`, the selected icon's grey) and black.
+    pub const ICON_ACCENT: [f32; 4] = super::BRAND_FILL;
+    pub const ICON_GREY: [f32; 4] = super::TEXT_SECONDARY;
+    pub const ICON_BLACK: [f32; 4] = super::BLACK;
+    /// Sidebar Icon Shadows' ink, black .45.
+    pub const ICON_SHADOW: [f32; 4] = with_a(super::BLACK, 0.45);
+    /// Collapsed Sidebar Color's plates: the theme's sidebar ground (`--sidebar-bg` `#101010`, on
+    /// the nearest stop), black, that ground at .4, and the accent's dark shade at .85.
+    pub const PLATE_THEME: [f32; 4] = super::GREY_12;
+    pub const PLATE_BLACK: [f32; 4] = super::BLACK;
+    pub const PLATE_SEMI: [f32; 4] = with_a(super::GREY_12, 0.40);
+    /// Tinted is the accent's dark panel role itself, so it follows the accent.
+    pub const PLATE_TINTED: [f32; 4] = super::BRAND_PANEL_FOCUS;
 }
 
 /// **Litefin's `.page-error` box** (`styles/components.css`), drawn by `widgets::PageError` where a
@@ -1795,6 +1811,15 @@ pub mod home_lf {
     pub const DOT_ACTIVE: [f32; 4] = WHITE;
     /// The focused hero's accent band where it peaks (`.hero-carousel-container.focused::after`).
     pub const FOCUS_BAND: [f32; 4] = with_a(BRAND_FILL, 0.15);
+    // browse-look slice: Indicator Style's Lines and Progress (`.indicator-lines .hero-dot`, the
+    // base `.hero-dot` and its `.hero-dot-progress`)
+    /// A line segment for another slide, white .25 (the one on screen is [`DOT_ACTIVE`]).
+    pub const LINE_IDLE: [f32; 4] = with_a(WHITE, 0.25);
+    /// A pill for another slide, white .2 inside its own white .2 edge.
+    pub const PILL_IDLE: [f32; 4] = with_a(WHITE, 0.20);
+    /// The current slide's pill, the accent's ink, and the accent filling it over the switch timer.
+    pub const PILL_ACTIVE: [f32; 4] = super::BRAND_INK;
+    pub const PILL_FILL: [f32; 4] = BRAND_FILL;
 }
 
 /// **Litefin's library and search surfaces** (`docs/litefin-look.md` 6, 7) that no shared role
@@ -1824,6 +1849,12 @@ pub mod cards_lf {
     pub const BADGE_FILL: [f32; 4] = super::VIOLET_500;
     /// The badge's text and glyph, `#d4d5f7` (2.1 Text on accent).
     pub const BADGE_INK: [f32; 4] = super::VIOLET_200;
+    // browse-look slice: Badge Style Dark (`html[data-badge-style="dark"]`): black .65 under
+    // white ink inside a 1px white .15 edge, the favourite's heart in its own red.
+    pub const BADGE_DARK_FILL: [f32; 4] = super::with_a(super::BLACK, 0.65);
+    pub const BADGE_DARK_INK: [f32; 4] = super::WHITE;
+    pub const BADGE_DARK_RIM: [f32; 4] = super::with_a(super::WHITE, 0.15);
+    pub const HEART_DARK: [f32; 4] = super::FAVORITE;
 }
 
 /// **The Litefin details page's own roles** (`docs/litefin-look.md` 5, posterLeft): the fixed

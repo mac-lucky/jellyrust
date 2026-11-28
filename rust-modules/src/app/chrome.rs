@@ -100,6 +100,22 @@ pub(crate) fn entry_dest(prefs: &crate::catalog::session::UiPrefs) -> Option<Des
     prefs.sidebar_focus.item().map(dest_of)
 }
 
+/// browse-look slice: the Sidebar settings' look of the rail (`docs/litefin-settings.md` 5).
+pub(crate) fn rail_look(prefs: &crate::catalog::session::UiPrefs) -> widgets::RailLook {
+    use crate::catalog::session::ui_prefs::{SidebarAlign, SidebarCollapsed as C, SidebarSelected as S, SidebarUnselected as U};
+    use widgets::{RailAlign, RailIdleInk, RailInk, RailPlate};
+    widgets::RailLook {
+        align: match prefs.sidebar_align { SidebarAlign::Top => RailAlign::Top, SidebarAlign::Center => RailAlign::Center, SidebarAlign::Bottom => RailAlign::Bottom },
+        selected: match prefs.sidebar_selected { S::White => RailInk::White, S::Accent => RailInk::Accent, S::Grey => RailInk::Grey, S::Black => RailInk::Black },
+        idle: match prefs.sidebar_unselected { U::Grey => RailIdleInk::Grey, U::White => RailIdleInk::White, U::Black => RailIdleInk::Black, U::Accent => RailIdleInk::Accent },
+        plate: match prefs.sidebar_collapsed {
+            C::Theme => RailPlate::Theme, C::Black => RailPlate::Black, C::Semi => RailPlate::Semi, C::TintedSemi => RailPlate::TintedSemi,
+            C::Transparent => RailPlate::Transparent,
+        },
+        shadows: prefs.sidebar_icon_shadows,
+    }
+}
+
 /// A rail label measured and elided to `max` at the rung the rail draws it on.
 fn rail_text(label: &str, max: f32, bold: bool, measure: &dyn Measure) -> (std::ffi::CString, f32) {
     let size = widgets::RAIL_TEXT;
@@ -141,11 +157,18 @@ pub(crate) struct ChromeSnapshot {
     clock: std::ffi::CString,
     /// The minute and the format [`Self::clock`] was last written for.
     clock_minute: Option<(i64, crate::catalog::session::TimeFormat)>,
+    /// The Sidebar settings' look ([`rail_look`]), set by the bridge each frame.
+    look: widgets::RailLook,
 }
 
 impl ChromeSnapshot {
     pub(crate) fn refresh(&mut self, measure: &dyn Measure, directory: DirectoryView<'_>) {
         self.refresh_with_profile(measure, directory, None);
+    }
+
+    /// Take the Sidebar settings' look: where the items stand and how they are inked.
+    pub(crate) fn set_look(&mut self, look: widgets::RailLook) {
+        self.look = look;
     }
 
     /// Take Sidebar Order's items ([`rail_order`]); a change rebuilds the column at the next refresh.
@@ -262,10 +285,10 @@ impl ChromeSnapshot {
     pub(crate) fn members(&self, open: bool, out: &mut Vec<StripMember<u32>>) {
         out.clear();
         let n = self.items.len();
-        out.extend(self.dests.iter().enumerate().map(|(i, (_, key))| StripMember::new(*key, widgets::rail_item_rect(i, n))));
+        out.extend(self.dests.iter().enumerate().map(|(i, (_, key))| StripMember::new(*key, widgets::rail_item_rect_in(i, n, self.look.align))));
         out.push(StripMember::new(ACCOUNT_KEY, widgets::RAIL_AVATAR));
         let Some(opener) = self.slot_of(Dest::Libraries).filter(|_| open) else { return };
-        let popover = widgets::rail_popover_rect(widgets::rail_item_rect(opener, n), self.libraries.len());
+        let popover = widgets::rail_popover_rect(widgets::rail_item_rect_in(opener, n, self.look.align), self.libraries.len());
         out.extend(self.libraries.iter().enumerate()
             .map(|(j, lib)| StripMember::new(lib.key, widgets::rail_row_rect(popover, j)).in_popover()));
     }
@@ -287,11 +310,12 @@ impl ChromeSnapshot {
             rows: if open { &self.rows } else { &[] },
             row_active: library.and_then(|section| self.libraries.iter().position(|lib| lib.identity == *section)),
             opener: self.slot_of(Dest::Libraries).unwrap_or(0),
+            look: self.look,
         }
     }
 
     pub(crate) fn read(&self, avatar_focus: f32) -> ChromeRead<'_> {
-        ChromeRead { avatar: self.avatar(), avatar_focus }
+        ChromeRead { avatar: self.avatar(), avatar_focus, look: self.look }
     }
 
     /// Advance the clock to `unix_s` in `format`, reading the local time only when the minute or
@@ -514,6 +538,48 @@ mod tests {
         let named = |f| entry_dest(&UiPrefs { sidebar_focus: f, ..Default::default() });
         assert_eq!(SidebarFocus::LADDER.map(named), [None, Some(Dest::Home), Some(Dest::Favorites), Some(Dest::Search),
             Some(Dest::Random), Some(Dest::Settings)]);
+    }
+
+    /// browse-look slice: each Sidebar setting picks its own look of the rail, the defaults are
+    /// today's, and the focus targets follow Sidebar Items Alignment to where the draw puts the
+    /// items (`rail_item_rect_in`, which `RailRender::draw` lays them on).
+    #[test]
+    fn the_sidebar_settings_reach_the_drawn_and_focused_rail() {
+        use crate::catalog::session::ui_prefs::{SidebarAlign, SidebarCollapsed, SidebarSelected, SidebarUnselected};
+        use crate::catalog::session::UiPrefs;
+        use widgets::{RailAlign, RailIdleInk, RailInk, RailLook, RailPlate};
+        assert_eq!(rail_look(&UiPrefs::default()), RailLook::default());
+        let d = RailLook::default();
+        let look = |p: UiPrefs| rail_look(&p);
+        assert_eq!(SidebarAlign::LADDER.map(|sidebar_align| look(UiPrefs { sidebar_align, ..Default::default() })),
+            [RailAlign::Top, RailAlign::Center, RailAlign::Bottom].map(|align| RailLook { align, ..d }));
+        assert_eq!(SidebarSelected::LADDER.map(|sidebar_selected| look(UiPrefs { sidebar_selected, ..Default::default() })),
+            [RailInk::White, RailInk::Accent, RailInk::Grey, RailInk::Black].map(|selected| RailLook { selected, ..d }));
+        assert_eq!(SidebarUnselected::LADDER.map(|sidebar_unselected| look(UiPrefs { sidebar_unselected, ..Default::default() })),
+            [RailIdleInk::Grey, RailIdleInk::White, RailIdleInk::Black, RailIdleInk::Accent].map(|idle| RailLook { idle, ..d }));
+        assert_eq!(SidebarCollapsed::LADDER.map(|sidebar_collapsed| look(UiPrefs { sidebar_collapsed, ..Default::default() })),
+            [RailPlate::Theme, RailPlate::Black, RailPlate::Semi, RailPlate::TintedSemi, RailPlate::Transparent]
+                .map(|plate| RailLook { plate, ..d }));
+        assert_eq!(look(UiPrefs { sidebar_icon_shadows: true, ..Default::default() }), RailLook { shadows: true, ..d });
+        // the snapshot hands the look to the draw and lays the focus targets by its alignment
+        let directory = directory(&[(0, 1, SecKind::Movie, "Filmy")]);
+        let mut snapshot = snapshot(&directory);
+        let mut members = Vec::new();
+        for align in [RailAlign::Top, RailAlign::Center, RailAlign::Bottom] {
+            let look = RailLook { align, selected: RailInk::Accent, ..d };
+            snapshot.set_look(look);
+            assert_eq!(snapshot.rail(Some(0), false, None).look, look);
+            assert_eq!(snapshot.read(0.0).look, look, "the lifted avatar wears it too");
+            snapshot.members(true, &mut members);
+            let n = snapshot.slots() - 1;
+            for (i, m) in members.iter().take(n).enumerate() {
+                assert_eq!(m.target, widgets::rail_item_rect_in(i, n, align), "{align:?} item {i}");
+            }
+            let opener = snapshot.slot_of(Dest::Libraries).unwrap();
+            let popover = widgets::rail_popover_rect(widgets::rail_item_rect_in(opener, n, align), 1);
+            let row = members.iter().find(|m| m.group == crate::ui::containers::tabs::POPOVER).unwrap();
+            assert_eq!(row.target, widgets::rail_row_rect(popover, 0), "{align:?}: the popover hangs from where Libraries is drawn");
+        }
     }
 
     #[test]

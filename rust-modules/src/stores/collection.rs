@@ -15,6 +15,8 @@ pub(crate) enum CollectionCmd {
     Reset,
     /// Optimistic watched-state edit from the view-state fan-out (see `viewstate::fan_out`).
     SetWatchedLocal { sid: ServerId, rk: String, on: bool },
+    /// browse-look slice: the optimistic half of a favourite write, on the members.
+    SetFavoriteLocal { sid: ServerId, rk: String, on: bool },
 }
 
 pub(crate) struct CollectionStore {
