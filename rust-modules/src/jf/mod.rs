@@ -25,6 +25,8 @@ pub mod auth;
 pub mod blurhash;
 pub mod convert;
 pub(crate) mod favorites;
+// home-rows slice: Litefin's extra Home rows
+pub(crate) mod home_rows;
 pub mod ids;
 pub mod images;
 pub mod models;

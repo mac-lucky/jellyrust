@@ -432,6 +432,23 @@ pub(crate) fn arm_ui_prefs() {
     }
 }
 
+/// home-rows slice: `/tmp/nativejelly-homecollections=<id>:<name>[,<id>:<name>...]` - set Settings >
+/// Home's Additional collections (the collections and playlists Home draws as rows, by server id,
+/// each headed with its name) through the real write, as `uiprefs` does for the rows an option
+/// index can name. An entry with no id is skipped.
+pub(crate) fn arm_home_collections() {
+    let Some(v) = nj_base::devtrig::read("homecollections") else { return };
+    let picks: Vec<_> = v.trim().split(',').filter_map(|entry| {
+        let (id, name) = entry.split_once(':').unwrap_or((entry, entry));
+        (!id.trim().is_empty()).then(|| crate::catalog::session::ui_prefs::CollectionPick {
+            id: crate::jf::ids::normalize(id.trim()), name: name.trim().to_string() })
+    }).collect();
+    let _count = picks.len();
+    let _landed = crate::catalog::session::ui_prefs::save(|p| p.custom_collections = picks);
+    #[cfg(feature = "devtriggers")]
+    nj_base::eventlog::log(&format!("homecollections: {_count} landed={_landed}"));
+}
+
 /// `/tmp/nativejelly-seerr=<url>` with `/tmp/nativejelly-seerrkey=<key>`: a Seerr connection for
 /// this run only, switched on, held in memory (`seerr::store::set_memory_only`: nothing this run
 /// does writes or erases the kept one), so a shot can show Settings > Plugins > Seerr against

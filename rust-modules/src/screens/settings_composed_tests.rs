@@ -694,8 +694,8 @@ pub(super) fn settle_frames(d: &mut Dispatcher<InnerHost>, rig: &mut SurfaceRig,
 
 /// Walk focus to `elem` with real DOWN presses (a `set_focus` seat sends the page no `FocusMoved`).
 pub(super) fn walk_to(d: &mut Dispatcher<InnerHost>, rig: &mut SurfaceRig, mut ms: u32, elem: u32) -> u32 {
-    // The Playback page lists over twenty rows.
-    for _ in 0..32 {
+    // The Playback page lists over twenty rows, the Home page over forty.
+    for _ in 0..64 {
         if d.focus().map(|k| k.elem) == Some(elem) {
             return ms;
         }

@@ -142,18 +142,18 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 | Initial Focus (hero on) | `pref:homeInitialFocus` | first-row, carousel | first-row | - | exists: Settings > Home > Initial focus (`screens/home/mod.rs` `entry_group`; defaults to the hero, not Litefin's first row: Litefin keeps the hero on screen above a focused first row, this Home rises to the rows and folds it away) |
 | Home Rows Limit | `pref:homeRowsLimit` | 8, 10, 12, 15, 20, 25, 30, 50, 100, 200 | 12 | - | exists: Settings > Home > Home rows limit (`catalog_fetch.rs` `HomeFetch`, `catalog_budget`; a row draws 24 cards at most, so 25 to 200 ask for 24) |
 | Merge Continue Watching & Next Up | `pref:mergeResumeNextUp` | on, off | on when the Litefin server plugin is present, else off | - | out: owner |
-| Enable Recommendation Rows | `pref:enableRecommendationRows` | on, off | off | - | feature: reco-rows |
-| Because You Watched Rows | `pref:becauseYouWatched` | on, off | off | - | feature: reco-rows |
-| Actor Recommendation Row | `pref:recoActors` | on, off | off | - | feature: reco-rows |
-| Director Recommendation Row | `pref:recoDirectors` | on, off | off | - | feature: reco-rows |
-| Studio Recommendation Row | `pref:recoStudios` | on, off | off | - | feature: reco-rows |
-| Genre Recommendation Row | `pref:recoGenres` | on, off | off | - | feature: reco-rows |
-| Recommendation Rows Per Type | `pref:recommendationRowCount` | 1, 2, 3 | 1 | - | feature: reco-rows |
-| Enable Collection Rows in Home Screen | `pref:enableCollectionRows` | on, off | off | - | feature: collection-rows |
-| Trending Movies Collection | `pref:trendingMoviesCollection` | none, auto, top-rated, a collection | none | - | feature: collection-rows |
-| Trending Series Collection | `pref:trendingSeriesCollection` | none, auto, top-rated, a collection | none | - | feature: collection-rows |
-| Use Collection Name as Header | `pref:useTrendingCollectionName` | on, off | off | - | feature: collection-rows |
-| Additional Collections on Home Screen (modal) | `pref:customCollectionRows` | collections and playlists | none | - | feature: collection-rows |
+| Enable Recommendation Rows | `pref:enableRecommendationRows` | on, off | off | - | exists: Settings > Home > Recommendation rows (the master switch of the five rows under it; on with none of them on turns Because you watched rows on, as Litefin's does; `jf/home_rows.rs` `HomeRows::of`) |
+| Because You Watched Rows | `pref:becauseYouWatched` | on, off | off | - | exists: Settings > Home > Because you watched rows (Home rows after Next Up, each from the next recently played title whose `/Items/{id}/Similar` keeps 3 unwatched titles no earlier row showed, headed "Because you watched <title>"; a row tries 5 titles at most where Litefin scans 60, `jf/home_rows.rs` `because_rows`) |
+| Actor Recommendation Row | `pref:recoActors` | on, off | off | - | exists: Settings > Home > Actor recommendation row (after the Because you watched rows: the top billed actor of at least two of the recently played titles and favourites, by Litefin's recency weights, and unwatched titles with them, "More with <name>"; `jf/home_rows.rs` `taste_profile`, `taste_rows`) |
+| Director Recommendation Row | `pref:recoDirectors` | on, off | off | - | exists: Settings > Home > Director recommendation row (as the actor row, by director, "Directed by <name>") |
+| Studio Recommendation Row | `pref:recoStudios` | on, off | off | - | exists: Settings > Home > Studio recommendation row (as the actor row, by studio id, "More from <name>") |
+| Genre Recommendation Row | `pref:recoGenres` | on, off | off | - | exists: Settings > Home > Genre recommendation row (as the actor row, by genre name, "Because you like <name>") |
+| Recommendation Rows Per Type | `pref:recommendationRowCount` | 1, 2, 3 | 1 | - | exists: Settings > Home > Recommendation rows per type (1 to 3 rows of each kind turned on, each keeping its own row identity, `home.because.<n>`, `home.reco.<kind>.<n>`) |
+| Enable Collection Rows in Home Screen | `pref:enableCollectionRows` | on, off | off | - | exists: Settings > Home > Collection rows (the master switch of the four rows under it; off clears both Trending choices, as Litefin's does) |
+| Trending Movies Collection | `pref:trendingMoviesCollection` | none, auto, top-rated, a collection | none | - | exists: Settings > Home > Trending movies collection (a page: None, Auto, Top rated, then the server's collections and playlists by name, `screens/home_rows.rs`; the row follows Continue Watching: a collection's or playlist's items in its order, Auto's collection named like Litefin's patterns, else the best rated films; `jf/home_rows.rs` `trending`) |
+| Trending Series Collection | `pref:trendingSeriesCollection` | none, auto, top-rated, a collection | none | - | exists: Settings > Home > Trending series collection (as Trending movies collection, for series) |
+| Use Collection Name as Header | `pref:useTrendingCollectionName` | on, off | off | - | exists: Settings > Home > Use collection name as header (a Trending row fed by a collection takes its name) |
+| Additional Collections on Home Screen (modal) | `pref:customCollectionRows` | collections and playlists | none | - | exists: Settings > Home > Additional collections (a page of one switch per collection and playlist, stored as their ids with their names, `screens/home_rows.rs`; each picked one is a Home row after the Trending rows, in pick order, headed with its name) |
 | Prefer Episode Images | `pref:preferEpisodeImagesLocal` | on, off | off | - | exists: Settings > Home > Prefer episode images (`catalog_fetch.rs` `project_jf`; off, Continue Watching and Next Up episodes wear the series backdrop, as Litefin's spoiler-free cards do) |
 | Max days in Next Up | `pref:nextUpMaxDays` | unlimited, 1-7, 14, 21, 28, 30, 60, 90, 180, 365 days | 365 | - | exists: Settings > Home > Max days in Next Up (`jf/api.rs` `next_up_query`) |
 | Hide played from Recently Added | `pref:hidePlayedInLatest` (writes the server's `HidePlayedInLatest`) | on, off | the server value | - | exists: Settings > Home > Hide watched in Recently Added (server `HidePlayedInLatest`, `jf/preferences.rs`) |
@@ -528,12 +528,6 @@ have (My Media lists only the libraries it opens, `jf/convert.rs` `view_item_typ
   grids beside the poster grid; their per-mode column choices ride with it.
 - `hero-variants`: Hero Style (banner, semi-immersive, immersive), Compact Mode. Needs the other
   hero layouts and a short hero; JellyRust draws immersive-performance at full height.
-- `reco-rows`: Enable Recommendation Rows, Because You Watched Rows, Actor, Director, Studio and
-  Genre Recommendation Rows, Recommendation Rows Per Type. Needs client-side recommendation
-  queries and new Home row identities.
-- `collection-rows`: Enable Collection Rows, Trending Movies Collection, Trending Series
-  Collection, Use Collection Name as Header, Additional Collections. Needs collection and playlist
-  rows on Home and a collection picker.
 - `home-layout-editor`: Home Screen Layout. Needs a per-profile row order and visibility store
   and an editor page; Favorite libraries covers library rows only.
 - `library-tiles`: Library Thumbnails (random backdrop, static or dynamic), Regenerate
@@ -780,12 +774,12 @@ Rows per status, across all sixteen tables (361 rows):
 
 | Status | Rows |
 |---|---|
-| `exists` | 159 |
+| `exists` | 171 |
 | `fixed` | 34 |
 | `new: S1` | 1 |
 | `new: S9` | 3 |
 | `new: S10` | 2 |
-| `feature` | 103 |
+| `feature` | 91 |
 | `out` | 15 |
 | `none` | 44 |
 
@@ -795,7 +789,7 @@ Per category:
 |---|---|---|---|---|---|---|---|
 | 1. Display | 40 | 1 | 14 | 6 | 13 | 0 | 6 |
 | 2. Layout | 26 | 17 | 0 | 0 | 7 | 2 | 0 |
-| 3. Home | 39 | 17 | 0 | 0 | 19 | 2 | 1 |
+| 3. Home | 39 | 29 | 0 | 0 | 7 | 2 | 1 |
 | 4. Details Page | 25 | 14 | 0 | 0 | 9 | 2 | 0 |
 | 5. Sidebar | 19 | 9 | 0 | 0 | 9 | 0 | 1 |
 | 6. Player OSD | 30 | 21 | 0 | 0 | 9 | 0 | 0 |
@@ -820,7 +814,6 @@ Rows per feature group:
 | `card-badges` | 1 |
 | `card-scaling` | 1 |
 | `chapter-segments` | 1 |
-| `collection-rows` | 5 |
 | `debug-overlay` | 4 |
 | `details-layouts` | 3 |
 | `details-sections` | 2 |
@@ -855,7 +848,6 @@ Rows per feature group:
 | `profile-pin` | 2 |
 | `proxy-headers` | 1 |
 | `rail-library-icons` | 2 |
-| `reco-rows` | 7 |
 | `remote-colour-buttons` | 5 |
 | `rows-modern` | 3 |
 | `screen-lock` | 1 |

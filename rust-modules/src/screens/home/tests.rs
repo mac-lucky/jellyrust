@@ -3685,3 +3685,62 @@ fn card_size_scale_grows_homes_rows() {
     assert_eq!(card_row::CARD_SIZE_STEPS.len(), crate::catalog::session::ui_prefs::CardSize::LADDER.len());
     assert!(card_row::CARD_SIZE_STEPS.iter().zip(crate::catalog::session::ui_prefs::CardSize::LADDER).all(|(a, b)| a == b));
 }
+
+// ---- home-rows slice
+
+/// The Litefin rows Home can gain (`jf::home_rows`), among the rows every Home has.
+const ROWS_WITH_BECAUSE: [&str; 7] = ["home.nextup", "home.trending.movies", "movie.recentlyadded.1", "home.because.1",
+    "tv.recentlyadded.2", "movie.recentlyadded.3", "tv.recentlyadded.4"];
+
+/// A row landing below the focused one moves nothing on screen: the rows down to the focused one
+/// keep their places, the rows keep their scroll, and the focused card keeps its key and its seat.
+#[test]
+fn a_row_landing_below_the_focus_moves_nothing_on_screen() {
+    let _guard = nj_base::testlock::serial();
+    let mut state = crate::catalog_fetch::PmsState::default();
+    let adapter = Arc::new(crate::catalog_fetch::PmsAdapter::default());
+    let mut s = HomeScreen::new(EntryId(7), InstanceId(9));
+    let without: Vec<&str> = ROWS_WITH_BECAUSE.iter().copied().filter(|id| *id != "home.because.1").collect();
+    republish_named(&mut s, &mut state, &adapter, &without, 6, None);
+    // the remote on the third card of the third row, the page settled on it
+    let focus = FocusKey { entry: s.entry, elem: s.rows[2].elems[2] };
+    s.snap.jump(1.0);
+    s.grid.scroll_target = s.row_scroll(2);
+    s.grid.scroll_y.jump(s.grid.scroll_target);
+    s.layout_grid();
+    let snapshot = crate::catalog_fetch::hubs_snapshot(&state);
+    s.update_grid(snapshot.view(), &cx(snapshot.view(), Some(focus)), 1.0 / 60.0);
+    let seen = |s: &HomeScreen| (0..=2).map(|row| s.grid.shelves[row].base_y).collect::<Vec<_>>();
+    let (before, scroll) = (seen(&s), s.grid.scroll_y.pos);
+    // Because You Watched lands under it
+    republish_named(&mut s, &mut state, &adapter, &ROWS_WITH_BECAUSE, 6, Some(focus));
+    let snapshot = crate::catalog_fetch::hubs_snapshot(&state);
+    for _ in 0..30 {
+        s.update_grid(snapshot.view(), &cx(snapshot.view(), Some(focus)), 1.0 / 60.0);
+    }
+    assert_eq!(s.rows.len(), 7);
+    assert_eq!(s.locate(focus.elem), Some(Located::Item(2, 2)), "the focused card is where it was");
+    assert_eq!(seen(&s), before, "nothing down to the focus moved");
+    assert_eq!(s.grid.scroll_y.pos, scroll);
+}
+
+/// A recommendation row keeps its identity, its group and its remembered scroll when the next Home
+/// load draws it from another title, so focus memory and restore treat it as every other row.
+#[test]
+fn a_recommendation_row_keeps_its_identity_across_reloads() {
+    let _guard = nj_base::testlock::serial();
+    let mut state = crate::catalog_fetch::PmsState::default();
+    let adapter = Arc::new(crate::catalog_fetch::PmsAdapter::default());
+    let mut s = HomeScreen::new(EntryId(7), InstanceId(9));
+    republish_named(&mut s, &mut state, &adapter, &ROWS_WITH_BECAUSE, 24, None);
+    let (identity, group) = (s.rows[3].identity.clone(), s.rows[3].group);
+    assert!(matches!(&identity, HomeHubIdentity::Identifier { id, .. } if &**id == "home.because.1"), "{identity:?}");
+    assert!(!landscape(&identity), "a poster row, as Litefin draws it");
+    s.grid.shelves[3].restore_scroll(900.0, 24, &RowStyle::HOME);
+    // the next load: the row is drawn from another title, so its cards and heading change
+    crate::catalog_fetch::edit_test_hub_card(&mut state, 3, 0, "other", "Because you watched Other");
+    let snapshot = crate::catalog_fetch::hubs_snapshot(&state);
+    s.sync_catalog(&cx(snapshot.view(), None));
+    assert_eq!((&s.rows[3].identity, s.rows[3].group), (&identity, group));
+    assert_eq!(s.grid.shelves[3].scroll_x(), 900.0);
+}

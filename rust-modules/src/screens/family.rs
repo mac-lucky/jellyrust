@@ -219,6 +219,31 @@ pub(crate) enum SettingsPage {
     AdminLibraries,
     /// The refresh mode picker of the library at this position of the Libraries page's list.
     AdminRefresh(u8),
+    // home-rows slice
+    /// One of the Home page's collection pickers (`screens::home_rows`): a Trending row's source,
+    /// or the additional collections.
+    HomeRows(HomeRowsList),
+}
+
+/// home-rows slice: which list a [`SettingsPage::HomeRows`] page edits. The number is hashed:
+/// append only.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum HomeRowsList {
+    TrendingMovies = 0,
+    TrendingSeries = 1,
+    /// Additional Collections on Home Screen: one switch per collection or playlist.
+    Collections = 2,
+}
+
+impl HomeRowsList {
+    /// The `UI_PREF_ROWS` row that opens it.
+    pub(crate) fn key(self) -> &'static str {
+        match self {
+            Self::TrendingMovies => "trending_movies",
+            Self::TrendingSeries => "trending_series",
+            Self::Collections => "custom_collections",
+        }
+    }
 }
 
 /// Which list a [`SettingsPage::Libraries`] page edits. The number is hashed: append only.
@@ -290,6 +315,7 @@ impl SettingsPage {
             SettingsPage::MdbList => SettingsPage::Category(C::Plugins),
             SettingsPage::AdminLibraries => SettingsPage::Root,
             SettingsPage::AdminRefresh(_) => SettingsPage::AdminLibraries,
+            SettingsPage::HomeRows(_) => SettingsPage::Category(C::Home),
         })
     }
 
@@ -343,6 +369,9 @@ impl SettingsPage {
             "seerr" => SettingsPage::Seerr,
             "mdblist" => SettingsPage::MdbList,
             "admin-refresh" => SettingsPage::AdminRefresh(0),
+            "home-rows-trending-movies" => SettingsPage::HomeRows(HomeRowsList::TrendingMovies),
+            "home-rows-trending-series" => SettingsPage::HomeRows(HomeRowsList::TrendingSeries),
+            "home-rows-collections" => SettingsPage::HomeRows(HomeRowsList::Collections),
             other => {
                 if let Some(word) = other.strip_prefix("cat-") {
                     return C::ALL.into_iter().find(|c| c.word() == word).map(C::page);
@@ -424,6 +453,7 @@ impl ScreenArg for SettingsPage {
             SettingsPage::MdbList => 117,
             SettingsPage::AdminLibraries => 118,
             SettingsPage::AdminRefresh(_) => 119,
+            SettingsPage::HomeRows(_) => 125,
         })
     }
     fn title(&self) -> Option<&str> {
@@ -466,6 +496,7 @@ impl LogicalState for SettingsPage {
             SettingsPage::Picker(kind) => kind.code(),
             SettingsPage::Category(c) => *c as u8,
             SettingsPage::Libraries(list) => *list as u8,
+            SettingsPage::HomeRows(list) => *list as u8,
         });
         if let SettingsPage::Picker(PickerKind::Ui(key)) = self {
             w.str(key);
@@ -492,6 +523,7 @@ impl LogicalState for SettingsPage {
             SettingsPage::MdbList => "mdblist",
             SettingsPage::AdminLibraries => "admin-libraries",
             SettingsPage::AdminRefresh(_) => "admin-refresh",
+            SettingsPage::HomeRows(_) => "home-rows",
         });
         if let SettingsPage::Document(i) | SettingsPage::AdminRefresh(i) = self {
             out.push_str(&format!("[{i}]"));
@@ -502,6 +534,7 @@ impl LogicalState for SettingsPage {
             SettingsPage::Picker(kind) => out.push_str(&format!("[{}]", kind.code())),
             SettingsPage::Category(c) => out.push_str(&format!("[{}]", c.word())),
             SettingsPage::Libraries(list) => out.push_str(&format!("[{}]", *list as u8)),
+            SettingsPage::HomeRows(list) => out.push_str(&format!("[{}]", *list as u8)),
             _ => {}
         }
     }
@@ -666,6 +699,7 @@ mod tests {
             SettingsPage::MdbList,
             SettingsPage::AdminLibraries,
             SettingsPage::AdminRefresh(0),
+            SettingsPage::HomeRows(HomeRowsList::Collections),
         ];
         let mut ids: Vec<u32> = pages.iter().map(|p| crate::ui::screen::ScreenArg::id(p).0).collect();
         ids.sort_unstable();
@@ -757,6 +791,11 @@ mod category_tests {
         assert_eq!(SettingsPage::Libraries(LibraryList::Order).category(), Some(C::Home));
         let hash = |p: SettingsPage| nj_machine::machine::LogicalState::hash(&p);
         assert_ne!(hash(SettingsPage::AdminRefresh(0)), hash(SettingsPage::AdminRefresh(1)));
+        // home-rows slice: the collection pickers are under Home, boot by name and hash apart
+        assert_eq!(SettingsPage::boot_target("home-rows-collections").map(SettingsPage::boot_trail),
+            Some(vec![SettingsPage::Root, SettingsPage::Category(C::Home), SettingsPage::HomeRows(HomeRowsList::Collections)]));
+        assert_eq!(SettingsPage::boot_target("home-rows-trending-series"), Some(SettingsPage::HomeRows(HomeRowsList::TrendingSeries)));
+        assert_ne!(hash(SettingsPage::HomeRows(HomeRowsList::TrendingMovies)), hash(SettingsPage::HomeRows(HomeRowsList::TrendingSeries)));
         assert_ne!(hash(SettingsPage::AdminLibraries), hash(SettingsPage::Category(C::Libraries)));
     }
 

@@ -897,6 +897,8 @@ pub(crate) unsafe fn construct(
     if !controlled { crate::dev::scenarios::arm_audio_enhancements(); }
     // dev: /tmp/nativejelly-uiprefs=<key>=<n>,... - preset local UI preferences before Home reads them
     if !controlled { crate::dev::scenarios::arm_ui_prefs(); }
+    // dev: /tmp/nativejelly-homecollections=<id>:<name>,... - preset Home's additional collections
+    if !controlled { crate::dev::scenarios::arm_home_collections(); }
     // The Seerr connection Settings keeps (`seerr::store`), read once; nothing is dialled here.
     // dev: /tmp/nativejelly-seerr=<url> + seerrkey=<key> - a connection for this run only
     if !controlled {

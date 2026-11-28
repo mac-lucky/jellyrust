@@ -167,9 +167,19 @@ MOCK_JF_ARGS=--provider-ids tools/litefin-shot.sh /tmp/shots/mdb-detail.png deta
 `mdblist=` and `mdblistkey=` hold the connection in memory for that run only
 (`dev::scenarios::arm_mdblist`); without `mdblist=` the run would dial MDBList itself.
 
+Litefin's extra Home rows (`jf/home_rows.rs`) are off by default. `uiprefs=` turns the
+recommendation rows on (`reco_rows=1,because_you_watched=1,reco_actors=1,reco_directors=1,reco_studios=1,reco_genres=1`,
+`reco_row_count=<0-2>` for 1 to 3 per kind) and the collection rows (`collection_rows=1`, then
+`trending_movies=<n>` / `trending_series=<n>`: 0 None, 1 Auto, 2 Top rated; a collection is picked on
+its page). `homecollections=<id>:<name>[,...]` presets the Additional collections
+(`dev::scenarios::arm_home_collections`), e.g. `homecollections=000000000c3510000000000000000000:Blender Open Movies`
+(50001, the key in 13 hex digits plus 19 zeros). `MOCK_JF_ARGS=--home-rows` adds a playlist named
+"Trending Movies" (the first six films) that Trending Auto finds. The pickers boot with
+`settings=home-rows-trending-movies`, `home-rows-trending-series` and `home-rows-collections`.
+
 Knobs: `SHOT_QUIET_S` (2), `SHOT_AFTER_S` (4, earliest capture), `SHOT_TIMEOUT_S` (180),
 `KEEP=1` keeps the instance root (events log, `mock.log`, `sim.out`), `MOCK_JF_ARGS` adds options to
-the mock (`--no-admin`, `--provider-ids`, `--card-badges`). `NJ_LOCALE` passes through.
+the mock (`--no-admin`, `--provider-ids`, `--card-badges`, `--home-rows`). `NJ_LOCALE` passes through.
 
 Traps:
 
@@ -208,11 +218,12 @@ page's pinned set (`FAVOURITE_RKS` in `tests/mock_jf.py`) wears `UserData.IsFavo
 
 ## What the demo serves
 
-`/UserViews`, `/Items` (ParentId of a view, series, season or BoxSet; Ids, PersonIds, searchTerm,
-GenreIds/Genres, NameStartsWith, Filters, SortBy/SortOrder, StartIndex/Limit), `/Items/{id}`,
+`/UserViews`, `/Items` (ParentId of a view, series, season or BoxSet; Ids, PersonIds, StudioIds,
+searchTerm, GenreIds/Genres, NameStartsWith, Filters, SortBy/SortOrder, StartIndex/Limit), `/Items/{id}`,
 `/Items/Latest`, `/Items/Filters2`, `/Items/{id}/Similar`, `/UserItems/Resume`, `/Shows/NextUp`,
 `/Shows/{id}/Seasons|Episodes` (a missing Caminandes S1E4, `LocationType: Virtual`, while
-`DisplayMissingEpisodes` is on), `/Persons`, `/Genres` (ParentId), `/MediaSegments` (intro and
+`DisplayMissingEpisodes` is on), `/Persons`, `/Genres` (ParentId), `/Playlists/{id}/Items` (the
+`--home-rows` playlist), `/MediaSegments` (intro and
 credits for 2011002 only), PlaybackInfo, and `/Items/{id}/Images/{Primary|Backdrop|Logo|Thumb}[/{index}]`
 fitted inside `maxWidth`/`maxHeight` (never upscaled; `format=Png` honoured), person portraits,
 BoxSet composites, and library and genre tiles (a library's newest arrival's backdrop, a genre's

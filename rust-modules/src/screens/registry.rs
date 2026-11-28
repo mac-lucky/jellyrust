@@ -187,6 +187,12 @@ pub(crate) enum PreferenceCmd {
     /// Settings > Libraries (an administrator's): `op` against the signed-in user's server, on a
     /// worker; a refused spawn drops the sender, which the page reads as a failure.
     Admin { op: crate::jf::admin::AdminOp, reply: std::sync::mpsc::Sender<crate::jf::admin::AdminReply> },
+    // home-rows slice
+    /// The signed-in server's collections and playlists, for the Home rows' pickers, on a worker;
+    /// `None` when they could not be read.
+    HomeCollections { reply: std::sync::mpsc::Sender<Option<Vec<crate::catalog::session::ui_prefs::CollectionPick>>> },
+    /// One of those pickers' writes to the local UI preferences.
+    HomeRows { edit: crate::catalog::session::ui_prefs::HomeRowsEdit, reply: std::sync::mpsc::Sender<bool> },
 }
 
 /// **What the item context menu asks of the loop**, once its own `step` has resolved the pressed

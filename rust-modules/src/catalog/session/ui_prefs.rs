@@ -8,7 +8,8 @@
 //!    "is_default")]` (its type `Default + PartialEq`, the default being what every build before
 //!    it did, so an absent key is that default and no migration is needed);
 //! 2. a row in `screens::ui_pref_rows::UI_PREF_ROWS`: its stable key, its Settings category,
-//!    Toggle or Choice with the option labels, and the get/set functions over this struct;
+//!    Toggle or Choice with the option labels (or Page, a door onto a page of its own for a value
+//!    no option list can hold), and the get/set functions over this struct;
 //! 3. its strings in every `locales/<lang>/` catalog (`settings_categories.json` holds the first).
 //!
 //! On the Player OSD and Subtitles pages, also name the key in `ui_pref_rows::LITEFIN_ORDER` at
@@ -362,6 +363,37 @@ pub(crate) struct UiPrefs {
     #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
     pub(crate) pgs_mode: PgsMode,
     // ---- end playback-look slice
+    // ---- home-rows slice: Litefin's extra Home rows (`docs/litefin-settings.md` 3), each off by
+    // default as in Litefin, so Home is unchanged until one is turned on.
+    /// Enable Recommendation Rows: the master switch of the five rows below.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) reco_rows: bool,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) because_you_watched: bool,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) reco_actors: bool,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) reco_directors: bool,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) reco_studios: bool,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) reco_genres: bool,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) reco_row_count: RecoRowCount,
+    /// Enable Collection Rows in Home Screen: the master switch of the collection rows.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) collection_rows: bool,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) trending_movies: TrendingCollection,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) trending_series: TrendingCollection,
+    /// Use Collection Name as Header: a Trending row fed by a collection is headed with its name.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) trending_collection_name: bool,
+    /// Additional Collections on Home Screen, in the order they were picked.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) custom_collections: Vec<CollectionPick>,
+    // ---- end home-rows slice
     #[serde(flatten)]
     pub(crate) extensions: BTreeMap<String, Value>,
 }
@@ -1247,6 +1279,9 @@ pub(crate) use osd_look::*;
 // playback-look slice
 mod playback_look;
 pub(crate) use playback_look::*;
+// home-rows slice
+mod home_rows;
+pub(crate) use home_rows::*;
 
 #[cfg(test)]
 mod tests {

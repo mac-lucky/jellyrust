@@ -56,7 +56,7 @@ pub(crate) fn listable(type_str: &str) -> bool {
 /// What Home's fetch reads of the local settings (`catalog::session::UiPrefs`, Litefin's Home
 /// tab), captured where a fetch is spawned. A change to any of it needs a refetch, which Home asks
 /// for when it is shown again (`screens::home`).
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug)]
 pub(crate) struct HomeFetch {
     /// Items asked of each row's endpoint, per source (Home Rows Limit). `/hubs?count=` is
     /// items-per-hub, so this bounds a shelf, never the number of shelves.
@@ -70,6 +70,8 @@ pub(crate) struct HomeFetch {
     /// Continue Watching and Next Up episodes keep their own stills (Prefer Episode Images);
     /// without it they wear the series' art, Litefin's spoiler-free default.
     pub(crate) episode_images: bool,
+    /// home-rows slice: Litefin's extra rows, all off by default (`jf::home_rows`).
+    pub(crate) extra: crate::jf::home_rows::HomeRows,
 }
 
 impl HomeFetch {
@@ -82,6 +84,7 @@ impl HomeFetch {
             hero_count: if p.hero_carousel_off { 0 } else { i64::from(p.hero_count.0) },
             hero_unplayed: p.hero_ignore_watched,
             episode_images: p.prefer_episode_images,
+            extra: crate::jf::home_rows::HomeRows::of(p),
         }
     }
 
@@ -882,14 +885,19 @@ fn fetch_source(c: &crate::catalog::Client, sid: ServerId, f: HomeFetch) -> Opti
         // The rows and the hero need nothing from each other: asked together. Next Up and the
         // hero pool are extras: either failing leaves its row out (the hero then draws from the
         // shelves), never the whole source.
-        let (shelves, cw, next_up, hero) = std::thread::scope(|s| {
+        // home-rows slice: the extra rows beside them, asked only while one is on
+        let (shelves, cw, next_up, hero, extra) = std::thread::scope(|s| {
             let cw = nj_base::task::beside(s, "home-continue", || j.continue_watching_items(f.rows));
             let next_up = nj_base::task::beside(s, "home-next-up", || j.next_up_items(f.rows, f.next_up_days));
             let hero = (f.hero_count > 0)
                 .then(|| nj_base::task::beside(s, "home-hero", || j.hero_items(f.hero_count, f.hero_unplayed)));
-            (j.home_shelves(f.rows), cw.finish(), next_up.finish(), hero.and_then(|h| h.finish()))
+            let extra = (!f.extra.is_off()).then(|| nj_base::task::beside(s, "home-rows", || j.home_rows(&f.extra, f.rows)));
+            (j.home_shelves(f.rows), cw.finish(), next_up.finish(), hero.and_then(|h| h.finish()),
+                extra.map(|e| e.finish()).unwrap_or_default())
         });
-        return Some(project_jf(&shelves?, &cw?, &next_up.unwrap_or_default(), &hero.unwrap_or_default(), sid, f));
+        let mut build = project_jf(&shelves?, &cw?, &next_up.unwrap_or_default(), &hero.unwrap_or_default(), sid, f);
+        seat_home_rows(&mut build, &extra, sid);
+        return Some(build);
     }
     let mc = c.home_hubs(f.rows)?;
     // The Continue Watching shelf comes from the DEDICATED hub (see `project`). Its failure fails
@@ -994,6 +1002,25 @@ fn home_shelf(id: &str, key: &str, title: &str, library: &str, identifier_is_uni
         items,
         total,
     }
+}
+
+/// home-rows slice: Litefin's extra rows at its places in a Jellyfin source's shelves: the
+/// collection rows (Trending Movies, Trending Series, the additional collections) right after
+/// Continue Watching, so ahead of Next Up, and the recommendation rows right after Next Up, ahead
+/// of the libraries' rows. Their cards are kept by [`project_jf`]'s rules; a row left with none is
+/// not drawn.
+fn seat_home_rows(out: &mut SourceBuild, extra: &crate::jf::home_rows::HomeRowShelves, sid: ServerId) {
+    let shelves = |rows: &[crate::jf::JfShelf]| -> Vec<Shelf> {
+        rows.iter().filter_map(|row| {
+            let items: Vec<PmsMovie> = row.items.iter().filter(|it| jf_row::listable(it))
+                .map(|it| jf_row::row(it, sid, 0)).filter(|m| !m.title.is_empty() && !m.thumb.is_empty()).collect();
+            (!items.is_empty()).then(|| home_shelf(&row.identifier, &row.key, &row.title, "", true, row.items.len(), items))
+        }).collect()
+    };
+    let (collections, recommendations) = (shelves(&extra.collections), shelves(&extra.recommendations));
+    let next_up = usize::from(out.shelves.first().is_some_and(|sh| sh.hub_id == HUB_NEXT_UP));
+    out.shelves.splice(next_up..next_up, recommendations);
+    out.shelves.splice(0..0, collections);
 }
 
 /// Home's My Media row: the libraries themselves ([`jf_row::library`]), ahead of the deck.
@@ -1133,7 +1160,10 @@ fn merge(srcs: &[Src]) -> HubBuild {
 
 /// [`merge_within`] the budget the session's Home Rows Limit gives.
 fn merge_with_scope(srcs: &[Src], scope: &BrowseScope) -> HubBuild {
-    merge_within(srcs, scope, catalog_budget(HomeFetch::current().rows))
+    let f = HomeFetch::current();
+    // home-rows slice: room for the extra rows too, so turning one on never drops a library's row
+    let extra = f.extra.most_rows() * f.rows.max(0) as usize * srcs.len().max(1);
+    merge_within(srcs, scope, catalog_budget(f.rows) + extra)
 }
 
 /// The cards Home holds at most for rows of `rows` cards: [`PMS_MAX_MOVIES`] up to the default
@@ -1911,7 +1941,7 @@ pub(crate) fn spawn_fetch(adapter: &Arc<PmsAdapter>, request: HubRequest) -> boo
     if REFUSE_FETCH_FOR_TEST.with(|flag| flag.get()) { return false; }
     let worker_adapter = Arc::clone(adapter);
     nj_base::task::spawn_small("hubs", move || {
-        let (client, sid, fetch) = (request.client.resource, request.sid, request.fetch);
+        let (client, sid, fetch) = (request.client.resource, request.sid, request.fetch.clone());
         let build = catch_unwind(move || fetch_source(client, sid, fetch)).ok().flatten();
         // Outside the panic guard: every admitted worker answers, including a panicking fetch.
         worker_adapter.results.lock().unwrap_or_else(|e| e.into_inner()).push(request.complete(build));
@@ -2545,6 +2575,49 @@ pub(crate) fn edit_test_hub_card(state: &mut PmsState, row: usize, col: usize, r
     commit(state, build);
 }
 
+/// home-rows slice: where the extra rows stand among a source's shelves.
+#[cfg(test)]
+mod home_rows_seat_tests {
+    use super::*;
+    use crate::jf::home_rows::HomeRowShelves;
+    use crate::jf::JfShelf;
+
+    fn row(identifier: &str, posters: usize, bare: usize) -> JfShelf {
+        let item = |i: usize, poster: bool| serde_json::from_value(serde_json::json!({"Id": format!("{:032x}", i + 1),
+            "Name": format!("Title {i}"), "Type": "Movie", "ImageTags": if poster { serde_json::json!({"Primary": "t"}) } else { serde_json::json!({}) }}))
+            .unwrap();
+        let items = (0..posters).map(|i| item(i, true)).chain((0..bare).map(|i| item(100 + i, false))).collect();
+        JfShelf { identifier: identifier.into(), title: identifier.into(), items, ..Default::default() }
+    }
+    fn plain(id: &str) -> Shelf {
+        Shelf { title: id.into(), hub_id: id.into(), key: String::new(), items: vec![PmsMovie::default()], total: 1 }
+    }
+
+    /// The collection rows ahead of Next Up, the recommendation rows right after it (ahead of the
+    /// libraries' rows), each in its own order; a row with no card it can draw is not drawn.
+    #[test]
+    fn the_extra_rows_stand_at_litefins_places_and_an_empty_one_is_not_drawn() {
+        let extra = HomeRowShelves {
+            collections: vec![row("home.trending.movies", 3, 0), row("home.collection.c1", 0, 0), row("home.trending.series", 2, 1)],
+            recommendations: vec![row("home.because.1", 0, 4), row("home.reco.actor.1", 3, 0), row("home.reco.genre.2", 3, 0)],
+        };
+        let ids = |b: &SourceBuild| b.shelves.iter().map(|s| s.hub_id.clone()).collect::<Vec<_>>();
+        let mut b = SourceBuild { cw: Vec::new(), shelves: [HUB_NEXT_UP, HUB_MY_MEDIA, "movie.recentlyadded.1"].map(plain).to_vec() };
+        seat_home_rows(&mut b, &extra, ServerId::from_raw(1));
+        assert_eq!(ids(&b), ["home.trending.movies", "home.trending.series", HUB_NEXT_UP, "home.reco.actor.1", "home.reco.genre.2",
+            HUB_MY_MEDIA, "movie.recentlyadded.1"]);
+        assert_eq!(b.shelves[1].items.len(), 2, "a card without a poster is left out, as on every Home row");
+        // no Next Up: the recommendation rows follow the collection rows
+        let mut b = SourceBuild { cw: Vec::new(), shelves: [HUB_MY_MEDIA, "movie.recentlyadded.1"].map(plain).to_vec() };
+        seat_home_rows(&mut b, &extra, ServerId::from_raw(1));
+        assert_eq!(ids(&b)[..4], ["home.trending.movies", "home.trending.series", "home.reco.actor.1", "home.reco.genre.2"]);
+        // nothing on: the shelves are untouched
+        let mut b = SourceBuild { cw: Vec::new(), shelves: [HUB_NEXT_UP, HUB_MY_MEDIA].map(plain).to_vec() };
+        seat_home_rows(&mut b, &HomeRowShelves::default(), ServerId::from_raw(1));
+        assert_eq!(ids(&b), [HUB_NEXT_UP, HUB_MY_MEDIA]);
+    }
+}
+
 #[cfg(test)]
 #[cfg(feature = "devtriggers")]
 mod beside_tests {
@@ -2562,7 +2635,51 @@ mod beside_tests {
         if path.starts_with("/Items/Latest") {
             return "[]".into();
         }
+        // home-rows slice: what the extra rows ask, answered for `home_rows_follow_litefins_requests`
+        let page = |items: Vec<String>| format!(r#"{{"Items":[{}],"TotalRecordCount":{}}}"#, items.join(","), items.len());
+        let titles = |lead: char, n: usize| (1..=n).map(|i| format!(
+            r#"{{"Id":"{lead}{i:031x}","Name":"{lead} title {i}","Type":"Movie","ImageTags":{{"Primary":"t"}}}}"#)).collect::<Vec<_>>();
+        let credited = |id: &str, name: &str, kind: &str| format!(
+            r#"{{"Id":"{id}","Name":"{name}","Type":"{kind}","People":[{{"Id":"ac01","Name":"Ann","Type":"Actor"}},{{"Id":"d001","Name":"Dee","Type":"Director"}}],"Studios":[{{"Id":"5701","Name":"North"}}],"Genres":["Drama"]}}"#);
+        if path.contains("Filters=IsPlayed") {
+            return page(vec![
+                format!(r#"{{"Id":"{P1}","Name":"Night Train","Type":"Movie","UserData":{{"Played":true}}}}"#),
+                format!(r#"{{"Id":"{P2}","Name":"Dawn","Type":"Movie","UserData":{{"Played":true}}}}"#),
+                format!(r#"{{"Id":"e{:031x}","Name":"Pilot","Type":"Episode","SeriesId":"{S1}","SeriesName":"Harbour"}}"#, 1),
+            ]);
+        }
+        if path.contains("&Ids=") {
+            return page(vec![credited(S1, "Harbour", "Series"), credited(P2, "Dawn", "Movie"), credited(P1, "Night Train", "Movie")]);
+        }
+        if path.contains("IncludeItemTypes=BoxSet") {
+            return page(vec![format!(r#"{{"Id":"{C1}","Name":"Trending Movies Weekly","Type":"BoxSet"}}"#)]);
+        }
+        if path.contains("/Similar") {
+            return page(titles('f', 4));
+        }
+        if ["PersonIds=", "StudioIds=", "Genres="].iter().any(|k| path.contains(k)) {
+            return page(titles('e', 4));
+        }
+        if path.contains("SortBy=CommunityRating") {
+            return page(titles('d', 3));
+        }
+        if path.contains(&format!("ParentId={C1}")) || path.contains(&format!("ParentId={C2}")) {
+            return page(titles('b', 3));
+        }
         r#"{"Items":[],"TotalRecordCount":0}"#.into()
+    }
+
+    const P1: &str = "1000000000000000000000000000000a";
+    const P2: &str = "2000000000000000000000000000000b";
+    const S1: &str = "3000000000000000000000000000000c";
+    const C1: &str = "c1000000000000000000000000000001";
+    const C2: &str = "c2000000000000000000000000000002";
+
+    /// The request routes a fetch sent, sorted.
+    fn routes(seen: &[String]) -> Vec<String> {
+        let mut r: Vec<String> = seen.iter().map(|p| p.split('?').next().unwrap_or("").to_string()).collect();
+        r.sort();
+        r
     }
 
     /// Home asks Continue Watching beside the shelves, and each library's Recently Added beside the
@@ -2578,6 +2695,10 @@ mod beside_tests {
         let client = crate::catalog::client_for(server.sid).unwrap();
         assert!(super::fetch_source(client, server.sid, super::HomeFetch::default()).is_some(), "{:?}", server.seen());
         assert_eq!(server.missed(), Vec::<String>::new(), "asked one after another: {:?}", server.seen());
+        // home-rows slice: with every extra row off (the default) Home sends exactly what it sent
+        // before the rows existed
+        assert_eq!(routes(&server.seen()), ["/Items", "/Items/Latest", "/Items/Latest", "/Shows/NextUp", "/UserItems/Resume",
+            "/UserViews", "/Users/Me"], "{:?}", server.seen());
 
         // The Home settings reach the wire (on this same server: the registry's slots are few):
         // every row asks for the rows limit, Next Up carries its age, the hero pool its count and
@@ -2585,9 +2706,10 @@ mod beside_tests {
         let param = |path: &str, key: &str| -> Option<String> {
             path.split(['?', '&']).find_map(|kv| kv.strip_prefix(key)?.strip_prefix('=')).map(str::to_string)
         };
-        let fetch = super::HomeFetch { rows: 8, next_up_days: 7, hero_count: 30, hero_unplayed: true, episode_images: false };
+        let fetch = super::HomeFetch { rows: 8, next_up_days: 7, hero_count: 30, hero_unplayed: true, episode_images: false,
+            extra: Default::default() };
         let before = server.seen().len();
-        assert!(super::fetch_source(client, server.sid, fetch).is_some());
+        assert!(super::fetch_source(client, server.sid, fetch.clone()).is_some());
         let seen = server.seen().split_off(before);
         let read = |prefix: &str| seen.iter().find(|p| p.starts_with(prefix)).unwrap_or_else(|| panic!("no {prefix}: {seen:?}")).clone();
         let latest: Vec<String> = seen.iter().filter(|p| p.starts_with("/Items/Latest")).cloned().collect();
@@ -2602,5 +2724,41 @@ mod beside_tests {
         assert!(super::fetch_source(client, server.sid, super::HomeFetch { hero_count: 0, ..fetch }).is_some());
         let quiet = server.seen().split_off(before);
         assert!(!quiet.iter().any(|p| p.contains("SortBy=Random")), "{quiet:?}");
+
+        home_rows_follow_litefins_requests(&server);
+    }
+
+    /// home-rows slice (on the same server, for the same reason): every extra row on, one Home
+    /// fetch. The rows stand at Litefin's places, each drawn from its own query; the played list,
+    /// the taste profile and the collection list are each read once; a collection Auto found is
+    /// never asked as a playlist, an id alone is (Litefin's order).
+    fn home_rows_follow_litefins_requests(server: &Rendezvous) {
+        use crate::catalog::session::ui_prefs::{CollectionPick, TrendingCollection};
+        use crate::jf::home_rows::{HomeRows, Taste};
+        let client = crate::catalog::client_for(server.sid).unwrap();
+        let extra = HomeRows { because: true, tastes: Taste::ALL.to_vec(), per_type: 1, trending_movies: TrendingCollection::Auto,
+            trending_series: TrendingCollection::TopRated, collection_names: true,
+            collections: vec![CollectionPick { id: C2.into(), name: "Weekend".into() }] };
+        let before = server.seen().len();
+        let build = super::fetch_source(client, server.sid, super::HomeFetch { extra, ..super::HomeFetch::default() }).unwrap();
+        let seen = server.seen().split_off(before);
+        let ids: Vec<&str> = build.shelves.iter().map(|s| s.hub_id.as_str()).collect();
+        let collection = format!("home.collection.{C2}");
+        assert_eq!(ids, ["home.trending.movies", "home.trending.series", collection.as_str(), "home.because.1",
+            "home.reco.actor.1", "home.reco.director.1", "home.reco.studio.1", "home.reco.genre.1", super::HUB_MY_MEDIA], "{seen:?}");
+        let title = |id: &str| build.shelves.iter().find(|s| s.hub_id == id).unwrap().title.clone();
+        assert_eq!(title("home.trending.movies"), "Trending Movies Weekly", "Use Collection Name as Header");
+        assert_eq!(title(&collection), "Weekend");
+        assert!(title("home.because.1").contains("Night Train"), "the newest played title seeds the row");
+        assert!(title("home.reco.actor.1").contains("Ann") && title("home.reco.studio.1").contains("North"));
+        assert!(title("home.reco.genre.1").contains("Drama"));
+        let count = |needle: &str| seen.iter().filter(|p| p.contains(needle)).count();
+        assert_eq!((count("Filters=IsPlayed"), count("&Ids="), count("Filters=IsFavorite"), count("IncludeItemTypes=BoxSet")),
+            (1, 1, 1, 1), "{seen:?}");
+        assert_eq!(count(&format!("/Items/{P1}/Similar")), 1, "{seen:?}");
+        assert_eq!(count("PersonTypes=Actor") + count("PersonTypes=Director") + count("StudioIds=5701") + count("Genres=Drama"), 4);
+        assert_eq!((count(&format!("/Playlists/{C1}")), count(&format!("ParentId={C1}"))), (0, 1), "{seen:?}");
+        assert_eq!((count(&format!("/Playlists/{C2}")), count(&format!("ParentId={C2}"))), (1, 1), "{seen:?}");
+        assert_eq!(count("SortBy=CommunityRating"), 1);
     }
 }

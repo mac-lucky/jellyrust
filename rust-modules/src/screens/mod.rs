@@ -54,3 +54,6 @@ pub(crate) mod discover;
 pub(crate) mod seerr_title;
 /// The local UI preferences as Settings rows (`catalog::session::ui_prefs` has the recipe).
 pub(crate) mod ui_pref_rows;
+/// home-rows slice: Settings > Home's collection pickers (the Trending rows' sources and the
+/// additional collections).
+pub(crate) mod home_rows;

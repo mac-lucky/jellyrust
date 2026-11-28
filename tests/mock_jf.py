@@ -190,6 +190,12 @@ TICKS_PER_MS = 10_000
 # Key blocks for what mock_pms keys by tag id, clear of its items (movies 101.., shows 201..,
 # seasons 2011.., episodes 2011001.., collections 50001..).
 PERSON_RK, GENRE_RK = 70_000, 80_000
+# home-rows slice: a studio's id (Jellyfin names each studio by id, the studio rows filter by it)
+# and the demo playlist `--home-rows` adds, in the same clear block.
+STUDIO_RK, PLAYLIST_RK = 90_000, 95_000
+# `--home-rows`: a playlist named the way Litefin's Trending Auto looks for ("Trending Movies"),
+# for the collection rows' shots; off by default so no other page lists a playlist.
+HOME_ROWS = False
 JF_TYPE = {"movie": "Movie", "show": "Series", "season": "Season", "episode": "Episode"}
 STREAM_TYPE = {1: "Video", 2: "Audio", 3: "Subtitle"}
 # Jellyfin image type -> CatalogLibrary.images slot; Thumb (a landscape card) is the backdrop.
@@ -288,6 +294,7 @@ class DemoJf:
         "SeriesSortName": lambda d: d.get("SeriesName", "").lower(),
         "ParentIndexNumber": lambda d: d.get("ParentIndexNumber", 0),
         "IndexNumber": lambda d: d.get("IndexNumber", 0),
+        "CommunityRating": lambda d: d.get("CommunityRating", 0),
     }
 
     def __init__(self, catalog=None, cache=None):
@@ -331,7 +338,18 @@ class DemoJf:
         self.genre_ids = {g["tag"]: gid(GENRE_RK + g["id"]) for g in lib.genres.values()}
         self.rows = {gid(rk): it for rk, it in lib.items.items()}
         self.boxsets = {gid(c["ratingKey"]): c for c in lib.collections.values()}
+        self.studio_ids = {name: gid(STUDIO_RK + i) for i, name in
+                           enumerate(sorted({it["studio"] for it in lib.items.values() if it.get("studio")}))}
         self.dto = {g: self.item(it) for g, it in self.rows.items()}
+        # `--home-rows`: the first six films, in catalog order, as a playlist
+        self.playlists = {}
+        if HOME_ROWS:
+            films = [rk for rk, it in sorted(lib.items.items()) if it["type"] == "movie"][:6]
+            self.playlists[gid(PLAYLIST_RK)] = films
+            self.dto[gid(PLAYLIST_RK)] = {"Id": gid(PLAYLIST_RK), "Name": "Trending Movies", "SortName": "Trending Movies",
+                                          "Type": "Playlist", "ServerId": SERVER_ID, "IsFolder": True,
+                                          "ChildCount": len(films), "ImageTags": {}, "BackdropImageTags": [],
+                                          "UserData": {"PlaybackPositionTicks": 0, "PlayCount": 0, "Played": False}}
         self.dto.update({g: self.boxset(c) for g, c in self.boxsets.items()})
         self.missing = {}
         for season, n, name in MISSING:
@@ -371,7 +389,7 @@ class DemoJf:
              "Type": JF_TYPE[kind], "ServerId": SERVER_ID, "IsFolder": kind in ("show", "season"),
              "Overview": it.get("summary", ""), "DateCreated": iso(it.get("addedAt", self.lib.now)),
              "Genres": [g["tag"] for g in it.get("Genre", [])], "ProviderIds": demo_provider_ids(rk, kind),
-             "Studios": [{"Name": it["studio"]}] if it.get("studio") else [],
+             "Studios": [{"Name": it["studio"], "Id": self.studio_ids[it["studio"]]}] if it.get("studio") else [],
              "People": [self.credit(p, t) for t, key in (("Actor", "Role"), ("Director", "Director"),
                                                          ("Writer", "Writer")) for p in it.get(key, [])],
              "UserData": self.user_data(it), "ImageTags": {}, "BackdropImageTags": [], "ImageBlurHashes": {}}
@@ -526,6 +544,8 @@ class DemoJf:
             rows = [self.dto[g] for g in q["Ids"].split(",") if g in self.dto]
         if q.get("IncludeItemTypes"):
             rows = [d for d in rows if d["Type"] in q["IncludeItemTypes"].split(",")]
+        if q.get("StudioIds"):
+            rows = [d for d in rows if any(s.get("Id") in q["StudioIds"].split(",") for s in d.get("Studios", []))]
         if q.get("PersonIds"):
             rows = [d for d in rows if any(p["Id"] in q["PersonIds"].split(",") for p in d.get("People", []))]
         if q.get("searchTerm"):
@@ -704,6 +724,8 @@ class DemoJf:
             return j(found) if found else None
         if segs[:1] == ["Items"] and len(segs) == 3 and segs[2] in ("SpecialFeatures", "LocalTrailers"):
             return j([])
+        if segs[:1] == ["Playlists"] and len(segs) == 3 and segs[2] == "Items" and segs[1] in self.playlists:
+            return j(self.page(self.dtos(self.lib.items[rk] for rk in self.playlists[segs[1]]), q))
         if segs[:1] == ["Items"] and len(segs) == 3 and segs[2] == "Similar" and segs[1] in self.dto:
             return j(self.similar(segs[1], q))
         if segs[:1] == ["Items"] and len(segs) >= 4 and segs[2] == "Images":
@@ -887,6 +909,8 @@ def main():
                    help="give every title its scores and the pinned favourites IsFavorite (the card badges)")
     p.add_argument("--no-admin", action="store_true",
                    help="serve a user who does not administer the server (refused the library refreshes)")
+    p.add_argument("--home-rows", action="store_true",
+                   help="with --demo: add a playlist named 'Trending Movies' (the Home collection rows)")
     args = p.parse_args()
     global ADMIN
     ADMIN = not args.no_admin
@@ -895,6 +919,8 @@ def main():
     PROVIDER_IDS = args.provider_ids
     global CARD_BADGES
     CARD_BADGES = args.card_badges
+    global HOME_ROWS
+    HOME_ROWS = args.home_rows
     serve(args.host, args.port, args.demo)
 
 

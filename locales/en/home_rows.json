@@ -1,0 +1,179 @@
+{
+  "home_rows.trending_movies": {
+    "value": "Trending Movies",
+    "description": "Home row heading: Litefin's Trending Movies row."
+  },
+  "home_rows.trending_series": {
+    "value": "Trending Series",
+    "description": "Home row heading: Litefin's Trending Series row."
+  },
+  "home_rows.because_watched": {
+    "value": "Because you watched {title}",
+    "description": "Home row heading of titles similar to one the viewer watched; {title} is that title, as the server names it.",
+    "args": {
+      "title": "str"
+    }
+  },
+  "home_rows.more_with": {
+    "value": "More with {name}",
+    "description": "Home row heading of titles with an actor the viewer watches often; {name} is the actor.",
+    "args": {
+      "name": "str"
+    }
+  },
+  "home_rows.directed_by": {
+    "value": "Directed by {name}",
+    "description": "Home row heading of titles by a director the viewer watches often; {name} is the director.",
+    "args": {
+      "name": "str"
+    }
+  },
+  "home_rows.more_from": {
+    "value": "More from {name}",
+    "description": "Home row heading of titles from a studio the viewer watches often; {name} is the studio.",
+    "args": {
+      "name": "str"
+    }
+  },
+  "home_rows.because_you_like": {
+    "value": "Because you like {name}",
+    "description": "Home row heading of titles in a genre the viewer watches often; {name} is the genre, as the server names it.",
+    "args": {
+      "name": "str"
+    }
+  },
+  "home_rows.settings.reco": {
+    "value": "Recommendation rows",
+    "description": "Settings row title (Home): turns on the recommendation rows below it."
+  },
+  "home_rows.settings.reco.detail": {
+    "value": "Rows picked from what you watch and your favorites.",
+    "description": "Settings row description under 'Recommendation rows'; at most two lines."
+  },
+  "home_rows.settings.because": {
+    "value": "Because you watched rows",
+    "description": "Settings row title (Home): rows of titles like ones the viewer watched."
+  },
+  "home_rows.settings.because.detail": {
+    "value": "Titles like the ones you watched last.",
+    "description": "Settings row description under 'Because you watched rows'; at most two lines."
+  },
+  "home_rows.settings.actors": {
+    "value": "Actor recommendation row",
+    "description": "Settings row title (Home): a row of titles with an actor the viewer watches most."
+  },
+  "home_rows.settings.actors.detail": {
+    "value": "Titles with the actors you watch most.",
+    "description": "Settings row description under 'Actor recommendation row'; at most two lines."
+  },
+  "home_rows.settings.directors": {
+    "value": "Director recommendation row",
+    "description": "Settings row title (Home): a row of titles by a director the viewer watches most."
+  },
+  "home_rows.settings.directors.detail": {
+    "value": "Titles by the directors you watch most.",
+    "description": "Settings row description under 'Director recommendation row'; at most two lines."
+  },
+  "home_rows.settings.studios": {
+    "value": "Studio recommendation row",
+    "description": "Settings row title (Home): a row of titles from a studio the viewer watches most."
+  },
+  "home_rows.settings.studios.detail": {
+    "value": "Titles from the studios you watch most.",
+    "description": "Settings row description under 'Studio recommendation row'; at most two lines."
+  },
+  "home_rows.settings.genres": {
+    "value": "Genre recommendation row",
+    "description": "Settings row title (Home): a row of titles in a genre the viewer watches most."
+  },
+  "home_rows.settings.genres.detail": {
+    "value": "Titles in the genres you watch most.",
+    "description": "Settings row description under 'Genre recommendation row'; at most two lines."
+  },
+  "home_rows.settings.per_type": {
+    "value": "Recommendation rows per type",
+    "description": "Settings row title (Home): how many rows each recommendation kind shows, 1 to 3."
+  },
+  "home_rows.settings.per_type.detail": {
+    "value": "Rows for each recommendation kind turned on.",
+    "description": "Settings row description under 'Recommendation rows per type' and its picker's explanation; at most two lines."
+  },
+  "home_rows.settings.collections": {
+    "value": "Collection rows",
+    "description": "Settings row title (Home): turns on the Trending and collection rows below it."
+  },
+  "home_rows.settings.collections.detail": {
+    "value": "Trending and chosen collections as Home rows.",
+    "description": "Settings row description under 'Collection rows'; at most two lines."
+  },
+  "home_rows.settings.trending_movies": {
+    "value": "Trending movies collection",
+    "description": "Settings row title (Home) and its page's title: what feeds the Trending Movies row."
+  },
+  "home_rows.settings.trending_movies.detail": {
+    "value": "What feeds the Trending Movies row.",
+    "description": "Settings row description under 'Trending movies collection' and its page's explanation; at most two lines."
+  },
+  "home_rows.settings.trending_series": {
+    "value": "Trending series collection",
+    "description": "Settings row title (Home) and its page's title: what feeds the Trending Series row."
+  },
+  "home_rows.settings.trending_series.detail": {
+    "value": "What feeds the Trending Series row.",
+    "description": "Settings row description under 'Trending series collection' and its page's explanation; at most two lines."
+  },
+  "home_rows.settings.collection_name": {
+    "value": "Use collection name as header",
+    "description": "Settings row title (Home): a Trending row is headed with its collection's name."
+  },
+  "home_rows.settings.collection_name.detail": {
+    "value": "A Trending row takes its collection's name.",
+    "description": "Settings row description under 'Use collection name as header'; at most two lines."
+  },
+  "home_rows.settings.additional": {
+    "value": "Additional collections",
+    "description": "Settings row title (Home) and its page's title: collections and playlists shown as Home rows."
+  },
+  "home_rows.settings.additional.detail": {
+    "value": "Collections and playlists shown as Home rows.",
+    "description": "Settings row description under 'Additional collections' and its page's explanation; at most two lines."
+  },
+  "home_rows.settings.none": {
+    "value": "None",
+    "description": "Settings option of the Trending pickers (no row), and the read-out of 'Additional collections' with none picked."
+  },
+  "home_rows.settings.auto": {
+    "value": "Auto",
+    "description": "Settings option of the Trending pickers: a collection named like 'Trending', else the best rated titles."
+  },
+  "home_rows.settings.top_rated": {
+    "value": "Top rated",
+    "description": "Settings option of the Trending pickers: the best rated titles."
+  },
+  "home_rows.settings.loading": {
+    "value": "Loading collections and playlists…",
+    "description": "Settings page status while the server's collections and playlists load."
+  },
+  "home_rows.settings.failed": {
+    "value": "Couldn't load this server's collections.",
+    "description": "Settings page status when the server's collections and playlists did not load."
+  },
+  "home_rows.settings.empty": {
+    "value": "This server has no collections or playlists.",
+    "description": "Settings page status when the server has no collections or playlists to pick."
+  },
+  "home_rows.settings.save_failed": {
+    "value": "Couldn't save. Try again.",
+    "description": "Settings page status when a pick could not be saved."
+  },
+  "home_rows.settings.selected": {
+    "value": {
+      "one": "{count} selected",
+      "other": "{count} selected"
+    },
+    "description": "Read-out of 'Additional collections': how many collections and playlists are picked.",
+    "args": {
+      "count": "i64"
+    }
+  }
+}

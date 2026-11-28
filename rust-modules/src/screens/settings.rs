@@ -477,6 +477,7 @@ fn mount_page(
         SettingsPage::MdbList => Box::new(super::mdblist::MdbListPage::new(entry)),
         SettingsPage::AdminLibraries => Box::new(super::admin_libraries::AdminLibrariesPage::new(entry)),
         SettingsPage::AdminRefresh(i) => Box::new(super::admin_libraries::RefreshPage::new(entry, i)),
+        SettingsPage::HomeRows(list) => Box::new(super::home_rows::HomeRowsPage::new(entry, list)),
     }
 }
 
@@ -1356,6 +1357,7 @@ fn opener_key(page: SettingsPage) -> Option<u32> {
         SettingsPage::MdbList => RowId::MdbList.key().0,
         SettingsPage::AdminLibraries => SettingsCategory::Libraries.key().0,
         SettingsPage::AdminRefresh(i) => super::admin_libraries::library_key(i),
+        SettingsPage::HomeRows(list) => UI_KEY_BASE + UI_PREF_ROWS.iter().position(|r| r.key == list.key())? as u32,
     })
 }
 
@@ -1586,7 +1588,7 @@ fn category_form(category: SettingsCategory, inputs: &CategoryInputs) -> Form<Ro
         C::Layout | C::Sidebar | C::Osd | C::Player | C::Subtitles | C::Performance | C::Libraries => {}
     }
     for (i, row) in super::ui_pref_rows::rows_in(inputs.ui_rows, category) {
-        let action = if row.choice().is_some() { Action::Door } else { Action::UiToggle(row.key) };
+        let action = if row.toggles() { Action::UiToggle(row.key) } else { Action::Door };
         main = main.item_keyed(RowId::Ui(row.key), RowKey(UI_KEY_BASE + i as u32), row.activation(), action,
             row.table_row(&inputs.ui[i]));
     }

@@ -2,7 +2,8 @@
 //! by every category page: a row lists itself on its category's page (which the root then lists),
 //! a Choice row opens the shared picker (`SettingsPage::Picker(PickerKind::Ui(key))`), and a Toggle
 //! row flips in place. Both write through `PreferenceCmd::Ui`, whose executor finds the row here
-//! by its key. The recipe for a new setting is `catalog::session::ui_prefs`'s module doc.
+//! by its key. A Page row opens a page of its own, which writes its own way (home-rows slice:
+//! `screens::home_rows`). The recipe for a new setting is `catalog::session::ui_prefs`'s module doc.
 //!
 //! Not a screen: shared vocabulary, named through `super::` like `family`.
 use std::sync::mpsc::{self, Receiver};
@@ -28,6 +29,9 @@ use crate::catalog::session::ui_prefs::{BadgeStyle, CardLabelAlign, CardLabelSca
     HeroVignette, SidebarAlign, SidebarCollapsed, SidebarSelected, SidebarUnselected};
 // playback-look slice
 use crate::catalog::session::{ForceState, PgsMode, SubtitleBurnIn, TrueHdForce};
+// home-rows slice
+use crate::catalog::session::ui_prefs::{RecoRowCount, TrendingCollection};
+use super::family::HomeRowsList;
 use crate::ui::form::RowKind;
 use crate::ui::table::Row;
 use nj_platform::i18n::msg;
@@ -41,6 +45,10 @@ pub(crate) enum UiPrefKind {
     Toggle,
     /// The option labels, in [`UiPrefRow::get`]'s order.
     Choice(&'static [fn() -> &'static str]),
+    /// home-rows slice: a door onto a page of its own (a list the server supplies), reading out
+    /// `value` of the preferences; `true` when that text is the server's (a collection's name).
+    /// Its `get` and `set` reach only what an option index can name (`uiprefs=`).
+    Page { page: SettingsPage, value: fn(&UiPrefs) -> (String, bool) },
 }
 
 /// One local setting's row.
@@ -566,6 +574,53 @@ choice!("pgs_engine", Subtitles, msg::settings_playback_look_pgs_engine, msg::se
     pgs_mode: PgsMode, [msg::settings_playback_look_pgs_engine_client, msg::settings_playback_look_pgs_engine_burn,
     msg::settings_playback_look_pgs_engine_disable]),
 // ---- end playback-look slice
+// ---- home-rows slice: Litefin's extra Home rows, in its order after Home rows limit
+// (`HOME_ROWS_AFTER`). Each is off by default; the pages are `screens::home_rows`.
+UiPrefRow { key: "reco_rows", category: SettingsCategory::Home, kind: UiPrefKind::Toggle, title: msg::home_rows_settings_reco,
+    detail: msg::home_rows_settings_reco_detail, get: |p| u8::from(p.reco_rows),
+    // Litefin's switch turns Because You Watched on when it finds no kind on
+    set: |p, v| {
+        p.reco_rows = v != 0;
+        if p.reco_rows && !(p.because_you_watched || p.reco_actors || p.reco_directors || p.reco_studios || p.reco_genres) {
+            p.because_you_watched = true;
+        }
+    } },
+switch!("because_you_watched", Home, msg::home_rows_settings_because, msg::home_rows_settings_because_detail, because_you_watched),
+switch!("reco_actors", Home, msg::home_rows_settings_actors, msg::home_rows_settings_actors_detail, reco_actors),
+switch!("reco_directors", Home, msg::home_rows_settings_directors, msg::home_rows_settings_directors_detail, reco_directors),
+switch!("reco_studios", Home, msg::home_rows_settings_studios, msg::home_rows_settings_studios_detail, reco_studios),
+switch!("reco_genres", Home, msg::home_rows_settings_genres, msg::home_rows_settings_genres_detail, reco_genres),
+number!("reco_row_count", Home, msg::home_rows_settings_per_type, msg::home_rows_settings_per_type_detail, reco_row_count: RecoRowCount,
+    [|| "1", || "2", || "3"]),
+UiPrefRow { key: "collection_rows", category: SettingsCategory::Home, kind: UiPrefKind::Toggle,
+    title: msg::home_rows_settings_collections, detail: msg::home_rows_settings_collections_detail,
+    get: |p| u8::from(p.collection_rows),
+    // Litefin's switch clears both Trending choices when it goes off
+    set: |p, v| {
+        p.collection_rows = v != 0;
+        if !p.collection_rows {
+            p.trending_movies = TrendingCollection::None;
+            p.trending_series = TrendingCollection::None;
+        }
+    } },
+UiPrefRow { key: "trending_movies", category: SettingsCategory::Home,
+    kind: UiPrefKind::Page { page: SettingsPage::HomeRows(HomeRowsList::TrendingMovies), value: |p| trending_readout(&p.trending_movies) },
+    title: msg::home_rows_settings_trending_movies, detail: msg::home_rows_settings_trending_movies_detail,
+    get: |p| trending_option(&p.trending_movies), set: |p, v| set_trending(&mut p.trending_movies, v) },
+UiPrefRow { key: "trending_series", category: SettingsCategory::Home,
+    kind: UiPrefKind::Page { page: SettingsPage::HomeRows(HomeRowsList::TrendingSeries), value: |p| trending_readout(&p.trending_series) },
+    title: msg::home_rows_settings_trending_series, detail: msg::home_rows_settings_trending_series_detail,
+    get: |p| trending_option(&p.trending_series), set: |p, v| set_trending(&mut p.trending_series, v) },
+switch!("trending_collection_name", Home, msg::home_rows_settings_collection_name, msg::home_rows_settings_collection_name_detail,
+    trending_collection_name),
+UiPrefRow { key: "custom_collections", category: SettingsCategory::Home,
+    // picked on its page, by id (`homecollections=` presets them for a shot)
+    kind: UiPrefKind::Page { page: SettingsPage::HomeRows(HomeRowsList::Collections), value: |p| (match p.custom_collections.len() {
+        0 => msg::home_rows_settings_none().to_string(),
+        n => msg::home_rows_settings_selected(n as i64),
+    }, false) },
+    title: msg::home_rows_settings_additional, detail: msg::home_rows_settings_additional_detail, get: |_| 0, set: |_, _| {} },
+// ---- end home-rows slice
 ];
 
 // ---- osd-look slice: the Player OSD and Subtitles pages in Litefin's order. A page lists its
@@ -707,6 +762,56 @@ fn at<T: Copy + Default>(ladder: &[T], i: u8) -> T {
 const PLACES: &[fn() -> &'static str] = &[|| "1", || "2", || "3", || "4", || "5", || "6"];
 const PLACES_OR_HIDDEN: &[fn() -> &'static str] = &[|| "1", || "2", || "3", || "4", || "5", || "6", msg::settings_look_place_hidden];
 
+// ---- home-rows slice
+/// Where the slice's rows stand on the Home page: after this row, in table order.
+const HOME_ROWS_AFTER: &str = "home_rows_limit";
+const HOME_ROWS: [&str; 12] = ["reco_rows", "because_you_watched", "reco_actors", "reco_directors", "reco_studios", "reco_genres",
+    "reco_row_count", "collection_rows", "trending_movies", "trending_series", "trending_collection_name", "custom_collections"];
+
+/// `rows` with the slice's rows moved, in their order, right after [`HOME_ROWS_AFTER`]; on a page
+/// without it they keep their table place.
+fn seat_home_rows(rows: Vec<(usize, &'static UiPrefRow)>) -> Vec<(usize, &'static UiPrefRow)> {
+    if !rows.iter().any(|(_, r)| r.key == HOME_ROWS_AFTER) {
+        return rows;
+    }
+    let (mut mine, mut rest): (Vec<_>, Vec<_>) = rows.into_iter().partition(|(_, r)| HOME_ROWS.contains(&r.key));
+    mine.sort_by_key(|(_, r)| HOME_ROWS.iter().position(|k| *k == r.key));
+    let at = rest.iter().position(|(_, r)| r.key == HOME_ROWS_AFTER).map_or(0, |i| i + 1);
+    rest.splice(at..at, mine);
+    rest
+}
+
+/// A Trending row's choice as an option index: None, Auto, Top rated, then 3 for a collection.
+/// `uiprefs=trending_movies=<n>` presets one of the first three.
+fn trending_option(choice: &TrendingCollection) -> u8 {
+    match choice {
+        TrendingCollection::None => 0,
+        TrendingCollection::Auto => 1,
+        TrendingCollection::TopRated => 2,
+        TrendingCollection::Collection(_) => 3,
+    }
+}
+fn set_trending(choice: &mut TrendingCollection, v: u8) {
+    match v {
+        0 => *choice = TrendingCollection::None,
+        1 => *choice = TrendingCollection::Auto,
+        2 => *choice = TrendingCollection::TopRated,
+        // a collection is picked on its page, by its id
+        _ => {}
+    }
+}
+
+/// A Trending row's read-out: its option, or the picked collection's name (the server's text).
+fn trending_readout(choice: &TrendingCollection) -> (String, bool) {
+    match choice {
+        TrendingCollection::None => (msg::home_rows_settings_none().to_string(), false),
+        TrendingCollection::Auto => (msg::home_rows_settings_auto().to_string(), false),
+        TrendingCollection::TopRated => (msg::home_rows_settings_top_rated().to_string(), false),
+        TrendingCollection::Collection(pick) => (pick.name.clone(), true),
+    }
+}
+// ---- end home-rows slice
+
 /// The production row named `key`.
 pub(crate) fn row(key: &str) -> Option<&'static UiPrefRow> {
     UI_PREF_ROWS.iter().find(|r| r.key == key)
@@ -718,22 +823,28 @@ pub(crate) fn row(key: &str) -> Option<&'static UiPrefRow> {
 pub(crate) fn rows_in(table: &'static [UiPrefRow], category: SettingsCategory) -> impl Iterator<Item = (usize, &'static UiPrefRow)> {
     let mut rows: Vec<_> = table.iter().enumerate().filter(|(_, r)| r.category == category && listed(r)).collect();
     rows.sort_by_key(|(_, r)| LITEFIN_ORDER.iter().chain(PLAYBACK_ORDER).position(|k| *k == r.key).unwrap_or(usize::MAX));
-    seat_browse_look(rows).into_iter()
+    seat_home_rows(seat_browse_look(rows)).into_iter()
 }
 
 impl UiPrefRow {
     pub(crate) fn choice(&self) -> Option<&'static [fn() -> &'static str]> {
         match self.kind {
             UiPrefKind::Choice(options) => Some(options),
-            UiPrefKind::Toggle => None,
+            UiPrefKind::Toggle | UiPrefKind::Page { .. } => None,
         }
     }
 
-    /// What activating the row does: open its picker, or flip it in place.
+    /// The row flips in place (rather than opening a page).
+    pub(crate) fn toggles(&self) -> bool {
+        matches!(self.kind, UiPrefKind::Toggle)
+    }
+
+    /// What activating the row does: open its picker or page, or flip it in place.
     pub(crate) fn activation(&self) -> RowKind<SettingsPage> {
         match self.kind {
             UiPrefKind::Choice(_) => RowKind::Nav(SettingsPage::Picker(PickerKind::Ui(self.key))),
             UiPrefKind::Toggle => RowKind::Toggle,
+            UiPrefKind::Page { page, .. } => RowKind::Nav(page),
         }
     }
 
@@ -745,6 +856,11 @@ impl UiPrefRow {
         match self.kind {
             UiPrefKind::Choice(options) => row.value(options.get(value as usize).map_or("", |label| label())),
             UiPrefKind::Toggle => row.toggle(value != 0),
+            UiPrefKind::Page { value, .. } => {
+                let (text, server) = value(prefs);
+                let row = row.value(text);
+                if server { row.server_value() } else { row }
+            }
         }
     }
 }
@@ -824,6 +940,8 @@ pub(crate) mod tests {
         for (i, r) in UI_PREF_ROWS.iter().enumerate() {
             assert!(UI_PREF_ROWS.iter().skip(i + 1).all(|o| o.key != r.key), "{} is listed twice", r.key);
             assert!(r.key.bytes().all(|b| b.is_ascii_lowercase() || b == b'_'), "{}: a key is snake_case", r.key);
+            // home-rows slice: a door onto its own page edits nothing here
+            if matches!(r.kind, UiPrefKind::Page { .. }) { continue; }
             let n = r.choice().map_or(2, |o| o.len());
             for v in 0..n as u8 {
                 let mut p = UiPrefs::default();
@@ -907,7 +1025,8 @@ pub(crate) mod tests {
     #[test]
     fn the_home_and_details_rows_follow_litefins_tabs() {
         let _language = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
-        let keys = |c| rows_in(UI_PREF_ROWS, c).map(|(_, r)| r.key).filter(|k| !browse_look_key(k)).collect::<Vec<_>>();
+        let keys = |c| rows_in(UI_PREF_ROWS, c).map(|(_, r)| r.key).filter(|k| !browse_look_key(k) && !HOME_ROWS.contains(k))
+            .collect::<Vec<_>>();
         assert_eq!(keys(SettingsCategory::Home), ["home_initial_focus", "home_rows_limit", "prefer_episode_images", "next_up_days",
             "hide_library_labels", "hero_carousel", "hero_interval", "hero_count", "hero_ignore_watched", "hero_text_titles"]);
         assert_eq!(keys(SettingsCategory::Details), ["score_visibility", "overview_lines", "always_show_more", "hide_original_title",
@@ -1124,7 +1243,7 @@ pub(crate) mod tests {
     #[test]
     fn the_browse_look_rows_stand_in_litefins_order() {
         let _language = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
-        let keys = |c| rows_in(UI_PREF_ROWS, c).map(|(_, r)| r.key).collect::<Vec<_>>();
+        let keys = |c| rows_in(UI_PREF_ROWS, c).map(|(_, r)| r.key).filter(|k| !HOME_ROWS.contains(k)).collect::<Vec<_>>();
         assert_eq!(keys(SettingsCategory::Layout), ["grid_columns", "card_size", "card_label_scale", "swap_episode_titles", "card_labels",
             "card_label_align", "loop_text", "badge_style", "card_ratings", "card_rating_source", "card_rating_icon",
             "hide_episode_counts", "hide_progress_bar", "quality_badges", "episode_badges", "season_badges", "favorite_badges"]);

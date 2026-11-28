@@ -357,7 +357,10 @@ padding back. Rows therefore start at x=100 like every other page.
   4. One "Latest" row per library in the server's view order (`LatestFromLibrary`, Polish pattern
      is library name, space, em dash, space, "ostatnio dodane"), card type per library type as in
      the table above.
-  Up to 12 items per row (`pref:homeRowsLimit` default).
+  Up to 12 items per row (`pref:homeRowsLimit` default). Turned on (Settings > Home), Trending
+  Movies, Trending Series and the additional collections come between 2 and 3, and the Because
+  you watched rows and then the actor, director, studio and genre rows between 3 and 4, all
+  poster rows (`jf/home_rows.rs`).
 - Global clock: top 32, right 50, 22.4px weight 500, 24 h `HH:MM` (zero padded), on every page
   including Home and Details (`styles/layout.css:.global-clock`, `ui/GlobalClock.js`).
 
