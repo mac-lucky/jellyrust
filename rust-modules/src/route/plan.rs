@@ -1224,6 +1224,10 @@ pub(super) fn build_stream(rk: &str, part: &str, vcodec: &str, acodec: &str, env
     // playback-features slice: Settings > Playback's fallback languages re-point the server's pick
     // when the item has no track in the account's language.
     let fallback_tracks = with_fallback_pick(tracks, audio_prefs, &env.audio_fallbacks);
+    // a track already chosen (a retry, a quality change, the viewer's pick) plays over this rank
+    if let Some(t) = fallback_tracks.iter().flatten().find(|t| t.selected).filter(|_| env.audio_sid <= 0) {
+        crate::player::log(&format!("route: no audio track in the preferred language; the fallback languages rank track {}", t.id));
+    }
     let tracks = fallback_tracks.as_deref().unwrap_or(tracks);
     // A carried sidecar (a retry or quality change while it plays) is converted in again like a
     // chosen track: smart direct play would swap it for a different voice the file holds.
@@ -1283,8 +1287,8 @@ pub(super) fn build_stream(rk: &str, part: &str, vcodec: &str, acodec: &str, env
     };
     // playback-features slice: Prefer Direct Play Audio has a conversion carry a track the TV plays
     // as it is, in the ranked track's language, so the server copies the audio rather than encoding.
-    let sibling = (!direct_candidate && !forced && !env.prefer_dp_audio_off && env.audio_sid <= 0)
-        .then(|| playable_sibling(tracks, ask_audio, audio_prefs, eligible)).flatten();
+    let swaps = !direct_candidate && !forced && !env.prefer_dp_audio_off && env.audio_sid <= 0;
+    let sibling = swaps.then(|| playable_sibling(tracks, ask_audio, audio_prefs, eligible)).flatten();
     if let Some(id) = sibling {
         crate::player::log(&format!("route: prefer direct play audio, the conversion carries {id}, which plays as it is, in place of {ask_audio}"));
     }
@@ -1293,6 +1297,8 @@ pub(super) fn build_stream(rk: &str, part: &str, vcodec: &str, acodec: &str, env
         let any = AudioLangPrefs { voice: VoicePreference::Any, ..audio_prefs };
         let any_dp = dp_audio(any).map_or(0, |(_, _, id)| id);
         let base = if direct_candidate { any_dp } else { encode_audio_id(any_dp, env.audio_sid, tracks, any) };
+        // the same sibling swap, so the line names only what the voice preference changed
+        let base = swaps.then(|| playable_sibling(tracks, base, any, eligible)).flatten().unwrap_or(base);
         if base != ask_audio {
             let track = |id: i64| tracks.iter().find(|s| s.id == id)
                 .map_or_else(|| format!("{id}"), |s| format!("{id} {} {:?}", s.lang_code, voice_kind(s)));
@@ -1972,8 +1978,6 @@ pub(super) fn with_fallback_pick(
     let langs: Vec<&str> = fallbacks.iter().map(String::as_str).collect();
     let pick = jellyfin_ranked(tracks, &langs, false)
         .filter(|&i| Some(i) != selected && langs.iter().any(|l| lang_matches(l, &tracks[i].lang_code)))?;
-    crate::player::log(&format!("route: no audio track in the preferred language; the fallback languages rank track {}",
-        tracks[pick].id));
     let mut out = tracks.to_vec();
     for (i, s) in out.iter_mut().enumerate() {
         s.selected = i == pick;
