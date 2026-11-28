@@ -14,6 +14,7 @@ use crate::ui::consts::{SCR_H, SCR_W};
 use crate::ui::theme;
 use crate::ui::theme::osd;
 use crate::ui::widgets::{ControlGround, Spinner, StatusKind, StatusOverlay, TransportButton};
+use crate::ui::widgets::{TransportLook, TransportRest, TransportShape}; // osd-look slice
 use crate::ui::{Env, Painter, Rect, View};
 use std::ffi::CString;
 use std::os::raw::{c_int, c_uint};
@@ -581,14 +582,20 @@ pub(crate) struct Controls {
     pub(crate) next: bool,
     pub(crate) restart: bool,
     pub(crate) chapters: bool,
+    /// osd-look slice: OSD Layout Centered, the transport group in the middle of the row.
+    pub(crate) centered: bool,
 }
 impl Controls {
-    pub(crate) const NONE: Self = Self { previous: false, next: false, restart: false, chapters: false };
+    pub(crate) const NONE: Self = Self { previous: false, next: false, restart: false, chapters: false, centered: false };
     /// `enabled` is the Previous/Next buttons preference; previous restarts the item once it is
     /// 5 s in (`activate_player_row`), so `restart` alone enables it.
     pub(crate) fn for_item(enabled: bool, previous: bool, next: bool, restart: bool, chapters: bool) -> Self {
         Self { previous: enabled && (previous || restart), next: enabled && next,
-            restart: enabled && restart, chapters }
+            restart: enabled && restart, chapters, centered: false }
+    }
+    /// These controls laid out as OSD Layout says.
+    pub(crate) fn laid_out(self, layout: crate::catalog::session::OsdLayout) -> Self {
+        Self { centered: layout == crate::catalog::session::OsdLayout::Centered, ..self }
     }
     fn live(ps: &crate::route::PlaybackSession, chapters: bool) -> Self {
         let (previous, next) = crate::route::episode_neighbours(ps);
@@ -606,7 +613,7 @@ impl Controls {
     }
     pub(crate) fn fingerprint(self) -> u64 {
         u64::from(self.previous) | u64::from(self.next) << 1 | u64::from(self.restart) << 2
-            | u64::from(self.chapters) << 3
+            | u64::from(self.chapters) << 3 | u64::from(self.centered) << 4
     }
 }
 
@@ -626,7 +633,7 @@ pub(crate) enum ControlSlot {
     /// …and the show has another episode queued, which outranks skipping the credits: the Up Next
     /// card takes the row. Carries the segment for the same reason `Skip` does — so the row has a
     /// stable IDENTITY.
-    UpNext(crate::metadata::Marker),
+    UpNext(crate::metadata::Marker, crate::appkit::up_next::Look),
 }
 
 impl ControlSlot {
@@ -636,7 +643,7 @@ impl ControlSlot {
         match self {
             ControlSlot::Discs(_) => BTN_N,
             // Hide + Play now — the one stand-in with a pair
-            ControlSlot::UpNext(_) => 2,
+            ControlSlot::UpNext(..) => 2,
             ControlSlot::Skip(_) => 1,
         }
     }
@@ -646,7 +653,7 @@ impl ControlSlot {
     /// frame after it armed.
     pub(crate) fn primary_btn(self) -> c_int {
         match self {
-            ControlSlot::UpNext(_) => crate::appkit::up_next::PRIMARY_BTN,
+            ControlSlot::UpNext(..) => crate::appkit::up_next::PRIMARY_BTN,
             ControlSlot::Discs(_) => BTN_PLAY,
             ControlSlot::Skip(_) => 0,
         }
@@ -660,7 +667,7 @@ impl ControlSlot {
             BTN_FORWARD, BTN_NEXT_CHAPTER, BTN_NEXT, BTN_SUBTITLES, BTN_AUDIO, BTN_CHAPTERS, BTN_MORE];
         let order: &[i32] = match self {
             ControlSlot::Discs(_) => &ORDER,
-            ControlSlot::UpNext(_) => &[crate::appkit::up_next::BTN_NEXT, crate::appkit::up_next::BTN_CREDITS],
+            ControlSlot::UpNext(..) => &[crate::appkit::up_next::BTN_NEXT, crate::appkit::up_next::BTN_CREDITS],
             ControlSlot::Skip(_) => &[0],
         };
         let Some(at) = order.iter().position(|&i| i == from) else { return self.primary_btn(); };
@@ -681,7 +688,7 @@ impl ControlSlot {
         match self {
             ControlSlot::Discs(_) => None,
             ControlSlot::Skip(pr) => Some((pr.marker.kind, pr.marker.start_ms)),
-            ControlSlot::UpNext(m) => Some((m.kind, m.start_ms)),
+            ControlSlot::UpNext(m, _) => Some((m.kind, m.start_ms)),
         }
     }
     /// **Item `idx` of whatever occupies the row, at the rect it is DRAWN at** — the one
@@ -696,8 +703,8 @@ impl ControlSlot {
         match self {
             ControlSlot::Discs(c) => btn_rect(c, idx),
             ControlSlot::Skip(pr) => Some(crate::appkit::skip_pill::rect(pr, measure)),
-            ControlSlot::UpNext(_) => {
-                let l = crate::appkit::up_next::layout(measure);
+            ControlSlot::UpNext(_, look) => {
+                let l = crate::appkit::up_next::layout(look, measure);
                 Some(if idx == crate::appkit::up_next::BTN_NEXT { l.next } else { l.hide })
             }
         }
@@ -726,7 +733,7 @@ pub(crate) fn slot_for(marker: Option<crate::metadata::Marker>, has_next: bool, 
             let pr = crate::appkit::skip_pill::prompt_for(m);
             if has_next && m.kind == crate::metadata::MarkerKind::Credits && m.final_seg {
                 match mode {
-                    crate::route::NextEpisodeMode::Countdown => ControlSlot::UpNext(m),
+                    crate::route::NextEpisodeMode::Countdown => ControlSlot::UpNext(m, Default::default()),
                     crate::route::NextEpisodeMode::AfterCredits | crate::route::NextEpisodeMode::Off => ControlSlot::Discs(Controls::NONE),
                 }
             } else {
@@ -752,7 +759,8 @@ pub(crate) fn slot(ps: &crate::route::PlaybackSession, meta: crate::metadata::Me
     };
     let prefs = crate::catalog::session::peek();
     match row_slot(meta.playing_markers(), &|m| meta.is_skipped(m), head, has_next, mode, &prefs.ui_prefs) {
-        ControlSlot::Discs(_) => ControlSlot::Discs(Controls::live(ps, crate::appkit::chapters_panel::has_chapters(meta))),
+        ControlSlot::Discs(_) => ControlSlot::Discs(Controls::live(ps, crate::appkit::chapters_panel::has_chapters(meta))
+            .laid_out(prefs.ui_prefs.osd_layout)),
         slot => slot,
     }
 }
@@ -789,6 +797,8 @@ pub(crate) fn row_slot(
         let kept: Vec<Marker> = markers.iter().copied().filter(|m| keep(m)).collect();
         crate::metadata::marker_at(&kept, pos_ms).filter(|m| !skipped(m))
     };
+    // osd-look slice: the card's Settings ride with the slot, so its draw and its hit rects agree
+    let look = crate::appkit::up_next::Look::of(prefs);
     let window = match prefs.next_up_trigger {
         NextUpTrigger::Default => {
             let up_next = |m: &Marker| countdown && has_next && m.kind == MarkerKind::Credits && m.final_seg;
@@ -796,14 +806,18 @@ pub(crate) fn row_slot(
                 let any_credits = markers.iter().any(|m| m.kind == MarkerKind::Credits);
                 (countdown && has_next && !any_credits).then(|| crate::metadata::tail_marker(pos_ms, dur_ms)).flatten()
             });
-            return slot_for(m, has_next, mode);
+            return match slot_for(m, has_next, mode) {
+                ControlSlot::UpNext(m, _) => ControlSlot::UpNext(m, look),
+                slot => slot,
+            };
         }
         NextUpTrigger::TimeOnly | NextUpTrigger::Last30 => crate::metadata::TAIL_WINDOW_MS,
         NextUpTrigger::Last20 => 20_000,
     };
     if let Some(tail) = (countdown && has_next).then(|| crate::metadata::tail_marker_within(pos_ms, dur_ms, window)).flatten() {
-        return ControlSlot::UpNext(tail);
+        return ControlSlot::UpNext(tail, look);
     }
+    // no Up Next here: `has_next && !countdown` never resolves one
     slot_for(live(&offered), has_next && !countdown, mode)
 }
 
@@ -1220,6 +1234,19 @@ fn left_group_right() -> f32 {
     OSD_X + LEFT_GROUP.iter().map(|&i| left_advance(i)).sum::<f32>() - osd::BUTTON_GAP
 }
 
+/// osd-look slice: where the transport group starts. OSD Layout Centered centres it on the
+/// screen (Litefin's `.osd-layout-centered .osd-controls-left`, `left: 50%`, translated back by
+/// half its width).
+fn left_group_x(c: Controls) -> f32 {
+    if c.centered { (SCR_W - (left_group_right() - OSD_X)) * 0.5 } else { OSD_X }
+}
+
+/// osd-look slice: where "Ends at" starts: after the group, or .6em into the row once the group
+/// is centred (`.osd-layout-centered .osd-ends-at`).
+fn ends_at_x(c: Controls) -> f32 {
+    if c.centered { OSD_X + COMPANION_GAP } else { left_group_right() + ENDS_AT_GAP }
+}
+
 /// Control `idx`'s circle: the left group runs from [`OSD_X`], the right group is right-anchored on
 /// [`OSD_RIGHT`] (10 Controls row, `osd-controls-left` / spacer / `osd-controls-right`). `None` for
 /// the Chapters button on an item without chapters, which Litefin takes out of the row.
@@ -1231,7 +1258,7 @@ pub(crate) fn btn_rect(c: Controls, idx: i32) -> Option<Rect> {
     if let Some(at) = LEFT_GROUP.iter().position(|&i| i == idx) {
         let before: f32 = LEFT_GROUP[..at].iter().map(|&i| left_advance(i)).sum();
         let margin = if idx == BTN_PLAY { osd::PLAY_MARGIN } else { 0.0 };
-        return Some(circle(OSD_X + before + margin));
+        return Some(circle(left_group_x(c) + before + margin));
     }
     let drawn = |i: &&i32| **i != BTN_CHAPTERS || c.chapters;
     let at = RIGHT_GROUP.iter().filter(drawn).position(|&i| i == idx)?;
@@ -1405,7 +1432,12 @@ pub(crate) fn scrub_clamp_target(ns: i64, duration_ns: i64) -> i64 {
 /// [`GRADIENT_TOP`], 160 above the controls row (`docs/litefin-look.md` 10, Bottom area). Drawn
 /// under every transport, the player's and the trailer's.
 pub(crate) fn draw_scrim(p: Painter) {
-    p.rect(Rect::new(0.0, GRADIENT_TOP, SCR_W, SCRIM_H), 0.0, osd::GRADIENT_TO, osd::GRADIENT_FROM, 0.0);
+    draw_scrim_from(p, osd::GRADIENT_FROM);
+}
+
+/// [`draw_scrim`] from `from` at the panel's foot: OSD Background Gradient Opacity.
+fn draw_scrim_from(p: Painter, from: [f32; 4]) {
+    p.rect(Rect::new(0.0, GRADIENT_TOP, SCR_W, SCRIM_H), 0.0, osd::GRADIENT_TO, from, 0.0);
 }
 
 /// The header's content band. Litefin's 38.4 top pad lifts to the safe frame's 54; the title box
@@ -1472,9 +1504,10 @@ fn logo_rect(w: f32, h: f32, size: crate::catalog::session::OsdLogoSize) -> Rect
 
 /// The header: gradient, title runs on the left (the logo in the name's place with Show Logo in
 /// OSD), the clock (if shown) on the right. No back button (`osdHideBackButton` on TV).
-fn draw_header(p: Painter, main: &str, secondary: &str, clock: Option<&str>, logo: Option<(c_uint, Rect)>,
-    measure: &dyn nj_machine::machine::Measure) {
-    p.rect(Rect::new(0.0, 0.0, SCR_W, HEADER_H), 0.0, osd::GRADIENT_FROM, osd::GRADIENT_TO, 0.0);
+/// The gradient runs from `from` at the top edge: OSD Background Gradient Opacity.
+fn draw_header(p: Painter, from: [f32; 4], main: &str, secondary: &str, clock: Option<&str>,
+    logo: Option<(c_uint, Rect)>, measure: &dyn nj_machine::machine::Measure) {
+    p.rect(Rect::new(0.0, 0.0, SCR_W, HEADER_H), 0.0, from, osd::GRADIENT_TO, 0.0);
     let right = clock.map_or(OSD_RIGHT, |c| OSD_RIGHT - measure.width_str(c, CLOCK_SZ, false) - theme::space::MD);
     let mut x = OSD_X;
     // the logo stands in for the name, and the secondary run centres on it
@@ -1602,16 +1635,26 @@ pub(crate) fn draw_playbar(p: Painter, bar: Playbar, _measure: &dyn nj_machine::
 }
 
 /// How the seek row reads out, from Settings > Player OSD (the trailer transport's is the default).
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[derive(Clone, Copy, PartialEq, Debug)]
 pub(crate) struct SeekLook {
     pub(crate) time: crate::catalog::session::OsdTimeDisplay,
     /// Hide Progress and Time on Seekbar.
     pub(crate) hide_unfocused: bool,
+    /// osd-look slice: the thumb's and the played part's inks (OSD Seek Bar Thumb and Progress Color).
+    pub(crate) thumb: [f32; 4],
+    pub(crate) fill: [f32; 4],
+}
+
+impl Default for SeekLook {
+    fn default() -> Self {
+        Self { time: Default::default(), hide_unfocused: false, thumb: osd::THUMB_INK, fill: osd::SEEK_FILL }
+    }
 }
 
 impl SeekLook {
     fn of(prefs: &crate::catalog::session::UiPrefs) -> Self {
-        Self { time: prefs.osd_time_display, hide_unfocused: prefs.osd_hide_unfocused_progress }
+        Self { time: prefs.osd_time_display, hide_unfocused: prefs.osd_hide_unfocused_progress,
+            thumb: seek_ink(prefs.osd_thumb_color.0), fill: seek_ink(prefs.osd_progress_color.0) }
     }
 
     /// PURE: are the fill, thumb and times hidden for this bar? Only while the ring is elsewhere
@@ -1643,7 +1686,7 @@ fn draw_seek_row(p: Painter, bar: Playbar, ticks: &[f32], look: SeekLook) {
     let fw = t.w * bar.frac();
     if fw > 0.0 && !masked {
         // the fill's right end is square; the track's own rounding masks it near either end
-        p.rrect(Rect::new(t.x, t.y, fw, t.h), rad.min(fw * 0.5), (rad - (t.w - fw)).max(0.0), osd::SEEK_FILL);
+        p.rrect(Rect::new(t.x, t.y, fw, t.h), rad.min(fw * 0.5), (rad - (t.w - fw)).max(0.0), look.fill);
     }
     for f in ticks {
         p.rrect(Rect::new(t.x + t.w * f - osd::TICK_W * 0.5, SEEK_CY - osd::TICK_H * 0.5, osd::TICK_W, osd::TICK_H),
@@ -1657,7 +1700,7 @@ fn draw_seek_row(p: Painter, bar: Playbar, ticks: &[f32], look: SeekLook) {
         Spinner::new(hx, SEEK_CY, Spinner::R_INLINE).phase(bar.now).tint(osd::THUMB_INK).draw(&hud_env(), p);
     } else {
         let (w, h) = if bar.knob == Knob::Tick { (osd::THUMB, osd::THUMB) } else { (osd::THUMB_FOCUS_W, osd::THUMB_FOCUS_H) };
-        p.rrect(Rect::new(hx - w * 0.5, SEEK_CY - h * 0.5, w, h), w * 0.5, w * 0.5, osd::THUMB_INK);
+        p.rrect(Rect::new(hx - w * 0.5, SEEK_CY - h * 0.5, w, h), w * 0.5, w * 0.5, look.thumb);
     }
     osd_text(p, &osd_time(bar.pos_ns, bar.dur_ns), OSD_X + TIME_PAD_X, SEEK_CY, TIME_SZ, theme::TEXT_PRIMARY, 0, true);
     osd_text(p, &look.right_time(bar.pos_ns, bar.dur_ns), OSD_RIGHT - TIME_PAD_X, SEEK_CY, TIME_SZ, theme::TEXT_PRIMARY, 2, true);
@@ -1698,6 +1741,7 @@ fn draw_seek_tooltip(p: Painter, bar: Playbar, still: Option<(std::os::raw::c_ui
 /// The OSD buttons (10 Controls row): the transport group from the left edge, "Ends at" after it,
 /// and the track / chapters / settings group right-anchored. Icon-only circles; the focused one
 /// fills with the accent and pops 1.08, its icon a further 1.12.
+#[allow(clippy::too_many_arguments)]
 fn draw_controls(
     p: Painter,
     row: &TransportRow,
@@ -1706,6 +1750,7 @@ fn draw_controls(
     paused: bool,
     subtitles_on: bool,
     ends_at: Option<(&str, Option<&str>)>,
+    look: &TransportLook,
     measure: &dyn nj_machine::machine::Measure,
 ) {
     use crate::ui::icons::Icon;
@@ -1718,6 +1763,7 @@ fn draw_controls(
             .enabled(c.enabled(i))
             .active(i == BTN_SUBTITLES && subtitles_on)
             .ground(ControlGround::Unkeyed)
+            .look(*look)
             .scale(t)
             .icon_scale(1.0 + (t - 1.0) / (osd::FOCUS_SCALE - 1.0) * (osd::ICON_FOCUS_SCALE - 1.0));
         if i == BTN_PLAY {
@@ -1729,7 +1775,7 @@ fn draw_controls(
         b.draw(&e, p);
     }
     if let Some((text, remaining)) = ends_at {
-        let x = left_group_right() + ENDS_AT_GAP;
+        let x = ends_at_x(c);
         osd_text(p, text, x, ROW_CY, TIME_SZ, osd::TEXT_SOFT, 0, true);
         // Total & Remaining: the time left follows "Ends at", .6em after it (`.osd-remaining-companion`)
         if let Some(left) = remaining {
@@ -1785,15 +1831,17 @@ pub(crate) fn draw_hud(
         return;
     }
     let p = Painter::root().alpha(alpha);
-    draw_scrim(p);
     let secs = local_seconds();
     let session = crate::catalog::session::peek();
     let prefs = &session.ui_prefs;
+    // osd-look slice: the look settings, resolved once for the frame
+    let gradient = osd::gradient_from(prefs.osd_gradient_opacity.fraction());
+    draw_scrim_from(p, gradient);
     let format = prefs.time_format;
     let (main, secondary) = header_title(ps, meta, prefs);
     let logo = header_logo(prefs, meta, &main).map(|(tex, w, h)| (tex, logo_rect(w, h, prefs.osd_logo_size)));
     // a hidden clock gives the title the header's full width
-    draw_header(p, &main, &secondary, osd_clock(format, secs).as_deref(), logo, measure);
+    draw_header(p, gradient, &main, &secondary, osd_clock(format, secs).as_deref(), logo, measure);
     if !transport {
         preview.release();
         return;
@@ -1802,12 +1850,13 @@ pub(crate) fn draw_hud(
     // The control row, from the slot the CALLER resolved — so what is drawn and what a keypress
     // activates are the same value, not two derivations of it.
     match slot {
-        ControlSlot::UpNext(_) => crate::appkit::up_next::draw(ps, row, up, p, focus == 1, btn, now, measure),
+        ControlSlot::UpNext(_, look) => crate::appkit::up_next::draw(ps, row, up, p, focus == 1, btn, now, look, measure),
         ControlSlot::Skip(pr) => crate::appkit::skip_pill::draw(row, p, pr, focus == 1, measure),
         ControlSlot::Discs(c) => {
             let ends_at = ends_at_parts(prefs, ends_at_text(format, secs, bar.pos_ns, bar.dur_ns), bar);
             draw_controls(p, row, c, (focus == 1).then_some(btn), crate::player::TX.paused.load(Relaxed),
-                crate::route::cur_sub_sid(ps) != 0, ends_at.as_ref().map(|(e, r)| (e.as_str(), r.as_deref())), measure);
+                crate::route::cur_sub_sid(ps) != 0, ends_at.as_ref().map(|(e, r)| (e.as_str(), r.as_deref())),
+                &transport_look(prefs), measure);
         }
     }
     let ticks: Vec<f32> = if bar.dur_ns > 0 {
@@ -1827,6 +1876,58 @@ pub(crate) fn draw_hud(
         preview.release();
     }
 }
+
+// ---- osd-look slice: Settings > Player OSD's look as roles (`docs/litefin-settings.md` 6)
+
+/// A seek bar ink setting as its role.
+fn seek_ink(ink: crate::catalog::session::OsdSeekInk) -> [f32; 4] {
+    use crate::catalog::session::OsdSeekInk;
+    match ink {
+        OsdSeekInk::White => osd::SEEK_INK_WHITE,
+        OsdSeekInk::Black => osd::SEEK_INK_BLACK,
+        OsdSeekInk::ThemeAccent => osd::SEEK_INK_ACCENT,
+        OsdSeekInk::ThemeInverted => osd::SEEK_INK_INVERTED,
+    }
+}
+
+/// PURE: the controls' look from OSD Button Style, OSD Focus Border Style, OSD Button Shape and
+/// OSD Unfocused Button Style. Follow global is the household's global look: the theme default's
+/// colours under a hidden focus border, so with the focus border following too there is none.
+pub(crate) fn transport_look(prefs: &crate::catalog::session::UiPrefs) -> TransportLook {
+    use crate::catalog::session::{OsdButtonShape, OsdButtonStyle, OsdFocusBorder, OsdUnfocusedStyle};
+    let palette = match prefs.osd_button_style {
+        OsdButtonStyle::FollowGlobal | OsdButtonStyle::ThemeDefault => osd::BUTTONS_THEME_DEFAULT,
+        OsdButtonStyle::ThemeInverted => osd::BUTTONS_THEME_INVERTED,
+        OsdButtonStyle::MonochromeBw => osd::BUTTONS_MONOCHROME_BW,
+        OsdButtonStyle::MonochromeWb => osd::BUTTONS_MONOCHROME_WB,
+        OsdButtonStyle::WhiteAccent => osd::BUTTONS_WHITE_ACCENT,
+        OsdButtonStyle::BlackAccent => osd::BUTTONS_BLACK_ACCENT,
+        OsdButtonStyle::AccentWhite => osd::BUTTONS_ACCENT_WHITE,
+        OsdButtonStyle::AccentBlack => osd::BUTTONS_ACCENT_BLACK,
+    };
+    let focus_border = match prefs.osd_focus_border {
+        OsdFocusBorder::FollowGlobal => (prefs.osd_button_style != OsdButtonStyle::FollowGlobal).then_some(palette.focus_border),
+        OsdFocusBorder::Hidden => None,
+        OsdFocusBorder::FollowTheme => Some(palette.focus_border),
+        OsdFocusBorder::Inverted => Some(palette.inverted_border),
+        OsdFocusBorder::White => Some(osd::BUTTON_BORDER_WHITE),
+        OsdFocusBorder::Black => Some(osd::BUTTON_BORDER_BLACK),
+    };
+    let shape = match prefs.osd_button_shape {
+        OsdButtonShape::Circle => TransportShape::Circle,
+        OsdButtonShape::RoundedSquare => TransportShape::RoundedSquare,
+        OsdButtonShape::Squircle => TransportShape::Squircle,
+        OsdButtonShape::Outline => TransportShape::Outline,
+        OsdButtonShape::IconOnly => TransportShape::IconOnly,
+    };
+    let rest = match prefs.osd_unfocused_style {
+        OsdUnfocusedStyle::IconOnly => TransportRest::IconOnly,
+        OsdUnfocusedStyle::Outline => TransportRest::Outline,
+        OsdUnfocusedStyle::SemiTransparent => TransportRest::SemiTransparent,
+    };
+    TransportLook { shape, rest, palette, focus_border }
+}
+// ---- end osd-look slice
 
 /// Thumbnail Preview: the seek tooltip's trickplay still, which `fetch` asks `preview` for only
 /// while the setting is on. Off, the tooltip shows the time alone and the server is asked for no tile.
@@ -1849,7 +1950,7 @@ pub(crate) fn tooltip_still<T>(
 #[cfg(test)]
 pub(crate) fn overscan_rects(out: &mut Vec<(&'static str, Rect)>) {
     out.push(("player seek row", Rect::new(OSD_X, SEEK_Y, OSD_RIGHT - OSD_X, osd::TIME_H)));
-    let all = Controls { previous: true, next: true, restart: true, chapters: true };
+    let all = Controls { previous: true, next: true, restart: true, chapters: true, centered: false };
     let row = (0..BTN_N).filter_map(|i| btn_rect(all, i)).reduce(|a, b| a.union(b)).expect("a row");
     out.push(("player controls row", row));
     out.push(("player title", Rect::new(OSD_X, HEADER_CY, 0.0, 0.0)));
@@ -1908,7 +2009,7 @@ mod tests {
     /// right edge; Chapters leaves the row without chapters and the others close up.
     #[test]
     fn the_controls_row_is_litefins_two_groups() {
-        let all = Controls { previous: true, next: true, restart: false, chapters: true };
+        let all = Controls { previous: true, next: true, restart: false, chapters: true, centered: false };
         let r = |i| btn_rect(all, i).expect("drawn");
         assert_eq!(r(BTN_PREVIOUS).x, OSD_X);
         for pair in LEFT_GROUP.windows(2) {
@@ -1952,7 +2053,7 @@ mod tests {
         assert_eq!(ep.neighbour(BTN_PREV_CHAPTER, false), BTN_PREVIOUS);
         assert_eq!(ep.neighbour(BTN_AUDIO, true), BTN_CHAPTERS);
         assert_eq!(ep.items(), BTN_N);
-        let up = ControlSlot::UpNext(Marker { kind: MarkerKind::Credits, start_ms: 0, end_ms: 1, final_seg: true });
+        let up = ControlSlot::UpNext(Marker { kind: MarkerKind::Credits, start_ms: 0, end_ms: 1, final_seg: true }, Default::default());
         assert_eq!(up.neighbour(crate::appkit::up_next::BTN_NEXT, true), crate::appkit::up_next::BTN_CREDITS,
             "Next Episode is drawn first");
     }
@@ -1970,7 +2071,7 @@ mod tests {
         assert_eq!(scrub_frac_x(t.x + t.w * 0.25), 0.25);
         assert_eq!(scrub_frac_x(t.x + t.w + 50.0), 1.0);
         let band = scrub_hit_rect();
-        let all = Controls { previous: true, next: true, restart: true, chapters: true };
+        let all = Controls { previous: true, next: true, restart: true, chapters: true, centered: false };
         assert!(band.y > btn_rect(all, BTN_PLAY).map_or(0.0, |r| r.y + r.h), "the grab band clears the row");
         assert!(band.y + band.h <= SCR_H);
     }
@@ -2145,7 +2246,7 @@ mod tests {
 
         // credits WITH somewhere to go → Up Next outranks Skip Credits…
         let up = slot_for(Some(marker(MarkerKind::Credits, true)), true, NextEpisodeMode::Countdown);
-        assert!(matches!(up, ControlSlot::UpNext(_)));
+        assert!(matches!(up, ControlSlot::UpNext(..)));
         // …and it is the ONE stand-in with a pair, whose primary is not item 0. Asserted
         // together because they are one fact: an `items()` of 2 with a `primary_btn()` of 0 would
         // park the ring on Watch Credits, and `up_next::countdown_may_run` would then disarm the
@@ -2171,7 +2272,7 @@ mod tests {
                 && p.action == SkipAction::Seek(2_000 * 1_000_000)),
             "a non-final credits marker offers Skip Credits even with a successor queued"
         );
-        assert!(matches!(slot_for(Some(marker(MarkerKind::Credits, true)), true, NextEpisodeMode::Countdown), ControlSlot::UpNext(_)));
+        assert!(matches!(slot_for(Some(marker(MarkerKind::Credits, true)), true, NextEpisodeMode::Countdown), ControlSlot::UpNext(..)));
     }
 
     /// **Next episode: After credits / Off.** During the credits of an episode with a successor the
@@ -2195,7 +2296,7 @@ mod tests {
         }
         assert!(matches!(
             slot_for(Some(marker(MarkerKind::Credits, true)), true, NextEpisodeMode::Countdown),
-            ControlSlot::UpNext(_)
+            ControlSlot::UpNext(..)
         ));
     }
 
@@ -2717,3 +2818,8 @@ mod player_settings_tests;
 #[cfg(test)]
 #[path = "player_hud/osd_settings_tests.rs"]
 mod osd_settings_tests;
+
+// osd-look slice: the Player OSD look settings and the Up Next card's style and scale.
+#[cfg(test)]
+#[path = "player_hud/osd_look_tests.rs"]
+mod osd_look_tests;

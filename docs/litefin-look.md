@@ -506,6 +506,11 @@ All em values resolve against 16px (`.player-osd` sets no font size). Sources:
   - Buttons: 58x58 circles, 33.6px white icons, transparent when idle (icon-only). Focused: accent
     fill, `#d4d5f7` icon, border transparent, scale 1.08 and the icon a further 1.12. An "active"
     toggle shows its icon in accent.
+  - Their look settings (`styles/base.css`): shape circle, rounded square (radius 12), squircle
+    (radius 38%), organic leaf (24 6 24 6), hexagon (a clip polygon), outline (no fill, the focus
+    border alone) or icon only (neither); at rest icon only, outline (2px `rgba(255,255,255,0.2)`)
+    or semi-transparent (`rgba(255,255,255,0.1)` fill), never on an active toggle; a 2px focus
+    border in the OSD focus border style's colour.
 - Seek row, below the controls: current time left, total right, 19.2 bold tabular, padding 0 9.6,
   min width 80, 36 tall; times `MM:SS`, or `H:MM:SS` once the media is an hour or longer. Track 8px,
   `rgba(255,255,255,0.3)`, radius 12, 20 margin to the times; fill accent; thumb 8x8 white, on

@@ -344,6 +344,35 @@ pub(crate) mod draw_census {
         f();
         TEX.with(|l| l.borrow_mut().take()).unwrap_or_default()
     }
+
+    /// One recorded primitive with what it was told to draw: its tag, screen rect, cascaded
+    /// alpha and the values it declares (radii, colours, stroke widths, as their bit patterns).
+    #[derive(Debug, PartialEq)]
+    pub(crate) struct Prim {
+        pub tag: u64,
+        pub at: Rect,
+        pub alpha: f32,
+        pub values: Vec<u64>,
+    }
+    thread_local! {
+        static PRIMS: RefCell<Option<Vec<Prim>>> = const { RefCell::new(None) };
+    }
+    pub(crate) fn note_values(tag: u64, at: Rect, alpha: f32, values: impl FnOnce(&mut Vec<u64>)) {
+        PRIMS.with(|l| {
+            if let Some(v) = l.borrow_mut().as_mut() {
+                let mut data = Vec::new();
+                values(&mut data);
+                v.push(Prim { tag, at, alpha, values: data });
+            }
+        });
+    }
+    /// Every primitive a recording painter is handed while `f` runs, with its declared values: a
+    /// test that asks what a draw looks like (a radius, a fill), not only where it went.
+    pub(crate) fn capture_prims(f: impl FnOnce()) -> Vec<Prim> {
+        PRIMS.with(|l| *l.borrow_mut() = Some(Vec::new()));
+        f();
+        PRIMS.with(|l| l.borrow_mut().take()).unwrap_or_default()
+    }
 }
 
 fn declared_text_bounds(s: *const c_char, sz: c_int, bold: c_int) -> (f32,f32) {
@@ -449,6 +478,8 @@ impl Painter {
         if self.records() {
             #[cfg(test)]
             draw_census::note(tag, self.place(r));
+            #[cfg(test)]
+            draw_census::note_values(tag, self.place(r), self.a, values);
             return true;
         }
         if !frame::backdrop::discovering() { return false; }

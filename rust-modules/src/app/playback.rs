@@ -761,7 +761,7 @@ pub(crate) fn activate_ctrl_row(
         // for it — the button exists so that "let it run" is a THING YOU CAN PRESS rather
         // than an absence, which on a countdown is the difference between choosing and
         // being caught out.
-        ControlSlot::UpNext(_) => {
+        ControlSlot::UpNext(..) => {
             if btn == crate::appkit::up_next::BTN_NEXT {
                 play_up_next(ps, pa, HUD_LINGER_MS, pages, bridge)
             } else {

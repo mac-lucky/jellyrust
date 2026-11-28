@@ -74,7 +74,7 @@ pub(crate) struct Countdown {
 /// Whether this owns the control row this frame. The precedence itself lives in ONE place —
 /// [`crate::appkit::player_hud::slot_for`] — so this is just a read of the resolved slot.
 pub(crate) fn is_shown(slot: crate::appkit::player_hud::ControlSlot) -> bool {
-    matches!(slot, crate::appkit::player_hud::ControlSlot::UpNext(_))
+    matches!(slot, crate::appkit::player_hud::ControlSlot::UpNext(..))
 }
 
 /// Per-frame tick: arm the countdown the moment the tile appears, and forget everything about it
@@ -184,7 +184,11 @@ pub(crate) fn reset(&mut self) {
 /// and its right edge on the OSD's ([`crate::appkit::player_hud::CTRL_RIGHT`]; Litefin's 48 is
 /// inside the overscan keep-out).
 const CARD_W: f32 = 600.0;
-const CARD_BOTTOM: f32 = SCR_H - 270.0;
+const CARD_RISE: f32 = 270.0;
+const CARD_BOTTOM: f32 = SCR_H - CARD_RISE;
+/// The card's cap: 42 % of the screen (`max-width: min(30em, 42vw)`), reached at the largest scale;
+/// only a wider button pair passes it ([`layout_at`]).
+const MAX_W_SHARE: f32 = 0.42;
 /// 1.4em around the card's content; the content row closes on .6em and the buttons open on .8em.
 const PAD: f32 = 28.0;
 const ROW_PAD_BOTTOM: f32 = 12.0;
@@ -215,27 +219,65 @@ pub(crate) struct Layout {
 }
 
 /// PURE — the whole card from the two MEASURED button sizes, so the draw and the pointer hit-test
-/// are one arrangement and the arrangement is host-testable.
-pub(crate) fn layout_of(next_w: f32, hide_w: f32, btn_h: f32) -> Layout {
+/// are one arrangement and the arrangement is host-testable. In `look`: every length times Up Next
+/// Scale (Litefin sets the card in em of its own `1.25rem * scale`), the width capped at 42 % of the
+/// screen's (`max-width: min(30em, 42vw)`), and No image's text where the still was.
+///
+/// The cap never cuts into the buttons: a pair wider than the capped card's inside (Polish at 1.5x)
+/// widens it from its right edge instead. Litefin's buttons shrink and wrap their labels there;
+/// an [`OsdPill`] holds one line, and a pill past the card's edge would be drawn and clicked over
+/// the video.
+pub(crate) fn layout_at(look: Look, next_w: f32, hide_w: f32, btn_h: f32) -> Layout {
+    let k = look.scale.factor();
     let right = crate::appkit::player_hud::CTRL_RIGHT;
-    let h = PAD + INFO_H.max(THUMB_H) + ROW_PAD_BOTTOM + ACTIONS_PAD_TOP + btn_h + PAD;
-    let card = Rect::new(right - CARD_W, CARD_BOTTOM - h, CARD_W, h);
-    let thumb = Rect::new(card.x + PAD, card.y + PAD, THUMB_W, THUMB_H);
-    let info_x = thumb.x + THUMB_W + INFO_GAP;
-    let info = Rect::new(info_x, card.y + PAD, card.x + card.w - PAD - info_x, INFO_H);
-    let btn_y = card.y + card.h - PAD - btn_h;
-    let hide = Rect::new(card.x + card.w - PAD - hide_w, btn_y, hide_w, btn_h);
-    let next = Rect::new(hide.x - PILL_GAP - next_w, btn_y, next_w, btn_h);
+    let (pad, info_h) = (PAD * k, INFO_H * k);
+    let h = pad + info_h.max(THUMB_H * k) + (ROW_PAD_BOTTOM + ACTIONS_PAD_TOP) * k + btn_h + pad;
+    let pair = next_w + PILL_GAP * k + hide_w;
+    let w = (CARD_W * k).min(crate::ui::consts::SCR_W * MAX_W_SHARE).max(pair + 2.0 * pad);
+    let card = Rect::new(right - w, SCR_H - CARD_RISE * k - h, w, h);
+    let thumb = Rect::new(card.x + pad, card.y + pad, THUMB_W * k, THUMB_H * k);
+    let info_x = if look.style == crate::catalog::session::UpNextStyle::NoImage { card.x + pad }
+        else { thumb.x + thumb.w + INFO_GAP * k };
+    let info = Rect::new(info_x, card.y + pad, card.x + card.w - pad - info_x, info_h);
+    let btn_y = card.y + card.h - pad - btn_h;
+    let hide = Rect::new(card.x + card.w - pad - hide_w, btn_y, hide_w, btn_h);
+    let next = Rect::new(hide.x - PILL_GAP * k - next_w, btn_y, next_w, btn_h);
     Layout { card, thumb, info, next, hide }
 }
 
-/// [`layout_of`] over the two measured buttons. Only the two BUTTONS are pointer targets: with two
+/// [`layout_at`] over the two measured buttons. Only the two BUTTONS are pointer targets: with two
 /// actions on the card, a click on the artwork has no single obvious meaning, and guessing one is
 /// how a stray click starts an episode the user did not ask for.
-pub(crate) fn layout(measure: &dyn nj_machine::machine::Measure) -> Layout {
-    let (next_w, h) = OsdPill::size(nj_platform::i18n::msg::widgets_next_episode(), measure);
-    let (hide_w, _) = OsdPill::size(nj_platform::i18n::msg::widgets_next_credits(), measure);
-    layout_of(next_w, hide_w, h)
+pub(crate) fn layout(look: Look, measure: &dyn nj_machine::machine::Measure) -> Layout {
+    let (sz, k) = (look.rungs().3, look.scale.factor());
+    let (next_w, h) = OsdPill::size_at(nj_platform::i18n::msg::widgets_next_episode(), sz, k, measure);
+    let (hide_w, _) = OsdPill::size_at(nj_platform::i18n::msg::widgets_next_credits(), sz, k, measure);
+    layout_at(look, next_w, hide_w, h)
+}
+
+/// osd-look slice: the card's Settings (Up Next Style and Up Next Scale), carried on the row's
+/// slot so the draw and the hit rects read one value a frame.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub(crate) struct Look {
+    pub(crate) style: crate::catalog::session::UpNextStyle,
+    pub(crate) scale: crate::catalog::session::UpNextScale,
+}
+
+impl Look {
+    pub(crate) fn of(prefs: &crate::catalog::session::UiPrefs) -> Self {
+        Self { style: prefs.up_next_style, scale: prefs.up_next_scale }
+    }
+
+    /// The card's type at its scale: "UP NEXT", the title, the countdown and the buttons, on the
+    /// rungs nearest 14, 20, 16.4 and 18.4 px times the scale (a tie rounds up).
+    fn rungs(self) -> (c_int, c_int, c_int, c_int) {
+        use theme::size::lf;
+        match self.scale.0 {
+            125 => (lf::S18, lf::S25, lf::S21, lf::S24),
+            150 => (lf::S21, lf::S30, lf::S25, lf::S28),
+            _ => (LABEL_SZ, TITLE_SZ, COUNTDOWN_SZ, OsdPill::SZ),
+        }
+    }
 }
 
 /// The card's title: the episode's address and name (`fmt::episode_kicker`, shared with the HUD
@@ -257,37 +299,60 @@ pub(crate) fn draw(
     focused: bool,
     btn: c_int,
     now: u32,
+    look: Look,
     measure: &dyn nj_machine::machine::Measure,
 ) {
     let Some(u) = crate::route::up_next(ps) else {
         return;
     };
-    let l = layout(measure);
+    draw_tile(u, crate::route::item_sid(crate::route::cur_sid(ps)).raw(), row, up, p, focused, btn, now, look, measure);
+}
+
+/// [`draw`] for the successor `u` on server `sid`.
+#[allow(clippy::too_many_arguments)]
+pub(in crate::appkit) fn draw_tile(
+    u: &UpNext,
+    sid: u16,
+    row: &crate::appkit::player_hud::TransportRow,
+    up: &Countdown,
+    p: Painter,
+    focused: bool,
+    btn: c_int,
+    now: u32,
+    look: Look,
+    measure: &dyn nj_machine::machine::Measure,
+) {
+    let l = layout(look, measure);
+    let k = look.scale.factor();
+    let (label_sz, title_sz, countdown_sz, pill_sz) = look.rungs();
+    let (label_h, leading) = (LABEL_H * k, TITLE_LEADING * k);
     p.rrect(l.card, theme::radius::LG, theme::radius::LG, osd::CARD_FILL);
     p.rring(l.card, theme::radius::LG, 1.0, osd::CARD_BORDER);
-    p.rrect(l.thumb, theme::radius::BASE, theme::radius::BASE, osd::CARD_THUMB_FILL);
-    // decoration on a focusable card, not a focusable tile itself: drawn at rest scale
-    draw_card(p, l.thumb, crate::route::item_sid(crate::route::cur_sid(ps)).raw(), &u.thumb, (480, 270),
-        theme::radius::BASE, false, 1.0);
-    if u.season > 0 || u.index > 0 {
-        if let Ok(badge) = CString::new(format!("S{}:E{}", u.season, u.index)) {
-            let w = measure.width(&badge, LABEL_SZ, true) + 10.0;
-            let b = Rect::new(l.thumb.x + l.thumb.w - 4.0 - w, l.thumb.y + l.thumb.h - 4.0 - LABEL_H, w, LABEL_H);
-            p.rrect(b, theme::radius::BASE, theme::radius::BASE, osd::CARD_BADGE_FILL);
-            Label::new(badge.as_ptr(), LABEL_SZ, theme::TEXT_PRIMARY).bold().h(HAlign::Center).draw(p, b);
+    if look.style != crate::catalog::session::UpNextStyle::NoImage {
+        p.rrect(l.thumb, theme::radius::BASE, theme::radius::BASE, osd::CARD_THUMB_FILL);
+        // decoration on a focusable card, not a focusable tile itself: drawn at rest scale
+        draw_card(p, l.thumb, sid, &u.thumb, (480, 270),
+            theme::radius::BASE, false, 1.0);
+        if u.season > 0 || u.index > 0 {
+            if let Ok(badge) = CString::new(format!("S{}:E{}", u.season, u.index)) {
+                let w = measure.width(&badge, label_sz, true) + 10.0 * k;
+                let b = Rect::new(l.thumb.x + l.thumb.w - 4.0 * k - w, l.thumb.y + l.thumb.h - 4.0 * k - label_h, w, label_h);
+                p.rrect(b, theme::radius::BASE, theme::radius::BASE, osd::CARD_BADGE_FILL);
+                Label::new(badge.as_ptr(), label_sz, theme::TEXT_PRIMARY).bold().h(HAlign::Center).draw(p, b);
+            }
         }
     }
     let i = l.info;
     if let Ok(label) = CString::new(nj_platform::i18n::msg::player_osd_up_next().to_uppercase()) {
-        Label::new(label.as_ptr(), LABEL_SZ, osd::CARD_LABEL).bold().draw(p, Rect::new(i.x, i.y, i.w, LABEL_H));
+        Label::new(label.as_ptr(), label_sz, osd::CARD_LABEL).bold().draw(p, Rect::new(i.x, i.y, i.w, label_h));
     }
     let title = caption(u);
-    crate::ui::text_view::TextView::new(&title, TITLE_SZ, theme::TEXT_PRIMARY)
+    crate::ui::text_view::TextView::new(&title, title_sz, theme::TEXT_PRIMARY)
         .bold()
         .with_measure(measure)
-        .leading(TITLE_LEADING)
+        .leading(leading)
         .max_lines(2)
-        .draw(p, Rect::new(i.x, i.y + LABEL_H, i.w, 2.0 * TITLE_LEADING));
+        .draw(p, Rect::new(i.x, i.y + label_h, i.w, 2.0 * leading));
     if up.armed() {
         // It animates from a CLOCK, so `nj_machine::idle`'s spring instrumentation cannot see it — the trap
         // `Xfade::tick` and `Spinner::draw` both shipped frozen in. A HELD clock (`remaining_ms`) draws
@@ -297,8 +362,8 @@ pub(crate) fn draw(
         }
         let secs = i64::from(up.remaining_ms(now).div_ceil(1000));
         if let Ok(text) = CString::new(nj_platform::i18n::msg::player_osd_starts_in(&secs.to_string())) {
-            Label::new(text.as_ptr(), COUNTDOWN_SZ, osd::CARD_COUNTDOWN)
-                .draw(p, Rect::new(i.x, i.y + LABEL_H + 2.0 * TITLE_LEADING, i.w, COUNTDOWN_H));
+            Label::new(text.as_ptr(), countdown_sz, osd::CARD_COUNTDOWN)
+                .draw(p, Rect::new(i.x, i.y + label_h + 2.0 * leading, i.w, COUNTDOWN_H * k));
         }
     }
     let e = Env::inert();
@@ -312,6 +377,7 @@ pub(crate) fn draw(
             .primary(primary)
             .focused(focused && btn == idx)
             .scale(row.pop(idx, OsdPill::FOCUS_SCALE))
+            .sized(pill_sz, k)
             .draw(&e, p);
     }
 }
@@ -372,7 +438,7 @@ mod tests {
     /// baseline. Driven through the PURE half with the sizes supplied.
     #[test]
     fn the_card_is_right_anchored_with_its_buttons_right_aligned() {
-        let l = layout_of(190.0, 200.0, 50.0);
+        let l = layout_at(Look::default(), 190.0, 200.0, 50.0);
         let right = crate::appkit::player_hud::CTRL_RIGHT;
         assert_eq!(l.card.x + l.card.w, right, "the card holds the OSD's right edge");
         assert_eq!(l.card.y + l.card.h, CARD_BOTTOM);

@@ -4,7 +4,7 @@ use nj_machine::machine::Measure;
 use crate::ui::draw_census::{capture_runs, TextRun};
 
 fn runs(main: &str, secondary: &str, clock: Option<&str>, measure: &dyn Measure) -> Vec<TextRun> {
-    capture_runs(|| draw_header(Painter::recording(), main, secondary, clock, None, measure))
+    capture_runs(|| draw_header(Painter::recording(), osd::GRADIENT_FROM, main, secondary, clock, None, measure))
 }
 
 /// Litefin's header: the name bold at x = the OSD's edge, the secondary run regular after it, and

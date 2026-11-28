@@ -11,6 +11,10 @@
 //!    Toggle or Choice with the option labels, and the get/set functions over this struct;
 //! 3. its strings in every `locales/<lang>/` catalog (`settings_categories.json` holds the first).
 //!
+//! On the Player OSD and Subtitles pages, also name the key in `ui_pref_rows::LITEFIN_ORDER` at
+//! its place in Litefin's tab: those pages sort their rows by that list, and a key it does not name
+//! falls to the bottom of its page.
+//!
 //! The category page lists the row, a Choice row opens the shared picker, and the write goes
 //! through `PreferenceCmd::Ui` to [`save`]. Readers take `session::peek().ui_prefs`.
 //!
@@ -237,6 +241,44 @@ pub(crate) struct UiPrefs {
     #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
     pub(crate) watch_region: Option<String>,
     // ---- end seerr-discover slice
+    // ---- osd-look slice: Litefin's Player OSD look and subtitle look settings
+    // (`docs/litefin-settings.md` 6 and 8), each defaulting to what JellyRust drew before it.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) osd_layout: OsdLayout,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) osd_gradient_opacity: OsdGradientOpacity,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) osd_track_menu_opacity: OsdTrackMenuOpacity,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) osd_button_style: OsdButtonStyle,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) osd_focus_border: OsdFocusBorder,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) osd_button_shape: OsdButtonShape,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) osd_unfocused_style: OsdUnfocusedStyle,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) osd_thumb_color: OsdThumbColor,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) osd_progress_color: OsdProgressColor,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) up_next_style: UpNextStyle,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) up_next_scale: UpNextScale,
+    /// Subtitle OSD Dodging, switched off: captions stay where they are while the transport is up.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) subtitle_osd_dodging_off: bool,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) subtitle_weight: SubtitleWeight,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) subtitle_edge: SubtitleEdge,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) subtitle_border_width: SubtitleBorderWidth,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) subtitle_border_opacity: SubtitleBorderOpacity,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) subtitle_shadow_color: SubtitleShadowColor,
+    // ---- end osd-look slice
     #[serde(flatten)]
     pub(crate) extensions: BTreeMap<String, Value>,
 }
@@ -981,6 +1023,10 @@ impl UiPrefs {
     }
 }
 // ---- end seerr-discover slice
+
+// osd-look slice: its option types live beside this file (after `ladder!`, which they use)
+mod osd_look;
+pub(crate) use osd_look::*;
 
 #[cfg(test)]
 mod tests {

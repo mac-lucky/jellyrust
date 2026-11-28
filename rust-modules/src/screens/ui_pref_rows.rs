@@ -19,6 +19,10 @@ use crate::catalog::session::{HeroCount, HeroInterval, HomeInitialFocus, HomeRow
     ScoreVisibility, ShowDates};
 // look-settings slice
 use crate::catalog::session::{CardLabels, GridColumns, RailItem, SidebarFocus};
+// osd-look slice
+use crate::catalog::session::{OsdButtonShape, OsdButtonStyle, OsdFocusBorder, OsdGradientOpacity, OsdLayout, OsdProgressColor,
+    OsdThumbColor, OsdTrackMenuOpacity, OsdUnfocusedStyle, SubtitleBorderOpacity, SubtitleBorderWidth, SubtitleEdge,
+    SubtitleShadowColor, SubtitleWeight, UpNextScale, UpNextStyle};
 use crate::ui::form::RowKind;
 use crate::ui::table::Row;
 use nj_platform::i18n::msg;
@@ -421,7 +425,72 @@ UiPrefRow {
     },
 },
 // ---- end seerr-discover slice
+// ---- osd-look slice: Litefin's Player OSD look rows, then its Subtitles look rows; each page
+// lists them among its rows in Litefin's order (`LITEFIN_ORDER`)
+choice!("osd_layout", Osd, msg::settings_osd_layout, msg::settings_osd_layout_detail, osd_layout: OsdLayout,
+    [msg::settings_osd_layout_left, msg::settings_osd_layout_centered]),
+numbers!("osd_gradient_opacity", PERCENT, Osd, msg::settings_osd_gradient, msg::settings_osd_gradient_detail,
+    osd_gradient_opacity: OsdGradientOpacity),
+numbers!("osd_track_menu_opacity", PERCENT, Osd, msg::settings_osd_track_menu, msg::settings_osd_track_menu_detail,
+    osd_track_menu_opacity: OsdTrackMenuOpacity),
+choice!("osd_button_style", Osd, msg::settings_osd_button_style, msg::settings_osd_button_style_detail,
+    osd_button_style: OsdButtonStyle, [msg::settings_osd_button_style_follow_global, msg::settings_osd_button_style_theme_default,
+    msg::settings_osd_button_style_theme_inverted, msg::settings_osd_button_style_mono_bw, msg::settings_osd_button_style_mono_wb,
+    msg::settings_osd_button_style_white_accent, msg::settings_osd_button_style_black_accent,
+    msg::settings_osd_button_style_accent_white, msg::settings_osd_button_style_accent_black]),
+choice!("osd_focus_border", Osd, msg::settings_osd_focus_border, msg::settings_osd_focus_border_detail,
+    osd_focus_border: OsdFocusBorder, [msg::settings_osd_button_style_follow_global, msg::settings_osd_focus_border_hidden,
+    msg::settings_osd_focus_border_follow_theme, msg::settings_osd_focus_border_inverted, msg::settings_osd_ink_white,
+    msg::settings_osd_ink_black]),
+choice!("osd_button_shape", Osd, msg::settings_osd_button_shape, msg::settings_osd_button_shape_detail,
+    osd_button_shape: OsdButtonShape, [msg::settings_osd_button_shape_circle, msg::settings_osd_button_shape_rounded_square,
+    msg::settings_osd_button_shape_squircle, msg::settings_osd_button_shape_outline, msg::settings_osd_button_shape_icon_only]),
+choice!("osd_unfocused_style", Osd, msg::settings_osd_unfocused, msg::settings_osd_unfocused_detail,
+    osd_unfocused_style: OsdUnfocusedStyle, [msg::settings_osd_button_shape_icon_only, msg::settings_osd_button_shape_outline,
+    msg::settings_osd_unfocused_semi_transparent]),
+choice!("osd_thumb_color", Osd, msg::settings_osd_thumb, msg::settings_osd_thumb_detail, osd_thumb_color: OsdThumbColor,
+    [msg::settings_osd_ink_white, msg::settings_osd_ink_black, msg::settings_osd_ink_accent, msg::settings_osd_ink_inverted]),
+choice!("osd_progress_color", Osd, msg::settings_osd_progress, msg::settings_osd_progress_detail,
+    osd_progress_color: OsdProgressColor,
+    [msg::settings_osd_ink_accent, msg::settings_osd_ink_white, msg::settings_osd_ink_black, msg::settings_osd_ink_inverted]),
+choice!("up_next_style", Osd, msg::settings_osd_up_next_style, msg::settings_osd_up_next_style_detail, up_next_style: UpNextStyle,
+    [msg::settings_osd_up_next_style_normal, msg::settings_osd_up_next_style_no_image]),
+number!("up_next_scale", Osd, msg::settings_osd_up_next_scale, msg::settings_osd_up_next_scale_detail, up_next_scale: UpNextScale,
+    [|| "1.0x", || "1.25x", || "1.5x"]),
+switch!("subtitle_osd_dodging", Subtitles, msg::settings_subtitles_osd_dodging, msg::settings_subtitles_osd_dodging_detail,
+    !subtitle_osd_dodging_off),
+choice!("subtitle_weight", Subtitles, msg::settings_subtitles_weight, msg::settings_subtitles_weight_detail,
+    subtitle_weight: SubtitleWeight, [msg::settings_subtitles_weight_normal, msg::settings_subtitles_weight_bold]),
+choice!("subtitle_edge", Subtitles, msg::settings_subtitles_edge, msg::settings_subtitles_edge_detail, subtitle_edge: SubtitleEdge,
+    [msg::settings_subtitles_color_none, msg::settings_subtitles_edge_border]),
+number!("subtitle_border_width", Subtitles, msg::settings_subtitles_border_width, msg::settings_subtitles_border_width_detail,
+    subtitle_border_width: SubtitleBorderWidth, [|| "1 px", || "2 px", || "3 px", || "4 px", || "5 px", || "6 px", || "7 px",
+    || "8 px", || "9 px", || "10 px", || "11 px", || "12 px", || "13 px", || "14 px", || "15 px", || "16 px", || "17 px",
+    || "18 px", || "19 px", || "20 px"]),
+numbers!("subtitle_border_opacity", PERCENT, Subtitles, msg::settings_subtitles_border_opacity,
+    msg::settings_subtitles_border_opacity_detail, subtitle_border_opacity: SubtitleBorderOpacity),
+choice!("subtitle_shadow_color", Subtitles, msg::settings_subtitles_shadow_color, msg::settings_subtitles_shadow_color_detail,
+    subtitle_shadow_color: SubtitleShadowColor, [msg::settings_subtitles_color_white, msg::settings_subtitles_color_light_grey,
+    msg::settings_subtitles_color_dark_grey, msg::settings_subtitles_color_black, msg::settings_subtitles_color_yellow,
+    msg::settings_subtitles_color_cyan, msg::settings_subtitles_color_blue, msg::settings_subtitles_color_red,
+    msg::settings_subtitles_color_green, msg::settings_subtitles_color_magenta, msg::settings_subtitles_color_grey]),
+// ---- end osd-look slice
 ];
+
+// ---- osd-look slice: the Player OSD and Subtitles pages in Litefin's order. A page lists its
+// rows by their place here; a row not named here follows, in table order. The Subtitles page's
+// local fields (Text size, Vertical position) and the rows beside them are placed by
+// `preferences::listed_after`, so only its other rows matter here.
+const LITEFIN_ORDER: &[&str] = &["osd_layout", "osd_gradient_opacity", "osd_focus_restore", "ok_shows_osd_only",
+    "osd_hide_unfocused_progress", "osd_hide_ends_at", "player_cursor", "osd_show_logo", "osd_logo_size", "osd_hide_year",
+    "osd_hide_show_name", "osd_time_display", "osd_track_menu_opacity", "osd_button_style", "osd_focus_border",
+    "osd_button_shape", "osd_unfocused_style", "osd_thumb_color", "osd_progress_color", "up_next_style", "up_next_scale",
+    "prefer_external_subtitles", "disable_ass_styling", "subtitle_custom_size", "subtitle_custom_position",
+    "subtitle_osd_dodging", "subtitle_weight", "subtitle_override_colors", "subtitle_text_opacity", "subtitle_pgs_opacity",
+    "subtitle_background", "subtitle_background_opacity", "subtitle_edge", "subtitle_border_width", "subtitle_border_opacity",
+    "subtitle_shadow_color", "ass_overrides", "ass_override_fonts", "ass_font_scale", "ass_bottom_offset",
+    "ass_override_outline_shadow", "ass_outline", "ass_shadow", "ass_line_height", "ass_letter_spacing"];
+// ---- end osd-look slice
 
 // ---- subtitles-osd slice: the option labels its rows share. Numbers and units are not translated,
 // as Litefin's sliders print them.
@@ -495,10 +564,13 @@ pub(crate) fn row(key: &str) -> Option<&'static UiPrefRow> {
     UI_PREF_ROWS.iter().find(|r| r.key == key)
 }
 
-/// `table`'s rows for `category`, with each row's position in `table` (its focus key's offset).
+/// `table`'s rows for `category`, with each row's position in `table` (its focus key's offset), in
+/// the order the page lists them: table order, except that the rows [`LITEFIN_ORDER`] names come
+/// first, in its order.
 pub(crate) fn rows_in(table: &'static [UiPrefRow], category: SettingsCategory) -> impl Iterator<Item = (usize, &'static UiPrefRow)> {
-    table.iter().enumerate().filter(move |(_, r)| r.category == category)
-        .filter(|(_, r)| listed(r))
+    let mut rows: Vec<_> = table.iter().enumerate().filter(|(_, r)| r.category == category && listed(r)).collect();
+    rows.sort_by_key(|(_, r)| LITEFIN_ORDER.iter().position(|k| *k == r.key).unwrap_or(usize::MAX));
+    rows.into_iter()
 }
 
 impl UiPrefRow {
@@ -795,13 +867,16 @@ pub(crate) mod tests {
     fn the_osd_and_subtitles_rows_follow_litefins_tabs() {
         let _language = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
         let keys = |c| rows_in(UI_PREF_ROWS, c).map(|(_, r)| r.key).collect::<Vec<_>>();
-        assert_eq!(keys(SettingsCategory::Osd), ["osd_focus_restore", "ok_shows_osd_only", "osd_hide_unfocused_progress",
-            "osd_hide_ends_at", "player_cursor", "osd_show_logo", "osd_logo_size", "osd_hide_year", "osd_hide_show_name",
-            "osd_time_display"]);
+        // osd-look slice: its look rows among them, in Litefin's places
+        assert_eq!(keys(SettingsCategory::Osd), ["osd_layout", "osd_gradient_opacity", "osd_focus_restore", "ok_shows_osd_only",
+            "osd_hide_unfocused_progress", "osd_hide_ends_at", "player_cursor", "osd_show_logo", "osd_logo_size", "osd_hide_year",
+            "osd_hide_show_name", "osd_time_display", "osd_track_menu_opacity", "osd_button_style", "osd_focus_border",
+            "osd_button_shape", "osd_unfocused_style", "osd_thumb_color", "osd_progress_color", "up_next_style", "up_next_scale"]);
         assert_eq!(keys(SettingsCategory::Subtitles), ["prefer_external_subtitles", "disable_ass_styling", "subtitle_custom_size",
-            "subtitle_custom_position", "subtitle_override_colors", "subtitle_text_opacity", "subtitle_pgs_opacity",
-            "subtitle_background", "subtitle_background_opacity", "ass_overrides", "ass_override_fonts", "ass_font_scale",
-            "ass_bottom_offset", "ass_override_outline_shadow", "ass_outline", "ass_shadow", "ass_line_height",
+            "subtitle_custom_position", "subtitle_osd_dodging", "subtitle_weight", "subtitle_override_colors",
+            "subtitle_text_opacity", "subtitle_pgs_opacity", "subtitle_background", "subtitle_background_opacity", "subtitle_edge",
+            "subtitle_border_width", "subtitle_border_opacity", "subtitle_shadow_color", "ass_overrides", "ass_override_fonts",
+            "ass_font_scale", "ass_bottom_offset", "ass_override_outline_shadow", "ass_outline", "ass_shadow", "ass_line_height",
             "ass_letter_spacing"]);
         let read = |p: &UiPrefs, key| {
             let t = row(key).unwrap().table_row(p);
@@ -845,5 +920,48 @@ pub(crate) mod tests {
             };
             assert_eq!(options.len(), ladder, "{}: one label per option", r.key);
         }
+    }
+
+    // ---- osd-look slice
+
+    /// The Player OSD and Subtitles look rows read out the look every build before them drew, with
+    /// one label per option.
+    #[test]
+    fn the_osd_look_rows_read_out_todays_look() {
+        let _language = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
+        let read = |p: &UiPrefs, key| {
+            let t = row(key).unwrap().table_row(p);
+            t.value.map(|v| v.to_string()).or(t.toggle.map(|on| on.to_string())).unwrap()
+        };
+        let p = UiPrefs::default();
+        for (key, want) in [("osd_layout", "Left aligned"), ("osd_gradient_opacity", "75%"), ("osd_track_menu_opacity", "85%"),
+            ("osd_button_style", "Follow global"), ("osd_focus_border", "Follow global"), ("osd_button_shape", "Circle"),
+            ("osd_unfocused_style", "Icon only"), ("osd_thumb_color", "White"), ("osd_progress_color", "Theme accent"),
+            ("up_next_style", "Normal"), ("up_next_scale", "1.0x"), ("subtitle_osd_dodging", "true"), ("subtitle_weight", "Bold"),
+            ("subtitle_edge", "Border"), ("subtitle_border_width", "2 px"), ("subtitle_border_opacity", "85%"),
+            ("subtitle_shadow_color", "Black")] {
+            assert_eq!(read(&p, key), want, "{key}");
+        }
+        for (key, n) in [("osd_layout", OsdLayout::LADDER.len()), ("osd_gradient_opacity", OsdGradientOpacity::LADDER.len()),
+            ("osd_track_menu_opacity", OsdTrackMenuOpacity::LADDER.len()), ("osd_button_style", OsdButtonStyle::LADDER.len()),
+            ("osd_focus_border", OsdFocusBorder::LADDER.len()), ("osd_button_shape", OsdButtonShape::LADDER.len()),
+            ("osd_unfocused_style", OsdUnfocusedStyle::LADDER.len()), ("osd_thumb_color", OsdThumbColor::LADDER.len()),
+            ("osd_progress_color", OsdProgressColor::LADDER.len()), ("up_next_style", UpNextStyle::LADDER.len()),
+            ("up_next_scale", UpNextScale::LADDER.len()), ("subtitle_weight", SubtitleWeight::LADDER.len()),
+            ("subtitle_edge", SubtitleEdge::LADDER.len()), ("subtitle_border_width", SubtitleBorderWidth::LADDER.len()),
+            ("subtitle_border_opacity", SubtitleBorderOpacity::LADDER.len()), ("subtitle_shadow_color", SubtitleShadowColor::LADDER.len())] {
+            assert_eq!(row(key).unwrap().choice().unwrap().len(), n, "{key}: one label per option");
+        }
+        // the opacities are `Percent`s with defaults of their own, so they share its options and labels
+        for ladder in [OsdGradientOpacity::LADDER, OsdTrackMenuOpacity::LADDER, SubtitleBorderOpacity::LADDER] {
+            assert_eq!(ladder, Percent::LADDER);
+        }
+        let mut p = UiPrefs::default();
+        (row("subtitle_osd_dodging").unwrap().set)(&mut p, 0);
+        assert!(p.subtitle_osd_dodging_off, "switching dodging off stores its opposite");
+        (row("osd_gradient_opacity").unwrap().set)(&mut p, 0);
+        assert_eq!(p.osd_gradient_opacity.0, 0, "0 % is the first option");
+        (row("subtitle_shadow_color").unwrap().set)(&mut p, 7);
+        assert_eq!(p.subtitle_shadow_color, SubtitleShadowColor::Red);
     }
 }

@@ -58,6 +58,11 @@ pub(crate) struct TextStyle {
     /// The box behind the text, `0xRRGGBB`, and its opacity in percent; `None` for no box.
     pub background: Option<u32>,
     pub background_opacity: u8,
+    // osd-look slice: Font Weight and Shadow Style's border
+    pub bold: bool,
+    /// The edge around the text: its width in script pixels, its colour `0xRRGGBB` and its opacity
+    /// in percent; `None` for none.
+    pub border: Option<(u8, u32, u8)>,
 }
 impl Default for TextStyle {
     fn default() -> Self {
@@ -69,6 +74,8 @@ impl Default for TextStyle {
             text_opacity: 100,
             background: None,
             background_opacity: 100,
+            bold: true,
+            border: Some((2, 0x00_00_00, 85)),
         }
     }
 }
@@ -86,6 +93,9 @@ impl TextStyle {
             text_opacity: prefs.subtitle_text_opacity.0,
             background: prefs.subtitle_background.rgb(),
             background_opacity: prefs.subtitle_background_opacity.0,
+            bold: prefs.subtitle_weight == crate::catalog::session::SubtitleWeight::Bold,
+            border: (prefs.subtitle_edge == crate::catalog::session::SubtitleEdge::Border)
+                .then(|| (prefs.subtitle_border_width.0, prefs.subtitle_shadow_color.rgb(), prefs.subtitle_border_opacity.0)),
         }
     }
     pub(crate) fn scale(&self) -> f32 {

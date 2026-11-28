@@ -49,6 +49,9 @@ const COOL_870: [f32; 4] = rgb8(0x18, 0x19, 0x1c);
 // Neutral — achromatic: the shelf, panels, control plates, inks.
 const NEUTRAL_600: [f32; 4] = rgb8(0x25, 0x25, 0x27);
 const NEUTRAL_950: [f32; 4] = rgb8(0x08, 0x08, 0x0a);
+// Litefin's off-white and off-black focused button faces (`styles/base.css` button styles).
+const NEUTRAL_50: [f32; 4] = rgb8(0xf5, 0xf5, 0xf7);
+const NEUTRAL_700: [f32; 4] = rgb8(0x1c, 0x1c, 0x1e);
 const WHITE: [f32; 4] = rgb8(0xff, 0xff, 0xff);
 const BLACK: [f32; 4] = rgb8(0x00, 0x00, 0x00);
 
@@ -530,6 +533,7 @@ pub mod page_error {
 /// buttons that fill with the accent on focus, and an accent seek fill.
 pub mod osd {
     use super::{rgb8, scrim_black, with_a, VIOLET_200, VIOLET_500, WHITE};
+    use super::{BLACK, NEUTRAL_50, NEUTRAL_700}; // osd-look slice
 
     /// The header and bottom gradients start at black .75 and run to transparent, downward from
     /// the top edge and upward from the bottom edge (10).
@@ -620,6 +624,63 @@ pub mod osd {
     /// "UP NEXT" in the accent at .90; the countdown in white .55.
     pub const CARD_LABEL: [f32; 4] = with_a(VIOLET_500, 0.90);
     pub const CARD_COUNTDOWN: [f32; 4] = with_a(WHITE, 0.55);
+
+    // ---- osd-look slice: the roles Settings > Player OSD picks between (`docs/litefin-settings.md` 6)
+    /// OSD Background Gradient Opacity's ramp: black at `a` (the default is [`GRADIENT_FROM`]'s .75).
+    pub const fn gradient_from(a: f32) -> [f32; 4] {
+        scrim_black(a)
+    }
+    /// The 2 px line a focused control's border draws (`.osd-btn:focus`).
+    pub const BUTTON_FOCUS_BORDER_W: f32 = 2.0;
+    /// OSD Button Shape's corners: a rounded square's 12, a squircle's 38 % of the side.
+    pub const BUTTON_SQUARE_RAD: f32 = 12.0;
+    pub const BUTTON_SQUIRCLE_RAD: f32 = 0.38;
+    /// OSD Unfocused Button Style: Outline's 2 px white .20 ring, Semi-transparent's white .10
+    /// fill (`--jf-action-btn-border`, `data-osd-unfocused-button-style`).
+    pub const BUTTON_REST_RING: [f32; 4] = with_a(WHITE, 0.20);
+    pub const BUTTON_REST_RING_W: f32 = 2.0;
+    pub const BUTTON_REST_FILL: [f32; 4] = with_a(WHITE, 0.10);
+    /// OSD Focus Border Style's White and Black.
+    pub const BUTTON_BORDER_WHITE: [f32; 4] = WHITE;
+    pub const BUTTON_BORDER_BLACK: [f32; 4] = BLACK;
+
+    /// One OSD Button Style's colours (Litefin's `data-osd-button-style` rules): the icon of a
+    /// toggle that is on, the focused face, its icon, its focus border, and the border its Inverted
+    /// focus border style draws.
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    pub struct ButtonPalette {
+        pub on: [f32; 4],
+        pub focus_fill: [f32; 4],
+        pub focus_ink: [f32; 4],
+        pub focus_border: [f32; 4],
+        pub inverted_border: [f32; 4],
+    }
+    /// Theme default: the accent under its lavender ink, the household's global button style.
+    pub const BUTTONS_THEME_DEFAULT: ButtonPalette = ButtonPalette { on: BUTTON_ACTIVE_INK, focus_fill: BUTTON_FOCUS_FILL,
+        focus_ink: BUTTON_FOCUS_INK, focus_border: BUTTON_FOCUS_INK, inverted_border: BUTTON_FOCUS_FILL };
+    pub const BUTTONS_THEME_INVERTED: ButtonPalette = ButtonPalette { on: VIOLET_200, focus_fill: VIOLET_200,
+        focus_ink: VIOLET_500, focus_border: VIOLET_500, inverted_border: VIOLET_200 };
+    pub const BUTTONS_MONOCHROME_BW: ButtonPalette = ButtonPalette { on: WHITE, focus_fill: NEUTRAL_50,
+        focus_ink: BLACK, focus_border: BLACK, inverted_border: WHITE };
+    pub const BUTTONS_MONOCHROME_WB: ButtonPalette = ButtonPalette { on: BLACK, focus_fill: NEUTRAL_700,
+        focus_ink: WHITE, focus_border: WHITE, inverted_border: BLACK };
+    pub const BUTTONS_WHITE_ACCENT: ButtonPalette = ButtonPalette { on: WHITE, focus_fill: NEUTRAL_50,
+        focus_ink: VIOLET_500, focus_border: VIOLET_500, inverted_border: WHITE };
+    pub const BUTTONS_BLACK_ACCENT: ButtonPalette = ButtonPalette { on: BLACK, focus_fill: NEUTRAL_700,
+        focus_ink: VIOLET_500, focus_border: VIOLET_500, inverted_border: BLACK };
+    pub const BUTTONS_ACCENT_WHITE: ButtonPalette = ButtonPalette { on: VIOLET_500, focus_fill: VIOLET_500,
+        focus_ink: WHITE, focus_border: WHITE, inverted_border: VIOLET_500 };
+    pub const BUTTONS_ACCENT_BLACK: ButtonPalette = ButtonPalette { on: VIOLET_500, focus_fill: VIOLET_500,
+        focus_ink: BLACK, focus_border: BLACK, inverted_border: VIOLET_500 };
+
+    /// The seek bar inks Settings > Player OSD offers for the thumb and the played part: white,
+    /// black, the global button fill (theme accent) and its focused fill (theme inverted), both the
+    /// accent under the household's theme default. White is [`THUMB_INK`], the accent [`SEEK_FILL`].
+    pub const SEEK_INK_WHITE: [f32; 4] = THUMB_INK;
+    pub const SEEK_INK_BLACK: [f32; 4] = BLACK;
+    pub const SEEK_INK_ACCENT: [f32; 4] = SEEK_FILL;
+    pub const SEEK_INK_INVERTED: [f32; 4] = VIOLET_500;
+    // ---- end osd-look slice
 }
 
 // ── The UNKEYED ground: a control standing on the VIDEO PLANE ────────────────

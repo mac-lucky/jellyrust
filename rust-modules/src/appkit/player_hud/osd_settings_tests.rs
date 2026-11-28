@@ -49,7 +49,7 @@ fn the_logo_takes_the_names_place_at_its_size() {
     assert_eq!((tall.w, tall.h), (68.0, 68.0), "a square logo fills the box's height");
     let logo = logo_rect(500.0, 100.0, OsdLogoSize::Xxl);
     let tex = capture_tex(|| {
-        let runs = capture_runs(|| draw_header(Painter::recording(), "Caminandes", "- S01E03", None, Some((7, logo)), m));
+        let runs = capture_runs(|| draw_header(Painter::recording(), osd::GRADIENT_FROM, "Caminandes", "- S01E03", None, Some((7, logo)), m));
         assert_eq!(runs.len(), 1, "the name is not drawn beside its logo");
         assert_eq!(runs[0].text, "- S01E03");
         assert!(runs[0].at.x >= logo.x + logo.w + TITLE_GAP - 0.5);
@@ -96,14 +96,14 @@ fn show_logo_asks_for_the_shows_logo() {
 
 #[test]
 fn the_time_display_mode_picks_the_right_hand_time() {
-    let at = |time| SeekLook { time, hide_unfocused: false }.right_time(446 * S, 888 * S);
+    let at = |time| SeekLook { time, hide_unfocused: false, ..SeekLook::default() }.right_time(446 * S, 888 * S);
     assert_eq!(at(OsdTimeDisplay::Total), "14:48");
     assert_eq!(at(OsdTimeDisplay::Remaining), "-07:22");
     assert_eq!(at(OsdTimeDisplay::Both), "14:48", "the seek row keeps the total; the remaining time goes beside Ends at");
     let runs = capture_runs(|| draw_seek_row(Painter::recording(), bar(Knob::Tick), &[],
-        SeekLook { time: OsdTimeDisplay::Remaining, hide_unfocused: false }));
+        SeekLook { time: OsdTimeDisplay::Remaining, hide_unfocused: false, ..SeekLook::default() }));
     assert_eq!(runs.iter().map(|r| r.text.as_str()).collect::<Vec<_>>(), ["07:26", "-07:22"]);
-    let long = SeekLook { time: OsdTimeDisplay::Remaining, hide_unfocused: false }.right_time(0, 9_010 * S);
+    let long = SeekLook { time: OsdTimeDisplay::Remaining, hide_unfocused: false, ..SeekLook::default() }.right_time(0, 9_010 * S);
     assert_eq!(long, "-2:30:10", "an hour-long item keeps the H:MM:SS shape");
 }
 
@@ -111,7 +111,7 @@ fn the_time_display_mode_picks_the_right_hand_time() {
 /// elsewhere, and come back on the bar or while a scrub is held.
 #[test]
 fn hide_unfocused_progress_masks_the_seek_row_until_it_has_the_ring() {
-    let look = SeekLook { time: OsdTimeDisplay::Total, hide_unfocused: true };
+    let look = SeekLook { time: OsdTimeDisplay::Total, hide_unfocused: true, ..SeekLook::default() };
     assert!(look.masks(bar(Knob::Tick)));
     assert!(!look.masks(bar(Knob::Focused)) && !look.masks(bar(Knob::Held)));
     assert!(!SeekLook::default().masks(bar(Knob::Tick)), "off by default");
@@ -134,7 +134,7 @@ fn ends_at_follows_its_own_switch_the_mask_and_the_time_mode() {
     assert_eq!(ends_at_parts(&both, None, bar(Knob::Tick)), None, "the companion follows Ends at");
     let m = &nj_base::fontcov::advances::ShippedMeasure;
     let runs = capture_runs(|| draw_controls(Painter::recording(), &TransportRow::new(), Controls::NONE, None, false, false,
-        Some(("Ends at 13:36", Some("-07:22"))), m));
+        Some(("Ends at 13:36", Some("-07:22"))), &TransportLook::default(), m));
     let at = |t: &str| runs.iter().find(|r| r.text == t).map(|r| r.at.x).unwrap();
     let x = left_group_right() + ENDS_AT_GAP;
     assert_eq!(at("Ends at 13:36"), x);

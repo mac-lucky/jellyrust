@@ -31,7 +31,7 @@ fn offered(prefs: &UiPrefs, pos_ms: i64, has_next: bool) -> Option<Marker> {
 fn segment(slot: ControlSlot) -> Option<Marker> {
     match slot {
         ControlSlot::Skip(pr) => Some(pr.marker),
-        ControlSlot::UpNext(m) => Some(m),
+        ControlSlot::UpNext(m, _) => Some(m),
         ControlSlot::Discs(_) => None,
     }
 }
@@ -42,7 +42,7 @@ fn the_defaults_offer_intros_and_credits_only() {
     assert_eq!(offered(&p, 30_000, true), None, "a recap is not offered by default");
     assert_eq!(offered(&p, 90_000, true).map(|m| m.kind), Some(MarkerKind::Intro));
     assert_eq!(offered(&p, 10 * MIN + 1, true), None, "nor a preview");
-    assert!(matches!(row(&p, 28 * MIN, true, NextEpisodeMode::Countdown), ControlSlot::UpNext(m) if m.final_seg),
+    assert!(matches!(row(&p, 28 * MIN, true, NextEpisodeMode::Countdown), ControlSlot::UpNext(m, _) if m.final_seg),
         "the final credits put Up Next up");
 }
 
@@ -55,7 +55,7 @@ fn each_segment_action_decides_its_own_kind() {
     assert_eq!(offered(&p, 10 * MIN + 1, true).map(|m| m.kind), Some(MarkerKind::Preview), "Preview Segment: Auto-Skip");
     // Credits Segment: Disabled drops the Skip Credits button, never the Up Next card it triggers.
     p.credits_segment = SegmentAction::None;
-    assert!(matches!(row(&p, 28 * MIN, true, NextEpisodeMode::Countdown), ControlSlot::UpNext(_)), "Up Next still comes at the credits");
+    assert!(matches!(row(&p, 28 * MIN, true, NextEpisodeMode::Countdown), ControlSlot::UpNext(..)), "Up Next still comes at the credits");
     assert_eq!(offered(&p, 28 * MIN, false), None, "a last episode's credits offer nothing");
 }
 
@@ -77,7 +77,7 @@ fn the_up_next_trigger_point_picks_when_the_card_comes() {
     use crate::appkit::skip_pill::SkipAction;
     let prefs = |next_up_trigger| UiPrefs { next_up_trigger, ..Default::default() };
     // Default: the final credits segment.
-    assert!(matches!(row(&prefs(NextUpTrigger::Default), 27 * MIN + 1, true, NextEpisodeMode::Countdown), ControlSlot::UpNext(_)));
+    assert!(matches!(row(&prefs(NextUpTrigger::Default), 27 * MIN + 1, true, NextEpisodeMode::Countdown), ControlSlot::UpNext(..)));
     for (trigger, window) in [(NextUpTrigger::TimeOnly, 30_000), (NextUpTrigger::Last30, 30_000), (NextUpTrigger::Last20, 20_000)] {
         let p = prefs(trigger);
         // Before the tail the final credits are an ordinary Skip Credits, which finishes the item
@@ -86,7 +86,7 @@ fn the_up_next_trigger_point_picks_when_the_card_comes() {
         assert!(matches!(before, ControlSlot::Skip(pr) if pr.kind == MarkerKind::Credits && pr.action == SkipAction::Finish),
             "{trigger:?}: {:?}", segment(before));
         let card = row(&p, DUR_MS - window, true, NextEpisodeMode::Countdown);
-        assert!(matches!(card, ControlSlot::UpNext(m) if m.start_ms == DUR_MS - window && m.final_seg),
+        assert!(matches!(card, ControlSlot::UpNext(m, _) if m.start_ms == DUR_MS - window && m.final_seg),
             "{trigger:?}: Up Next at the tail, not {:?}", segment(card));
         // The trigger is the countdown's: everywhere else the row is the default trigger's.
         for pos_ms in [DUR_MS - window - 1, DUR_MS - 10_000] {

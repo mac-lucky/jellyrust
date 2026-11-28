@@ -1153,3 +1153,32 @@ fn the_ass_dialect_keeps_only_what_a_caption_may_say() {
     assert_eq!(script.cues, 1);
     assert_eq!(script.events, "Dialogue: 0,0:00:01.00,0:00:02.50,An8,,0,0,0,,Over, there\n");
 }
+
+// ---- osd-look slice
+
+/// Font Weight, Shadow Style, Border Width, Border Opacity and Shadow Color reach every synthesized
+/// style's Bold, BorderStyle, Outline and OutlineColour; the face, the shadow and the BackColour stay
+/// what they were (no shadow, the bundled Inter). A Background Color still replaces the border.
+#[test]
+fn the_subtitle_look_settings_reach_the_style_lines() {
+    use crate::catalog::session::{SubtitleBackground, SubtitleBorderOpacity, SubtitleBorderWidth, SubtitleEdge,
+        SubtitleShadowColor, SubtitleWeight, UiPrefs};
+    let of = |prefs: UiPrefs| header(&TextStyle::of(SubtitleSize::Medium, SubtitlePosition::Low, &prefs));
+    let at_default = of(UiPrefs::default());
+    assert_eq!(at_default, header(&TextStyle::default()), "the defaults write the header every build before wrote");
+    let f = fields(&at_default, "Default");
+    assert_eq!([&f[1], &f[5], &f[6], &f[7], &f[15], &f[16], &f[17]], ["Inter", "&H26000000", "&HFF000000", "-1", "1", "2", "0"]);
+    let h = of(UiPrefs { subtitle_weight: SubtitleWeight::Normal, subtitle_border_width: SubtitleBorderWidth(5),
+        subtitle_border_opacity: SubtitleBorderOpacity(40), subtitle_shadow_color: SubtitleShadowColor::Yellow, ..UiPrefs::default() });
+    for line in style_lines(&h) {
+        let f: Vec<&str> = line.trim_start_matches("Style: ").split(',').collect();
+        // 40 % opaque is 60 % transparent: 0x99; yellow is BGR 00FFFF
+        assert_eq!([f[1], f[5], f[6], f[7], f[15], f[16], f[17]], ["Inter", "&H9900FFFF", "&HFF000000", "0", "1", "5", "0"], "{line}");
+    }
+    let none = fields(&of(UiPrefs { subtitle_edge: SubtitleEdge::None, ..UiPrefs::default() }), "Default");
+    assert_eq!([&none[5], &none[15], &none[16]], ["&HFF000000", "1", "0"], "no edge: no outline, and a clear outline colour");
+    let boxed = fields(&of(UiPrefs { subtitle_background: SubtitleBackground::Black, subtitle_border_width: SubtitleBorderWidth(9),
+        ..UiPrefs::default() }), "Default");
+    assert_eq!([&boxed[5], &boxed[15]], ["&H00000000", "3"], "the box wins over the border");
+    assert_eq!(SubtitleShadowColor::LADDER.map(SubtitleShadowColor::rgb)[7..], [0xFF_00_00, 0x00_FF_00, 0xFF_00_FF, 0x80_80_80]);
+}

@@ -1028,6 +1028,23 @@ fn the_player_panels_dim_through_the_container_from_the_playing_items_corners() 
     assert_eq!(Screen::<TestHost>::scrim(&bare).source, UnderlaySource::Flat, "no envelope: the flat ink");
 }
 
+/// osd-look slice: Settings > Player OSD > Track menu opacity moves the track menus' dim, read
+/// from the session as the panel asks for it, and leaves the `...` menu's alone.
+#[test]
+fn the_track_menu_dim_follows_its_setting() {
+    use crate::catalog::session::{ui_prefs, OsdTrackMenuOpacity, TempSession};
+    use crate::ui::screen::Screen;
+    let _g = nj_base::testlock::serial();
+    let _session = TempSession::new("osd-look-track-menu-dim");
+    let ps = crate::route::PlaybackSession::IDLE;
+    let store = crate::stores::metadata::MetadataStore::default();
+    let alpha = |kind| Screen::<TestHost>::scrim(&PlayerOverlayScreen::new(&ps, store.view(), ENTRY, kind)).alpha;
+    assert_eq!(alpha(OverlayKind::Tracks { tab: 0 }), crate::ui::theme::osd::TRACK_MENU_DIM);
+    assert!(ui_prefs::save(|p| p.osd_track_menu_opacity = OsdTrackMenuOpacity(40)));
+    assert_eq!((alpha(OverlayKind::Tracks { tab: 0 }), alpha(OverlayKind::Tracks { tab: 1 })), (0.40, 0.40));
+    assert_eq!(alpha(OverlayKind::More { quality: false }), crate::ui::theme::underlay::DIM_SHEET, "the ... menu keeps its own");
+}
+
 /// **A pointer click on a row activates THAT row** — the keys the panel registers as hit stops, the
 /// keys its `Focusable` places, and what `Activate(key)` spends all agree. The cursor is left on
 /// Off (never moved by a `FocusMoved`), so a click that still read the cursor would commit the

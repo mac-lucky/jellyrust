@@ -5863,6 +5863,10 @@ pub(crate) use ui_prefs::{CardLabels, GridColumns, RailItem, SidebarFocus};
 // subtitles-osd slice
 pub(crate) use ui_prefs::{AssBottomOffset, AssFontScale, AssLetterSpacing, AssLineHeight, AssThickness, OsdFocusRestore, OsdLogoSize,
     OsdTimeDisplay, Percent, SubtitleBackground, SubtitleCustomPosition, SubtitleCustomSize};
+// osd-look slice
+pub(crate) use ui_prefs::{OsdButtonShape, OsdButtonStyle, OsdFocusBorder, OsdGradientOpacity, OsdLayout, OsdProgressColor, OsdSeekInk,
+    OsdThumbColor, OsdTrackMenuOpacity, OsdUnfocusedStyle, SubtitleBorderOpacity, SubtitleBorderWidth, SubtitleEdge,
+    SubtitleShadowColor, SubtitleWeight, UpNextScale, UpNextStyle};
 
 #[cfg(test)]
 mod direct_play_mode_tests {

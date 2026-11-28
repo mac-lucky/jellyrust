@@ -560,6 +560,14 @@ fn downsample_alpha(src: &[u8], sw: i32, ss: i32) -> Vec<u8> {
 /// times the tint = a solid-colour icon; tint alpha fades it). No-op if rasterization failed.
 pub(crate) fn draw(p: Painter, id: Icon, r: Rect, tint: [f32; 4]) {
     let px = r.w.max(r.h).round() as i32;
+    // the census still sees which glyph went where, in which ink
+    #[cfg(test)]
+    if p.is_recording() {
+        crate::ui::draw_census::note_values(200, p.place(r), p.opacity(), |d| {
+            d.push(id as u64);
+            d.extend(tint.map(|c| u64::from(c.to_bits())));
+        });
+    }
     // A text-recording painter submits no primitive; rasterising the mask for it would only
     // spend the transition's prewarm budget on something it then does not draw.
     if px <= 0 || p.is_recording() {

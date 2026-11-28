@@ -287,7 +287,7 @@ fn push_player(ps: &crate::route::PlaybackSession, s: &mut String, overlay: &str
     let slot = match ctrl {
         ControlSlot::Discs(_) => "discs",
         ControlSlot::Skip(_) => "skip",
-        ControlSlot::UpNext(_) => "upnext",
+        ControlSlot::UpNext(..) => "upnext",
     };
     // `hidden` is `player_hud::transport_hidden()`, read here for the reason
     // `PlayerScreen::handle_key` reads it: it is that page's FIRST test, so while it is true every
@@ -513,7 +513,7 @@ mod tests {
         let up = keys(
             "player",
             Screen::Player { overlay: "none" },
-            ControlSlot::UpNext(credits),
+            ControlSlot::UpNext(credits, Default::default()),
         );
         assert_eq!(
             discs, up,

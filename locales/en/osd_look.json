@@ -1,0 +1,270 @@
+{
+  "settings.osd.layout": {
+    "value": "OSD layout",
+    "description": "Settings row title on the OSD page (Litefin's Player OSD tab)."
+  },
+  "settings.osd.layout.detail": {
+    "value": "Where the playback buttons sit in their row.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.osd.layout.left": {
+    "value": "Left aligned",
+    "description": "One option of a Settings picker, also the row's trailing read-out."
+  },
+  "settings.osd.layout.centered": {
+    "value": "Centered",
+    "description": "One option of a Settings picker, also the row's trailing read-out."
+  },
+  "settings.osd.gradient": {
+    "value": "Gradient opacity",
+    "description": "Settings row title on the OSD page (Litefin's Player OSD tab)."
+  },
+  "settings.osd.gradient.detail": {
+    "value": "How dark the shading behind the controls is.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.osd.track_menu": {
+    "value": "Track menu opacity",
+    "description": "Settings row title on the OSD page (Litefin's Player OSD tab)."
+  },
+  "settings.osd.track_menu.detail": {
+    "value": "How much the audio and subtitle menus dim the video.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.osd.button_style": {
+    "value": "OSD button style",
+    "description": "Settings row title on the OSD page (Litefin's Player OSD tab)."
+  },
+  "settings.osd.button_style.detail": {
+    "value": "The colors of the playback buttons.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.osd.button_style.follow_global": {
+    "value": "Follow global",
+    "description": "One option of a Settings picker, also the row's trailing read-out."
+  },
+  "settings.osd.button_style.theme_default": {
+    "value": "Theme accent",
+    "description": "One option of a Settings picker, also the row's trailing read-out."
+  },
+  "settings.osd.button_style.theme_inverted": {
+    "value": "Theme inverted",
+    "description": "One option of a Settings picker, also the row's trailing read-out."
+  },
+  "settings.osd.button_style.mono_bw": {
+    "value": "White & black",
+    "description": "One option of a Settings picker, also the row's trailing read-out."
+  },
+  "settings.osd.button_style.mono_wb": {
+    "value": "Black & white",
+    "description": "One option of a Settings picker, also the row's trailing read-out."
+  },
+  "settings.osd.button_style.white_accent": {
+    "value": "White & accent",
+    "description": "One option of a Settings picker, also the row's trailing read-out."
+  },
+  "settings.osd.button_style.black_accent": {
+    "value": "Black & accent",
+    "description": "One option of a Settings picker, also the row's trailing read-out."
+  },
+  "settings.osd.button_style.accent_white": {
+    "value": "Accent & white",
+    "description": "One option of a Settings picker, also the row's trailing read-out."
+  },
+  "settings.osd.button_style.accent_black": {
+    "value": "Accent & black",
+    "description": "One option of a Settings picker, also the row's trailing read-out."
+  },
+  "settings.osd.focus_border": {
+    "value": "OSD focus border",
+    "description": "Settings row title on the OSD page (Litefin's Player OSD tab)."
+  },
+  "settings.osd.focus_border.detail": {
+    "value": "The line around the focused playback button.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.osd.focus_border.hidden": {
+    "value": "Hidden",
+    "description": "One option of a Settings picker, also the row's trailing read-out."
+  },
+  "settings.osd.focus_border.follow_theme": {
+    "value": "Follow theme",
+    "description": "One option of a Settings picker, also the row's trailing read-out."
+  },
+  "settings.osd.focus_border.inverted": {
+    "value": "Inverted",
+    "description": "One option of a Settings picker, also the row's trailing read-out."
+  },
+  "settings.osd.ink.white": {
+    "value": "White",
+    "description": "One option of a Settings picker, also the row's trailing read-out."
+  },
+  "settings.osd.ink.black": {
+    "value": "Black",
+    "description": "One option of a Settings picker, also the row's trailing read-out."
+  },
+  "settings.osd.ink.accent": {
+    "value": "Theme accent",
+    "description": "One option of a Settings picker, also the row's trailing read-out."
+  },
+  "settings.osd.ink.inverted": {
+    "value": "Theme inverted",
+    "description": "One option of a Settings picker, also the row's trailing read-out."
+  },
+  "settings.osd.button_shape": {
+    "value": "OSD button shape",
+    "description": "Settings row title on the OSD page (Litefin's Player OSD tab)."
+  },
+  "settings.osd.button_shape.detail": {
+    "value": "The shape of the focused playback button.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.osd.button_shape.circle": {
+    "value": "Circle",
+    "description": "One option of a Settings picker, also the row's trailing read-out."
+  },
+  "settings.osd.button_shape.rounded_square": {
+    "value": "Rounded square",
+    "description": "One option of a Settings picker, also the row's trailing read-out."
+  },
+  "settings.osd.button_shape.squircle": {
+    "value": "Squircle",
+    "description": "One option of a Settings picker, also the row's trailing read-out."
+  },
+  "settings.osd.button_shape.outline": {
+    "value": "Outline",
+    "description": "One option of a Settings picker, also the row's trailing read-out."
+  },
+  "settings.osd.button_shape.icon_only": {
+    "value": "Icon only",
+    "description": "One option of a Settings picker, also the row's trailing read-out."
+  },
+  "settings.osd.unfocused": {
+    "value": "Unfocused button style",
+    "description": "Settings row title on the OSD page (Litefin's Player OSD tab)."
+  },
+  "settings.osd.unfocused.detail": {
+    "value": "What a playback button looks like without the cursor.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.osd.unfocused.semi_transparent": {
+    "value": "Semi-transparent",
+    "description": "One option of a Settings picker, also the row's trailing read-out."
+  },
+  "settings.osd.thumb": {
+    "value": "Seek bar thumb color",
+    "description": "Settings row title on the OSD page (Litefin's Player OSD tab)."
+  },
+  "settings.osd.thumb.detail": {
+    "value": "The color of the seek bar's thumb.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.osd.progress": {
+    "value": "Seek bar progress color",
+    "description": "Settings row title on the OSD page (Litefin's Player OSD tab)."
+  },
+  "settings.osd.progress.detail": {
+    "value": "The color of the played part of the seek bar.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.osd.up_next_style": {
+    "value": "Up Next style",
+    "description": "Settings row title on the OSD page (Litefin's Player OSD tab)."
+  },
+  "settings.osd.up_next_style.detail": {
+    "value": "How the next episode card is laid out.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.osd.up_next_style.normal": {
+    "value": "Normal",
+    "description": "One option of a Settings picker, also the row's trailing read-out."
+  },
+  "settings.osd.up_next_style.no_image": {
+    "value": "No image",
+    "description": "One option of a Settings picker, also the row's trailing read-out."
+  },
+  "settings.osd.up_next_scale": {
+    "value": "Up Next scale",
+    "description": "Settings row title on the OSD page (Litefin's Player OSD tab)."
+  },
+  "settings.osd.up_next_scale.detail": {
+    "value": "The size of the next episode card.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.subtitles.osd_dodging": {
+    "value": "Shift subtitles above controls",
+    "description": "Settings row title on the Subtitles page (Litefin's Subtitles tab)."
+  },
+  "settings.subtitles.osd_dodging.detail": {
+    "value": "Subtitles rise above the playback controls while they show.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.subtitles.weight": {
+    "value": "Font weight",
+    "description": "Settings row title on the Subtitles page (Litefin's Subtitles tab)."
+  },
+  "settings.subtitles.weight.detail": {
+    "value": "Text subtitles in regular or bold type.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.subtitles.weight.normal": {
+    "value": "Normal",
+    "description": "One option of a Settings picker, also the row's trailing read-out."
+  },
+  "settings.subtitles.weight.bold": {
+    "value": "Bold",
+    "description": "One option of a Settings picker, also the row's trailing read-out."
+  },
+  "settings.subtitles.edge": {
+    "value": "Text shadow style",
+    "description": "Settings row title on the Subtitles page (Litefin's Subtitles tab)."
+  },
+  "settings.subtitles.edge.detail": {
+    "value": "The edge drawn around text subtitles.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.subtitles.edge.border": {
+    "value": "Border",
+    "description": "One option of a Settings picker, also the row's trailing read-out."
+  },
+  "settings.subtitles.border_width": {
+    "value": "Border width",
+    "description": "Settings row title on the Subtitles page (Litefin's Subtitles tab)."
+  },
+  "settings.subtitles.border_width.detail": {
+    "value": "How thick the border around text subtitles is.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.subtitles.border_opacity": {
+    "value": "Border opacity",
+    "description": "Settings row title on the Subtitles page (Litefin's Subtitles tab)."
+  },
+  "settings.subtitles.border_opacity.detail": {
+    "value": "How solid the border around text subtitles is.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.subtitles.shadow_color": {
+    "value": "Shadow color",
+    "description": "Settings row title on the Subtitles page (Litefin's Subtitles tab)."
+  },
+  "settings.subtitles.shadow_color.detail": {
+    "value": "The color of the border around text subtitles.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.subtitles.color.red": {
+    "value": "Red",
+    "description": "One option of a Settings picker, also the row's trailing read-out."
+  },
+  "settings.subtitles.color.green": {
+    "value": "Green",
+    "description": "One option of a Settings picker, also the row's trailing read-out."
+  },
+  "settings.subtitles.color.magenta": {
+    "value": "Magenta",
+    "description": "One option of a Settings picker, also the row's trailing read-out."
+  },
+  "settings.subtitles.color.grey": {
+    "value": "Gray",
+    "description": "One option of a Settings picker, also the row's trailing read-out."
+  }
+}

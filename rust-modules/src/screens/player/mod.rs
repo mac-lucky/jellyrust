@@ -406,7 +406,7 @@ impl PlayerScreen {
         mix(match self.slot {
             ControlSlot::Discs(c) => 1 | (c.fingerprint() << 8),
             ControlSlot::Skip(_) => 2,
-            ControlSlot::UpNext(_) => 3,
+            ControlSlot::UpNext(..) => 3,
         });
         mix(match crate::appkit::player_hud::busy(ps) {
             crate::appkit::player_hud::Busy::None => 1,
@@ -445,6 +445,12 @@ impl PlayerScreen {
     /// or while a panel is being read over it.
     fn subs_lift(&self, ps: &crate::route::PlaybackSession, now: u32) -> bool {
         self.hud_up(ps, now) || self.hud_policy == HudPolicy::Lifted
+    }
+
+    /// [`Self::subs_lift`] as the captions take it: Subtitle OSD Dodging, switched off, keeps them
+    /// where they are (osd-look slice).
+    fn caption_lift(&self, ps: &crate::route::PlaybackSession, now: u32, prefs: &crate::catalog::session::UiPrefs) -> bool {
+        self.subs_lift(ps, now) && !prefs.subtitle_osd_dodging_off
     }
 
     /// Is the transport actually DRAWN this frame? Whenever the captions lift for it, unless the
@@ -1368,7 +1374,7 @@ impl<H: PlayerLike + crate::screens::registry::MetadataLike> Screen<H> for Playe
         // the middle, and the lift follows the panel rather than the transport there. The Timing
         // capsule is the exception: it HIDES the transport rather than sharing its read time, so
         // captions stay at their normal `SUB_BASE_Y` even while it is up (`Self::subs_lift`).
-        let subs_lift = self.subs_lift(ps, now);
+        let subs_lift = self.caption_lift(ps, now, &crate::catalog::session::peek().ui_prefs);
         self.render.ass.draw(subs_lift);
         if let Some(message) = self.render.ass.error() {
             crate::appkit::player_hud::draw_subtitle_message(message, subs_lift);
@@ -1742,6 +1748,9 @@ mod step_ladder_tests {
         let ps = TestHost::session(&cx);
         page.set_hud_policy(HudPolicy::Lifted);
         assert!(page.subs_lift(ps, 1_000) && page.hud_drawn(ps, 1_000), "a panel read over the page lifts");
+        // osd-look slice: Subtitle OSD Dodging, on by default, lifts the captions with it; off, they stay
+        let dodging_off = crate::catalog::session::UiPrefs { subtitle_osd_dodging_off: true, ..Default::default() };
+        assert!(page.caption_lift(ps, 1_000, &Default::default()) && !page.caption_lift(ps, 1_000, &dodging_off));
         page.set_hud_policy(HudPolicy::Hidden);
         assert!(!page.subs_lift(ps, 1_000), "captions must stay at SUB_BASE_Y under the capsule");
         assert!(!page.hud_drawn(ps, 1_000));
@@ -1847,7 +1856,7 @@ mod step_ladder_tests {
         let marker = |kind| Marker { kind, start_ms: 1_000, end_ms: 2_000, final_seg: kind == MarkerKind::Credits };
         let skip = player_hud::slot_for(Some(marker(MarkerKind::Intro)), false, crate::route::NextEpisodeMode::Countdown);
         let up_next = player_hud::slot_for(Some(marker(MarkerKind::Credits)), true, crate::route::NextEpisodeMode::Countdown);
-        assert!(matches!(skip, ControlSlot::Skip(_)) && matches!(up_next, ControlSlot::UpNext(_)));
+        assert!(matches!(skip, ControlSlot::Skip(_)) && matches!(up_next, ControlSlot::UpNext(..)));
         let failed = Busy::Readout(crate::ui::widgets::StatusKind::Failed, c"Playback failed");
         let row = |n: u32| (0..n).map(|i| ELEM_ROW_BASE + i).collect::<Vec<_>>();
         // a film with no chapters and no neighbours: Subtitles, Audio, Settings, rewind, play/pause

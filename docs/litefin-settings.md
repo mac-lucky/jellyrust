@@ -237,36 +237,36 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 
 | Setting (Litefin label) | Key | Values | Litefin default | Household | JellyRust |
 |---|---|---|---|---|---|
-| OSD Layout | `player:osdLayout` | left, centered, hidden (stealth, hold Down) | left | - | fixed: left (`appkit/player_hud.rs` `LEFT_GROUP`, `RIGHT_GROUP`) |
-| OSD Buttons Location | `player:osdButtonsLocation` | above, below | above | - | fixed: above the seek bar (`appkit/player_hud.rs` `ROW_Y`) |
-| OSD Background Gradient Opacity | `player:osdGradientOpacity` | 0 to 100, step 5 | 75 | - | fixed: 75% (`ui/theme.rs` `osd::GRADIENT_FROM`) |
-| Hide Favorite Button | `player:osdHideFavorite` | on, off | on | - | fixed: no favourite button (`appkit/player_hud.rs`) |
-| Hide Info Button | `player:osdHideInfo` | on, off | on | - | fixed: no info button in the row (`appkit/player_hud.rs` `RIGHT_GROUP`) |
-| Hide Back Button | `player:osdHideBackButton` | on, off | on (TV) | - | fixed: no back arrow, BACK is the remote key (`appkit/player_hud.rs`) |
-| Combine Navigation Buttons | `player:osdCombineSkipButtons` | on, off | off | - | fixed: separate buttons (`appkit/player_hud.rs` `LEFT_GROUP`) |
+| OSD Layout | `player:osdLayout` | left, centered, hidden (stealth, hold Down) | left | - | exists: Player OSD > OSD layout, Left aligned and Centered (`appkit/player_hud.rs` `left_group_x`); hidden is `osd-stealth`, a layout that keeps the OSD away until Down is held |
+| OSD Buttons Location | `player:osdButtonsLocation` | above, below | above | - | feature: osd-buttons-below |
+| OSD Background Gradient Opacity | `player:osdGradientOpacity` | 0 to 100, step 5 | 75 | - | exists: Player OSD > Gradient opacity (the header's and the bottom area's ramp, `ui/theme.rs` `osd::gradient_from`) |
+| Hide Favorite Button | `player:osdHideFavorite` | on, off | on | - | feature: osd-favorite-button |
+| Hide Info Button | `player:osdHideInfo` | on, off | on | - | feature: osd-info-button |
+| Hide Back Button | `player:osdHideBackButton` | on, off | on (TV) | - | feature: osd-back-button |
+| Combine Navigation Buttons | `player:osdCombineSkipButtons` | on, off | off | - | feature: osd-combined-skip |
 | OSD Focus Restore | `player:osdFocusRestoreMode` | always, timeout, remember, seekbar | always | - | exists: Player OSD > OSD focus restore (the ring a hidden transport comes back with; Left/Right still seek from the seek bar) |
 | OK Shows OSD Only | `player:okShowOsdOnly` | on, off | off | - | exists: Player OSD > OK shows OSD only |
 | Colored Buttons Reveal OSD | `player:osdColorButtonsReveal` | on, off | on | - | feature: remote-colour-buttons |
 | Hide Progress and Time on Seekbar | `player:osdHideUnfocusedProgress` | on, off | off | - | exists: Player OSD > Hide progress and time on seek bar |
 | Hide Ends At | `player:osdHideEndsAt` | on, off | off | - | exists: Player OSD > Hide Ends at |
 | Enable Player Cursor | `player:enableMagicCursor` | on, off | on | - | exists: Player OSD > Enable player cursor (pointer motion; a click always acts) |
-| Playback Screen Lock | `player:enableScreenLock` | on, off | off | - | fixed: off, no lock control (`appkit/player_hud.rs`) |
-| Hover Trickplay | `player:enableHoverTrickplay` | on, off | off | - | fixed: off (`appkit/scrub_preview.rs`) |
+| Playback Screen Lock | `player:enableScreenLock` | on, off | off | - | feature: screen-lock |
+| Hover Trickplay | `player:enableHoverTrickplay` | on, off | off | - | feature: hover-trickplay |
 | OSD HDR Darker White | `player:osdHdrDarkerWhite` | on, off | on | - | feature: hdr-dimming |
 | Show Logo in OSD | `player:osdShowLogo` | on, off | off | - | exists: Player OSD > Show logo in OSD (the clear logo once resident, else the name) |
 | OSD Logo Size (logo on) | `player:osdLogoSize` | small, medium, large, extralarge, xxl | medium | - | exists: Player OSD > OSD logo size |
 | Hide Year in OSD | `player:osdHideYear` | on, off | off | - | exists: Player OSD > Hide year in OSD |
 | Hide Show Name | `player:osdHideShowName` | on, off | off | - | exists: Player OSD > Hide show name |
 | Time Display Mode | `player:osdTimeDisplayMode` | total, remaining, both | total | - | exists: Player OSD > Time display mode |
-| OSD Track Menu Opacity | `player:osdTrackMenuBgOpacity` | 0 to 100, step 5 | 85 | - | fixed: 85% (`ui/theme.rs` `osd::TRACK_MENU_DIM`) |
-| OSD Button Style | `litefin:osdButtonStyle` | follow-global, then the eight button styles | follow-global | - | fixed: accent fill (`ui/theme.rs` `osd::BUTTON_FOCUS_FILL`) |
-| OSD Focus Border Style | `litefin:osdFocusBorderStyle` | follow-global, hidden, follow-theme, inverted, white, black | follow-global | - | fixed: no border (`ui/theme.rs` `osd`) |
-| OSD Button Shape | `litefin:osdButtonShape` | circle, rounded-square, squircle, organic-leaf, hexagon, outline, icon-only | circle | - | fixed: circle (`ui/theme.rs` `osd::BUTTON_D`) |
-| OSD Unfocused Button Style | `litefin:osdUnfocusedButtonStyle` | icon-only, outline, semi-transparent | icon-only | - | fixed: icon-only (`ui/theme.rs` `osd::BUTTON_IDLE_INK`) |
-| OSD Seek Bar Thumb Color | `litefin:osdSeekBarThumbColor` | white, black, theme-accent, theme-inverted | white | - | fixed: white (`ui/theme.rs` `osd::THUMB_INK`) |
-| OSD Seek Bar Progress Color | `litefin:osdSeekBarProgressColor` | theme-accent, white, black, theme-inverted | theme-accent | - | fixed: the accent (`ui/theme.rs` `osd::SEEK_FILL`) |
-| Up Next Style | `player:nextUpDialogStyle` | normal, no_image, compact, button | normal | - | fixed: normal, still plus countdown (`appkit/up_next.rs`) |
-| Up Next Scale | `player:nextUpDialogScale` | 0.5, 0.75, 1.0, 1.25, 1.5 | 1.0 | - | fixed: 1.0 (`appkit/up_next.rs`) |
+| OSD Track Menu Opacity | `player:osdTrackMenuBgOpacity` | 0 to 100, step 5 | 85 | - | exists: Player OSD > Track menu opacity (the Audio and Subtitles menus' dim, `screens/player/overlay.rs` `scrim`) |
+| OSD Button Style | `litefin:osdButtonStyle` | follow-global, then the eight button styles | follow-global | - | exists: Player OSD > OSD button style (`ui/theme.rs` `osd::ButtonPalette`); Follow global is Display's button style, which JellyRust has not got (S9), so it draws the household's theme accent, as before |
+| OSD Focus Border Style | `litefin:osdFocusBorderStyle` | follow-global, hidden, follow-theme, inverted, white, black | follow-global | - | exists: Player OSD > OSD focus border (`appkit/player_hud.rs` `transport_look`); Follow global is the household's hidden border |
+| OSD Button Shape | `litefin:osdButtonShape` | circle, rounded-square, squircle, organic-leaf, hexagon, outline, icon-only | circle | - | exists: Player OSD > OSD button shape, every shape but organic leaf and hexagon (`osd-button-shapes`: corner radii per corner and a polygon fill, which the renderer lacks) |
+| OSD Unfocused Button Style | `litefin:osdUnfocusedButtonStyle` | icon-only, outline, semi-transparent | icon-only | - | exists: Player OSD > Unfocused button style (`ui/widgets.rs` `TransportButton`) |
+| OSD Seek Bar Thumb Color | `litefin:osdSeekBarThumbColor` | white, black, theme-accent, theme-inverted | white | - | exists: Player OSD > Seek bar thumb color (theme accent and theme inverted are both the accent under the household's theme accent buttons) |
+| OSD Seek Bar Progress Color | `litefin:osdSeekBarProgressColor` | theme-accent, white, black, theme-inverted | theme-accent | - | exists: Player OSD > Seek bar progress color |
+| Up Next Style | `player:nextUpDialogStyle` | normal, no_image, compact, button | normal | - | exists: Player OSD > Up Next style, Normal and No image (`appkit/up_next.rs` `Look`); compact and button are `up-next-styles`, other cards with their own layout and countdown |
+| Up Next Scale | `player:nextUpDialogScale` | 0.5, 0.75, 1.0, 1.25, 1.5 | 1.0 | - | exists: Player OSD > Up Next scale, 1.0, 1.25 and 1.5 (`appkit/up_next.rs` `layout_at`; a button pair wider than the 42 % cap, Polish at 1.5, widens the card); 0.5 and 0.75 are `up-next-small-scales` |
 
 ## 7. Playback
 
@@ -349,14 +349,14 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 | Drop ASS Animations | `player:subtitleAssDropAnimations` | on, off | off | - | none: a workaround for the WASM/JS engines |
 | Subtitle Canvas Scale (libass-wasm) | `player:subtitleAssPrescaleFactor` | 0.5 to 1.0 | 0.8 | - | none: the WASM engine's canvas buffer |
 | PGS Subtitle Engine | `player:pgsPlaybackMode` | client, burn, disable | client | - | fixed: client decode over the video (`player/CLAUDE.md`, `appkit/player_hud.rs` `sub_screen_rect`) |
-| Subtitle Font | `player:subtitleFont` | default, fallback-font, poppins, roboto, google, inter, proxima, noto-arabic, typewriter, print, console, cursive, casual, smallcaps, silkscreen, space-grotesk, retrotech, kitty, baloo, poiret-one, zen-kaku-gothic-new, opendyslexic, atkinson, manrope | default (system sans) | - | fixed: Inter with per-script Noto faces (`player/ass/fonts.rs`) |
+| Subtitle Font | `player:subtitleFont` | default, fallback-font, poppins, roboto, google, inter, proxima, noto-arabic, typewriter, print, console, cursive, casual, smallcaps, silkscreen, space-grotesk, retrotech, kitty, baloo, poiret-one, zen-kaku-gothic-new, opendyslexic, atkinson, manrope | default (system sans) | - | feature: subtitle-fonts |
 | Text Size | `player:subtitleSize` | small, medium, mediumlarge, large, larger, extralarge, custom | medium | - | exists: Video & playback > Subtitle size (Small, Medium, Large, Extra Large) |
 | Custom Size (custom only) | `player:subtitleSizeCustomValue` | 1 to 20 vh | 5 | - | exists: Subtitles > Custom size (Off stands for a Text size other than Custom, which the size picker lacks; 1 vh steps) |
 | Vertical Position | `player:subtitleVerticalPosition` | bottom low, bottom standard, bottom high, top, top low, custom | bottom standard | - | exists: Video & playback > Subtitle position (Low, Middle, High) |
 | Absolute Position (custom only) | `player:subtitleVerticalPositionCustom` | 0 to 100 | 10 | - | exists: Subtitles > Absolute position (Off stands for a Vertical position other than Custom; steps of 5) |
-| Subtitle OSD Dodging | `player:subtitleOsdDodging` | on, off | on | - | fixed: on, the HUD lifts bottom text (`appkit/player_hud.rs` `CAPSULE_BOTTOM_Y`) |
-| Overlapping Subtitles & Signs | `player:subtitleOverlappingCues` | on, off | on | - | fixed: on, libass draws concurrent events (`player/ass.rs`) |
-| Font Weight | `player:subtitleWeight` | normal, bold | normal | - | fixed: bold (`player/text_ass.rs` `header`) |
+| Subtitle OSD Dodging | `player:subtitleOsdDodging` | on, off | on | - | exists: Subtitles > Shift subtitles above controls (`screens/player/mod.rs` `draw`) |
+| Overlapping Subtitles & Signs | `player:subtitleOverlappingCues` | on, off | on | - | feature: single-cue-subtitles |
+| Font Weight | `player:subtitleWeight` | normal, bold | normal | - | exists: Subtitles > Font weight (`player/text_ass.rs` `header`); bold by default, as JellyRust has always drawn captions; Normal reaches the scripts Inter covers (Latin, Greek, Cyrillic), while the per-script Noto faces ship as Bold cuts only, so Thai, Arabic, Hebrew, Devanagari and the other fallback scripts stay bold |
 | SDR Text Color | `player:subtitleTextColor` | white, light grey, dark grey, black, yellow, cyan, blue | white | - | exists: player Subtitles menu > Style > Color (white and five greys, `catalog/session.rs` `SubtitleTone`) |
 | HDR Text Color | `player:subtitleTextColorHdr` | same seven | white | - | feature: hdr-dimming |
 | Override Colors | `player:subtitleOverrideColors` | on, off | on | - | exists: Subtitles > Override colors (text tracks: a SubRip font colour) |
@@ -366,16 +366,16 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 | PGS HDR Opacity | `player:subtitlePgsOpacityHdr` | 0 to 100 | 80 | - | feature: hdr-dimming |
 | Background Color | `player:subtitleTextBackground` | none, then the seven colours | none | - | exists: Subtitles > Background color (text tracks: a libass box in place of the outline) |
 | Background Opacity | `player:subtitleBackgroundOpacity` | 0 to 100 | 100 | - | exists: Subtitles > Background opacity |
-| Shadow Style | `player:subtitleDropShadow` | none, uniform, border, uniform_border, dropshadow, raised, depressed | uniform | - | fixed: a 2 px black outline, no shadow (`player/text_ass.rs` `header`) |
-| Border Width (border styles) | `player:subtitleBorderWidth` | 1 to 20 | 3 | - | fixed: 2 (`player/text_ass.rs` `header`) |
-| Border Opacity | `player:subtitleBorderOpacity` | 0 to 100 | 100 | - | fixed: 85% (`player/text_ass.rs` `header`) |
-| Shadow Color | `player:subtitleDropShadowColor` | the seven colours, red, green, magenta, grey | black | - | fixed: black (`player/text_ass.rs` `header`) |
-| Shadow Opacity | `player:subtitleDropShadowOpacity` | 0 to 100 | 20 | - | fixed: no shadow (`player/text_ass.rs` `header`) |
+| Shadow Style | `player:subtitleDropShadow` | none, uniform, border, uniform_border, dropshadow, raised, depressed | uniform | - | exists: Subtitles > Text shadow style, None and Border (`player/text_ass.rs` `header`); Border by default, as before; uniform, uniform + borders, drop shadow, raised and depressed are `subtitle-shadows` |
+| Border Width (border styles) | `player:subtitleBorderWidth` | 1 to 20 | 3 | - | exists: Subtitles > Border width (the ASS outline in script pixels; 2 by default, as before) |
+| Border Opacity | `player:subtitleBorderOpacity` | 0 to 100 | 100 | - | exists: Subtitles > Border opacity (85 % by default, as before) |
+| Shadow Color | `player:subtitleDropShadowColor` | the seven colours, red, green, magenta, grey | black | - | exists: Subtitles > Shadow color (the border's colour, as Litefin's border takes it) |
+| Shadow Opacity | `player:subtitleDropShadowOpacity` | 0 to 100 | 20 | - | feature: subtitle-shadows |
 | Secondary Text Size | `player:secondarySubtitleSize` | smaller, small, medium, mediumlarge, large, larger, extralarge | medium | - | feature: secondary-subtitles |
 | Secondary Subtitle Position | `player:secondarySubtitleVerticalPositionCustom` | 0 to 100 | 80 | - | feature: secondary-subtitles |
 | Enable ASS Style Overrides | `player:enableAssStyleModifications` | on, off | off | - | exists: Subtitles > Enable ASS style overrides (style lines rewritten before libass, `player/ass_style.rs`; an event's own override still wins) |
 | Override ASS Fonts (overrides on) | `player:subtitleOverrideAssFonts` | on, off | off | - | exists: Subtitles > Override ASS fonts (the bundled Inter) |
-| ASS Font Family (font override on) | `player:subtitleFontAss` | default, the subtitle font list | default | - | fixed: Inter with per-script Noto faces (`player/ass/fonts.rs`) |
+| ASS Font Family (font override on) | `player:subtitleFontAss` | default, the subtitle font list | default | - | feature: subtitle-fonts |
 | Font Scale (overrides on) | `player:subtitleFontScale` | 0.5 to 3.0 | 1.0 | - | exists: Subtitles > Font scale (steps of 0.1) |
 | Vertical Offset (overrides on) | `player:subtitleBottomOffset` | -100 to 750 px | 0 | - | exists: Subtitles > Vertical offset (bottom styles, steps of 25 px) |
 | Override Outline & Shadow (overrides on) | `player:subtitleOverrideAssOutlineShadow` | on, off | off | - | exists: Subtitles > Override outline and shadow |
@@ -609,6 +609,41 @@ have (My Media lists only the libraries it opens, `jf/convert.rs` `view_item_typ
   own award datasets (`/Plugins/MdbListRatings/AwardsByImdb`) and its icons, which JellyRust,
   asking MDBList directly (`docs/mdblist.md`), does not read. An owner decision: read that plugin
   when the server has it, or another awards source.
+- `osd-buttons-below`: OSD Buttons Location. Below puts the seek row over the controls row; the
+  track and more menus, the Skip and Up Next stand-ins and the subtitle ceiling all align to a row
+  above the seek bar (`appkit/player_hud.rs` `CTRL_Y`, `player/text_style.rs` `SUB_CEIL_Y`), and the
+  seek tooltip would cover the buttons.
+- `osd-favorite-button`: Hide Favorite Button. Off adds a favourite toggle to the controls row,
+  which writes the item's favourite state to the server.
+- `osd-info-button`: Hide Info Button. Off adds a row button that opens the Info card
+  (`appkit/info_panel.rs`): a new control, focus stop and action.
+- `osd-back-button`: Hide Back Button. Off adds a focusable back arrow to the header, a focus
+  stop the header does not have.
+- `osd-combined-skip`: Combine Navigation Buttons. On drops the item and chapter buttons and
+  counts presses of rewind and forward (two jump a chapter, three an item), a press rule the row
+  does not have.
+- `screen-lock`: Playback Screen Lock. Needs a lock control and a locked state that swallows the
+  remote until it is unlocked.
+- `hover-trickplay`: Hover Trickplay. Needs the seek tooltip and its still shown for a pointer
+  over the seek bar; they draw only while a scrub is held (`appkit/player_hud.rs` `draw_hud`).
+- `subtitle-fonts`: Subtitle Font, ASS Font Family. The package ships one Latin subtitle face,
+  Inter (today's, Litefin's `inter`), and per-script Noto Bold faces cut without Latin that answer
+  to Inter's family (`player/ass/fonts.rs`), so a picker would hold Inter alone. Every other face
+  needs its font files bundled, which costs package size and a licence review; Poppins ships as
+  the UI face, but as a subtitle face it would lose the per-script fallbacks, which are cut against
+  Inter.
+- `single-cue-subtitles`: Overlapping Subtitles & Signs. Off shows one cue at a time with signs
+  moved to the bottom; JellyRust hands every event to libass, so Off needs the text converters and
+  the ASS event feed to drop concurrent events.
+- `subtitle-shadows`: Shadow Opacity, and Shadow Style's uniform, uniform + borders, drop shadow,
+  raised and depressed. libass draws one sharp outline and one offset shadow per style; these are
+  blurred or two-tone text shadows, which need `\blur` on every event and a second layer per cue.
+- Options of rows that exist (no row of their own in the counts): `osd-stealth`, OSD Layout's
+  hidden, an OSD that stays away until Down is held; `osd-button-shapes`, OSD Button Shape's
+  organic leaf and hexagon, corner radii per corner and a polygon fill the renderer lacks;
+  `up-next-styles`, Up Next Style's compact and button cards, each with its own layout and
+  countdown; `up-next-small-scales`, Up Next Scale's 0.5 and 0.75, whose 7 to 15 px card type is
+  under the 16 px rung Litefin's type sizes stop at (`theme::size::lf`).
 
 ## Accent swatches (ThemeColorModal)
 
@@ -699,12 +734,12 @@ Rows per status, across all sixteen tables (361 rows):
 
 | Status | Rows |
 |---|---|
-| `exists` | 109 |
-| `fixed` | 111 |
+| `exists` | 126 |
+| `fixed` | 83 |
 | `new: S1` | 1 |
 | `new: S9` | 3 |
 | `new: S10` | 2 |
-| `feature` | 78 |
+| `feature` | 89 |
 | `out` | 15 |
 | `none` | 42 |
 
@@ -717,9 +752,9 @@ Per category:
 | 3. Home | 39 | 12 | 7 | 0 | 17 | 2 | 1 |
 | 4. Details Page | 25 | 14 | 0 | 0 | 9 | 2 | 0 |
 | 5. Sidebar | 19 | 3 | 11 | 0 | 4 | 0 | 1 |
-| 6. Player OSD | 30 | 10 | 18 | 0 | 2 | 0 | 0 |
+| 6. Player OSD | 30 | 21 | 0 | 0 | 9 | 0 | 0 |
 | 7. Playback | 62 | 25 | 17 | 0 | 6 | 0 | 14 |
-| 8. Subtitles | 44 | 24 | 12 | 0 | 5 | 0 | 3 |
+| 8. Subtitles | 44 | 30 | 2 | 0 | 9 | 0 | 3 |
 | 9. Performance | 22 | 0 | 15 | 0 | 2 | 0 | 5 |
 | 10. Controls | 8 | 1 | 1 | 0 | 6 | 0 | 0 |
 | 11. Plugins | 7 | 2 | 1 | 0 | 1 | 1 | 2 |
@@ -750,11 +785,17 @@ Rows per feature group:
 | `hdr-dimming` | 4 |
 | `hero-variants` | 2 |
 | `home-layout-editor` | 1 |
+| `hover-trickplay` | 1 |
 | `library-tiles` | 2 |
 | `library-view-modes` | 1 |
 | `local-intros` | 1 |
 | `logo-button` | 2 |
 | `mdblist-awards` | 1 |
+| `osd-back-button` | 1 |
+| `osd-buttons-below` | 1 |
+| `osd-combined-skip` | 1 |
+| `osd-favorite-button` | 1 |
+| `osd-info-button` | 1 |
 | `playback-prewarm` | 1 |
 | `prefer-playable-audio` | 1 |
 | `profile-pin` | 2 |
@@ -762,6 +803,7 @@ Rows per feature group:
 | `reco-rows` | 7 |
 | `remote-colour-buttons` | 5 |
 | `rows-modern` | 3 |
+| `screen-lock` | 1 |
 | `screensaver` | 4 |
 | `scroll-snap` | 1 |
 | `scrub-confirm` | 1 |
@@ -769,6 +811,9 @@ Rows per feature group:
 | `secondary-subtitles` | 2 |
 | `sidebar-hide` | 1 |
 | `sidebar-layouts` | 1 |
+| `single-cue-subtitles` | 1 |
+| `subtitle-fonts` | 2 |
+| `subtitle-shadows` | 1 |
 | `theme-songs` | 3 |
 | `wake-on-lan` | 5 |
 | `wheel-navigation` | 1 |

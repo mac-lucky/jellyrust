@@ -782,13 +782,16 @@ pub(super) fn retry_row() -> Row {
     Row::new(nj_platform::i18n::msg::settings_audio_retry()).detail(nj_platform::i18n::msg::settings_audio_retry_detail())
 }
 /// The local field a UI preference row is listed right after, rather than after the whole local
-/// block: Litefin lists Skip back length beside Skip forward length, and Custom size and Absolute
-/// position under the size and position they stand in for.
+/// block: Litefin lists Skip back length beside Skip forward length, Custom size and Absolute
+/// position under the size and position they stand in for, and Subtitle OSD Dodging and Font
+/// Weight under the position too.
 fn listed_after(key: &str) -> Option<PickerKind> {
     match key {
         "skip_back" => Some(PickerKind::SkipInterval),
         "subtitle_custom_size" => Some(PickerKind::SubtitleSize),
         "subtitle_custom_position" => Some(PickerKind::SubtitlePosition),
+        // osd-look slice
+        "subtitle_osd_dodging" | "subtitle_weight" => Some(PickerKind::SubtitlePosition),
         _ => None,
     }
 }

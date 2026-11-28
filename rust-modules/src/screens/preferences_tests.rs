@@ -385,3 +385,19 @@ fn the_account_rows_are_headed_by_where_they_are_saved() {
         assert_eq!(form.table.sections.len(), 1, "{kind:?}: no account, no header");
     }
 }
+
+/// osd-look slice: the Subtitles page shows Subtitle OSD Dodging and Font Weight under Vertical
+/// position, after Absolute position, in Litefin's order; the table order `rows_in` gives is not
+/// the order shown for rows placed beside a field.
+#[test]
+fn the_subtitles_page_lists_dodging_and_weight_under_the_position() {
+    let inputs = FieldListInputs { kind: Kind::Subtitles, quality: Quality::Original, direct_play: DirectPlayMode::Auto,
+        prefs: None, busy: false, show_retry: false, ui_rows: UI_PREF_ROWS, ui_values: &[] };
+    let mut form: FormTable<RowId, Action, SettingsPage> = FormTable::new(BAND);
+    form.set(field_form(&inputs), None);
+    let shown: Vec<RowId> = (0..form.table.n_rows() as usize).filter_map(|i| form.id_at(i).copied()).take(7).collect();
+    assert_eq!(shown, [RowId::Field(PickerKind::SubtitleSize), RowId::Field(PickerKind::Ui("subtitle_custom_size")),
+        RowId::Field(PickerKind::SubtitlePosition), RowId::Field(PickerKind::Ui("subtitle_custom_position")),
+        RowId::UiToggle("subtitle_osd_dodging"), RowId::Field(PickerKind::Ui("subtitle_weight")),
+        RowId::UiToggle("prefer_external_subtitles")]);
+}

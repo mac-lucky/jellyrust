@@ -3273,7 +3273,58 @@ impl View for StatusOverlay<'_> {
 // 58px circles (the play/pause one 86.4) holding a 33.6px icon (48 in the play circle). Idle is the
 // white outline icon alone on the video plane; focused fills with the accent, swaps to the filled
 // cut in lavender and pops 1.08, the icon a further 1.12. A toggle that is on wears its icon in the
-// accent; a control that cannot act sits at .30.
+// accent; a control that cannot act sits at .30. Settings > Player OSD restyles all of it
+// ([`TransportLook`]); its default is that look.
+
+/// A focused OSD control's face (Litefin's OSD Button Shape).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TransportShape {
+    Circle,
+    RoundedSquare,
+    Squircle,
+    /// No fill on focus: the border and the focused ink.
+    Outline,
+    /// No fill and no border on focus: the focused ink alone.
+    IconOnly,
+}
+
+/// What an OSD control at rest stands on (Litefin's OSD Unfocused Button Style).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TransportRest {
+    IconOnly,
+    Outline,
+    SemiTransparent,
+}
+
+/// How the OSD's controls are drawn: the caller resolves it from its settings once a frame, as
+/// roles of `theme::osd`. The default is the household's look.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TransportLook {
+    pub shape: TransportShape,
+    pub rest: TransportRest,
+    pub palette: theme::osd::ButtonPalette,
+    /// The focused face's 2 px border, if it has one.
+    pub focus_border: Option<[f32; 4]>,
+}
+
+impl Default for TransportLook {
+    fn default() -> Self {
+        Self { shape: TransportShape::Circle, rest: TransportRest::IconOnly, palette: theme::osd::BUTTONS_THEME_DEFAULT,
+            focus_border: None }
+    }
+}
+
+impl TransportLook {
+    /// The corner radius of a face `r` in this shape, `scale` being its focus pop.
+    fn radius(&self, r: Rect, scale: f32) -> f32 {
+        match self.shape {
+            TransportShape::RoundedSquare => theme::osd::BUTTON_SQUARE_RAD * scale,
+            TransportShape::Squircle => r.w * theme::osd::BUTTON_SQUIRCLE_RAD,
+            _ => r.w * 0.5,
+        }
+    }
+}
+
 pub struct TransportButton {
     pub frame: Rect,
     /// The player OSD's index for this control (`appkit::player_hud::BTN_*`): picks the glyph pair.
@@ -3295,6 +3346,7 @@ pub struct TransportButton {
     pub icon_px: f32,
     /// (rest, focused) glyphs.
     pub glyph: (crate::ui::icons::Icon, crate::ui::icons::Icon),
+    pub look: TransportLook,
 }
 impl TransportButton {
     pub fn new(which: i32, frame: Rect) -> Self {
@@ -3324,7 +3376,12 @@ impl TransportButton {
             icon_scale: 1.0,
             icon_px: theme::osd::BUTTON_ICON,
             glyph,
+            look: TransportLook::default(),
         }
+    }
+    pub fn look(mut self, look: TransportLook) -> Self {
+        self.look = look;
+        self
     }
     pub fn enabled(mut self, enabled: bool) -> Self { self.enabled = enabled; self }
     pub fn focused(mut self, f: bool) -> Self {
@@ -3363,18 +3420,33 @@ impl View for TransportButton {
         use theme::osd;
         let r = self.frame.scaled(self.scale);
         let p = if self.enabled { p } else { p.alpha(osd::BUTTON_DISABLED_A) };
+        let look = &self.look;
+        let rad = look.radius(r, self.scale);
+        let filled = matches!(look.shape, TransportShape::Circle | TransportShape::RoundedSquare | TransportShape::Squircle);
         let fill = if self.focused {
-            Some(osd::BUTTON_FOCUS_FILL)
+            filled.then_some(look.palette.focus_fill)
+        } else if self.ground == ControlGround::Keyed {
+            Some(theme::ACTION_FILL)
         } else {
-            (self.ground == ControlGround::Keyed).then_some(theme::ACTION_FILL)
+            // a toggle that is on keeps a bare face whatever the rest style (`:not(.active)`)
+            (look.rest == TransportRest::SemiTransparent && !self.active).then_some(osd::BUTTON_REST_FILL)
         };
         if let Some(fill) = fill {
-            p.rrect(r, r.w * 0.5, r.w * 0.5, fill);
+            p.rrect(r, rad, rad, fill);
+        }
+        let ring = if self.focused {
+            look.focus_border.filter(|_| look.shape != TransportShape::IconOnly).map(|c| (c, osd::BUTTON_FOCUS_BORDER_W))
+        } else {
+            (look.rest == TransportRest::Outline && !self.active && self.ground == ControlGround::Unkeyed)
+                .then_some((osd::BUTTON_REST_RING, osd::BUTTON_REST_RING_W))
+        };
+        if let Some((ink, w)) = ring {
+            p.rring(r, rad, w * self.scale, ink);
         }
         let (id, ink) = if self.focused {
-            (self.glyph.1, osd::BUTTON_FOCUS_INK)
+            (self.glyph.1, look.palette.focus_ink)
         } else if self.active {
-            (self.glyph.0, osd::BUTTON_ACTIVE_INK)
+            (self.glyph.0, look.palette.on)
         } else {
             (self.glyph.0, osd::BUTTON_IDLE_INK)
         };
@@ -3393,6 +3465,9 @@ pub struct OsdPill {
     pub focused: bool,
     pub primary: bool,
     pub scale: f32,
+    /// The label's rung and the factor on the padding and border: the Up Next card's scale.
+    pub sz: c_int,
+    pub k: f32,
 }
 impl OsdPill {
     /// The pill's type: 18.4 on the nearest Litefin rung.
@@ -3402,7 +3477,13 @@ impl OsdPill {
     /// Litefin's focused size for these buttons.
     pub const FOCUS_SCALE: f32 = 1.05;
     pub fn new(label: *const c_char, frame: Rect) -> Self {
-        Self { label, frame, focused: false, primary: false, scale: 1.0 }
+        Self { label, frame, focused: false, primary: false, scale: 1.0, sz: Self::SZ, k: 1.0 }
+    }
+    /// The pill at another scale: the label on rung `sz`, padding and border times `k`.
+    pub fn sized(mut self, sz: c_int, k: f32) -> Self {
+        self.sz = sz;
+        self.k = k;
+        self
     }
     pub fn focused(mut self, f: bool) -> Self {
         self.focused = f;
@@ -3418,9 +3499,13 @@ impl OsdPill {
     }
     /// The pill's size for `label`: the label plus padding and border.
     pub fn size(label: &str, measure: &dyn nj_machine::machine::Measure) -> (f32, f32) {
-        let border = 2.0 * theme::osd::PILL_BORDER_W;
-        (measure.width_str(label, Self::SZ, true) + 2.0 * Self::PAD_X + border,
-            measure.line_h(Self::SZ) + 2.0 * Self::PAD_Y + border)
+        Self::size_at(label, Self::SZ, 1.0, measure)
+    }
+    /// [`size`](Self::size) for a pill [`sized`](Self::sized) `sz`, `k`.
+    pub fn size_at(label: &str, sz: c_int, k: f32, measure: &dyn nj_machine::machine::Measure) -> (f32, f32) {
+        let border = 2.0 * theme::osd::PILL_BORDER_W * k;
+        (measure.width_str(label, sz, true) + 2.0 * Self::PAD_X * k + border,
+            measure.line_h(sz) + 2.0 * Self::PAD_Y * k + border)
     }
 }
 impl View for OsdPill {
@@ -3434,8 +3519,8 @@ impl View for OsdPill {
             _ => (osd::PILL_FILL, osd::PILL_INK, osd::PILL_BORDER),
         };
         p.rrect(r, rad, rad, fill);
-        p.rring(r, rad, osd::PILL_BORDER_W, border);
-        Label::new(self.label, Self::SZ, ink).bold().h(HAlign::Center).draw(p, r);
+        p.rring(r, rad, osd::PILL_BORDER_W * self.k, border);
+        Label::new(self.label, self.sz, ink).bold().h(HAlign::Center).draw(p, r);
     }
 }
 

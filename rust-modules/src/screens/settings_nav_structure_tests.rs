@@ -164,7 +164,7 @@ fn every_moved_row_is_reachable_under_its_category() {
     }
     // subtitles-osd slice: the Player OSD page is its local rows alone
     assert_eq!(rows_of(C::Osd), ui(C::Osd).collect::<Vec<_>>());
-    assert_eq!(rows_of(C::Osd).len(), 10);
+    assert_eq!(rows_of(C::Osd).len(), 21);
     let prefs = AudioPreferences::default();
     let pickers = |kind, prefs| super::super::preferences::nav_items_for_test(kind, prefs).into_iter()
         .map(|(_, d)| d).collect::<Vec<_>>();
@@ -182,10 +182,11 @@ fn every_moved_row_is_reachable_under_its_category() {
     // subtitles-osd slice: Custom size and Absolute position under the picks they stand in for,
     // the Subtitles page's other UI preference pickers after them, then the account's
     let sub_ui: Vec<_> = super::super::ui_pref_rows::rows_in(super::super::ui_pref_rows::UI_PREF_ROWS, C::Subtitles)
-        .filter(|(_, r)| r.choice().is_some() && !["subtitle_custom_size", "subtitle_custom_position"].contains(&r.key))
+        .filter(|(_, r)| r.choice().is_some() && !["subtitle_custom_size", "subtitle_custom_position", "subtitle_weight"].contains(&r.key))
         .map(|(_, r)| p(K::Ui(r.key))).collect();
+    // osd-look slice: Font weight under the position as well
     let sub_local = [p(K::SubtitleSize), p(K::Ui("subtitle_custom_size")), p(K::SubtitlePosition),
-        p(K::Ui("subtitle_custom_position"))];
+        p(K::Ui("subtitle_custom_position")), p(K::Ui("subtitle_weight"))];
     assert_eq!(pickers(Kind::Subtitles, Some(&prefs)),
         [&sub_local[..], &sub_ui, &[p(K::SubtitleMode), p(K::SubtitleLanguage), p(K::RememberSubtitles)]].concat());
     assert!(sub_ui.contains(&p(K::Ui("subtitle_background"))) && sub_ui.contains(&p(K::Ui("ass_letter_spacing"))), "{sub_ui:?}");
@@ -328,7 +329,8 @@ fn every_subtitles_field_pushes_its_picker() {
     let _signed_in = crate::jf::preferences::LiveSignInForTest::new("http://10.0.0.2:8096", "nav-structure-subtitles");
     let (request, snapshot) = PreferenceRequest::fixture_for_test("http://10.0.0.2:8096", "nav-structure-subtitles", AudioPreferences::default());
     let items = super::super::preferences::nav_items_for_test(super::super::preferences::Kind::Subtitles, Some(&AudioPreferences::default()));
-    assert_eq!(items.len(), 5 + 12, "the five local and account pickers and the subtitles-osd slice's twelve: {items:?}");
+    assert_eq!(items.len(), 5 + 12 + 5,
+        "the five local and account pickers, the subtitles-osd slice's twelve and the osd-look slice's five: {items:?}");
     assert_every_nav_item_pushes_exactly_its_dest("subtitles", &items, &|| {
         let (mut d, mut rig, id) = surface_opened(SettingsPage::Category(SettingsCategory::Subtitles));
         frame(&mut d, &mut rig, 32, vec![]);

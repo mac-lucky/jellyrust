@@ -749,17 +749,21 @@ pub(crate) fn header(style: &TextStyle) -> String {
     // ASS alpha counts transparency: 00 opaque, FF clear.
     let alpha = |percent: u8| (u32::from(100 - percent.min(100)) * 255 + 50) / 100;
     let primary = format!("&H{:02X}FFFFFF", alpha(style.text_opacity));
-    // The 2 px black outline, or Litefin's Background Color: an opaque box (BorderStyle 3) drawn
-    // in the outline colour, `BOX_PAD` past the text.
-    let (outline_colour, border_style, outline) = match style.background {
-        None => ("&H26000000".to_string(), 1, 2),
-        Some(rgb) => (format!("&H{:02X}{:02X}{:02X}{:02X}", alpha(style.background_opacity), rgb & 0xFF,
-            (rgb >> 8) & 0xFF, rgb >> 16), 3, BOX_PAD),
+    // ASS colours are `&HAABBGGRR`.
+    let colour = |percent: u8, rgb: u32| format!("&H{:02X}{:02X}{:02X}{:02X}", alpha(percent), rgb & 0xFF, (rgb >> 8) & 0xFF, rgb >> 16);
+    // The border (Shadow Style, Border Width and Opacity, Shadow Color; by default 2 px of black at
+    // 85 %), none, or Litefin's Background Color: an opaque box (BorderStyle 3) drawn in the
+    // outline colour, `BOX_PAD` past the text.
+    let (outline_colour, border_style, outline) = match (style.background, style.border) {
+        (None, Some((width, rgb, opacity))) => (colour(opacity, rgb), 1, u32::from(width)),
+        (None, None) => (colour(0, 0), 1, 0),
+        (Some(rgb), _) => (colour(style.background_opacity, rgb), 3, BOX_PAD),
     };
+    let bold = if style.bold { -1 } else { 0 };
     for (align, margin_v) in style_margins(style) {
         h.push_str(&format!(
             "Style: {name},{STYLE_FONT},{fs},{primary},&H00FFFFFF,{outline_colour},&HFF000000,\
-             -1,0,0,0,100,100,0,0,{border_style},{outline},0,{align},{margin},{margin},{margin_v},-1\n",
+             {bold},0,0,0,100,100,0,0,{border_style},{outline},0,{align},{margin},{margin},{margin_v},-1\n",
             name = style_name(align),
         ));
     }

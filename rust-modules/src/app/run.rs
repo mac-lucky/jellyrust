@@ -4119,7 +4119,7 @@ mod lifecycle_regression_tests {
                     start_ms: 0,
                     end_ms: 60_000,
                     final_seg: true,
-                }),
+                }, Default::default()),
                 20,
             );
             let mut fr = Frame::begin(&self.app.player.session, self.app.bridge.metadata_view());
@@ -4965,7 +4965,7 @@ mod lifecycle_regression_tests {
         let mut t = playing_inside_final_credits(&mut rig);
         let fr = Frame::begin(&rig.app.player.session, rig.app.bridge.metadata_view());
         assert!(
-            matches!(fr.ctrl, crate::appkit::player_hud::ControlSlot::UpNext(_)),
+            matches!(fr.ctrl, crate::appkit::player_hud::ControlSlot::UpNext(..)),
             "inside the credits the tile takes over",
         );
         assert!(!crate::route::play_pending(), "the countdown is still running");
