@@ -36,8 +36,8 @@ How to read the columns:
     changes what is shown, how much, in which order, or how focus behaves). `new: S4` the same for
     OSD, Player, Subtitles, Performance and Controls. `new: S5` Seerr, `new: S6` MDBList, `new: S7`
     the admin Libraries tab, `new: S8` the Details page's Seerr rows (the seerr-discover slice,
-    over S5's client), `new: S9` accent colour, signature accent and rounded corners,
-    `new: S10` theme modes. `(today: ...)` after an S tag says what JellyRust does now.
+    over S5's client), `new: S9` accent colour and rounded corners (the theme-accent slice;
+    both exist now), `new: S10` theme modes and the signature accent that only they carry. `(today: ...)` after an S tag says what JellyRust does now.
   - `feature: <name>` the setting needs drawing or behaviour JellyRust does not have; settings of
     one feature share the name (see Feature groups). A setting whose other values need new
     drawing is a feature even when JellyRust already draws the household's value.
@@ -76,15 +76,15 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 | Image Quality | `pref:imageQuality` | low, medium-low, medium, medium-high, high, very-high, ultra, original | medium | - | fixed: every image is sized to the box it fills, quality 90 (`jf/images.rs`) |
 | Details Image Quality | `pref:detailsImageQuality` | default, then the eight presets | very-high | - | fixed: same rule as every image (`jf/images.rs`) |
 | Theme Mode | `litefin:themeMode` | black, ambient, ember, sunset, nocturne, abyss, cyberpunk, tinted, tinted-light, classic-dark, frost, paper, classic-light | black | - | new: S10 (today black, `gfx/src/gfx/tokens.rs` `NEUTRAL_500`) |
-| Theme Color (modal) | `litefin:themeColor` | the 50 swatches listed below | `#6b6ede` | - | new: S9 (today `#6b6ede`, `ui/theme.rs` `BRAND_FILL`) |
+| Theme Color (modal) | `litefin:themeColor` | the 50 swatches listed below | `#6b6ede` | - | exists: Settings > Display > Theme color (Litefin's 50 swatches in its picker's ten-a-row grid, the one under focus named in a pill on the title line and the current one marked, `screens/preferences/swatches.rs`; every accent role and the shades Litefin derives from it follow the pick, `ui/theme.rs` `Palette::of`, by Litefin's own formulas, except that a swatch whose Litefin ink would read under Litefin's own default pair's 2.99:1 takes Litefin's ink of the other polarity on the accent, while what stands on the page, such as the selected plate and the OSD's Theme Inverted marks, keeps Litefin's pick) |
 | Lighter Background (tinted, tinted-light, classic-dark, classic-light only) | `litefin:lighterBackground` | on, off | off | - | new: S10 |
-| Override Theme Color (ember, sunset, frost, paper, nocturne, abyss, cyberpunk only) | `litefin:signatureAccent` | on, off | off | - | new: S9 |
+| Override Theme Color (ember, sunset, frost, paper, nocturne, abyss, cyberpunk only) | `litefin:signatureAccent` | on, off | off | - | new: S10 (it swaps the Theme color for the theme mode's own signature colour, so it only acts once those seven modes exist) |
 | Loading Indicator Style (modal) | `litefin:loaderStyle` | dots, ring, dual-ring, orbit, satellite, triple-ring, dotted-ring, eclipse-sweep, sonar-ring, push-pulse, horizontal-dots, pulsing-grid | ring | - | fixed: a ring of fading dots (`ui/widgets.rs` `Spinner`) |
-| Button Style | `litefin:buttonStyle` | theme-default, theme-inverted, monochrome-bw, monochrome-wb, white-accent, black-accent, accent-white, accent-black | theme-default | - | fixed: theme-default, accent fill (`ui/theme.rs` `BRAND_FILL`) |
+| Button Style | `litefin:buttonStyle` | theme-default, theme-inverted, monochrome-bw, monochrome-wb, white-accent, black-accent, accent-white, accent-black | theme-default | - | fixed: theme-default, accent fill (`ui/theme.rs` `brand_fill`) |
 | Hide Unfocused Borders | `litefin:hideUnfocusedBorders` | on, off | off | - | fixed: idle controls are a `#222222` fill (`ui/theme.rs` `CONTROL_IDLE_FILL`) |
-| Focus Border Style | `litefin:focusBorderStyle` | hidden, follow-theme, inverted, white, black | hidden | - | fixed: hidden on primary buttons, lavender border on buttons, inputs and episode cards (`ui/theme.rs` `FOCUS_BORDER`) |
+| Focus Border Style | `litefin:focusBorderStyle` | hidden, follow-theme, inverted, white, black | hidden | - | fixed: hidden on primary buttons, lavender border on buttons, inputs and episode cards (`ui/theme.rs` `focus_border`, the accent's ink, or its soft light on a bright accent) |
 | Hover Border Style | `litefin:hoverBorderStyle` | white, follow-theme, inverted, black, hidden | white | - | none: a pointer hover is focus in JellyRust's one focus engine |
-| Rounded Corners | `litefin:roundedCorners` | on, off | on | - | new: S9 (today on, `ui/theme.rs` `radius::BASE` 12, `radius::LG` 16) |
+| Rounded Corners | `litefin:roundedCorners` | on, off | on | - | exists: Settings > Display > Rounded corners (on, 12 and 16 as every build drew; off, square: both rungs, a card image and its 3px ring are 0, `ui/theme.rs` `radius`, `card_ring_rad`, where Litefin's own off is `base.css` 4 until a details page loads its `:root` 8 and 12, and 0 on its legacy tier; circles by shape and the corners Litefin writes in pixels, such as the rail's squircle, the alphabet bar and the toggle, stay) |
 | Time Format | `player:timeFormat` | 12h, 24h, none | 12h | `24h` | new: S1 (today 24h, `ui/widgets.rs` `clock_text`, `appkit/player_hud.rs` `clock_24h`) |
 | Time Source | `player:timeSource` | browser, os, server | browser | - | fixed: the TV's local time (`app/chrome.rs` `local_minute`) |
 | Timezone Offset (server time only) | `player:timeZoneOffset` | auto, UTC-12:00 to UTC+14:00 (38 offsets) | auto | - | none: only applies to the server time source |
@@ -219,7 +219,7 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 | Initial Sidebar Focus | `pref:sidebarLayout` (`defaultFocus`) | any visible item | home | - | exists: Settings > Sidebar > Initial sidebar focus (Current page, Home, Favorites, Search, Random, Settings; defaults to Current page, the current page's own item, which this rail has always entered on, where Litefin enters on Home; an item Sidebar Order hides falls back to it; `app/bridge.rs` `capture_chrome`) |
 | Sidebar Selected Color | `litefin:sidebarSelectedColor` | white, accent, grey, black | white | - | exists: Settings > Sidebar > Sidebar selected color (Grey is the secondary text ink, `--jf-text-secondary`; `ui/widgets.rs` `RailLook`) |
 | Sidebar Unselected Color | `litefin:sidebarUnselectedColor` | grey, white, black, accent | grey | - | exists: Settings > Sidebar > Sidebar unselected color (`ui/widgets.rs` `RailLook`) |
-| Collapsed Sidebar Color | `pref:collapsedSidebarColor` | theme, black, semi, tinted-semi, transparent | transparent | - | exists: Settings > Sidebar > Collapsed sidebar color (a plate behind the 100px rail: Theme `#121212`, the nearest stop to Litefin's `#101010`, Black, Semi-transparent at .4, Tinted the accent's dark shade at .85 (the accent panel role `BRAND_PANEL_FOCUS`, so it follows the accent), Transparent; `ui/widgets.rs` `draw_rail_plate`) |
+| Collapsed Sidebar Color | `pref:collapsedSidebarColor` | theme, black, semi, tinted-semi, transparent | transparent | - | exists: Settings > Sidebar > Collapsed sidebar color (a plate behind the 100px rail: Theme `#121212`, the nearest stop to Litefin's `#101010`, Black, Semi-transparent at .4, Tinted the accent's dark shade at .85 (the accent panel role `brand_panel_focus`, so it follows the accent), Transparent; `ui/widgets.rs` `draw_rail_plate`) |
 | Expanded Sidebar Color | `pref:expandedSidebarColor` | theme, black, semi, tinted-semi, transparent | theme | - | feature: sidebar-layouts |
 | Bottom Nav Bar Color (mobile) | `pref:bottomNavBarColor` | same five | theme | - | none: the mobile bottom bar only |
 | Litefin Logo | `pref:logoSettings` | visible, settings, home, hidden | visible | - | feature: logo-button |
@@ -774,11 +774,10 @@ Rows per status, across all sixteen tables (361 rows):
 
 | Status | Rows |
 |---|---|
-| `exists` | 171 |
+| `exists` | 173 |
 | `fixed` | 34 |
 | `new: S1` | 1 |
-| `new: S9` | 3 |
-| `new: S10` | 2 |
+| `new: S10` | 3 |
 | `feature` | 91 |
 | `out` | 15 |
 | `none` | 44 |
@@ -787,7 +786,7 @@ Per category:
 
 | Category | Rows | exists | fixed | new | feature | out | none |
 |---|---|---|---|---|---|---|---|
-| 1. Display | 40 | 1 | 14 | 6 | 13 | 0 | 6 |
+| 1. Display | 40 | 3 | 14 | 4 | 13 | 0 | 6 |
 | 2. Layout | 26 | 17 | 0 | 0 | 7 | 2 | 0 |
 | 3. Home | 39 | 29 | 0 | 0 | 7 | 2 | 1 |
 | 4. Details Page | 25 | 14 | 0 | 0 | 9 | 2 | 0 |

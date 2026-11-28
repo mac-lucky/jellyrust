@@ -16,8 +16,9 @@
 //! its place in Litefin's tab: those pages sort their rows by that list, and a key it does not name
 //! falls to the bottom of its page.
 //!
-//! The category page lists the row, a Choice row opens the shared picker, and the write goes
-//! through `PreferenceCmd::Ui` to [`save`]. Readers take `session::peek().ui_prefs`.
+//! The category page lists the row, a Choice row opens the shared picker (Theme color's is the
+//! swatch grid, `screens::preferences::swatches`), and the write goes through `PreferenceCmd::Ui`
+//! to [`save`]. Readers take `session::peek().ui_prefs`.
 //!
 //! shortcut: signed out, `peek` is a default session (a cleared record keeps only the language,
 //! `session_of`), so the sign-in pages read the defaults until the next sign-in; carry `ui_prefs`
@@ -394,6 +395,16 @@ pub(crate) struct UiPrefs {
     #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
     pub(crate) custom_collections: Vec<CollectionPick>,
     // ---- end home-rows slice
+    // ---- theme-accent slice: Settings > Display's Theme color and Rounded corners
+    // (`docs/litefin-settings.md` 1), each defaulting to what every build before it drew.
+    /// Theme Color as Litefin stores it (`litefin:themeColor`), `#rrggbb`; `None` is the default
+    /// accent, Litefin Purple Blue ([`UiPrefs::theme_rgb`]).
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) theme_color: Option<String>,
+    /// Rounded Corners, switched off: square corners in place of 12 and 16.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) rounded_corners_off: bool,
+    // ---- end theme-accent slice
     #[serde(flatten)]
     pub(crate) extensions: BTreeMap<String, Value>,
 }
@@ -1273,6 +1284,26 @@ impl SidebarCollapsed {
 }
 // ---- end browse-look slice
 
+// ---- theme-accent slice
+impl UiPrefs {
+    /// Theme Color's code; `None` for the default accent, and for a stored value that is not
+    /// `#rrggbb`, which reads as the default.
+    pub(crate) fn theme_rgb(&self) -> Option<[u8; 3]> {
+        let hex = self.theme_color.as_deref()?.strip_prefix('#')?;
+        let byte = |i: usize| hex.get(i..i + 2).and_then(|b| u8::from_str_radix(b, 16).ok());
+        if hex.len() != 6 {
+            return None;
+        }
+        Some([byte(0)?, byte(2)?, byte(4)?])
+    }
+
+    /// Store `rgb` as Theme Color (`None`, the default accent, stores nothing).
+    pub(crate) fn set_theme_rgb(&mut self, rgb: Option<[u8; 3]>) {
+        self.theme_color = rgb.map(|[r, g, b]| format!("#{r:02x}{g:02x}{b:02x}"));
+    }
+}
+// ---- end theme-accent slice
+
 // osd-look slice: its option types live beside this file (after `ladder!`, which they use)
 mod osd_look;
 pub(crate) use osd_look::*;
@@ -1757,5 +1788,26 @@ mod tests {
         names(SidebarUnselected::LADDER.iter().map(|v| serde_json::to_string(v).unwrap()).collect(), &["grey", "white", "black", "accent"]);
         names(SidebarCollapsed::LADDER.iter().map(|v| serde_json::to_string(v).unwrap()).collect(),
             &["theme", "black", "semi", "tinted-semi", "transparent"]);
+    }
+
+    // ---- theme-accent slice
+    #[test]
+    fn theme_color_is_stored_as_litefin_stores_it() {
+        let mut p = UiPrefs::default();
+        assert_eq!((p.theme_rgb(), p.rounded_corners_off), (None, false), "the default accent, corners on");
+        p.set_theme_rgb(Some([0xff, 0xeb, 0x3b]));
+        p.rounded_corners_off = true;
+        let json = serde_json::to_string(&p).unwrap();
+        assert!(json.contains(r##""theme_color":"#ffeb3b""##) && json.contains(r#""rounded_corners_off":true"#), "{json}");
+        let back: UiPrefs = serde_json::from_str(&json).unwrap();
+        assert_eq!((back.theme_rgb(), back.rounded_corners_off), (Some([0xff, 0xeb, 0x3b]), true));
+        p.set_theme_rgb(None);
+        assert_eq!(p.theme_color, None, "the default stores nothing");
+        for bad in [r#"{"theme_color":"ffeb3b"}"#, r##"{"theme_color":"#ffeb3"}"##, r##"{"theme_color":"#gg0000"}"##, r#"{"theme_color":7}"#] {
+            let q: UiPrefs = serde_json::from_str(bad).unwrap();
+            assert_eq!(q.theme_rgb(), None, "{bad} reads as the default accent");
+        }
+        assert_eq!(serde_json::from_str::<UiPrefs>(r##"{"theme_color":"#FFBF00"}"##).unwrap().theme_rgb(), Some([0xff, 0xbf, 0x00]),
+            "Litefin writes some of its swatches in capitals");
     }
 }

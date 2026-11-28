@@ -439,7 +439,7 @@ pub(crate) fn original_title<'d>(d: &'d Detail, prefs: &UiPrefs) -> Option<&'d s
 /// The episode line's ink: the accent, which is what Litefin's Use Secondary Color for Episode Info
 /// paints (on by default), else the title's primary.
 pub(crate) fn episode_ink(prefs: &UiPrefs) -> [f32; 4] {
-    if prefs.episode_info_plain { theme::TEXT_PRIMARY } else { theme::BRAND_FILL }
+    if prefs.episode_info_plain { theme::TEXT_PRIMARY } else { theme::brand_fill() }
 }
 
 pub(crate) fn episode_line(d: &Detail) -> Option<String> {
@@ -1285,7 +1285,7 @@ mod tests {
         }
         assert!(!short("2012-09-26").contains("2012") && full("2012-09-26").contains("2012"));
         assert_eq!(short("2012-13-40"), "", "an impossible date draws nothing");
-        assert_eq!(episode_ink(&UiPrefs::default()), theme::BRAND_FILL, "the accent by default");
+        assert_eq!(episode_ink(&UiPrefs::default()), theme::brand_fill(), "the accent by default");
         assert_eq!(episode_ink(&UiPrefs { episode_info_plain: true, ..Default::default() }), theme::TEXT_PRIMARY);
     }
 

@@ -326,25 +326,25 @@ pub(in crate::appkit) fn draw_tile(
     let k = look.scale.factor();
     let (label_sz, title_sz, countdown_sz, pill_sz) = look.rungs();
     let (label_h, leading) = (LABEL_H * k, TITLE_LEADING * k);
-    p.rrect(l.card, theme::radius::LG, theme::radius::LG, osd::CARD_FILL);
-    p.rring(l.card, theme::radius::LG, 1.0, osd::CARD_BORDER);
+    p.rrect(l.card, theme::radius::lg(), theme::radius::lg(), osd::CARD_FILL);
+    p.rring(l.card, theme::radius::lg(), 1.0, osd::CARD_BORDER);
     if look.style != crate::catalog::session::UpNextStyle::NoImage {
-        p.rrect(l.thumb, theme::radius::BASE, theme::radius::BASE, osd::CARD_THUMB_FILL);
+        p.rrect(l.thumb, theme::radius::base(), theme::radius::base(), osd::CARD_THUMB_FILL);
         // decoration on a focusable card, not a focusable tile itself: drawn at rest scale
         draw_card(p, l.thumb, sid, &u.thumb, (480, 270),
-            theme::radius::BASE, false, 1.0);
+            theme::radius::base(), false, 1.0);
         if u.season > 0 || u.index > 0 {
             if let Ok(badge) = CString::new(format!("S{}:E{}", u.season, u.index)) {
                 let w = measure.width(&badge, label_sz, true) + 10.0 * k;
                 let b = Rect::new(l.thumb.x + l.thumb.w - 4.0 * k - w, l.thumb.y + l.thumb.h - 4.0 * k - label_h, w, label_h);
-                p.rrect(b, theme::radius::BASE, theme::radius::BASE, osd::CARD_BADGE_FILL);
+                p.rrect(b, theme::radius::base(), theme::radius::base(), osd::CARD_BADGE_FILL);
                 Label::new(badge.as_ptr(), label_sz, theme::TEXT_PRIMARY).bold().h(HAlign::Center).draw(p, b);
             }
         }
     }
     let i = l.info;
     if let Ok(label) = CString::new(nj_platform::i18n::msg::player_osd_up_next().to_uppercase()) {
-        Label::new(label.as_ptr(), label_sz, osd::CARD_LABEL).bold().draw(p, Rect::new(i.x, i.y, i.w, label_h));
+        Label::new(label.as_ptr(), label_sz, osd::card_label()).bold().draw(p, Rect::new(i.x, i.y, i.w, label_h));
     }
     let title = caption(u);
     crate::ui::text_view::TextView::new(&title, title_sz, theme::TEXT_PRIMARY)

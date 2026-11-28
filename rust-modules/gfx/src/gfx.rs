@@ -44,6 +44,12 @@ pub fn take_card_stats() -> (u32, u32) {
 /// so the falloff has geometry to fade into. 1px exactly covers the band's outer half.
 const AA_BLEED: f32 = 1.0;
 
+/// The least corner a rimmed or shaped SDF draw sends the shader. Below 0.5 `fs_src.frag` takes its
+/// flat fast path, which drops the rim, the outline and the glow and fills the whole bled quad, so
+/// a square corner (Rounded Corners off) rides the SDF path at half a pixel instead: square to the
+/// eye, its rim still drawn.
+const SDF_MIN_RADIUS: f32 = 0.5;
+
 // Shader sources live in `shaders/*.vert`/`*.frag`, embedded at compile time (`include_str!`) so
 // the binary stays self-contained — nothing is loaded at runtime. Each file carries its own docs;
 // the family-wide highp/mediump rule is the PRECISION note in `shaders/fs_src.frag`.
@@ -1519,6 +1525,7 @@ pub fn draw_rect_shaped(
     unsafe {
         use_prog(PROG);
         let aa = AA_BLEED; // a sheened tile is always rounded → always SDF path
+        let radius = radius.max(SDF_MIN_RADIUS);
         glUniform4f(LOC_RECT, x - aa, y - aa, w + 2.0 * aa, h + 2.0 * aa);
         glUniform2f(LOC_SIZE, w + 2.0 * aa, h + 2.0 * aa);
         glUniform1f(LOC_PAD, aa);
@@ -1755,8 +1762,8 @@ pub fn draw_rrect_sheened(
         glUniform4f(LOC_RECT, x - aa, y - aa, w + 2.0 * aa, h + 2.0 * aa);
         glUniform2f(LOC_SIZE, w + 2.0 * aa, h + 2.0 * aa);
         glUniform1f(LOC_PAD, aa);
-        glUniform1f(LOC_RADIUS, rad_l);
-        glUniform1f(LOC_RADR, rad_r);
+        glUniform1f(LOC_RADIUS, rad_l.max(SDF_MIN_RADIUS));
+        glUniform1f(LOC_RADR, rad_r.max(SDF_MIN_RADIUS));
         glUniform4fv(LOC_COLTOP, 1, col);
         glUniform4fv(LOC_COLBOT, 1, col);
         // A single colour: no ramp to quantise, so the policy answers 0 and the branch is skipped.

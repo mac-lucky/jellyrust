@@ -1,0 +1,218 @@
+{
+  "settings.theme_accent.color": {
+    "value": "Theme color",
+    "description": "Settings row title (Display page): the accent colour the whole app is drawn with; also the title of its swatch picker."
+  },
+  "settings.theme_accent.color.detail": {
+    "value": "Your accent for focus rings, buttons and progress bars.",
+    "description": "Settings row description under 'Theme color' and the swatch picker's explanation under its title; at most two lines."
+  },
+  "settings.theme_accent.rounded": {
+    "value": "Rounded corners",
+    "description": "Settings row title (Display page): a switch; off, cards, panels and buttons have square corners."
+  },
+  "settings.theme_accent.rounded.detail": {
+    "value": "Round the corners of cards, panels and buttons.",
+    "description": "Settings row description under 'Rounded corners'; at most two lines."
+  },
+  "settings.theme_accent.swatch.litefin_purple_blue": {
+    "value": "Litefin Purple Blue",
+    "description": "Theme color picker: the name of one accent swatch, shown beside its dot while it has focus and as the Theme color row's value. A colour name; short."
+  },
+  "settings.theme_accent.swatch.jellyfin_blue": {
+    "value": "Jellyfin Blue",
+    "description": "Theme color picker: the name of one accent swatch, shown beside its dot while it has focus and as the Theme color row's value. A colour name; short."
+  },
+  "settings.theme_accent.swatch.litefin_blue": {
+    "value": "Litefin Blue",
+    "description": "Theme color picker: the name of one accent swatch, shown beside its dot while it has focus and as the Theme color row's value. A colour name; short."
+  },
+  "settings.theme_accent.swatch.royal_blue": {
+    "value": "Royal Blue",
+    "description": "Theme color picker: the name of one accent swatch, shown beside its dot while it has focus and as the Theme color row's value. A colour name; short."
+  },
+  "settings.theme_accent.swatch.deep_purple": {
+    "value": "Deep Purple",
+    "description": "Theme color picker: the name of one accent swatch, shown beside its dot while it has focus and as the Theme color row's value. A colour name; short."
+  },
+  "settings.theme_accent.swatch.lavender": {
+    "value": "Lavender",
+    "description": "Theme color picker: the name of one accent swatch, shown beside its dot while it has focus and as the Theme color row's value. A colour name; short."
+  },
+  "settings.theme_accent.swatch.purple_haze": {
+    "value": "Purple Haze",
+    "description": "Theme color picker: the name of one accent swatch, shown beside its dot while it has focus and as the Theme color row's value. A colour name; short."
+  },
+  "settings.theme_accent.swatch.magenta": {
+    "value": "Magenta",
+    "description": "Theme color picker: the name of one accent swatch, shown beside its dot while it has focus and as the Theme color row's value. A colour name; short."
+  },
+  "settings.theme_accent.swatch.pink": {
+    "value": "Pink",
+    "description": "Theme color picker: the name of one accent swatch, shown beside its dot while it has focus and as the Theme color row's value. A colour name; short."
+  },
+  "settings.theme_accent.swatch.rose": {
+    "value": "Rose",
+    "description": "Theme color picker: the name of one accent swatch, shown beside its dot while it has focus and as the Theme color row's value. A colour name; short."
+  },
+  "settings.theme_accent.swatch.red": {
+    "value": "Red",
+    "description": "Theme color picker: the name of one accent swatch, shown beside its dot while it has focus and as the Theme color row's value. A colour name; short."
+  },
+  "settings.theme_accent.swatch.orange": {
+    "value": "Orange",
+    "description": "Theme color picker: the name of one accent swatch, shown beside its dot while it has focus and as the Theme color row's value. A colour name; short."
+  },
+  "settings.theme_accent.swatch.amber": {
+    "value": "Amber",
+    "description": "Theme color picker: the name of one accent swatch, shown beside its dot while it has focus and as the Theme color row's value. A colour name; short."
+  },
+  "settings.theme_accent.swatch.yellow": {
+    "value": "Yellow",
+    "description": "Theme color picker: the name of one accent swatch, shown beside its dot while it has focus and as the Theme color row's value. A colour name; short."
+  },
+  "settings.theme_accent.swatch.lime": {
+    "value": "Lime",
+    "description": "Theme color picker: the name of one accent swatch, shown beside its dot while it has focus and as the Theme color row's value. A colour name; short."
+  },
+  "settings.theme_accent.swatch.green": {
+    "value": "Green",
+    "description": "Theme color picker: the name of one accent swatch, shown beside its dot while it has focus and as the Theme color row's value. A colour name; short."
+  },
+  "settings.theme_accent.swatch.emerald": {
+    "value": "Emerald",
+    "description": "Theme color picker: the name of one accent swatch, shown beside its dot while it has focus and as the Theme color row's value. A colour name; short."
+  },
+  "settings.theme_accent.swatch.mint": {
+    "value": "Mint",
+    "description": "Theme color picker: the name of one accent swatch, shown beside its dot while it has focus and as the Theme color row's value. A colour name; short."
+  },
+  "settings.theme_accent.swatch.teal": {
+    "value": "Teal",
+    "description": "Theme color picker: the name of one accent swatch, shown beside its dot while it has focus and as the Theme color row's value. A colour name; short."
+  },
+  "settings.theme_accent.swatch.cyan": {
+    "value": "Cyan",
+    "description": "Theme color picker: the name of one accent swatch, shown beside its dot while it has focus and as the Theme color row's value. A colour name; short."
+  },
+  "settings.theme_accent.swatch.sky": {
+    "value": "Sky",
+    "description": "Theme color picker: the name of one accent swatch, shown beside its dot while it has focus and as the Theme color row's value. A colour name; short."
+  },
+  "settings.theme_accent.swatch.ocean": {
+    "value": "Ocean",
+    "description": "Theme color picker: the name of one accent swatch, shown beside its dot while it has focus and as the Theme color row's value. A colour name; short."
+  },
+  "settings.theme_accent.swatch.slate": {
+    "value": "Slate",
+    "description": "Theme color picker: the name of one accent swatch, shown beside its dot while it has focus and as the Theme color row's value. A colour name; short."
+  },
+  "settings.theme_accent.swatch.graphite": {
+    "value": "Graphite",
+    "description": "Theme color picker: the name of one accent swatch, shown beside its dot while it has focus and as the Theme color row's value. A colour name; short."
+  },
+  "settings.theme_accent.swatch.silver": {
+    "value": "Silver",
+    "description": "Theme color picker: the name of one accent swatch, shown beside its dot while it has focus and as the Theme color row's value. A colour name; short."
+  },
+  "settings.theme_accent.swatch.coffee": {
+    "value": "Coffee",
+    "description": "Theme color picker: the name of one accent swatch, shown beside its dot while it has focus and as the Theme color row's value. A colour name; short."
+  },
+  "settings.theme_accent.swatch.brown": {
+    "value": "Brown",
+    "description": "Theme color picker: the name of one accent swatch, shown beside its dot while it has focus and as the Theme color row's value. A colour name; short."
+  },
+  "settings.theme_accent.swatch.copper": {
+    "value": "Copper",
+    "description": "Theme color picker: the name of one accent swatch, shown beside its dot while it has focus and as the Theme color row's value. A colour name; short."
+  },
+  "settings.theme_accent.swatch.gold": {
+    "value": "Gold",
+    "description": "Theme color picker: the name of one accent swatch, shown beside its dot while it has focus and as the Theme color row's value. A colour name; short."
+  },
+  "settings.theme_accent.swatch.white": {
+    "value": "White",
+    "description": "Theme color picker: the name of one accent swatch, shown beside its dot while it has focus and as the Theme color row's value. A colour name; short."
+  },
+  "settings.theme_accent.swatch.periwinkle": {
+    "value": "Periwinkle",
+    "description": "Theme color picker: the name of one accent swatch, shown beside its dot while it has focus and as the Theme color row's value. A colour name; short."
+  },
+  "settings.theme_accent.swatch.emerald_green": {
+    "value": "Emerald Green",
+    "description": "Theme color picker: the name of one accent swatch, shown beside its dot while it has focus and as the Theme color row's value. A colour name; short."
+  },
+  "settings.theme_accent.swatch.turquoise": {
+    "value": "Turquoise",
+    "description": "Theme color picker: the name of one accent swatch, shown beside its dot while it has focus and as the Theme color row's value. A colour name; short."
+  },
+  "settings.theme_accent.swatch.warm_amber": {
+    "value": "Warm Amber",
+    "description": "Theme color picker: the name of one accent swatch, shown beside its dot while it has focus and as the Theme color row's value. A colour name; short."
+  },
+  "settings.theme_accent.swatch.rose_gold": {
+    "value": "Rose Gold",
+    "description": "Theme color picker: the name of one accent swatch, shown beside its dot while it has focus and as the Theme color row's value. A colour name; short."
+  },
+  "settings.theme_accent.swatch.midnight_indigo": {
+    "value": "Midnight Indigo",
+    "description": "Theme color picker: the name of one accent swatch, shown beside its dot while it has focus and as the Theme color row's value. A colour name; short."
+  },
+  "settings.theme_accent.swatch.coral": {
+    "value": "Coral",
+    "description": "Theme color picker: the name of one accent swatch, shown beside its dot while it has focus and as the Theme color row's value. A colour name; short."
+  },
+  "settings.theme_accent.swatch.aqua_marine": {
+    "value": "Aqua Marine",
+    "description": "Theme color picker: the name of one accent swatch, shown beside its dot while it has focus and as the Theme color row's value. A colour name; short."
+  },
+  "settings.theme_accent.swatch.fresh_mint": {
+    "value": "Fresh Mint",
+    "description": "Theme color picker: the name of one accent swatch, shown beside its dot while it has focus and as the Theme color row's value. A colour name; short."
+  },
+  "settings.theme_accent.swatch.electric_lime": {
+    "value": "Electric Lime",
+    "description": "Theme color picker: the name of one accent swatch, shown beside its dot while it has focus and as the Theme color row's value. A colour name; short."
+  },
+  "settings.theme_accent.swatch.indigo": {
+    "value": "Indigo",
+    "description": "Theme color picker: the name of one accent swatch, shown beside its dot while it has focus and as the Theme color row's value. A colour name; short."
+  },
+  "settings.theme_accent.swatch.sea_green": {
+    "value": "Sea Green",
+    "description": "Theme color picker: the name of one accent swatch, shown beside its dot while it has focus and as the Theme color row's value. A colour name; short."
+  },
+  "settings.theme_accent.swatch.cadet_blue": {
+    "value": "Cadet Blue",
+    "description": "Theme color picker: the name of one accent swatch, shown beside its dot while it has focus and as the Theme color row's value. A colour name; short."
+  },
+  "settings.theme_accent.swatch.burnt_orange": {
+    "value": "Burnt Orange",
+    "description": "Theme color picker: the name of one accent swatch, shown beside its dot while it has focus and as the Theme color row's value. A colour name; short."
+  },
+  "settings.theme_accent.swatch.dark_turquoise": {
+    "value": "Dark Turquoise",
+    "description": "Theme color picker: the name of one accent swatch, shown beside its dot while it has focus and as the Theme color row's value. A colour name; short."
+  },
+  "settings.theme_accent.swatch.firebrick": {
+    "value": "Firebrick",
+    "description": "Theme color picker: the name of one accent swatch, shown beside its dot while it has focus and as the Theme color row's value. A colour name; short."
+  },
+  "settings.theme_accent.swatch.olive": {
+    "value": "Olive",
+    "description": "Theme color picker: the name of one accent swatch, shown beside its dot while it has focus and as the Theme color row's value. A colour name; short."
+  },
+  "settings.theme_accent.swatch.plum": {
+    "value": "Plum",
+    "description": "Theme color picker: the name of one accent swatch, shown beside its dot while it has focus and as the Theme color row's value. A colour name; short."
+  },
+  "settings.theme_accent.swatch.deep_sky": {
+    "value": "Deep Sky",
+    "description": "Theme color picker: the name of one accent swatch, shown beside its dot while it has focus and as the Theme color row's value. A colour name; short."
+  },
+  "settings.theme_accent.swatch.royal_purple": {
+    "value": "Royal Purple",
+    "description": "Theme color picker: the name of one accent swatch, shown beside its dot while it has focus and as the Theme color row's value. A colour name; short."
+  }
+}

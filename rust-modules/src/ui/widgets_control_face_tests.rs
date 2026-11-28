@@ -630,8 +630,8 @@ fn the_action_face_is_litefins_and_ignores_the_ground() {
             let on = ControlStyle::Action { active: true }.face(false, ground, palette);
             let focused = ControlStyle::Action { active: true }.face(true, ground, palette);
             assert_eq!((idle.top, idle.body, idle.ink), (theme::ACTION_FILL, theme::ACTION_FILL, theme::CONTROL_IDLE_INK));
-            assert_eq!((on.top, on.ink), (theme::ACTION_FILL, theme::BRAND_ACTIVE_INK));
-            assert_eq!((focused.top, focused.body, focused.ink), (theme::BRAND_FILL, theme::BRAND_FILL, theme::BRAND_INK));
+            assert_eq!((on.top, on.ink), (theme::ACTION_FILL, theme::brand_active_ink()));
+            assert_eq!((focused.top, focused.body, focused.ink), (theme::brand_fill(), theme::brand_fill(), theme::brand_ink()));
         }
     }
 }

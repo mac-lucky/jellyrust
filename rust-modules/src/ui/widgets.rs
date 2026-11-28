@@ -437,9 +437,9 @@ fn neutral_collection_name<'a>(m: Option<&TileFacts<'a>>) -> Option<&'a str> {
 /// `frame`, scaled about its centre when `focused`, then its accent badges and its focus ring.
 ///
 /// Litefin's card is flat (`docs/litefin-look.md` 2.6, 11.3): the picture, clipped to
-/// [`theme::CARD_RING_RAD`], with no shadow, no edge sheen and no lit-glass glow, so it draws
+/// [`theme::card_ring_rad`], with no shadow, no edge sheen and no lit-glass glow, so it draws
 /// through the plain [`Painter::tex_uv`] and never reaches the image shader's focus program. `f`
-/// (0..1) is the [`theme::FOCUS_RING`] around the picture: the shelves pass 1 for the focused
+/// (0..1) is the [`theme::focus_ring`] around the picture: the shelves pass 1 for the focused
 /// tile and 0 for the rest, as Litefin's ring has no transition; the episode and chapter strips
 /// pass their pop factor.
 pub(crate) fn card(p: Painter, frame: Rect, art: Art, rad: f32, focused: bool, scale: f32, f: f32) {
@@ -531,12 +531,14 @@ pub(crate) fn card_named(p: Painter, frame: Rect, art: Art, fan_name: Option<&st
 }
 
 /// **The artwork focus ring** (`docs/litefin-look.md` 2.6 Media cards): [`theme::FOCUS_RING_W`]
-/// of [`theme::FOCUS_RING`] hugging the picture from OUTSIDE, its outer corner the picture's plus
-/// the ring ([`theme::CARD_FOCUS_RING_RAD`] on a card, a circle on a circle). `f` is its opacity.
+/// of [`theme::focus_ring`] hugging the picture from OUTSIDE, its outer corner the picture's plus
+/// the ring ([`theme::card_focus_ring_rad`] on a card, a circle on a circle), and square around a
+/// square picture (Rounded Corners off). `f` is its opacity.
 pub(crate) fn focus_ring(p: Painter, card: Rect, rad: f32, f: f32) {
     if f <= 0.0 { return; }
     let w = theme::FOCUS_RING_W;
-    p.rring(card.inset(-w), rad + w, w, theme::with_a(theme::FOCUS_RING, theme::FOCUS_RING[3] * f.min(1.0)));
+    let outer = if rad > 0.0 { rad + w } else { 0.0 };
+    p.rring(card.inset(-w), outer, w, theme::with_a(theme::focus_ring(), theme::focus_ring()[3] * f.min(1.0)));
 }
 
 /// Which state mark a poster wears — the pure half of [`card`]'s corner, split out for exactly the
@@ -733,7 +735,7 @@ pub(crate) fn card_badges(p: Painter, card: Rect, m: &TileFacts<'_>) {
             .then(|| nj_platform::i18n::msg::browse_look_season_badge(i64::from(m.season_index))));
     if let Some(code) = code.and_then(|c| CString::new(c).ok()) {
         let r = badge_rect(card, text_w(&code) + 2.0 * CARD_BADGE_PAD_X, BadgeCorner::TopLeft);
-        skin.plate(p, r, theme::radius::BASE);
+        skin.plate(p, r, theme::radius::base());
         let y = nj_gfx::text::text_vcenter_y(CARD_BADGE_SZ, 1, r.cy());
         p.text(code.as_ptr(), r.x + CARD_BADGE_PAD_X, y, CARD_BADGE_SZ, skin.ink, 0, 1);
         left = r.x + r.w + CARD_BADGE_GAP;
@@ -742,7 +744,7 @@ pub(crate) fn card_badges(p: Painter, card: Rect, m: &TileFacts<'_>) {
         let text = CString::new(text).unwrap_or_default();
         let lead = if icon.is_some() { CARD_BADGE_GLYPH + CARD_RATING_GAP } else { 0.0 };
         let r = Rect::new(left, card.y + CARD_BADGE_INSET, (lead + text_w(&text) + 2.0 * CARD_BADGE_PAD_X).max(CARD_BADGE_H), CARD_BADGE_H);
-        skin.plate(p, r, theme::radius::BASE);
+        skin.plate(p, r, theme::radius::base());
         let x = r.cx() - (lead + text_w(&text)) * 0.5;
         let g = Rect::new(x, r.cy() - CARD_BADGE_GLYPH * 0.5, CARD_BADGE_GLYPH, CARD_BADGE_GLYPH);
         match icon {
@@ -760,7 +762,7 @@ pub(crate) fn card_badges(p: Painter, card: Rect, m: &TileFacts<'_>) {
     let mut right = card.x + card.w - CARD_BADGE_INSET;
     if let Some(count) = (m.unplayed > 0 && m.look.episode_counts).then(|| CString::new(m.unplayed.to_string()).ok()).flatten() {
         let r = badge_rect(card, count_badge_w(text_w(&count)), BadgeCorner::TopRight);
-        skin.plate(p, r, theme::radius::LG);
+        skin.plate(p, r, theme::radius::lg());
         let y = nj_gfx::text::text_vcenter_y(CARD_BADGE_SZ, 1, r.cy());
         p.text(count.as_ptr(), r.cx(), y, CARD_BADGE_SZ, skin.ink, 1, 1);
         right = r.x - CARD_BADGE_GAP;
@@ -768,7 +770,7 @@ pub(crate) fn card_badges(p: Painter, card: Rect, m: &TileFacts<'_>) {
     if let Some(quality) = (m.look.quality && !m.quality.is_empty()).then(|| CString::new(m.quality).ok()).flatten() {
         let w = text_w(&quality) + 2.0 * CARD_BADGE_PAD_X;
         let r = Rect::new(right - w, card.y + CARD_BADGE_INSET, w, CARD_BADGE_H);
-        skin.plate(p, r, theme::radius::BASE);
+        skin.plate(p, r, theme::radius::base());
         let y = nj_gfx::text::text_vcenter_y(CARD_BADGE_SZ, 1, r.cy());
         p.text(quality.as_ptr(), r.x + CARD_BADGE_PAD_X, y, CARD_BADGE_SZ, skin.ink, 0, 1);
     }
@@ -776,13 +778,13 @@ pub(crate) fn card_badges(p: Painter, card: Rect, m: &TileFacts<'_>) {
         // over a progress bar the bottom badges stand 18 up rather than 12 (`.has-progress`)
         let lift = if m.resume.is_some() && m.look.progress_bar { CARD_BADGE_PROGRESS_LIFT } else { 0.0 };
         let r = Rect::new(card.x + CARD_BADGE_INSET, card.y + card.h - CARD_BADGE_INSET - lift - CARD_BADGE_H, CARD_BADGE_H, CARD_BADGE_H);
-        skin.plate(p, r, theme::radius::LG);
+        skin.plate(p, r, theme::radius::lg());
         let g = CARD_BADGE_GLYPH;
         crate::ui::icons::draw(p, crate::ui::icons::Icon::HeartFill, Rect::new(r.cx() - g * 0.5, r.cy() - g * 0.5, g, g), skin.heart);
     }
     if poster_mark(m) == PosterMark::Watched {
         let r = badge_rect(card, CARD_BADGE_H, BadgeCorner::BottomRight);
-        skin.plate(p, r, theme::radius::LG);
+        skin.plate(p, r, theme::radius::lg());
         let g = CARD_BADGE_CHECK;
         crate::ui::icons::draw(
             p,
@@ -818,7 +820,7 @@ impl BadgeSkin {
         if dark {
             Self { fill: lf::BADGE_DARK_FILL, ink: lf::BADGE_DARK_INK, rim: Some(lf::BADGE_DARK_RIM), heart: lf::HEART_DARK }
         } else {
-            Self { fill: lf::BADGE_FILL, ink: lf::BADGE_INK, rim: None, heart: lf::BADGE_INK }
+            Self { fill: lf::badge_fill(), ink: lf::badge_ink(), rim: None, heart: lf::badge_ink() }
         }
     }
 
@@ -1145,7 +1147,7 @@ pub(crate) fn progress_bar(p: Painter, card: Rect, rad: f32, h: f32, frac: f32) 
     };
     if split > card.x {
         let ink = |x: f32| {
-            theme::mix(theme::RESUME_FILL, theme::RESUME_FILL_END, ((x - card.x) / (split - card.x)).clamp(0.0, 1.0))
+            theme::mix(theme::resume_fill(), theme::resume_fill_end(), ((x - card.x) / (split - card.x)).clamp(0.0, 1.0))
         };
         // where the bottom edge runs straight, in whole pixels: between the two corner arcs
         let lo = (card.x + rad).ceil().min(split);
@@ -1887,7 +1889,7 @@ pub(crate) fn hero_band(p: Painter, band: f32) {
     if band <= 0.0 {
         return;
     }
-    let ink = theme::home_lf::FOCUS_BAND;
+    let ink = theme::home_lf::focus_band();
     let (peak, clear) = (theme::with_a(ink, ink[3] * band), theme::with_a(ink, 0.0));
     let h = crate::ui::landing_hero::HEIGHT;
     let (top, foot) = (0.80 * h, 0.95 * h);
@@ -2308,11 +2310,11 @@ impl View for PageDots {
                 }
                 DotStyle::Progress(fill) if on => {
                     let rad = Self::DOT * 0.5;
-                    p.rrect(r, rad, rad, lf::PILL_ACTIVE);
+                    p.rrect(r, rad, rad, lf::pill_active());
                     let fw = r.w * fill.clamp(0.0, 1.0);
                     if fw > 0.0 {
                         let fr = rad.min(fw * 0.5);
-                        p.rrect(Rect::new(r.x, r.y, fw, r.h), fr, fr, lf::PILL_FILL);
+                        p.rrect(Rect::new(r.x, r.y, fw, r.h), fr, fr, lf::pill_fill());
                     }
                 }
                 // its 1px edge is the fill's own white .2, so the pill is one plate
@@ -3629,7 +3631,7 @@ pub struct TransportLook {
 
 impl Default for TransportLook {
     fn default() -> Self {
-        Self { shape: TransportShape::Circle, rest: TransportRest::IconOnly, palette: theme::osd::BUTTONS_THEME_DEFAULT,
+        Self { shape: TransportShape::Circle, rest: TransportRest::IconOnly, palette: theme::osd::buttons_theme_default(),
             focus_border: None }
     }
 }
@@ -3832,9 +3834,9 @@ impl View for OsdPill {
     fn draw(&self, _e: &Env, p: Painter) {
         use theme::osd;
         let r = self.frame.scaled(self.scale);
-        let rad = theme::radius::BASE;
+        let rad = theme::radius::base();
         let (fill, ink, border) = match (self.focused, self.primary) {
-            (true, true) => (osd::BUTTON_FOCUS_FILL, osd::BUTTON_FOCUS_INK, osd::BUTTON_FOCUS_FILL),
+            (true, true) => (osd::button_focus_fill(), osd::button_focus_ink(), osd::button_focus_fill()),
             (true, false) => (osd::PILL_FOCUS_FILL, theme::TEXT_PRIMARY, osd::PILL_FOCUS_BORDER),
             _ => (osd::PILL_FILL, osd::PILL_INK, osd::PILL_BORDER),
         };
@@ -4049,7 +4051,7 @@ pub(crate) fn draw_login_brand(p: Painter, measure: &dyn nj_machine::machine::Me
     let (bh, th) = (brand.measure_h(bw), tagline.measure_h(tw));
     let bottom = (pane.h - LOGIN_BRAND_PAD).min(safe.y + safe.h);
     let mut y = bottom - (LOGIN_LOGO + LOGIN_LOGO_GAP + bh + theme::space::SM + th);
-    crate::ui::icons::draw(p, crate::ui::icons::Icon::BrandMark, Rect::new(x, y, LOGIN_LOGO, LOGIN_LOGO), theme::BRAND_FILL);
+    crate::ui::icons::draw(p, crate::ui::icons::Icon::BrandMark, Rect::new(x, y, LOGIN_LOGO, LOGIN_LOGO), theme::brand_fill());
     y += LOGIN_LOGO + LOGIN_LOGO_GAP;
     brand.draw(p, Rect::new(x, y, bw, bh));
     y += bh + theme::space::SM;
@@ -4081,7 +4083,7 @@ impl LoginKind {
     pub(crate) fn ink(self, focused: bool) -> [f32; 4] {
         match (self, focused) {
             (LoginKind::Primary, false) => theme::TEXT_PRIMARY,
-            (LoginKind::Primary, true) => theme::SELECTED_INK,
+            (LoginKind::Primary, true) => theme::selected_ink(),
             (LoginKind::Secondary, false) => theme::TEXT_SECONDARY,
             (LoginKind::Secondary | LoginKind::Input, true) | (LoginKind::Input, false) => theme::TEXT_PRIMARY,
         }
@@ -4096,12 +4098,12 @@ pub(crate) fn login_popped(rect: Rect, kind: LoginKind, focus: f32) -> Rect {
 
 /// **A sign-in control's face** at `rect` (already popped): its fill and, focused, its 4px ring.
 pub(crate) fn draw_login_face(p: Painter, rect: Rect, kind: LoginKind, focused: bool) {
-    use theme::settings_lf::{LOGIN_FILL, LOGIN_RAD, LOGIN_RING, LOGIN_RING_W};
+    use theme::settings_lf::{login_ring, LOGIN_FILL, LOGIN_RAD, LOGIN_RING_W};
     let (fill, ring) = match (kind, focused) {
-        (LoginKind::Primary, false) => (theme::BRAND_FILL, None),
-        (LoginKind::Primary, true) => (theme::SELECTED_FILL, Some(theme::FOCUS_BORDER)),
-        (LoginKind::Secondary, false) | (LoginKind::Input, _) => (LOGIN_FILL, (focused).then_some(LOGIN_RING)),
-        (LoginKind::Secondary, true) => (theme::CARD_BG_HOVER, Some(LOGIN_RING)),
+        (LoginKind::Primary, false) => (theme::brand_fill(), None),
+        (LoginKind::Primary, true) => (theme::selected_fill(), Some(theme::focus_border())),
+        (LoginKind::Secondary, false) | (LoginKind::Input, _) => (LOGIN_FILL, (focused).then(login_ring)),
+        (LoginKind::Secondary, true) => (theme::CARD_BG_HOVER, Some(login_ring())),
     };
     p.rrect(rect, LOGIN_RAD, LOGIN_RAD, fill);
     if let Some(ring) = ring {
@@ -4155,7 +4157,7 @@ pub(crate) fn login_name_span(circle: Rect, pitch: f32) -> (f32, f32) {
 /// name turns white.
 pub(crate) fn draw_login_person(p: Painter, circle: Rect, pitch: f32, who: LoginPerson<'_>, label: &str,
     sub: Option<&str>, focused: bool, scale: f32) {
-    use theme::settings_lf::{LOGIN_FILL, LOGIN_RING, LOGIN_RING_W};
+    use theme::settings_lf::{login_ring, LOGIN_FILL, LOGIN_RING_W};
     let r = Rect::new(circle.cx() - circle.w * scale * 0.5, circle.cy() - circle.h * scale * 0.5, circle.w * scale, circle.h * scale);
     let rad = r.w * 0.5;
     p.rrect(r, rad, rad, LOGIN_FILL);
@@ -4170,7 +4172,7 @@ pub(crate) fn draw_login_person(p: Painter, circle: Rect, pitch: f32, who: Login
         }
     }
     if focused {
-        p.rring(r, rad, LOGIN_RING_W, LOGIN_RING);
+        p.rring(r, rad, LOGIN_RING_W, login_ring());
     }
     let (tx, cell_w) = login_name_span(circle, pitch);
     let ty = circle.y + circle.h + (r.h - circle.h) * 0.5 + LOGIN_NAME_GAP;
@@ -5321,16 +5323,16 @@ pub(crate) enum RailPlate {
 impl RailLook {
     pub(crate) fn selected_ink(self) -> [f32; 4] {
         use theme::sidebar as sb;
-        match self.selected { RailInk::White => sb::ICON_ACTIVE, RailInk::Accent => sb::ICON_ACCENT, RailInk::Grey => sb::ICON_GREY, RailInk::Black => sb::ICON_BLACK }
+        match self.selected { RailInk::White => sb::ICON_ACTIVE, RailInk::Accent => sb::icon_accent(), RailInk::Grey => sb::ICON_GREY, RailInk::Black => sb::ICON_BLACK }
     }
     pub(crate) fn idle_ink(self) -> [f32; 4] {
         use theme::sidebar as sb;
-        match self.idle { RailIdleInk::Grey => sb::ICON_IDLE, RailIdleInk::White => sb::ICON_ACTIVE, RailIdleInk::Black => sb::ICON_BLACK, RailIdleInk::Accent => sb::ICON_ACCENT }
+        match self.idle { RailIdleInk::Grey => sb::ICON_IDLE, RailIdleInk::White => sb::ICON_ACTIVE, RailIdleInk::Black => sb::ICON_BLACK, RailIdleInk::Accent => sb::icon_accent() }
     }
     pub(crate) fn plate_fill(self) -> Option<[f32; 4]> {
         use theme::sidebar as sb;
         match self.plate { RailPlate::Theme => Some(sb::PLATE_THEME), RailPlate::Black => Some(sb::PLATE_BLACK), RailPlate::Semi => Some(sb::PLATE_SEMI),
-            RailPlate::TintedSemi => Some(sb::PLATE_TINTED), RailPlate::Transparent => None }
+            RailPlate::TintedSemi => Some(sb::plate_tinted()), RailPlate::Transparent => None }
     }
 }
 // ---- end browse-look slice
@@ -5557,12 +5559,12 @@ impl RailRender {
             let active = read.row_active == Some(j);
             let at = scaled_about(rail_row_rect(panel, j), s, ox, oy);
             let r = at.scaled(1.0 + (sb::POPOVER_FOCUS_SCALE - 1.0) * g);
-            let rest = if active { sb::POPOVER_ROW_ACTIVE } else { [sb::POPOVER_ROW_FOCUS[0], sb::POPOVER_ROW_FOCUS[1], sb::POPOVER_ROW_FOCUS[2], 0.0] };
-            let fill = lerp4(rest, sb::POPOVER_ROW_FOCUS, gf);
+            let rest = if active { sb::POPOVER_ROW_ACTIVE } else { [sb::popover_row_focus()[0], sb::popover_row_focus()[1], sb::popover_row_focus()[2], 0.0] };
+            let fill = lerp4(rest, sb::popover_row_focus(), gf);
             if fill[3] > 0.004 {
                 p.rrect(r, sb::POPOVER_ROW_RAD, sb::POPOVER_ROW_RAD, fill);
             }
-            let ink = lerp4(sb::POPOVER_INK, sb::POPOVER_INK_FOCUS, gf);
+            let ink = lerp4(sb::POPOVER_INK, sb::popover_ink_focus(), gf);
             let icon = Rect::new(r.x + sb::POPOVER_ROW_PAD_X, r.cy() - sb::POPOVER_ICON * 0.5, sb::POPOVER_ICON, sb::POPOVER_ICON);
             crate::ui::icons::draw(p, if active || gf > 0.5 { row.icon_on } else { row.icon }, icon, ink);
             let ty = nj_gfx::text::text_vcenter_y(RAIL_TEXT, active as c_int, r.cy());
@@ -5594,10 +5596,10 @@ fn draw_rail_logo(p: Painter, tex: u32, look: RailLook) {
         return;
     }
     if look.shadows {
-        p.shadow(RAIL_LOGO, theme::radius::BASE, RAIL_SHADOW_BLUR, RAIL_SHADOW_DY, theme::sidebar::ICON_SHADOW);
+        p.shadow(RAIL_LOGO, theme::radius::base(), RAIL_SHADOW_BLUR, RAIL_SHADOW_DY, theme::sidebar::ICON_SHADOW);
     }
     // The icon is an app tile on its own dark ground, so it keeps a tile's corner.
-    p.tex(tex, RAIL_LOGO, theme::radius::BASE, theme::TINT_WHITE);
+    p.tex(tex, RAIL_LOGO, theme::radius::base(), theme::TINT_WHITE);
 }
 
 /// Collapsed Sidebar Color: a plate behind the whole 100px rail, when it is not transparent.
@@ -5632,16 +5634,16 @@ fn draw_rail_mark(p: Painter, slot: Rect, icon: crate::ui::icons::Icon, icon_on:
     let (rest_fill, rest_rim) = if active {
         (sb::SQUIRCLE_ACTIVE, sb::SQUIRCLE_ACTIVE_RIM)
     } else {
-        (clear(sb::SQUIRCLE_FOCUS), clear(sb::SQUIRCLE_FOCUS_RIM))
+        (clear(sb::squircle_focus()), clear(sb::SQUIRCLE_FOCUS_RIM))
     };
-    let fill = lerp4(rest_fill, sb::SQUIRCLE_FOCUS, fc);
+    let fill = lerp4(rest_fill, sb::squircle_focus(), fc);
     if fill[3] > 0.004 {
         let sq = centred(slot, sb::SQUIRCLE).scaled(s);
         let rim = lerp4(rest_rim, sb::SQUIRCLE_FOCUS_RIM, fc);
         p.rect_rimmed_w(sq, sb::SQUIRCLE_RAD * s, fill, fill, rim, 0.0, 1.0);
     }
     let rest_ink = if active { look.selected_ink() } else { look.idle_ink() };
-    let ink = lerp4(rest_ink, sb::ICON_FOCUS, fc);
+    let ink = lerp4(rest_ink, sb::icon_focus(), fc);
     let mark = if active || fc > 0.5 { icon_on } else { icon };
     let at = centred(slot, sb::ICON).scaled(s);
     if look.shadows {
@@ -5658,9 +5660,9 @@ fn draw_rail_label(p: Painter, slot: Rect, label: &CStr, label_w: f32, f: f32) {
     let s = sb::LABEL_OPEN_FROM + (1.0 - sb::LABEL_OPEN_FROM) * f;
     let pill = scaled_about(rest, s, rest.x, rest.cy());
     let p = p.alpha(a);
-    p.rect_rimmed_w(pill, sb::LABEL_RAD * s, sb::LABEL_FILL, sb::LABEL_FILL, sb::LABEL_RIM, 0.0, 1.0);
+    p.rect_rimmed_w(pill, sb::LABEL_RAD * s, sb::label_fill(), sb::label_fill(), sb::LABEL_RIM, 0.0, 1.0);
     let ty = nj_gfx::text::text_vcenter_y(RAIL_TEXT, 1, pill.cy());
-    p.text(label.as_ptr(), pill.x + sb::LABEL_PAD_X * s, ty, RAIL_TEXT, sb::LABEL_INK, 0, 1);
+    p.text(label.as_ptr(), pill.x + sb::LABEL_PAD_X * s, ty, RAIL_TEXT, sb::label_ink(), 0, 1);
 }
 
 /// The account at the foot of the rail: the user's picture as a 40px circle with a 2px lavender
@@ -5684,7 +5686,7 @@ fn draw_rail_avatar(p: Painter, data: AvatarRead<'_>, f: f32, look: RailLook) {
     if a > 0.004 {
         let w = sb::AVATAR_RING_W;
         let ring = Rect::new(r.x - w, r.y - w, d + 2.0 * w, d + 2.0 * w);
-        p.alpha(a).rring(ring, ring.w * 0.5, w, theme::FOCUS_BORDER);
+        p.alpha(a).rring(ring, ring.w * 0.5, w, theme::focus_border());
     }
 }
 
@@ -5734,7 +5736,7 @@ impl PageError<'_> {
 impl View for PageError<'_> {
     fn draw(&self, _e: &Env, p: Painter) {
         use theme::page_error::{FILL, INK};
-        p.rect_rimmed_w(self.frame, theme::radius::BASE, FILL, FILL, INK, 0.0, 1.0);
+        p.rect_rimmed_w(self.frame, theme::radius::base(), FILL, FILL, INK, 0.0, 1.0);
         Label::new(self.text.as_ptr(), Self::TEXT, INK).h(HAlign::Center).v(VAlign::Middle).draw(p, self.frame);
     }
 }
@@ -5795,9 +5797,9 @@ pub enum ControlStyle {
     Danger,
     /// **Litefin's action control** (`docs/litefin-look.md` 5 Actions row, 2.6 Primary buttons):
     /// idle a [`theme::ACTION_FILL`] film inside a [`theme::ACTION_BORDER_W`] [`theme::ACTION_BORDER`]
-    /// ring under a white glyph, focused the accent [`theme::BRAND_FILL`] under a
-    /// [`theme::BRAND_INK`] glyph with no ring. `active` is a toggle that is ON (watched,
-    /// favourite): its idle glyph is the accent instead ([`theme::BRAND_ACTIVE_INK`]).
+    /// ring under a white glyph, focused the accent [`theme::brand_fill`] under a
+    /// [`theme::brand_ink`] glyph with no ring. `active` is a toggle that is ON (watched,
+    /// favourite): its idle glyph is the accent instead ([`theme::brand_active_ink`]).
     ///
     /// Flat on purpose: Litefin's focus is fill plus scale, never a sheen, a glow or a cast (2.6),
     /// so this face skips [`control_rim`] and [`control_cast`] and ignores the sampled palette and
@@ -6188,12 +6190,12 @@ impl ControlStyle {
                 flat(idle, theme::CONTROL_DANGER_IDLE_INK, theme::DANGER)
             }
             ControlStyle::Action { .. } if focused => {
-                flat(theme::BRAND_FILL, theme::BRAND_INK, theme::BRAND_FILL_ACTIVE)
+                flat(theme::brand_fill(), theme::brand_ink(), theme::brand_fill_active())
             }
             ControlStyle::Action { active } => flat(
                 theme::ACTION_FILL,
-                if active { theme::BRAND_ACTIVE_INK } else { theme::CONTROL_IDLE_INK },
-                theme::BRAND_FILL_ACTIVE,
+                if active { theme::brand_active_ink() } else { theme::CONTROL_IDLE_INK },
+                theme::brand_fill_active(),
             ),
         }
     }
@@ -7021,8 +7023,8 @@ impl LfPlate {
         let (w, h) = (self.w(text, measure), self.h());
         let r = Rect::new(x, cy - h * 0.5, w, h);
         let rad = match self {
-            LfPlate::Chip { .. } => theme::radius::LG,
-            _ => theme::radius::BASE,
+            LfPlate::Chip { .. } => theme::radius::lg(),
+            _ => theme::radius::base(),
         };
         let ink = match self {
             LfPlate::Rating => {
@@ -7043,8 +7045,8 @@ impl LfPlate {
                 theme::TEXT_PRIMARY
             }
             LfPlate::Chip { focused: true } => {
-                p.rrect(r, rad, rad, theme::BRAND_FILL);
-                theme::BRAND_INK
+                p.rrect(r, rad, rad, theme::brand_fill());
+                theme::brand_ink()
             }
             LfPlate::Chip { focused: false } => {
                 p.rrect(r, rad, rad, lf::CHIP_FILL);

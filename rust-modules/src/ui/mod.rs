@@ -731,8 +731,9 @@ impl Painter {
     /// transparent WHITE would still add white — the alpha-0 rgb has to be 0 too.
     ///
     /// Two properties of that shared path are worth knowing before reaching for this.
-    /// **`rad` must be ≥ 0.5**: below it the fragment shader takes its flat fast-path and returns
-    /// the (transparent) fill without ever evaluating the rim, so a square ring draws nothing.
+    /// **The shader needs a corner of at least 0.5**: below it the fragment shader takes its flat
+    /// fast-path and returns the (transparent) fill without ever evaluating the rim, so `gfx`
+    /// sends a square ring (Rounded Corners off) at 0.5 (`SDF_MIN_RADIUS`).
     /// And the rim folds `u_rimcol.a` into its coverage term, so a partly-faded ring composites at
     /// roughly α² rather than α — it reads a touch thin mid-fade and is exact at either end. That is
     /// the sheen's own long-standing behaviour and cannot be corrected here without re-tuning every

@@ -470,6 +470,8 @@ fn mount_page(
         SettingsPage::Document(i) => Box::new(super::legal::DocumentPage::legal(entry, i)),
         SettingsPage::Privacy => Box::new(super::privacy::PrivacyPage::new(entry, cx, fx)),
         SettingsPage::Favourites => Box::new(super::onboard::OnboardScreen::settings(entry, cx.views)),
+        // theme-accent slice: Theme color picks from Litefin's swatch grid, not the list
+        SettingsPage::Picker(PickerKind::Ui(super::ui_pref_rows::THEME_COLOR)) => Box::new(super::preferences::SwatchPage::new(entry)),
         SettingsPage::Picker(kind) => Box::new(super::preferences::PickerPage::new(entry, kind)),
         SettingsPage::RootBack => Box::new(super::root_back::RootBackPage::new(entry)),
         SettingsPage::Libraries(list) => Box::new(super::preferences::LibraryPage::new(entry, list)),

@@ -66,7 +66,13 @@ Effective configuration on both TVs:
 
 Accent variants are derived at runtime by `utils/ThemeUtils.js:getAccentVariants` and
 `getContrastColor`; the values below are computed with Litefin's own formulas for #6b6ede
-(luminance 0.196, so it is a "dark" accent and gets light text).
+(luminance 0.196, so it is a "dark" accent and gets light text). JellyRust derives them the same
+way from the viewer's Theme color (Settings > Display, Litefin's 50 swatches; `ui/theme.rs`
+`Palette::of`), so these are the default accent's values. One departure: where Litefin's ink would
+read under this default pair's 2.99:1 on a swatch (Jellyfin Blue's light ink is 2.4:1), that
+swatch takes Litefin's ink of the other polarity on the accent and, turned over, on the selected
+plate's label; what stands on the page (the selected plate, the hero's active pill, the OSD's Theme
+Inverted marks, the focus border) keeps Litefin's own pick, so it stays light on the dark page.
 
 | Role | Value | Source |
 |---|---|---|
@@ -171,6 +177,14 @@ There is no blur, glass or gradient surface anywhere in the black theme. Surface
 
 `styles/details.css` re-declares `:root` radius 8/12 but loses to the rounded-corners rule on
 specificity; 12/16 stays in effect.
+
+With Rounded Corners off, `--jf-border-radius` and `--jf-border-radius-lg` fall back to
+`base.css`'s 4px until a details page loads `details.css`, whose `:root` 8/12 then wins app-wide, and
+to nothing on Litefin's legacy tier, whose engines drop the variables (its static rules exist only
+for corners on). Every corner computed from them moves with them; the corners Litefin writes in
+pixels (squircle, tooltip pill, popover, alphabet bar, toggle, login 14) and the 50% circles stay.
+JellyRust's Settings > Display > Rounded corners squares the ladder when off: both rungs, the card
+image and its focus ring are 0 (`ui/theme.rs` `radius`, `card_ring_rad`).
 
 ### 2.4 Spacing scale
 
@@ -544,12 +558,13 @@ All em values resolve against 16px (`.player-osd` sets no font size). Sources:
    white-alpha fills (0.05 to 0.15), and the hero fades into black through alpha masks.
 3. **Focus is scale plus a flat 3px accent ring (artwork) or an accent fill (controls), never a
    glow or shadow.** Cards pop only 1.02; controls pop 1.05 to 1.2 with a spring overshoot.
-4. **One accent, derived.** `#6b6ede` with light-lavender `#d4d5f7` as the text/icon colour on
-   accent, and the same lavender as the "active tab" fill. Badges are accent-filled.
+4. **One accent, derived.** The Theme color, `#6b6ede` by default, with its derived ink
+   (light-lavender `#d4d5f7` on the default) as the text/icon colour on accent, and Litefin's own
+   ink pick (the same lavender on the default) as the "active tab" fill. Badges are accent-filled.
 5. **Smaller, single-weight type.** Poppins Regular with synthetic bold; card titles 19.2 and
    subtitles 16, below the PlxNative 24px caption floor. Labels are left-aligned under the image,
    one line each, marquee on focus.
-6. **Rounded 12/16 everywhere**, 50% circles for every icon button (details actions are 72px icon
+6. **Rounded 12/16 everywhere** (square with Rounded Corners off), 50% circles for every icon button (details actions are 72px icon
    circles with the label floating below the focused one; OSD buttons are icon-only circles).
 7. **Hero is a right-aligned 65% backdrop with Ken Burns**, dots bottom-right, and the rows overlap
    the lower 450px of it; no separate scrim layer.

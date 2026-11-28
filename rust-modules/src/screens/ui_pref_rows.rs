@@ -621,6 +621,15 @@ UiPrefRow { key: "custom_collections", category: SettingsCategory::Home,
     }, false) },
     title: msg::home_rows_settings_additional, detail: msg::home_rows_settings_additional_detail, get: |_| 0, set: |_, _| {} },
 // ---- end home-rows slice
+// ---- theme-accent slice: Litefin's Theme color (its picker is the swatch grid,
+// `preferences::swatches`) and Rounded corners; `THEME_ACCENT_PLACES` seats them in Litefin's order.
+UiPrefRow { key: THEME_COLOR, category: SettingsCategory::Display, kind: UiPrefKind::Choice(SWATCH_NAMES),
+    title: msg::settings_theme_accent_color, detail: msg::settings_theme_accent_color_detail,
+    get: |p| theme_swatch(p) as u8,
+    set: |p, v| p.set_theme_rgb(crate::ui::theme::SWATCHES.get(usize::from(v)).copied().filter(|_| v != 0)) },
+switch!("rounded_corners", Display, msg::settings_theme_accent_rounded, msg::settings_theme_accent_rounded_detail,
+    !rounded_corners_off),
+// ---- end theme-accent slice
 ];
 
 // ---- osd-look slice: the Player OSD and Subtitles pages in Litefin's order. A page lists its
@@ -667,10 +676,10 @@ const BROWSE_LOOK_PLACES: [(&str, Option<&str>); 21] = [
     ("sidebar_animation_off", Some("sidebar_icon_shadows")),
 ];
 
-/// `rows` (one page's, in the table's order) with the slice's rows moved to their places; a row
+/// `rows` (one page's, in the table's order) with a slice's rows moved to their `places`; a row
 /// whose anchor is not listed keeps its table place.
-fn seat_browse_look(mut rows: Vec<(usize, &'static UiPrefRow)>) -> Vec<(usize, &'static UiPrefRow)> {
-    for (key, after) in BROWSE_LOOK_PLACES {
+fn seat_browse_look(mut rows: Vec<(usize, &'static UiPrefRow)>, places: &[(&str, Option<&str>)]) -> Vec<(usize, &'static UiPrefRow)> {
+    for &(key, after) in places {
         let Some(from) = rows.iter().position(|(_, r)| r.key == key) else { continue };
         let to = match after {
             None => 0,
@@ -694,6 +703,47 @@ const PLAYBACK_ORDER: &[&str] = &["confirm_exit_player", "seek_acceleration", "s
     "force_hevc", "force_hdr", "force_dolby_vision", "force_av_one", "force_vp_nine", "force_dts", "force_truehd",
     "transcode_audio_codec", "force_eac_three"];
 // ---- end playback-look slice
+
+// ---- theme-accent slice
+/// Theme color's row key; its picker is the swatch grid (`preferences::swatches`), not the list.
+pub(crate) const THEME_COLOR: &str = "theme_color";
+/// Theme color and Rounded corners lead the Display page, in Litefin's order (both come before
+/// its Time Format).
+const THEME_ACCENT_PLACES: [(&str, Option<&str>); 2] = [(THEME_COLOR, None), ("rounded_corners", Some(THEME_COLOR))];
+/// The swatch Theme color names: its place in `theme::SWATCHES`, the first (the default accent)
+/// for none and for a code the picker does not offer, which the app then draws as the default.
+pub(crate) fn theme_swatch(p: &UiPrefs) -> usize {
+    p.theme_rgb().and_then(|c| crate::ui::theme::SWATCHES.iter().position(|s| *s == c)).unwrap_or(0)
+}
+/// `theme::SWATCHES`' names, in its order.
+pub(crate) const SWATCH_NAMES: &[fn() -> &'static str] = &[
+    msg::settings_theme_accent_swatch_litefin_purple_blue, msg::settings_theme_accent_swatch_jellyfin_blue,
+    msg::settings_theme_accent_swatch_litefin_blue, msg::settings_theme_accent_swatch_royal_blue,
+    msg::settings_theme_accent_swatch_deep_purple, msg::settings_theme_accent_swatch_lavender,
+    msg::settings_theme_accent_swatch_purple_haze, msg::settings_theme_accent_swatch_magenta,
+    msg::settings_theme_accent_swatch_pink, msg::settings_theme_accent_swatch_rose,
+    msg::settings_theme_accent_swatch_red, msg::settings_theme_accent_swatch_orange,
+    msg::settings_theme_accent_swatch_amber, msg::settings_theme_accent_swatch_yellow,
+    msg::settings_theme_accent_swatch_lime, msg::settings_theme_accent_swatch_green,
+    msg::settings_theme_accent_swatch_emerald, msg::settings_theme_accent_swatch_mint,
+    msg::settings_theme_accent_swatch_teal, msg::settings_theme_accent_swatch_cyan,
+    msg::settings_theme_accent_swatch_sky, msg::settings_theme_accent_swatch_ocean,
+    msg::settings_theme_accent_swatch_slate, msg::settings_theme_accent_swatch_graphite,
+    msg::settings_theme_accent_swatch_silver, msg::settings_theme_accent_swatch_coffee,
+    msg::settings_theme_accent_swatch_brown, msg::settings_theme_accent_swatch_copper,
+    msg::settings_theme_accent_swatch_gold, msg::settings_theme_accent_swatch_white,
+    msg::settings_theme_accent_swatch_periwinkle, msg::settings_theme_accent_swatch_emerald_green,
+    msg::settings_theme_accent_swatch_turquoise, msg::settings_theme_accent_swatch_warm_amber,
+    msg::settings_theme_accent_swatch_rose_gold, msg::settings_theme_accent_swatch_midnight_indigo,
+    msg::settings_theme_accent_swatch_coral, msg::settings_theme_accent_swatch_aqua_marine,
+    msg::settings_theme_accent_swatch_fresh_mint, msg::settings_theme_accent_swatch_electric_lime,
+    msg::settings_theme_accent_swatch_indigo, msg::settings_theme_accent_swatch_sea_green,
+    msg::settings_theme_accent_swatch_cadet_blue, msg::settings_theme_accent_swatch_burnt_orange,
+    msg::settings_theme_accent_swatch_dark_turquoise, msg::settings_theme_accent_swatch_firebrick,
+    msg::settings_theme_accent_swatch_olive, msg::settings_theme_accent_swatch_plum,
+    msg::settings_theme_accent_swatch_deep_sky, msg::settings_theme_accent_swatch_royal_purple,
+];
+// ---- end theme-accent slice
 
 // ---- subtitles-osd slice: the option labels its rows share. Numbers and units are not translated,
 // as Litefin's sliders print them.
@@ -823,7 +873,7 @@ pub(crate) fn row(key: &str) -> Option<&'static UiPrefRow> {
 pub(crate) fn rows_in(table: &'static [UiPrefRow], category: SettingsCategory) -> impl Iterator<Item = (usize, &'static UiPrefRow)> {
     let mut rows: Vec<_> = table.iter().enumerate().filter(|(_, r)| r.category == category && listed(r)).collect();
     rows.sort_by_key(|(_, r)| LITEFIN_ORDER.iter().chain(PLAYBACK_ORDER).position(|k| *k == r.key).unwrap_or(usize::MAX));
-    seat_home_rows(seat_browse_look(rows)).into_iter()
+    seat_home_rows(seat_browse_look(seat_browse_look(rows, &BROWSE_LOOK_PLACES), &THEME_ACCENT_PLACES)).into_iter()
 }
 
 impl UiPrefRow {
@@ -1328,5 +1378,30 @@ pub(crate) mod tests {
         (row("pgs_engine").unwrap().set)(&mut p, 2);
         assert_eq!((p.subtitle_burn_in, p.pgs_mode), (SubtitleBurnIn::Complex, PgsMode::Disable));
         assert_eq!(row("subtitle_delivery").unwrap().category, SettingsCategory::Subtitles);
+    }
+
+    // ---- theme-accent slice
+    /// Litefin's Display tab: Theme color, then Rounded corners, both ahead of Time Format; the
+    /// defaults read out as every build before them drew, and a pick stores Litefin's code.
+    #[test]
+    fn the_theme_accent_rows_lead_the_display_page() {
+        let _language = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
+        let keys = rows_in(UI_PREF_ROWS, SettingsCategory::Display).map(|(_, r)| r.key).collect::<Vec<_>>();
+        assert_eq!(keys, ["theme_color", "rounded_corners", "time_format"]);
+        let read = |p: &UiPrefs, key| {
+            let t = row(key).unwrap().table_row(p);
+            t.value.map(|v| v.to_string()).or(t.toggle.map(|on| on.to_string())).unwrap()
+        };
+        let mut p = UiPrefs::default();
+        assert_eq!((read(&p, "theme_color"), read(&p, "rounded_corners")), ("Litefin Purple Blue".to_string(), "true".to_string()));
+        assert_eq!(row(THEME_COLOR).unwrap().choice().unwrap().len(), crate::ui::theme::SWATCHES.len(), "one name per swatch");
+        (row(THEME_COLOR).unwrap().set)(&mut p, 13);
+        (row("rounded_corners").unwrap().set)(&mut p, 0);
+        assert_eq!((p.theme_color.as_deref(), p.rounded_corners_off), (Some("#ffeb3b"), true));
+        assert_eq!((read(&p, "theme_color"), theme_swatch(&p)), ("Yellow".to_string(), 13));
+        p.theme_color = Some("#123456".into());
+        assert_eq!(theme_swatch(&p), 0, "a code the picker does not offer is drawn as the default accent");
+        let activation = row(THEME_COLOR).unwrap().activation();
+        assert_eq!(activation, RowKind::Nav(SettingsPage::Picker(PickerKind::Ui(THEME_COLOR))), "its picker is the swatch grid's page");
     }
 }

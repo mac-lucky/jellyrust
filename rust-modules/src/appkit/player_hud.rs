@@ -1647,7 +1647,7 @@ pub(crate) struct SeekLook {
 
 impl Default for SeekLook {
     fn default() -> Self {
-        Self { time: Default::default(), hide_unfocused: false, thumb: osd::THUMB_INK, fill: osd::SEEK_FILL }
+        Self { time: Default::default(), hide_unfocused: false, thumb: osd::THUMB_INK, fill: osd::seek_fill() }
     }
 }
 
@@ -1730,8 +1730,8 @@ fn draw_seek_tooltip(p: Painter, bar: Playbar, still: Option<(std::os::raw::c_ui
     let w = inner_w + 2.0 * pad_x;
     let cx = (seek_track().x + seek_track().w * bar.frac()).clamp(OSD_X + w * 0.5, OSD_RIGHT - w * 0.5);
     let r = Rect::new(cx - w * 0.5, SEEK_Y - osd::TOOLTIP_GAP - h, w, h);
-    p.rrect(r, theme::radius::LG, theme::radius::LG, osd::TOOLTIP_FILL);
-    p.rring(r, theme::radius::LG, osd::TOOLTIP_BORDER_W, osd::TOOLTIP_BORDER);
+    p.rrect(r, theme::radius::lg(), theme::radius::lg(), osd::TOOLTIP_FILL);
+    p.rring(r, theme::radius::lg(), osd::TOOLTIP_BORDER_W, osd::TOOLTIP_BORDER);
     if let Some((tex, tw, th)) = thumb {
         p.tex(tex, Rect::new(cx - tw * 0.5, r.y + pad_top, tw, th), osd::TOOLTIP_THUMB_RAD, theme::TINT_WHITE);
     }
@@ -1885,8 +1885,8 @@ fn seek_ink(ink: crate::catalog::session::OsdSeekInk) -> [f32; 4] {
     match ink {
         OsdSeekInk::White => osd::SEEK_INK_WHITE,
         OsdSeekInk::Black => osd::SEEK_INK_BLACK,
-        OsdSeekInk::ThemeAccent => osd::SEEK_INK_ACCENT,
-        OsdSeekInk::ThemeInverted => osd::SEEK_INK_INVERTED,
+        OsdSeekInk::ThemeAccent => osd::seek_ink_accent(),
+        OsdSeekInk::ThemeInverted => osd::seek_ink_inverted(),
     }
 }
 
@@ -1896,14 +1896,14 @@ fn seek_ink(ink: crate::catalog::session::OsdSeekInk) -> [f32; 4] {
 pub(crate) fn transport_look(prefs: &crate::catalog::session::UiPrefs) -> TransportLook {
     use crate::catalog::session::{OsdButtonShape, OsdButtonStyle, OsdFocusBorder, OsdUnfocusedStyle};
     let palette = match prefs.osd_button_style {
-        OsdButtonStyle::FollowGlobal | OsdButtonStyle::ThemeDefault => osd::BUTTONS_THEME_DEFAULT,
-        OsdButtonStyle::ThemeInverted => osd::BUTTONS_THEME_INVERTED,
+        OsdButtonStyle::FollowGlobal | OsdButtonStyle::ThemeDefault => osd::buttons_theme_default(),
+        OsdButtonStyle::ThemeInverted => osd::buttons_theme_inverted(),
         OsdButtonStyle::MonochromeBw => osd::BUTTONS_MONOCHROME_BW,
         OsdButtonStyle::MonochromeWb => osd::BUTTONS_MONOCHROME_WB,
-        OsdButtonStyle::WhiteAccent => osd::BUTTONS_WHITE_ACCENT,
-        OsdButtonStyle::BlackAccent => osd::BUTTONS_BLACK_ACCENT,
-        OsdButtonStyle::AccentWhite => osd::BUTTONS_ACCENT_WHITE,
-        OsdButtonStyle::AccentBlack => osd::BUTTONS_ACCENT_BLACK,
+        OsdButtonStyle::WhiteAccent => osd::buttons_white_accent(),
+        OsdButtonStyle::BlackAccent => osd::buttons_black_accent(),
+        OsdButtonStyle::AccentWhite => osd::buttons_accent_white(),
+        OsdButtonStyle::AccentBlack => osd::buttons_accent_black(),
     };
     let focus_border = match prefs.osd_focus_border {
         OsdFocusBorder::FollowGlobal => (prefs.osd_button_style != OsdButtonStyle::FollowGlobal).then_some(palette.focus_border),

@@ -220,8 +220,8 @@ fn field<H: SearchLike>(screen: &SearchScreen, f: &mut DrawFrame<'_, '_, H>, p: 
     );
     let blank = data.query.trim().is_empty();
     // Two draws: a rim in the same pass as this white film would be added to its white ink.
-    p.rect(rect, theme::radius::LG, theme::ACTION_FILL, theme::ACTION_FILL, 0.0);
-    p.rring(rect, theme::radius::LG, theme::ACTION_BORDER_W, field_border(screen.hot.pos));
+    p.rect(rect, theme::radius::lg(), theme::ACTION_FILL, theme::ACTION_FILL, 0.0);
+    p.rring(rect, theme::radius::lg(), theme::ACTION_BORDER_W, field_border(screen.hot.pos));
     let ink = if blank { theme::TEXT_TERTIARY } else { theme::TEXT_PRIMARY };
     let text = Rect::new(rect.x + FIELD_PAD, rect.y, rect.w - 2.0 * FIELD_PAD, rect.h);
     let (run_dx, caret_dx) = run_layout(
@@ -555,7 +555,7 @@ fn caret_shown(editing: bool, phase_on: bool) -> bool {
 
 /// The field's border at focus heat `hot`: the action border at rest, the accent focused.
 fn field_border(hot: f32) -> [f32; 4] {
-    theme::cross(theme::ACTION_BORDER, theme::browse_lf::SEARCH_BORDER_FOCUS, hot)
+    theme::cross(theme::ACTION_BORDER, theme::browse_lf::search_border_focus(), hot)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -838,7 +838,7 @@ mod tests {
     fn focus_turns_the_fields_border_from_the_action_border_to_the_accent() {
         let near = |a: [f32; 4], b: [f32; 4]| a.iter().zip(b).all(|(a, b)| (a - b).abs() < 1.0e-6);
         assert!(near(field_border(0.0), theme::ACTION_BORDER));
-        assert!(near(field_border(1.0), theme::browse_lf::SEARCH_BORDER_FOCUS));
+        assert!(near(field_border(1.0), theme::browse_lf::search_border_focus()));
         assert!(!near(field_border(0.5), field_border(0.0)));
     }
 

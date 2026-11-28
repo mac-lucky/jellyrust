@@ -1382,7 +1382,7 @@ impl PersonScreen {
                 crate::ui::widgets::skeleton_sheet(
                     p,
                     Rect::new(cx_, cy, CARD_W, CARD_H),
-                    theme::CARD_RING_RAD,
+                    theme::card_ring_rad(),
                     phase,
                 );
             }

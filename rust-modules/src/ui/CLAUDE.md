@@ -26,6 +26,17 @@ kill. Full design + migration status: `docs/ui-system-migration.md`.
    restyle every title on screen. Overlays are `with_a(WHITE, a)` on the measured alpha ramp — a new
    overlay is a weight, never a new hue. The layering mirrors the `PlxNative Design System` project
    (`tokens/primitives.css` + `tokens/colors.css`), so a palette decision is one edit in each.
+   **The accent and the corners are the viewer's, so those roles are functions, not constants**:
+   `theme::brand_fill()` and every role equal to or derived from the accent (the `sidebar`, `osd`,
+   `home_lf`, `browse_lf`, `cards_lf` and `settings_lf` accent roles too), and the corner ladder
+   `theme::radius::base()`/`lg()` with `card_ring_rad()`, read one `theme::Palette` that Settings >
+   Display's Theme color and Rounded corners decide (Litefin's own derivations, `Palette::of`). The
+   app publishes it once a frame from the session (`app::bridge` `capture_chrome`, `theme::publish`)
+   into a thread-local the draw thread reads without a lock or an allocation. Call them at DRAW
+   time: a `const`, a `static` or a field filled at mount would freeze the accent (`table.rs`'
+   `Metrics` hold `fn` pointers for that reason). At the default accent with corners on every one
+   of them is bit for bit the constant it replaced (`theme::accent_tests`); a test that needs
+   another palette wears it with `theme::wear_for_test`, which puts back what was worn on drop.
 
 2. **Never write a raw text size — every text size in the UI is a `theme::size` token.** The named
    rungs are `size::HERO` 72 / `size::DISPLAY` 48 / `size::TITLE` 40 / `size::HEADLINE` 32 /
@@ -422,6 +433,7 @@ information.
   composite pass): callers drive it only through a `focus: f32` scalar and the geometry consts
   (`theme::CARD_RING_RAD`, `consts::GLOW_PAD`). Its color cannot be tokenized — don't try, and
   don't re-add it as a literal.
+  That corner is `theme::card_ring_rad()` since Rounded corners made the ladder a function (rule 1).
 - **`detail.rs` below-hero layout is a computed flow, not magic constants.** The below-hero sections
   are the children of a shared `ScrollColumn` (`impl Column for DetailView`): the container's
   `child_top(i)` stacks the *present* blocks' `block_h()` heights (via `Column::height`) from

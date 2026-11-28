@@ -1158,7 +1158,7 @@ impl JfLoginScreen {
         if editing {
             let cap = measure.cap_h(FIELD_SZ);
             let h = cap * 1.7;
-            p.rrect(Rect::new(caret_x + 2.0, r.y + (r.h - h) * 0.5, CARET_W, h), 1.5, 1.5, theme::BRAND_FILL);
+            p.rrect(Rect::new(caret_x + 2.0, r.y + (r.h - h) * 0.5, CARET_W, h), 1.5, 1.5, theme::brand_fill());
         }
     }
 
@@ -1174,7 +1174,7 @@ impl JfLoginScreen {
         let total = widths.iter().sum::<f32>() + track * glyphs.len().saturating_sub(1) as f32;
         let mut x = rect.cx() - total * 0.5;
         for (glyph, w) in glyphs.iter().zip(widths) {
-            Label::new(glyph.as_ptr(), CODE_SZ, theme::BRAND_FILL)
+            Label::new(glyph.as_ptr(), CODE_SZ, theme::brand_fill())
                 .bold()
                 .v(VAlign::Middle)
                 .draw(p, Rect::new(x, rect.y, w + 1.0, rect.h));

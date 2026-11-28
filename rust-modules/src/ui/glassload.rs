@@ -560,7 +560,7 @@ impl Dial {
                         self.card_tex(i),
                         nj_gfx::gfx::UV_FULL,
                         r,
-                        theme::CARD_RING_RAD,
+                        theme::card_ring_rad(),
                         [1.0, 1.0, 1.0, 1.0],
                         f,
                     );

@@ -39,6 +39,9 @@ mod picker;
 pub(crate) use picker::{PickerPage, SHAPE as PICKER_SHAPE};
 mod libraries;
 pub(crate) use libraries::{library_row_key, LibraryPage, SHAPE as LIBRARIES_SHAPE};
+// theme-accent slice: Theme color's swatch grid, mounted for its picker
+mod swatches;
+pub(crate) use swatches::SwatchPage;
 #[cfg(test)]
 pub(crate) use libraries::library_nav_items_for_test;
 

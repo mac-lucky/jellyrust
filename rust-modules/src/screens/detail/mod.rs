@@ -2572,7 +2572,7 @@ impl DetailScreen {
 
         let (path, shape) = Self::poster_of(d, self.selected());
         let poster = Rect::new(lay::SPLIT_X, lay::SPLIT_TOP, lay::POSTER_W, shape.h());
-        prose.rrect(poster, theme::radius::BASE, theme::radius::BASE, theme::CARD_BG);
+        prose.rrect(poster, theme::radius::base(), theme::radius::base(), theme::CARD_BG);
         let sid = d.map(|d| d.sid).unwrap_or(self.sid);
         let (tex, tw, th) = if path.is_empty() {
             (0, 0.0, 0.0)
@@ -2580,7 +2580,7 @@ impl DetailScreen {
             crate::ui::widgets::resolve_tex_wh_on(sid.raw(), &path, lay::POSTER_W as i32, shape.h() as i32, 0)
         };
         if tex != 0 {
-            prose.tex_uv(tex, poster.cover_uv(tw, th, crate::ui::Crop::Centre), poster, theme::radius::BASE, theme::TINT_WHITE);
+            prose.tex_uv(tex, poster.cover_uv(tw, th, crate::ui::Crop::Centre), poster, theme::radius::base(), theme::TINT_WHITE);
         }
 
         // The clear logo, top-right of the column, `contain`ed in its 280x100 box — and, while a

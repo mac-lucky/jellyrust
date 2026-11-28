@@ -34,7 +34,6 @@ pub(crate) struct RowStyle {
     pub h: f32,
     pub gap: f32,
     pub margin_x: f32,
-    pub radius: f32,
     pub focus_scale: f32,
     pub k_scale: f32,
     pub k_scroll: f32,
@@ -76,7 +75,6 @@ impl RowStyle {
         h: CARD_H,
         gap: GAP,
         margin_x: CARD_LEFT,
-        radius: theme::CARD_RING_RAD,
         focus_scale: crate::ui::widgets::CARD_FOCUS_SCALE,
         k_scale: K_SCALE,
         k_scroll: K_SCROLL,
@@ -105,7 +103,6 @@ impl RowStyle {
         h: 220.0,
         gap: 72.0,
         margin_x: MARGIN_X,
-        radius: 110.0,
         focus_scale: 1.18,
         k_scale: K_SCALE,
         k_scroll: K_SCROLL,
@@ -114,13 +111,14 @@ impl RowStyle {
         centre_x: None,
     };
     /// Corner radius for a tile of size `rect` at radius-scale `s`: half-width for a circle, else the
-    /// style's fixed radius scaled with the focus pop.
+    /// card image's corner ([`theme::card_ring_rad`], off the Rounded Corners ladder) scaled with
+    /// the focus pop.
     #[inline]
     pub(crate) fn tile_radius(&self, rect: Rect, s: f32) -> f32 {
         if self.circular {
             rect.w * 0.5
         } else {
-            self.radius * s
+            theme::card_ring_rad() * s
         }
     }
 
@@ -2200,7 +2198,7 @@ mod browse_look_tests {
         let _serial = nj_base::testlock::serial();
         let ep = |dark| TileFacts { kind: TileKind::Episode, season_index: 1, ep_index: 3,
             look: CardLook { dark_badges: dark, ..Default::default() }, ..Default::default() };
-        assert_eq!(badges(&ep(false))[0].ink, theme::cards_lf::BADGE_INK);
+        assert_eq!(badges(&ep(false))[0].ink, theme::cards_lf::badge_ink());
         assert_eq!(badges(&ep(true))[0].ink, theme::cards_lf::BADGE_DARK_INK);
         let rect = Rect::new(200.0, 200.0, CARD_W, CARD_H);
         let tags = |m: TileFacts<'_>| capture(|| crate::ui::widgets::card_badges(Painter::recording(), rect, &m))
@@ -2290,5 +2288,103 @@ mod browse_look_tests {
                 assert!(w as f32 >= sty.w - 0.01 && h as f32 >= sty.h - 1.0, "step {step} landscape={landscape}: {w}x{h} for {}x{}", sty.w, sty.h);
             }
         }
+    }
+}
+
+// ---- theme-accent slice
+#[cfg(test)]
+mod theme_accent_tests {
+    use super::*;
+    use crate::ui::draw_census::{capture_prims, Prim};
+    use crate::ui::tile::{TileFacts, TileKind};
+
+    fn floats(p: &Prim) -> Vec<f32> {
+        p.values.iter().map(|v| f32::from_bits(*v as u32)).collect()
+    }
+    fn wears(prims: &[Prim], c: [f32; 4]) -> usize {
+        prims.iter().filter(|p| floats(p).windows(3).any(|w| w == &c[..3])).count()
+    }
+
+    /// **A row's cards wear the picked Theme color and corners, drawn by the row itself**: the
+    /// shared shelf loop (`strip`, the detail and person pages' rows) draws two part-watched
+    /// episode cards, the first focused, through `draw_cell` and the row's own `RowStyle`, at the
+    /// default accent, under Yellow, and under Yellow with Rounded Corners off. Under Yellow the
+    /// same primitives land in the same places, each resume bar's accent end (a rounded rect at
+    /// the card's corner) in Yellow and nothing left in the default. With corners off the corner
+    /// `draw_cell` hands the bar, the picture and the focus ring is 0: the bars lose their corner
+    /// arcs, their fill starts in Yellow at the card's very edge, and every corner the row draws
+    /// is square.
+    #[test]
+    fn a_rows_cards_wear_the_picked_theme_color_and_corners() {
+        let _serial = nj_base::testlock::serial();
+        let measure = &nj_base::fontcov::advances::ShippedMeasure;
+        let sty = RowStyle::EPISODE;
+        let ep = TileFacts { kind: TileKind::Episode, title: "Sintel", season_index: 1, ep_index: 3, ..Default::default() };
+        let row = CardRow::new();
+        let draw = || capture_prims(|| strip(Painter::recording(), &row, 2, 0, 300.0, (sty.w, sty.h), sty.w + sty.gap, &sty,
+            crate::ui::consts::SCR_W, |_| Art::Still(Some(ep)), |_| Some(0.4), |_| TileLabel::default(), |_, _, _, _| {}, measure));
+        // the bars' accent ends: rounded rects in the fill, as (corner, where)
+        let ends = |prims: &[Prim], accent: [f32; 4]| prims.iter()
+            .filter(|p| p.tag == 2 && floats(p).windows(3).any(|w| w == &accent[..3]))
+            .map(|p| (floats(p)[0], p.at)).collect::<Vec<_>>();
+        let (violet, yellow) = (theme::swatch(theme::DEFAULT_ACCENT), theme::swatch(theme::SWATCHES[13]));
+        let default = draw();
+        let (picked, square) = {
+            let _y = theme::wear_for_test(theme::SWATCHES[13], true);
+            (draw(), {
+                let _off = theme::wear_for_test(theme::SWATCHES[13], false);
+                draw()
+            })
+        };
+        let at_default = ends(&default, violet);
+        assert_eq!(at_default.len(), 2, "one accent end per card's bar: {at_default:?}");
+        assert!(at_default.iter().all(|&(rad, _)| rad == 9.0), "the row's card corner: {at_default:?}");
+        assert_eq!(picked.len(), default.len(), "Yellow: the same primitives");
+        assert!(picked.iter().zip(&default).all(|(a, b)| a.tag == b.tag && a.at == b.at), "Yellow: in the same places");
+        assert_eq!(ends(&picked, yellow), at_default, "Yellow where the accent was, at the same corner");
+        for (name, prims) in [("Yellow", &picked), ("Yellow, square", &square)] {
+            assert_eq!(wears(prims, violet), 0, "{name}: nothing keeps the default accent");
+        }
+        assert!(ends(&square, yellow).is_empty(), "corners off: no rounded accent end");
+        assert_eq!(wears(&square, yellow), 2, "corners off: each bar's fill starts in Yellow");
+        let corners = square.iter().filter(|p| p.tag == 2).map(|p| (floats(p)[0], floats(p)[1])).collect::<Vec<_>>();
+        assert!(!corners.is_empty() && corners.iter().all(|&c| c == (0.0, 0.0)), "corners off: every corner is square: {corners:?}");
+    }
+
+    /// **A card's own accent marks wear the picked Theme color**: the focus ring and the episode
+    /// badge `widgets::card` lays on the picture (a recording painter skips that leaf, so they are
+    /// drawn here through the same functions, at the corner the row's style gives) are `#6b6ede`
+    /// by default and Yellow under Yellow, the badge's text in Yellow's own ink; with Rounded
+    /// Corners off the ring around the square picture is square too.
+    #[test]
+    fn a_cards_accent_marks_wear_the_picked_theme_color_and_corners() {
+        let _serial = nj_base::testlock::serial();
+        let rect = Rect::new(200.0, 200.0, CARD_W, CARD_H);
+        let ep = TileFacts { kind: TileKind::Episode, season_index: 1, ep_index: 3, ..Default::default() };
+        let draw = || capture_prims(|| {
+            let p = Painter::recording();
+            crate::ui::widgets::focus_ring(p, rect, RowStyle::HOME.tile_radius(rect, 1.0), 1.0);
+            crate::ui::widgets::card_badges(p, rect, &ep);
+        });
+        let default = draw();
+        let (violet, lavender) = (theme::swatch(theme::DEFAULT_ACCENT), theme::brand_ink());
+        assert_eq!(wears(&default, violet), 2, "ring and badge in the default accent");
+        let (yellow, ink, runs, square) = {
+            let _y = theme::wear_for_test(theme::SWATCHES[13], true);
+            let runs = crate::ui::draw_census::capture_runs(|| crate::ui::widgets::card_badges(Painter::recording(), rect, &ep));
+            (draw(), theme::brand_ink(), runs, {
+                let _off = theme::wear_for_test(theme::SWATCHES[13], false);
+                draw()
+            })
+        };
+        assert_eq!(yellow.len(), default.len(), "the same primitives");
+        assert!(yellow.iter().zip(&default).all(|(a, b)| a.tag == b.tag && a.at == b.at), "in the same places");
+        assert_eq!(wears(&yellow, violet), 0, "nothing keeps the default accent");
+        assert_eq!(wears(&yellow, theme::swatch(theme::SWATCHES[13])), 2, "Yellow where the accent was");
+        assert_eq!(runs.iter().map(|r| r.ink).collect::<Vec<_>>(), [ink], "the badge's text in Yellow's own ink");
+        assert_ne!(ink, lavender, "a bright accent's ink is its own, not the default lavender");
+        let ring = |prims: &[Prim]| prims.iter().find(|p| p.tag == 3).map(|p| floats(p)[0]).expect("the ring");
+        assert_eq!((ring(&default), ring(&square)), (theme::card_focus_ring_rad(), 0.0),
+            "the ring's outer corner: 12 rounded, square around a square picture");
     }
 }

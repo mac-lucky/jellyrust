@@ -54,13 +54,13 @@ impl Pill {
     /// lavender text under focus (6 Tabs and Controls, 2.6 Primary buttons).
     pub(super) fn draw(&self, p: crate::ui::Painter, rest: Rect, scale: f32, focused: bool, measure: &dyn nj_machine::machine::Measure) {
         let r = rest.scaled(scale);
-        let rad = theme::radius::LG * scale;
+        let rad = theme::radius::lg() * scale;
         let ink = if focused {
-            p.rect(r, rad, theme::BRAND_FILL, theme::BRAND_FILL, 0.0);
-            theme::BRAND_INK
+            p.rect(r, rad, theme::brand_fill(), theme::brand_fill(), 0.0);
+            theme::brand_ink()
         } else if self.selected {
-            p.rect(r, rad, theme::SELECTED_FILL, theme::SELECTED_FILL, 0.0);
-            theme::SELECTED_INK
+            p.rect(r, rad, theme::selected_fill(), theme::selected_fill(), 0.0);
+            theme::selected_ink()
         } else {
             p.rect_rimmed_w(r, rad, theme::ACTION_FILL, theme::ACTION_FILL, theme::ACTION_BORDER, 0.0,
                 theme::ACTION_BORDER_W * scale);

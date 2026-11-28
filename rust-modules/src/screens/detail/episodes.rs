@@ -47,7 +47,9 @@ const LINE_GAP: f32 = 6.0;
 /// The round button at the row's right: 64px, centred on the row.
 const BTN_D: f32 = 64.0;
 /// The card's corner and the focus treatment: scale 1.02 and a 3px accent ring (5).
-const CARD_RADIUS: f32 = theme::radius::BASE;
+fn card_radius() -> f32 {
+    theme::radius::base()
+}
 pub(crate) const FOCUS_SCALE: f32 = 1.02;
 /// The round button's focus pop.
 const BTN_FOCUS_SCALE: f32 = 1.1;
@@ -246,25 +248,25 @@ fn draw_row(
     let card_focused = focused == Some((i, Row::Still));
     let pop = ((scale - 1.0) / (FOCUS_SCALE - 1.0)).clamp(0.0, 1.0);
     let card = still_rect(i, top).scaled(scale);
-    p.rrect(card, CARD_RADIUS, CARD_RADIUS, theme::mix(theme::BRAND_PANEL, theme::BRAND_PANEL_FOCUS, pop));
+    p.rrect(card, card_radius(), card_radius(), theme::mix(theme::brand_panel(), theme::brand_panel_focus(), pop));
     let s = card.w / LIST_W;
     let thumb = Rect::new(card.x, card.y, THUMB_W * s, card.h);
-    p.rrect(thumb, CARD_RADIUS, CARD_RADIUS, theme::CARD_PLACEHOLDER);
+    p.rrect(thumb, card_radius(), card_radius(), theme::CARD_PLACEHOLDER);
     let (tex, tw, th) = if ep.thumb.is_empty() {
         (0, 0.0, 0.0)
     } else {
         widgets::resolve_tex_wh_on(d.sid.raw(), &ep.thumb, 640, 360, 0)
     };
     if tex != 0 {
-        p.tex_uv(tex, thumb.cover_uv(tw, th, crate::ui::Crop::Centre), thumb, CARD_RADIUS, theme::TINT_WHITE);
+        p.tex_uv(tex, thumb.cover_uv(tw, th, crate::ui::Crop::Centre), thumb, card_radius(), theme::TINT_WHITE);
     }
     let st = state(ep);
     if let Some(frac) = st.progress.filter(|_| bar) {
-        widgets::progress_bar(p, thumb, CARD_RADIUS, 6.0, frac);
+        widgets::progress_bar(p, thumb, card_radius(), 6.0, frac);
     }
     let ring = if card_focused { 1.0 } else { pop };
     if ring > 0.0 {
-        p.rring(card, CARD_RADIUS, theme::FOCUS_RING_W, theme::with_a(theme::FOCUS_RING, ring));
+        p.rring(card, card_radius(), theme::FOCUS_RING_W, theme::with_a(theme::focus_ring(), ring));
     }
 
     let x = card.x + TEXT_X * s;
@@ -291,7 +293,7 @@ fn draw_row(
         let gap = if meta.is_empty() { 0.0 } else { 12.0 };
         let gx = x + measure.width_str(&meta, META_SZ, false) + gap;
         let gy = meta_y + (META_SZ as f32 * 1.5 - g) * 0.5;
-        crate::ui::icons::draw(p, crate::ui::icons::Icon::Check, Rect::new(gx, gy, g, g), theme::BRAND_ACTIVE_INK);
+        crate::ui::icons::draw(p, crate::ui::icons::Icon::Check, Rect::new(gx, gy, g, g), theme::brand_active_ink());
     }
     if !ep.summary.is_empty() {
         TextView::new(&ep.summary, OVERVIEW_SZ, theme::with_a(theme::TEXT_SECONDARY, OVERVIEW_A))
@@ -309,7 +311,7 @@ fn draw_row(
         .focused(btn_focused)
         .draw(&Env::inert(), p);
     if btn_focused {
-        p.rring(btn, btn.h * 0.5, theme::FOCUS_BORDER_W, theme::FOCUS_BORDER);
+        p.rring(btn, btn.h * 0.5, theme::FOCUS_BORDER_W, theme::focus_border());
     }
 }
 

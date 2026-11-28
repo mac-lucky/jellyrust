@@ -114,12 +114,12 @@ fn the_rail_inks_and_plate_follow_their_settings() {
     let d = RailLook::default();
     assert_eq!((d.selected_ink(), d.idle_ink(), d.plate_fill()), (sb::ICON_ACTIVE, sb::ICON_IDLE, None));
     let inks = [RailInk::White, RailInk::Accent, RailInk::Grey, RailInk::Black].map(|selected| RailLook { selected, ..d }.selected_ink());
-    assert_eq!(inks, [sb::ICON_ACTIVE, sb::ICON_ACCENT, sb::ICON_GREY, sb::ICON_BLACK]);
+    assert_eq!(inks, [sb::ICON_ACTIVE, sb::icon_accent(), sb::ICON_GREY, sb::ICON_BLACK]);
     let idle = [RailIdleInk::Grey, RailIdleInk::White, RailIdleInk::Black, RailIdleInk::Accent].map(|idle| RailLook { idle, ..d }.idle_ink());
-    assert_eq!(idle, [sb::ICON_IDLE, sb::ICON_ACTIVE, sb::ICON_BLACK, sb::ICON_ACCENT]);
+    assert_eq!(idle, [sb::ICON_IDLE, sb::ICON_ACTIVE, sb::ICON_BLACK, sb::icon_accent()]);
     let plates = [RailPlate::Theme, RailPlate::Black, RailPlate::Semi, RailPlate::TintedSemi, RailPlate::Transparent]
         .map(|plate| RailLook { plate, ..d }.plate_fill());
-    assert_eq!(plates, [Some(sb::PLATE_THEME), Some(sb::PLATE_BLACK), Some(sb::PLATE_SEMI), Some(sb::PLATE_TINTED), None]);
+    assert_eq!(plates, [Some(sb::PLATE_THEME), Some(sb::PLATE_BLACK), Some(sb::PLATE_SEMI), Some(sb::plate_tinted()), None]);
     // the plate is drawn behind the whole rail, and only when one is picked
     let plate = |look| capture(|| draw_rail_plate(Painter::recording(), look));
     assert!(plate(d).is_empty());
@@ -191,7 +191,7 @@ fn the_rail_draw_wears_the_sidebar_look() {
     let look = RailLook { align: RailAlign::Top, selected: RailInk::Accent, idle: RailIdleInk::Black, shadows: true, ..RailLook::default() };
     let all = drawn(look);
     let dressed = marks(look);
-    assert_eq!(dressed.iter().map(|m| m.2).collect::<Vec<_>>(), [sb::ICON_BLACK, sb::ICON_ACCENT, sb::ICON_BLACK, sb::ICON_BLACK]);
+    assert_eq!(dressed.iter().map(|m| m.2).collect::<Vec<_>>(), [sb::ICON_BLACK, sb::icon_accent(), sb::ICON_BLACK, sb::ICON_BLACK]);
     for (i, m) in dressed.iter().take(3).enumerate() {
         let slot = rail_item_rect_in(i, 3, RailAlign::Top);
         assert_eq!((m.1.cx(), m.1.cy()), (slot.cx(), slot.cy()), "item {i} where Top puts it");

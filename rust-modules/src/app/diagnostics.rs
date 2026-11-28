@@ -1776,7 +1776,7 @@ fn draw_chart(&self, p: Painter, r: Rect) {
                 LinkState::Unknown => theme::TEXT_TERTIARY,
             },
             1 => theme::DIAG_NETWORK_ACTIVITY,
-            _ => theme::RESUME_FILL,
+            _ => theme::resume_fill(),
         };
         if let Ok(cs) = CString::new(values[i].as_str()) {
             Label::new(cs.as_ptr(), theme::size::DIAGNOSTIC, value_tint)
@@ -1807,7 +1807,7 @@ fn draw_chart(&self, p: Painter, r: Rect) {
                     },
                 ),
                 1 => (s.activity_kbps, activity_peak, theme::DIAG_NETWORK_ACTIVITY),
-                _ => (s.buffer_ms, buffer_peak, theme::RESUME_FILL),
+                _ => (s.buffer_ms, buffer_peak, theme::resume_fill()),
             };
             if raw >= 0 {
                 let bh = ((raw as f32 / scale).clamp(0.0, 1.0) * band).max(0.0);
@@ -1828,8 +1828,8 @@ fn draw_chart(&self, p: Painter, r: Rect) {
                 p.rect(
                     Rect::new(bx + k as f32 * bw, y, (bw - 1.0).max(1.0), 1.0),
                     0.0,
-                    theme::RESUME_FILL,
-                    theme::RESUME_FILL,
+                    theme::resume_fill(),
+                    theme::resume_fill(),
                     0.0,
                 );
             }

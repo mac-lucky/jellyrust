@@ -475,7 +475,9 @@ struct Metrics {
     side: f32,
     /// Text padding inside the fill.
     pad: f32,
-    pill_rad: f32,
+    /// The fill's corner, read at draw time: Litefin's styles take theirs off the Rounded Corners
+    /// ladder ([`theme::radius`]).
+    pill_rad: fn() -> f32,
     /// The label's rung and weight (a compact Classic table reads BODY regular instead).
     label: (std::os::raw::c_int, bool),
     detail: std::os::raw::c_int,
@@ -503,12 +505,13 @@ struct Metrics {
     shows_trailing: bool,
     /// A switch is a drawn pill rather than the `On`/`Off` word.
     switch: bool,
-    /// The focused fill, its labels' ink, and the idle label ink.
-    focus_fill: [f32; 4],
-    focus_ink: [f32; 4],
+    /// The focused fill, its labels' ink, and the idle label ink. The first two are read at draw
+    /// time: Litefin's styles fill with the viewer's Theme color.
+    focus_fill: fn() -> [f32; 4],
+    focus_ink: fn() -> [f32; 4],
     idle_ink: [f32; 4],
     /// The fill and ink under the selection while the list does NOT hold focus (`None`: none).
-    active: Option<([f32; 4], [f32; 4])>,
+    active: Option<(fn() -> [f32; 4], fn() -> [f32; 4])>,
     /// The focused fill's pop about its centre.
     focus_scale: f32,
     /// Section headers: centred in their column rather than leading, upper-cased, and their ink
@@ -524,7 +527,7 @@ const CLASSIC: Metrics = Metrics {
     pill_inset: PILL_INSET,
     side: SIDE,
     pad: CONTENT_PAD,
-    pill_rad: PILL_RAD,
+    pill_rad: || PILL_RAD,
     label: (theme::size::HEADLINE, true),
     detail: theme::size::CAPTION,
     value: (theme::size::LABEL, VALUE_BOLD != 0),
@@ -543,8 +546,8 @@ const CLASSIC: Metrics = Metrics {
     shows_header: true,
     shows_trailing: true,
     switch: false,
-    focus_fill: theme::ACCENT,
-    focus_ink: theme::ACCENT_INK,
+    focus_fill: || theme::ACCENT,
+    focus_ink: || theme::ACCENT_INK,
     idle_ink: theme::TEXT_PRIMARY,
     active: None,
     focus_scale: 1.0,
@@ -562,7 +565,7 @@ const SETTINGS: Metrics = Metrics {
     pill_inset: 4.0,
     side: 0.0,
     pad: 24.0,
-    pill_rad: theme::radius::BASE,
+    pill_rad: theme::radius::base,
     label: (theme::size::lf::S22, false),
     detail: theme::size::lf::S16,
     value: (theme::size::lf::S19, false),
@@ -581,8 +584,8 @@ const SETTINGS: Metrics = Metrics {
     shows_header: true,
     shows_trailing: true,
     switch: true,
-    focus_fill: theme::BRAND_ROW_FOCUS,
-    focus_ink: theme::TEXT_PRIMARY,
+    focus_fill: theme::brand_row_focus,
+    focus_ink: || theme::TEXT_PRIMARY,
     idle_ink: theme::TEXT_PRIMARY,
     active: None,
     focus_scale: 1.0,
@@ -599,7 +602,7 @@ const MENU: Metrics = Metrics {
     pill_inset: 3.0,
     side: 16.0,
     pad: 20.0,
-    pill_rad: theme::radius::BASE,
+    pill_rad: theme::radius::base,
     label: (theme::size::lf::S19, false),
     detail: theme::size::lf::S16,
     value: (theme::size::lf::S19, false),
@@ -618,10 +621,10 @@ const MENU: Metrics = Metrics {
     shows_header: false,
     shows_trailing: false,
     switch: false,
-    focus_fill: theme::BRAND_FILL,
-    focus_ink: theme::BRAND_INK,
+    focus_fill: theme::brand_fill,
+    focus_ink: theme::brand_ink,
     idle_ink: theme::TEXT_SECONDARY,
-    active: Some((theme::SELECTED_FILL, theme::SELECTED_INK)),
+    active: Some((theme::selected_fill, theme::selected_ink)),
     focus_scale: 1.05,
     header_center: false,
     header_caps: true,
@@ -638,7 +641,7 @@ const TRACK: Metrics = Metrics {
     pill_inset: 0.0,
     side: 29.0,
     pad: 23.0,
-    pill_rad: theme::radius::LG,
+    pill_rad: theme::radius::lg,
     label: (theme::size::lf::S19, true),
     detail: theme::size::lf::S16,
     value: (theme::size::lf::S19, true),
@@ -657,8 +660,8 @@ const TRACK: Metrics = Metrics {
     shows_header: true,
     shows_trailing: true,
     switch: false,
-    focus_fill: theme::BRAND_FILL,
-    focus_ink: theme::BRAND_INK,
+    focus_fill: theme::brand_fill,
+    focus_ink: theme::brand_ink,
     idle_ink: theme::TEXT_PRIMARY,
     active: None,
     focus_scale: 1.0,
@@ -694,12 +697,12 @@ const SWITCH_FOCUS_SCALE: f32 = 1.05;
 pub(crate) fn draw_switch(p: Painter, right: f32, cy: f32, on: bool, scale: f32) {
     let (w, h) = (SWITCH_W * scale, SWITCH_H * scale);
     let r = Rect::new(right - SWITCH_W * 0.5 - w * 0.5, cy - h * 0.5, w, h);
-    let track = if on { theme::BRAND_FILL } else { theme::SWITCH_TRACK_OFF };
+    let track = if on { theme::brand_fill() } else { theme::SWITCH_TRACK_OFF };
     p.rrect(r, h * 0.5, h * 0.5, track);
     p.rring(r, h * 0.5, SWITCH_BORDER_W, theme::ACTION_BORDER);
     let knob = SWITCH_KNOB * scale;
     let x = r.x + (SWITCH_KNOB_INSET + if on { SWITCH_TRAVEL } else { 0.0 }) * scale;
-    let ink = if on { theme::BRAND_INK } else { theme::TEXT_PRIMARY };
+    let ink = if on { theme::brand_ink() } else { theme::TEXT_PRIMARY };
     p.rrect(Rect::new(x, r.cy() - knob * 0.5, knob, knob), knob * 0.5, knob * 0.5, ink);
 }
 
@@ -1744,7 +1747,7 @@ impl TableView {
 
         let white = m.idle_ink;
         let dimc = theme::TEXT_TERTIARY; // was #8a8a8e; unified onto the tertiary grey
-        let ink = m.focus_ink; // text/glyph over the focus fill
+        let ink = (m.focus_ink)(); // text/glyph over the focus fill
         let content_x = frame.x + m.side + m.pad;
         let text_right = frame.x + frame.w - m.side - m.pad;
         let lead = self.lead_w();
@@ -1764,10 +1767,10 @@ impl TableView {
         );
         // The focused fill, popped about its centre; a list that does not hold focus marks its
         // selection with the style's active fill, or not at all.
-        let fill = if self.list_focused { Some((m.focus_fill, m.focus_scale)) } else { m.active.map(|(f, _)| (f, 1.0)) };
+        let fill = if self.list_focused { Some(((m.focus_fill)(), m.focus_scale)) } else { m.active.map(|(f, _)| (f(), 1.0)) };
         if let Some((col, k)) = fill.filter(|_| pill.y + pill.h > vis_top && pill.y < vis_bot) {
             let r = Rect::new(pill.cx() - pill.w * k * 0.5, pill.cy() - pill.h * k * 0.5, pill.w * k, pill.h * k);
-            self.group_painter(p, self.section_of_row(self.sel)).rrect(r, m.pill_rad, m.pill_rad, col);
+            self.group_painter(p, self.section_of_row(self.sel)).rrect(r, (m.pill_rad)(), (m.pill_rad)(), col);
         }
 
         // ---- headers + rows ----
@@ -1929,7 +1932,7 @@ impl TableView {
             // Sources panel's level pills. The two are one decision and are read from one flag.
             let focused = gi == self.sel && self.list_focused;
             // the selection of a list that does not hold focus, where the style marks it
-            let active = m.active.filter(|_| gi == self.sel && !self.list_focused).map(|(_, ink)| ink);
+            let active = m.active.filter(|_| gi == self.sel && !self.list_focused).map(|(_, ink)| ink());
             let base = if focused {
                 ink
             } else if let Some(ink) = active {
@@ -1939,7 +1942,7 @@ impl TableView {
             } else {
                 white
             };
-            let row_bg = if focused { m.focus_fill } else { PANEL_BG };
+            let row_bg = if focused { (m.focus_fill)() } else { PANEL_BG };
             let cyc = sy + h * 0.5; // row vertical center
 
             // Leading column (SVG): the PICKER's tick, or an ACTION's glyph — one or the other, and
@@ -2721,8 +2724,8 @@ mod tests {
             assert_eq!(t.trailing_width(row, &M), 0.0, "{}: nothing trails a category", row.label);
         }
         assert!(t.row_opens(0), "a hidden chevron still opens its page (RIGHT, rule 8)");
-        assert_eq!(MENU.active.map(|(fill, _)| fill), Some(theme::SELECTED_FILL));
-        assert_eq!(CLASSIC.active, None, "a Classic list that loses focus marks nothing");
+        assert_eq!(MENU.active.map(|(fill, _)| fill()), Some(theme::selected_fill()));
+        assert!(CLASSIC.active.is_none(), "a Classic list that loses focus marks nothing");
     }
 
     /// **A category's icon** (9 Left category list, `.menu-icon`): a row with a mark lays its label
@@ -2778,7 +2781,7 @@ mod tests {
         assert_eq!(t.measured_height(), TRACK.top_pad + TRACK.hdr_h + TRACK.row_h_tall + TRACK.row_h + TRACK.bot_pad);
         t.sections[0].rows[0].checked = false;
         assert_eq!(t.lead_w(), CHECK_W + GAP, "the check column stands with no row checked");
-        assert_eq!((TRACK.focus_fill, TRACK.focus_ink), (theme::BRAND_FILL, theme::BRAND_INK));
+        assert_eq!(((TRACK.focus_fill)(), (TRACK.focus_ink)()), (theme::brand_fill(), theme::brand_ink()));
         t.min_panel_w = 750.0;
         assert_eq!(t.menu_panel_width(&M), MENU_MAX_W, "the shared cap still wins by default");
         t.max_panel_w = 1728.0;

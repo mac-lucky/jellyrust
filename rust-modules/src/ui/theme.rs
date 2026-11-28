@@ -24,8 +24,14 @@
 //!
 //! **Litefin.** This fork wears Litefin's black theme (`docs/litefin-look.md`, cited by section
 //! at each value): the ground, text inks, surfaces and status colours are repointed in place, and
-//! the accent `#6b6ede` arrives as NEW roles ([`BRAND_FILL`], [`FOCUS_RING`], the `sidebar` and
-//! `osd` modules) rather than as a new [`ACCENT`] - see [`ACCENT`] for why that one stays white.
+//! the accent arrives as NEW roles ([`brand_fill`], [`focus_ring`], the `sidebar` and `osd`
+//! modules) rather than as a new [`ACCENT`] - see [`ACCENT`] for why that one stays white.
+//!
+//! **The accent and the corners are the viewer's** (Settings > Display > Theme color and Rounded
+//! corners): those roles are FUNCTIONS over one [`Palette`], derived from the chosen swatch by
+//! Litefin's own formulas and published once a frame ([`publish`]); at the default accent
+//! `#6b6ede` with corners on, every one is the code it was as a constant. Every other role here is
+//! a constant.
 #![allow(dead_code)]
 
 // ── PRIMITIVES — the palette. PRIVATE: nothing outside this module may name a stop ───────────
@@ -69,10 +75,11 @@ const GREY_12: [f32; 4] = rgb8(0x12, 0x12, 0x12);
 const GREY_0A: [f32; 4] = rgb8(0x0a, 0x0a, 0x0a);
 const GREY_08: [f32; 4] = rgb8(0x08, 0x08, 0x08);
 
-// Violet - Litefin's one accent, "Litefin Purple Blue" `#6b6ede`, and the variants its
+// Violet - Litefin's default accent, "Litefin Purple Blue" `#6b6ede`, and the variants its
 // `ThemeUtils.getAccentVariants` / `getContrastColor` derive from it (`docs/litefin-look.md` 2.1):
 // hover (lightness +10), active (-10), the light lavender every ink on the accent is drawn in, and
-// the dark rgb its tinted panels use.
+// the dark rgb its tinted panels use. They are [`Palette::DEFAULT`]; a picked Theme color derives
+// its own ([`Palette::of`]). The Dolby Vision pill's violet is the 500 stop as a fixed colour.
 const VIOLET_200: [f32; 4] = rgb8(0xd4, 0xd5, 0xf7);
 const VIOLET_400: [f32; 4] = rgb8(0x95, 0x97, 0xe7);
 const VIOLET_500: [f32; 4] = rgb8(0x6b, 0x6e, 0xde);
@@ -315,8 +322,8 @@ pub mod logo {
 /// a KEYED focused face is solved near-white in OKLCH ([`CONTROL_FOCUS_FACE_L`] .972) and inked
 /// [`ACCENT_INK`], so a lavender ink would vanish on it; [`ROW_VALUE_INK_ON`] is black on this
 /// fill; and the unkeyed rim must be brighter than it ([`CONTROL_RIM_FOCUS_UNKEYED`]). Litefin's
-/// pair is also 2.99:1 where this one is 18:1. So the accent is a NEW family - [`BRAND_FILL`] /
-/// [`BRAND_INK`] for filled controls, [`FOCUS_RING`] for artwork - that a screen adopts per control,
+/// pair is also 2.99:1 where this one is 18:1. So the accent is a NEW family - [`brand_fill`] /
+/// [`brand_ink`] for filled controls, [`focus_ring`] for artwork - that a screen adopts per control,
 /// with its own face variant (`widgets::ControlStyle`), rather than a repaint of every focus at once.
 pub const ACCENT: [f32; 4] = COOL_0;
 /// Near-black ink/glyphs drawn over [`ACCENT`].
@@ -365,66 +372,428 @@ pub const CONTROL_IDLE_INK: [f32; 4] = WHITE;
 // -- Litefin accent: brand fill, focus ring and border ------------------------
 // `docs/litefin-look.md` 2.1 (values) and 2.6 (where they go). New roles beside [`ACCENT`] (see
 // its doc for why that one stays white); every screen slice reads these and never adds its own.
+// Each is a FUNCTION of the viewer's Theme color ([`palette`], Litefin's derivations), so a role
+// is still one job with one value per frame; each doc names its code at the default accent.
 
 /// **The accent fill** a Litefin control lights up with - the focused primary button, tab, chip,
 /// settings category, OSD button and sidebar squircle (2.6 "Primary buttons"), and the details Play
-/// button at rest. `#6b6ede`, "Litefin Purple Blue" (2.1 Accent).
-pub const BRAND_FILL: [f32; 4] = VIOLET_500;
-/// The accent under a pointer hover, lightness +10 (2.1 Accent hover). Also the far stop of the
-/// card progress gradient ([`RESUME_FILL_END`]).
-pub const BRAND_FILL_HOVER: [f32; 4] = VIOLET_400;
-/// The accent while pressed, lightness -10 (2.1 Accent active).
-pub const BRAND_FILL_ACTIVE: [f32; 4] = VIOLET_600;
-/// Every glyph and label drawn ON [`BRAND_FILL`]: Litefin's `getContrastColor` lavender
-/// `#d4d5f7` (2.1 Text on accent). The pair measures 2.99:1 - Litefin's own choice, used only for
-/// the short bold labels and icons it puts on the accent.
-pub const BRAND_INK: [f32; 4] = VIOLET_200;
+/// button at rest. The Theme color itself; `#6b6ede`, "Litefin Purple Blue", by default (2.1 Accent).
+#[inline]
+pub fn brand_fill() -> [f32; 4] {
+    palette().accent
+}
+/// The accent under a pointer hover, lightness +10 (2.1 Accent hover; `#9597e7` by default). Also
+/// the far stop of the card progress gradient ([`resume_fill_end`]).
+#[inline]
+pub fn brand_fill_hover() -> [f32; 4] {
+    palette().hover
+}
+/// The accent while pressed, lightness -10 (2.1 Accent active; `#4145d5` by default).
+#[inline]
+pub fn brand_fill_active() -> [f32; 4] {
+    palette().active
+}
+/// Every glyph and label drawn ON [`brand_fill`]: Litefin's `getContrastColor`, the lavender
+/// `#d4d5f7` on the default accent (2.1 Text on accent). That default pair measures 2.99:1 - Litefin's
+/// own choice, used only for the short bold labels and icons it puts on the accent - and is the
+/// floor every swatch's ink holds ([`Palette::of`]).
+#[inline]
+pub fn brand_ink() -> [f32; 4] {
+    palette().ink
+}
 /// The accent at .20 (2.1 Accent light): a tint, never a fill a label sits on alone.
-pub const BRAND_TINT: [f32; 4] = with_a(VIOLET_500, 0.20);
+#[inline]
+pub fn brand_tint() -> [f32; 4] {
+    with_a(palette().accent, 0.20)
+}
 /// A focused SETTINGS row: the accent at .15, no scale (2.6 "Rows of settings", 9 Setting row).
-pub const BRAND_ROW_FOCUS: [f32; 4] = with_a(VIOLET_500, 0.15);
-/// Litefin's accent-dark panel, `rgba(17,18,34,.65)` (2.1 Accent dark rgb): the season page's
-/// episode rows and the focused rich-metadata table (5).
-pub const BRAND_PANEL: [f32; 4] = with_a(VIOLET_950, 0.65);
-/// [`BRAND_PANEL`] under focus, `.85` (5 Season page episodes).
-pub const BRAND_PANEL_FOCUS: [f32; 4] = with_a(VIOLET_950, 0.85);
+#[inline]
+pub fn brand_row_focus() -> [f32; 4] {
+    with_a(palette().accent, 0.15)
+}
+/// Litefin's accent-dark panel, the accent's dark rgb at .65 (`rgba(17,18,34,.65)` by default, 2.1
+/// Accent dark rgb): the season page's episode rows and the focused rich-metadata table (5).
+#[inline]
+pub fn brand_panel() -> [f32; 4] {
+    with_a(palette().dark, 0.65)
+}
+/// [`brand_panel`] under focus, `.85` (5 Season page episodes).
+#[inline]
+pub fn brand_panel_focus() -> [f32; 4] {
+    with_a(palette().dark, 0.85)
+}
 /// The SELECTED-but-not-focused segment - the active library tab, the active settings category, the
-/// focused Quick Connect button: the lavender as the fill (6 Tabs, 8 Buttons, 9 Left category list).
-pub const SELECTED_FILL: [f32; 4] = VIOLET_200;
-/// The label on [`SELECTED_FILL`]: the accent as ink (same sections).
-pub const SELECTED_INK: [f32; 4] = VIOLET_500;
+/// focused Quick Connect button: Litefin's `--jf-primary-btn-color` as the fill (6 Tabs, 8 Buttons,
+/// 9 Left category list). It stands on the page, so it is Litefin's own ink pick even where the ink
+/// on the accent took the other polarity ([`Palette::of`]).
+#[inline]
+pub fn selected_fill() -> [f32; 4] {
+    palette().content
+}
+/// The label on [`selected_fill`]: the accent as ink (same sections), or [`brand_ink`] on a swatch
+/// whose accent reads under the default pair on that fill.
+#[inline]
+pub fn selected_ink() -> [f32; 4] {
+    palette().content_ink
+}
 /// An "active" toggle's icon at rest - watched, favourite, an OSD toggle that is on: the accent
 /// as ink on an idle control (5 Actions row, 10 Buttons).
-pub const BRAND_ACTIVE_INK: [f32; 4] = VIOLET_500;
+#[inline]
+pub fn brand_active_ink() -> [f32; 4] {
+    palette().accent
+}
 
-/// **The artwork focus ring** - a media card's 3px ring turns `#6b6ede` on focus (2.1 Card focus
+/// **The artwork focus ring** - a media card's 3px ring turns the accent on focus (2.1 Card focus
 /// ring, 2.6 Media cards), drawn with `Painter::rring` around the image. No glow, no shadow.
-pub const FOCUS_RING: [f32; 4] = VIOLET_500;
-/// [`FOCUS_RING`]'s width (2.6 Media cards: "a permanent 3px transparent border").
+#[inline]
+pub fn focus_ring() -> [f32; 4] {
+    palette().accent
+}
+/// [`focus_ring`]'s width (2.6 Media cards: "a permanent 3px transparent border").
 pub const FOCUS_RING_W: f32 = 3.0;
 /// **The generic focus border** - `.btn`, text inputs and episode cards turn their border lavender
 /// `#d4d5f7` on focus (2.1 Focus border, 2.6 Generic `.btn`); also the sidebar avatar's 2px ring (3).
-pub const FOCUS_BORDER: [f32; 4] = VIOLET_200;
-/// [`FOCUS_BORDER`]'s width on a button or input (2.6).
+/// Litefin's `--jf-button-border-focus`: the accent's ink, or for a bright accent (whose ink is
+/// dark) its soft light (`ThemeUtils.getSoftLight`), so the border still reads on the dark page.
+#[inline]
+pub fn focus_border() -> [f32; 4] {
+    palette().border
+}
+/// [`focus_border`]'s width on a button or input (2.6).
 pub const FOCUS_BORDER_W: f32 = 3.0;
-/// [`FOCUS_BORDER`]'s width on an episode card and on the login buttons and inputs (2.6, 8).
+/// [`focus_border`]'s width on an episode card and on the login buttons and inputs (2.6, 8).
 pub const FOCUS_BORDER_W_WIDE: f32 = 4.0;
 
-/// Litefin's corner pair, `--jf-border-radius` / `--jf-border-radius-lg` with rounded corners on
-/// (2.3). Cards themselves are [`CARD_RING_RAD`] / [`CARD_FOCUS_RING_RAD`].
+/// Litefin's corner pair, `--jf-border-radius` / `--jf-border-radius-lg` (2.3), as Settings >
+/// Display > Rounded corners hands them out: 12 and 16 while it is on (the default, every build
+/// before the setting), and square while it is off. Litefin's own off has no one value - `base.css`
+/// 4, then the details chunk's `:root` 8 and 12 once a details page has loaded, and 0 on its
+/// legacy tier, whose engines drop the variables - so off is the square the setting names. Cards
+/// themselves are [`card_ring_rad`] / [`card_focus_ring_rad`]. A circle by shape (a round button,
+/// an avatar, a pager dot, a capsule's half-height end) is not on this ladder and stays round, as
+/// in Litefin, where those are `50%`.
 pub mod radius {
+    /// The rungs while Rounded Corners is on.
+    const BASE_ROUNDED: f32 = 12.0;
+    const LG_ROUNDED: f32 = 16.0;
+    /// Both rungs while it is off.
+    pub const SQUARE: f32 = 0.0;
+
     /// Cards' outer box, setting rows, small chips, the sidebar label pill, tech pills (2.3).
-    pub const BASE: f32 = 12.0;
+    #[inline]
+    pub fn base() -> f32 {
+        if super::palette().rounded { BASE_ROUNDED } else { SQUARE }
+    }
     /// Buttons, pills, badges and menus (2.3).
-    pub const LG: f32 = 16.0;
+    #[inline]
+    pub fn lg() -> f32 {
+        if super::palette().rounded { LG_ROUNDED } else { SQUARE }
+    }
 }
+
+// ---- theme-accent slice: the Theme color and Rounded corners (`docs/litefin-settings.md` 1)
+
+/// Litefin's default accent, "Litefin Purple Blue" `#6b6ede` (`docs/litefin-look.md` 2.1): the
+/// Theme color every build before the setting drew, and [`SWATCHES`]' first.
+pub const DEFAULT_ACCENT: [u8; 3] = [0x6b, 0x6e, 0xde];
+
+/// **Litefin's 50 Theme Color swatches**, in its picker's order (`ThemeColorModal.getThemeColors`,
+/// ten a row: primary, vibrant, classic, pastel, earthy). Their names are the
+/// `settings.theme_accent.swatch.*` strings, in this order. The picker offers nothing else.
+pub const SWATCHES: [[u8; 3]; 50] = [
+    [0x6b, 0x6e, 0xde], [0x00, 0xa4, 0xdc], [0x00, 0x7a, 0xff], [0x29, 0x62, 0xff], [0x62, 0x00, 0xea],
+    [0xaf, 0x52, 0xde], [0x9d, 0x50, 0xbb], [0xd5, 0x00, 0xf9], [0xff, 0x2d, 0x55], [0xff, 0x00, 0x7f],
+    [0xf4, 0x43, 0x36], [0xff, 0x98, 0x00], [0xff, 0xc1, 0x07], [0xff, 0xeb, 0x3b], [0xc6, 0xff, 0x00],
+    [0x4c, 0xaf, 0x50], [0x00, 0xc8, 0x53], [0x00, 0xc7, 0xbe], [0x00, 0x96, 0x88], [0x00, 0xbc, 0xd4],
+    [0x03, 0xa9, 0xf4], [0x00, 0x77, 0xbe], [0x60, 0x7d, 0x8b], [0x3a, 0x3a, 0x3c], [0x9e, 0x9e, 0x9e],
+    [0x79, 0x55, 0x48], [0xa2, 0x84, 0x5e], [0xb8, 0x73, 0x33], [0xd4, 0xaf, 0x37], [0xff, 0xff, 0xff],
+    [0x8f, 0x9f, 0xff], [0x00, 0xa8, 0x6b], [0x40, 0xe0, 0xd0], [0xff, 0xbf, 0x00], [0xb7, 0x6e, 0x79],
+    [0x4b, 0x00, 0x82], [0xff, 0x6f, 0x61], [0x7f, 0xff, 0xd4], [0x3e, 0xb4, 0x89], [0x7f, 0xff, 0x00],
+    [0x58, 0x56, 0xd6], [0x2e, 0x8b, 0x57], [0x5f, 0x9e, 0xa0], [0xcc, 0x55, 0x00], [0x00, 0xce, 0xd1],
+    [0xb2, 0x22, 0x22], [0x70, 0x82, 0x38], [0x8e, 0x45, 0x85], [0x00, 0xbf, 0xff], [0x78, 0x51, 0xa9],
+];
+
+/// A swatch's 8-bit code as the colour it draws.
+pub const fn swatch(c: [u8; 3]) -> [f32; 4] {
+    rgb8(c[0], c[1], c[2])
+}
+
+/// **What the theme hands out at draw time** - every value the viewer's Theme color and Rounded
+/// corners decide, derived once when either changes ([`publish`]) and read by the accent roles and
+/// the corner ladder through [`palette`]: a thread-local `Cell` copy, so a draw takes no lock and
+/// allocates nothing. The app publishes it once a frame from the cached session (`app::bridge`
+/// `capture_chrome`), on the frame thread every draw runs on; a test thread wears [`Self::DEFAULT`]
+/// unless it publishes its own. The surfaces stay constants: a theme mode would add its ground
+/// here, beside the accent it already carries.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Palette {
+    /// The accent these colours were derived from, as its code.
+    pub source: [u8; 3],
+    accent: [f32; 4],
+    /// Litefin's `accentHover` / `accentActive`: HSL lightness +10 / -10.
+    hover: [f32; 4],
+    active: [f32; 4],
+    /// Every label and glyph on an accent fill (`--jf-accent-content-color`, made legible).
+    ink: [f32; 4],
+    /// Litefin's own `getContrastColor` pick (`--jf-primary-btn-color`), as Litefin draws it on the
+    /// page: the selected plate, the hero's active pill, the OSD's Theme Inverted marks.
+    content: [f32; 4],
+    /// The label on [`Self::content`]: the accent, or [`Self::ink`] where the accent reads under
+    /// the default pair there.
+    content_ink: [f32; 4],
+    /// A button's or input's focus border (`--jf-button-border-focus`).
+    border: [f32; 4],
+    /// `--jf-accent-dark-rgb`, opaque: HSL lightness 10 at half the saturation, within 15..40.
+    dark: [f32; 4],
+    /// Rounded Corners: on, [`radius`]'s own rungs; off, square.
+    pub rounded: bool,
+}
+
+impl Palette {
+    /// The default accent with rounded corners: exactly the constants every build before the
+    /// setting drew (a test derives it and compares bit for bit).
+    pub const DEFAULT: Palette = Palette {
+        source: DEFAULT_ACCENT,
+        accent: VIOLET_500,
+        hover: VIOLET_400,
+        active: VIOLET_600,
+        ink: VIOLET_200,
+        content: VIOLET_200,
+        content_ink: VIOLET_500,
+        border: VIOLET_200,
+        dark: VIOLET_950,
+        rounded: true,
+    };
+
+    /// The palette of accent `c`, by Litefin's own formulas (`ThemeUtils.getAccentVariants`,
+    /// `getContrastColor`, `getSoftLight`, combined as `LayoutManager._applyDynamicTheme` does), in
+    /// doubles and rounded to codes as its `hslToHex` rounds them.
+    ///
+    /// One departure, for legibility: Litefin picks the ink's polarity by luminance alone (dark
+    /// above .4), which leaves a light ink on swatches as bright as Jellyfin Blue (2.4:1) or
+    /// Periwinkle (1.7:1). Here the ink ON the accent is Litefin's pick when it reads at least as
+    /// well there as Litefin's own default pair does (`#d4d5f7` on `#6b6ede`, 2.99:1), else
+    /// Litefin's ink of the other polarity; the default accent keeps its pick exactly. What stands
+    /// on the page keeps Litefin's pick ([`Self::content`]), so a flipped swatch's selected plate
+    /// and OSD marks stay light on the dark page; that plate's label flips with the ink, as it is
+    /// the same pair turned over. The focus border keeps Litefin's rule for the same reason.
+    pub fn of(c: [u8; 3], rounded: bool) -> Palette {
+        let (h, s, l) = lf::hsl(c);
+        let bright = lf::luminance(c) > 0.4;
+        let picked = lf::ink(c, bright);
+        let flipped = lf::contrast(picked, c) < lf::contrast(lf::ink(DEFAULT_ACCENT, false), DEFAULT_ACCENT);
+        let ink = if flipped { lf::ink(c, !bright) } else { picked };
+        Palette {
+            source: c,
+            accent: swatch(c),
+            hover: swatch(lf::rgb(h, s, (l + 10.0).min(100.0))),
+            active: swatch(lf::rgb(h, s, (l - 10.0).max(0.0))),
+            ink: swatch(ink),
+            content: swatch(picked),
+            content_ink: swatch(if flipped { ink } else { c }),
+            border: swatch(if bright { lf::rgb(h, s.min(15.0), 82.0) } else { picked }),
+            dark: swatch(lf::rgb(h, (s * 0.5).min(40.0).max(15.0), 10.0)),
+            rounded,
+        }
+    }
+}
+
+thread_local! {
+    /// What this thread's draws wear ([`publish`]).
+    static PALETTE: std::cell::Cell<Palette> = const { std::cell::Cell::new(Palette::DEFAULT) };
+}
+
+/// The palette this thread's draws wear: the last one [`publish`]ed on it, else the default.
+#[inline]
+pub fn palette() -> Palette {
+    PALETTE.with(std::cell::Cell::get)
+}
+
+/// Wear accent `c` and Rounded Corners `rounded` for every draw on this thread after it; `true`
+/// when that changed what they draw. Derives only on a change, so publishing every frame is a
+/// compare.
+pub fn publish(c: [u8; 3], rounded: bool) -> bool {
+    PALETTE.with(|cell| {
+        let now = cell.get();
+        if now.source == c && now.rounded == rounded {
+            return false;
+        }
+        cell.set(Palette::of(c, rounded));
+        true
+    })
+}
+
+/// Litefin's `ThemeUtils` colour arithmetic, transcribed as measurements in doubles: HSL in degrees
+/// and percent, codes rounded half up as JavaScript's `Math.round` does.
+mod lf {
+    /// `hexToHsl`.
+    pub(super) fn hsl(c: [u8; 3]) -> (f64, f64, f64) {
+        let [r, g, b] = c.map(|v| f64::from(v) / 255.0);
+        let (max, min) = (r.max(g).max(b), r.min(g).min(b));
+        let l = (max + min) / 2.0;
+        if max == min {
+            return (0.0, 0.0, l * 100.0);
+        }
+        let d = max - min;
+        let s = if l > 0.5 { d / (2.0 - max - min) } else { d / (max + min) };
+        let h = if max == r {
+            (g - b) / d + if g < b { 6.0 } else { 0.0 }
+        } else if max == g {
+            (b - r) / d + 2.0
+        } else {
+            (r - g) / d + 4.0
+        };
+        (h / 6.0 * 360.0, s * 100.0, l * 100.0)
+    }
+
+    /// `hslToHex`, as the code.
+    pub(super) fn rgb(h: f64, s: f64, l: f64) -> [u8; 3] {
+        let (h, s, l) = (h / 360.0, s / 100.0, l / 100.0);
+        let [r, g, b] = if s == 0.0 {
+            [l, l, l]
+        } else {
+            let q = if l < 0.5 { l * (1.0 + s) } else { l + s - l * s };
+            let p = 2.0 * l - q;
+            [hue(p, q, h + 1.0 / 3.0), hue(p, q, h), hue(p, q, h - 1.0 / 3.0)]
+        };
+        [r, g, b].map(|v| (v * 255.0 + 0.5).floor() as u8)
+    }
+
+    fn hue(p: f64, q: f64, mut t: f64) -> f64 {
+        if t < 0.0 {
+            t += 1.0;
+        }
+        if t > 1.0 {
+            t -= 1.0;
+        }
+        if t < 1.0 / 6.0 {
+            p + (q - p) * 6.0 * t
+        } else if t < 1.0 / 2.0 {
+            q
+        } else if t < 2.0 / 3.0 {
+            p + (q - p) * (2.0 / 3.0 - t) * 6.0
+        } else {
+            p
+        }
+    }
+
+    /// `getLuminance`: relative luminance, 0..1.
+    pub(super) fn luminance(c: [u8; 3]) -> f64 {
+        let n = |v: u8| {
+            let s = f64::from(v) / 255.0;
+            if s <= 0.03928 { s / 12.92 } else { pow_2_4((s + 0.055) / 1.055) }
+        };
+        0.2126 * n(c[0]) + 0.7152 * n(c[1]) + 0.0722 * n(c[2])
+    }
+
+    /// `x` (in 0..=1) to the 2.4, as `x^2 * (x^(1/5))^2` with the fifth root found by Newton's
+    /// method: plain arithmetic, so colour maths stays off the libm surface (`ci/allow/libm.txt`
+    /// only shrinks) and gives the same bits on every target.
+    pub(super) fn pow_2_4(x: f64) -> f64 {
+        if x <= 0.0 {
+            return 0.0;
+        }
+        // from above, Newton on y^5 = x falls monotonically onto the root
+        let mut y = 1.0f64.max(x);
+        for _ in 0..64 {
+            let next = (4.0 * y + x / (y * y * y * y)) / 5.0;
+            if next >= y {
+                break;
+            }
+            y = next;
+        }
+        x * x * y * y
+    }
+
+    /// The WCAG contrast ratio of two codes.
+    pub(super) fn contrast(a: [u8; 3], b: [u8; 3]) -> f64 {
+        let (la, lb) = (luminance(a), luminance(b));
+        (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
+    }
+
+    /// `getContrastColor`'s two inks: the accent's hue, dark (lightness 12) for a bright accent,
+    /// light (lightness 90) otherwise.
+    pub(super) fn ink(c: [u8; 3], dark: bool) -> [u8; 3] {
+        let (h, s, _) = hsl(c);
+        if dark { rgb(h, (s * 1.4).min(90.0), 12.0) } else { rgb(h, (s * 1.1).min(80.0), 90.0) }
+    }
+
+}
+
+/// **Litefin's Theme Color picker** (`styles/settings.css` `.color-option`,
+/// `.theme-color-modal-header-preview`): circles 44 a side on a 3px rim around a 2px gap, ten a row
+/// 16 apart in Litefin's 760-wide grid (a 61.6 column each), and the name of the swatch under focus
+/// in a pill beside the title. A circle by shape, so Rounded Corners never squares one.
+pub mod swatches {
+    use super::{with_a, BLACK, WHITE};
+
+    /// One swatch's box, its rim, and the gap between rim and colour.
+    pub const D: f32 = 44.0;
+    pub const RIM_W: f32 = 3.0;
+    pub const INSET: f32 = 2.0;
+    /// The grid's width, Litefin's 800 modal less its 20 a side.
+    pub const GRID_W: f32 = 760.0;
+    /// Column and row pitch: Litefin's 1fr columns of the grid with a 16 gap, and a 44 row 16 below
+    /// the next.
+    pub const PITCH_X: f32 = (GRID_W - 9.0 * 16.0) / 10.0 + 16.0;
+    pub const PITCH_Y: f32 = D + 16.0;
+    /// Ten a row, as Litefin's focus section is registered (`columns: 10`).
+    pub const COLS: usize = 10;
+    /// The grid's padding over its first row (the container's 10 and the grid's own 10).
+    pub const TOP: f32 = 20.0;
+    /// The focused swatch pops 1.22 under a white .9 rim and a 16px white .4 glow.
+    pub const FOCUS_SCALE: f32 = 1.22;
+    pub const GLOW_BLUR: f32 = 16.0;
+    pub const RIM: [f32; 4] = with_a(WHITE, 0.20);
+    pub const RIM_FOCUS: [f32; 4] = with_a(WHITE, 0.90);
+    pub const GLOW: [f32; 4] = with_a(WHITE, 0.40);
+    /// The current swatch: a white rim and a 12px white dot over a 4px black .5 shadow.
+    pub const RIM_CURRENT: [f32; 4] = WHITE;
+    pub const MARK_D: f32 = 12.0;
+    pub const MARK: [f32; 4] = WHITE;
+    pub const MARK_SHADOW: [f32; 4] = with_a(BLACK, 0.50);
+    pub const MARK_SHADOW_BLUR: f32 = 4.0;
+    /// The preview pill: padding 6 x 16, radius 20, white .08 inside a 1px white .12 edge; its 16px
+    /// dot inside a 2px white .6 rim, 10 before the name.
+    pub const PREVIEW_PAD_X: f32 = 16.0;
+    pub const PREVIEW_PAD_Y: f32 = 6.0;
+    pub const PREVIEW_RAD: f32 = 20.0;
+    pub const PREVIEW_FILL: [f32; 4] = with_a(WHITE, 0.08);
+    pub const PREVIEW_RIM: [f32; 4] = with_a(WHITE, 0.12);
+    pub const PREVIEW_DOT: f32 = 16.0;
+    pub const PREVIEW_DOT_RIM: [f32; 4] = with_a(WHITE, 0.60);
+    pub const PREVIEW_DOT_GAP: f32 = 10.0;
+}
+
+/// While held, this thread's draws wear accent `c` with Rounded Corners `rounded`; dropping it
+/// puts back what the thread wore before, so a test cannot leave its palette to the next test on
+/// the thread and a nested guard hands its outer one back.
+#[cfg(test)]
+pub(crate) struct WornForTest(Palette);
+#[cfg(test)]
+pub(crate) fn wear_for_test(c: [u8; 3], rounded: bool) -> WornForTest {
+    let before = palette();
+    publish(c, rounded);
+    WornForTest(before)
+}
+#[cfg(test)]
+impl Drop for WornForTest {
+    fn drop(&mut self) {
+        PALETTE.with(|cell| cell.set(self.0));
+    }
+}
+
+#[cfg(test)]
+#[path = "theme_accent_tests.rs"]
+mod accent_tests;
+// ---- end theme-accent slice
 
 /// **Litefin's left rail** (`docs/litefin-look.md` 3, modern-collapsed): a transparent 100px icon
 /// rail on every page, the label shown only as a tooltip pill beside the focused item. Geometry
 /// and inks the sidebar slice draws with; [`crate::ui::consts::CONTENT_LEFT`] is the content edge
 /// it leaves.
 pub mod sidebar {
-    use super::{with_a, COOL_250, COOL_870, VIOLET_200, VIOLET_500, WHITE};
+    use super::{palette, with_a, COOL_250, COOL_870, WHITE};
 
     /// The visible rail, x 0..100 (2.4 Sidebar rail width, 3 Geometry).
     pub const RAIL_W: f32 = 100.0;
@@ -444,7 +813,7 @@ pub mod sidebar {
     pub const SQUIRCLE_RAD: f32 = 18.0;
     /// The focused icon and squircle pop, 250 ms overshoot (3, 2.5).
     pub const FOCUS_SCALE: f32 = 1.08;
-    /// The footer avatar: a 40x40 circle in a 72-tall item, a 2px [`super::FOCUS_BORDER`] ring on
+    /// The footer avatar: a 40x40 circle in a 72-tall item, a 2px [`super::focus_border`] ring on
     /// focus (3).
     pub const AVATAR: f32 = 40.0;
     pub const AVATAR_RING_W: f32 = 2.0;
@@ -453,13 +822,19 @@ pub mod sidebar {
     pub const ICON_IDLE: [f32; 4] = COOL_250;
     /// The current page's icon, filled white (3, 2.1 Sidebar selected icon).
     pub const ICON_ACTIVE: [f32; 4] = WHITE;
-    /// The focused icon, filled lavender on the accent squircle (3).
-    pub const ICON_FOCUS: [f32; 4] = VIOLET_200;
+    /// The focused icon, filled in the accent's ink on the accent squircle (3).
+    #[inline]
+    pub fn icon_focus() -> [f32; 4] {
+        palette().ink
+    }
     /// The current page's squircle, white .14 with a 1px white .08 edge (3).
     pub const SQUIRCLE_ACTIVE: [f32; 4] = with_a(WHITE, 0.14);
     pub const SQUIRCLE_ACTIVE_RIM: [f32; 4] = with_a(WHITE, 0.08);
     /// The focused squircle, the accent with a 1px white .25 edge (3).
-    pub const SQUIRCLE_FOCUS: [f32; 4] = VIOLET_500;
+    #[inline]
+    pub fn squircle_focus() -> [f32; 4] {
+        palette().accent
+    }
     pub const SQUIRCLE_FOCUS_RIM: [f32; 4] = with_a(WHITE, 0.25);
 
     /// The focused item's label pill: left edge at x=92, centred on the item, padding 8x18,
@@ -470,10 +845,16 @@ pub mod sidebar {
     pub const LABEL_PAD_Y: f32 = 8.0;
     pub const LABEL_RAD: f32 = 12.0;
     pub const LABEL_MAX_W: f32 = 300.0;
-    /// The label pill's fill, edge and ink: accent, white .25, lavender (3).
-    pub const LABEL_FILL: [f32; 4] = VIOLET_500;
+    /// The label pill's fill, edge and ink: accent, white .25, the accent's ink (3).
+    #[inline]
+    pub fn label_fill() -> [f32; 4] {
+        palette().accent
+    }
     pub const LABEL_RIM: [f32; 4] = with_a(WHITE, 0.25);
-    pub const LABEL_INK: [f32; 4] = VIOLET_200;
+    #[inline]
+    pub fn label_ink() -> [f32; 4] {
+        palette().ink
+    }
 
     /// The Libraries popover: left edge x=92, 270 wide, radius 18, padding 8, rows 48 tall at
     /// radius 12 (3).
@@ -489,9 +870,15 @@ pub mod sidebar {
     pub const POPOVER_ROW_ACTIVE: [f32; 4] = with_a(WHITE, 0.10);
     /// Its row text, white .90 (3).
     pub const POPOVER_INK: [f32; 4] = with_a(WHITE, 0.90);
-    /// The focused row: accent fill, lavender ink, a 1.02 pop (3).
-    pub const POPOVER_ROW_FOCUS: [f32; 4] = VIOLET_500;
-    pub const POPOVER_INK_FOCUS: [f32; 4] = VIOLET_200;
+    /// The focused row: accent fill, the accent's ink, a 1.02 pop (3).
+    #[inline]
+    pub fn popover_row_focus() -> [f32; 4] {
+        palette().accent
+    }
+    #[inline]
+    pub fn popover_ink_focus() -> [f32; 4] {
+        palette().ink
+    }
     pub const POPOVER_FOCUS_SCALE: f32 = 1.02;
     /// A row's side padding, its 28px library icon and the gap to the name (3).
     pub const POPOVER_ROW_PAD_X: f32 = 14.0;
@@ -519,7 +906,10 @@ pub mod sidebar {
     // browse-look slice: the Sidebar settings' inks and plates (`styles/sidebar.css`)
     /// Sidebar Selected / Unselected Color's other inks: the accent, the secondary text's grey
     /// (`--jf-text-secondary`, the selected icon's grey) and black.
-    pub const ICON_ACCENT: [f32; 4] = super::BRAND_FILL;
+    #[inline]
+    pub fn icon_accent() -> [f32; 4] {
+        super::brand_fill()
+    }
     pub const ICON_GREY: [f32; 4] = super::TEXT_SECONDARY;
     pub const ICON_BLACK: [f32; 4] = super::BLACK;
     /// Sidebar Icon Shadows' ink, black .45.
@@ -530,7 +920,10 @@ pub mod sidebar {
     pub const PLATE_BLACK: [f32; 4] = super::BLACK;
     pub const PLATE_SEMI: [f32; 4] = with_a(super::GREY_12, 0.40);
     /// Tinted is the accent's dark panel role itself, so it follows the accent.
-    pub const PLATE_TINTED: [f32; 4] = super::BRAND_PANEL_FOCUS;
+    #[inline]
+    pub fn plate_tinted() -> [f32; 4] {
+        super::brand_panel_focus()
+    }
 }
 
 /// **Litefin's `.page-error` box** (`styles/components.css`), drawn by `widgets::PageError` where a
@@ -548,7 +941,7 @@ pub mod page_error {
 /// **Litefin's player OSD** (`docs/litefin-look.md` 10): two black gradients, icon-only circle
 /// buttons that fill with the accent on focus, and an accent seek fill.
 pub mod osd {
-    use super::{rgb8, scrim_black, with_a, VIOLET_200, VIOLET_500, WHITE};
+    use super::{palette, rgb8, scrim_black, with_a, WHITE};
     use super::{BLACK, NEUTRAL_50, NEUTRAL_700}; // osd-look slice
 
     /// The header and bottom gradients start at black .75 and run to transparent, downward from
@@ -576,11 +969,20 @@ pub mod osd {
     pub const ICON_FOCUS_SCALE: f32 = 1.12;
     /// An idle button is the white icon alone (icon-only, 10).
     pub const BUTTON_IDLE_INK: [f32; 4] = WHITE;
-    /// A focused button: accent fill, lavender icon, no border (10).
-    pub const BUTTON_FOCUS_FILL: [f32; 4] = VIOLET_500;
-    pub const BUTTON_FOCUS_INK: [f32; 4] = VIOLET_200;
+    /// A focused button: accent fill, the accent's ink for the icon, no border (10).
+    #[inline]
+    pub fn button_focus_fill() -> [f32; 4] {
+        palette().accent
+    }
+    #[inline]
+    pub fn button_focus_ink() -> [f32; 4] {
+        palette().ink
+    }
     /// A toggle that is on shows its icon in the accent (10).
-    pub const BUTTON_ACTIVE_INK: [f32; 4] = VIOLET_500;
+    #[inline]
+    pub fn button_active_ink() -> [f32; 4] {
+        palette().accent
+    }
     /// A disabled chapter button sits at .30 (10).
     pub const BUTTON_DISABLED_A: f32 = 0.30;
 
@@ -590,7 +992,10 @@ pub mod osd {
     pub const SEEK_RAD: f32 = 12.0;
     pub const SEEK_TIME_GAP: f32 = 20.0;
     /// The played part, the accent (10 Seek row; 0 OSD progress accent).
-    pub const SEEK_FILL: [f32; 4] = VIOLET_500;
+    #[inline]
+    pub fn seek_fill() -> [f32; 4] {
+        palette().accent
+    }
     /// The thumb, 8x8 white; a 10x28 white bar while the seek bar has focus (10).
     pub const THUMB: f32 = 8.0;
     pub const THUMB_FOCUS_W: f32 = 10.0;
@@ -638,7 +1043,10 @@ pub mod osd {
     pub const CARD_THUMB_FILL: [f32; 4] = with_a(WHITE, 0.06);
     pub const CARD_BADGE_FILL: [f32; 4] = scrim_black(0.70);
     /// "UP NEXT" in the accent at .90; the countdown in white .55.
-    pub const CARD_LABEL: [f32; 4] = with_a(VIOLET_500, 0.90);
+    #[inline]
+    pub fn card_label() -> [f32; 4] {
+        with_a(palette().accent, 0.90)
+    }
     pub const CARD_COUNTDOWN: [f32; 4] = with_a(WHITE, 0.55);
 
     // ---- osd-look slice: the roles Settings > Player OSD picks between (`docs/litefin-settings.md` 6)
@@ -671,31 +1079,53 @@ pub mod osd {
         pub focus_border: [f32; 4],
         pub inverted_border: [f32; 4],
     }
-    /// Theme default: the accent under its lavender ink, the household's global button style.
-    pub const BUTTONS_THEME_DEFAULT: ButtonPalette = ButtonPalette { on: BUTTON_ACTIVE_INK, focus_fill: BUTTON_FOCUS_FILL,
-        focus_ink: BUTTON_FOCUS_INK, focus_border: BUTTON_FOCUS_INK, inverted_border: BUTTON_FOCUS_FILL };
-    pub const BUTTONS_THEME_INVERTED: ButtonPalette = ButtonPalette { on: VIOLET_200, focus_fill: VIOLET_200,
-        focus_ink: VIOLET_500, focus_border: VIOLET_500, inverted_border: VIOLET_200 };
+    /// Theme default: the accent under its ink, the household's global button style. The styles
+    /// that name the accent follow the Theme color; the two monochromes are constants.
+    pub fn buttons_theme_default() -> ButtonPalette {
+        ButtonPalette { on: button_active_ink(), focus_fill: button_focus_fill(), focus_ink: button_focus_ink(),
+            focus_border: button_focus_ink(), inverted_border: button_focus_fill() }
+    }
+    /// Theme inverted: Litefin's ink pick on the page under the accent as ink (`base.css`
+    /// `--jf-primary-btn-color`), the selected plate's pair ([`super::selected_fill`]).
+    pub fn buttons_theme_inverted() -> ButtonPalette {
+        let p = palette();
+        ButtonPalette { on: p.content, focus_fill: p.content, focus_ink: p.content_ink, focus_border: p.accent,
+            inverted_border: p.content }
+    }
     pub const BUTTONS_MONOCHROME_BW: ButtonPalette = ButtonPalette { on: WHITE, focus_fill: NEUTRAL_50,
         focus_ink: BLACK, focus_border: BLACK, inverted_border: WHITE };
     pub const BUTTONS_MONOCHROME_WB: ButtonPalette = ButtonPalette { on: BLACK, focus_fill: NEUTRAL_700,
         focus_ink: WHITE, focus_border: WHITE, inverted_border: BLACK };
-    pub const BUTTONS_WHITE_ACCENT: ButtonPalette = ButtonPalette { on: WHITE, focus_fill: NEUTRAL_50,
-        focus_ink: VIOLET_500, focus_border: VIOLET_500, inverted_border: WHITE };
-    pub const BUTTONS_BLACK_ACCENT: ButtonPalette = ButtonPalette { on: BLACK, focus_fill: NEUTRAL_700,
-        focus_ink: VIOLET_500, focus_border: VIOLET_500, inverted_border: BLACK };
-    pub const BUTTONS_ACCENT_WHITE: ButtonPalette = ButtonPalette { on: VIOLET_500, focus_fill: VIOLET_500,
-        focus_ink: WHITE, focus_border: WHITE, inverted_border: VIOLET_500 };
-    pub const BUTTONS_ACCENT_BLACK: ButtonPalette = ButtonPalette { on: VIOLET_500, focus_fill: VIOLET_500,
-        focus_ink: BLACK, focus_border: BLACK, inverted_border: VIOLET_500 };
+    pub fn buttons_white_accent() -> ButtonPalette {
+        let a = palette().accent;
+        ButtonPalette { on: WHITE, focus_fill: NEUTRAL_50, focus_ink: a, focus_border: a, inverted_border: WHITE }
+    }
+    pub fn buttons_black_accent() -> ButtonPalette {
+        let a = palette().accent;
+        ButtonPalette { on: BLACK, focus_fill: NEUTRAL_700, focus_ink: a, focus_border: a, inverted_border: BLACK }
+    }
+    pub fn buttons_accent_white() -> ButtonPalette {
+        let a = palette().accent;
+        ButtonPalette { on: a, focus_fill: a, focus_ink: WHITE, focus_border: WHITE, inverted_border: a }
+    }
+    pub fn buttons_accent_black() -> ButtonPalette {
+        let a = palette().accent;
+        ButtonPalette { on: a, focus_fill: a, focus_ink: BLACK, focus_border: BLACK, inverted_border: a }
+    }
 
     /// The seek bar inks Settings > Player OSD offers for the thumb and the played part: white,
     /// black, the global button fill (theme accent) and its focused fill (theme inverted), both the
-    /// accent under the household's theme default. White is [`THUMB_INK`], the accent [`SEEK_FILL`].
+    /// accent under the household's theme default. White is [`THUMB_INK`], the accent [`seek_fill`].
     pub const SEEK_INK_WHITE: [f32; 4] = THUMB_INK;
     pub const SEEK_INK_BLACK: [f32; 4] = BLACK;
-    pub const SEEK_INK_ACCENT: [f32; 4] = SEEK_FILL;
-    pub const SEEK_INK_INVERTED: [f32; 4] = VIOLET_500;
+    #[inline]
+    pub fn seek_ink_accent() -> [f32; 4] {
+        seek_fill()
+    }
+    #[inline]
+    pub fn seek_ink_inverted() -> [f32; 4] {
+        palette().accent
+    }
     // ---- end osd-look slice
 }
 
@@ -1185,15 +1615,21 @@ pub const CAUTION: [f32; 4] = ORANGE_500;
 /// atmosphere those screens stand on, so a disc reads as part of that ground rather than a badge.
 pub const AVATAR_TONES: [[f32; 4]; 4] = [ATMOS_WARM_GREY, ATMOS_ASH, ATMOS_UMBER, NEUTRAL_600];
 /// Continue-Watching progress fill: the left stop of Litefin's card progress gradient, the accent
-/// `#6b6ede` (`docs/litefin-look.md` 4.2 Progress). Upstream's was a warm amber `#fab82e`.
-pub const RESUME_FILL: [f32; 4] = VIOLET_500;
-/// The progress gradient's right stop, the accent hover `#9597e7` (4.2 Progress).
-pub const RESUME_FILL_END: [f32; 4] = VIOLET_400;
+/// (`docs/litefin-look.md` 4.2 Progress). Upstream's was a warm amber `#fab82e`.
+#[inline]
+pub fn resume_fill() -> [f32; 4] {
+    palette().accent
+}
+/// The progress gradient's right stop, the accent hover (4.2 Progress).
+#[inline]
+pub fn resume_fill_end() -> [f32; 4] {
+    palette().hover
+}
 /// The card progress bar's height, at the very bottom inside the image (4.2 Progress: 6px).
 pub const RESUME_BAR_H: f32 = 6.0;
 /// Plex's own "Plex Pass" gold, `#e5a00d` — a BRAND REFERENCE, not a palette member
 /// (`Plex Pass Awareness.dc.html`, "the amber decision"). Two ambers exist ON PURPOSE and stay
-/// two tokens: [`RESUME_FILL`] is ours and tunable; this one names somebody else's colour and
+/// two tokens: [`resume_fill`] is ours and tunable; this one names somebody else's colour and
 /// must not drift when the first is retuned. They never meet: progress fill lives on card art;
 /// pass-gold appears on exactly TWO surfaces, both derived from Plex's own Pass docs (the owner's
 /// directive — design as visual baseline, logic from the docs): the failure read-out's filled
@@ -1212,15 +1648,18 @@ pub const PASS_GOLD_INK: [f32; 4] = AMBER_950;
 /// Litefin's `rgba(0,0,0,.5)` (`docs/litefin-look.md` 4.2 Progress): a darkening, so the accent
 /// reads against a bright poster.
 pub const RESUME_TRACK: [f32; 4] = with_a(BLACK, 0.5);
-/// Ink over [`RESUME_FILL`] when the amber is a SURFACE rather than a mark. Distinct from
+/// Ink over [`resume_fill`] when the amber is a SURFACE rather than a mark. Distinct from
 /// [`ACCENT_INK`]: that one is tuned against the near-white [`ACCENT`], and at that value it
 /// disappeared into the amber rather than reading as a knockout.
 ///
 /// **No consumer today** — its one user was the amber watched DISC, which the 2026-08-13 evening
 /// sync replaced with a bare tick over a veil ([`TILE_MARK_INK`]). Kept because the design system
-/// still carries the role. With the fill now the accent, its ink is the accent's own lavender -
+/// still carries the role. With the fill now the accent, its ink is the accent's own ink -
 /// what Litefin's accent-filled badges are inked in (`docs/litefin-look.md` 4.2 Badges).
-pub const INK_ON_RESUME: [f32; 4] = VIOLET_200;
+#[inline]
+pub fn ink_on_resume() -> [f32; 4] {
+    palette().ink
+}
 
 // ── A list row's trailing VALUE read-out ─────────────────────────────────────
 /// The word at a row's trailing edge that says what it is SET to (`On`/`Off`, "English"), over the
@@ -1605,12 +2044,20 @@ pub const RATING_MUTED: [f32; 4] = COOL_400;
 // is tunable). The hero-grid card's wide glow pad is `consts::GLOW_PAD` (shared with off-screen
 // culling, so it has one home there).
 /// Card corner radius (tiles/shelves — `CardRow`'s rounded rect + its baked focus glow follow it).
-/// Litefin's card IMAGE corner, 9 = the card's 12 less its 3px focus ring (`docs/litefin-look.md`
-/// 2.3 Card image inner); the ring around it is [`CARD_FOCUS_RING_RAD`]. Upstream's was 14.
-pub const CARD_RING_RAD: f32 = 9.0;
-/// The outer corner of a card's [`FOCUS_RING`]: the image's [`CARD_RING_RAD`] plus the ring's
-/// [`FOCUS_RING_W`], Litefin's `--jf-border-radius` 12 (`docs/litefin-look.md` 2.3).
-pub const CARD_FOCUS_RING_RAD: f32 = CARD_RING_RAD + FOCUS_RING_W;
+/// Litefin's card IMAGE corner, `calc(var(--jf-border-radius) - 3px)`: 9 = the card's 12 less its
+/// 3px focus ring (`docs/litefin-look.md` 2.3 Card image inner), square with Rounded Corners off;
+/// the ring around it is [`card_focus_ring_rad`]. Upstream's was 14.
+#[inline]
+pub fn card_ring_rad() -> f32 {
+    (radius::base() - FOCUS_RING_W).max(0.0)
+}
+/// The outer corner of a card's [`focus_ring`], Litefin's `--jf-border-radius`
+/// (`docs/litefin-look.md` 2.3): the image's [`card_ring_rad`] plus the ring's [`FOCUS_RING_W`],
+/// and square around a square image.
+#[inline]
+pub fn card_focus_ring_rad() -> f32 {
+    radius::base()
+}
 
 // ── Episode filmstrip focus treatment ───────────────────────────────────────────────────────────
 // The episode filmstrip's labels sit BELOW the tile, so a focus change has to read from the text as
@@ -1652,7 +2099,7 @@ pub const EP_META_INK: [f32; 4] = TEXT_TERTIARY;
 /// > leaves it. 32 stays inside that vocabulary while still reading as softer than a card, and
 /// > clears the 28px glass bevel so the chamfer runs inside the arc."
 ///
-/// The tile's 14 was [`CARD_RING_RAD`] (9 in the Litefin fork) and the row pill's 18 is
+/// The tile's 14 was [`card_ring_rad`] (9 in the Litefin fork) and the row pill's 18 is
 /// `table::PILL_RAD`, so that sentence was checkable against this tree rather than only the mock. Two consequences are
 /// load-bearing rather than decorative. The **bevel clause**: below the 28px glass bevel the
 /// chamfer would run OUTSIDE the corner arc and the rim would break at each corner. And the
@@ -1801,7 +2248,7 @@ pub(crate) const RUNTIME_WARNING: [f32; 4] = PURPLE_700;
 /// Litefin's Home (`docs/litefin-look.md` 4.1): the hero's meta line and rating badge, its pager
 /// dots and the focused hero's accent band.
 pub mod home_lf {
-    use super::{with_a, BRAND_FILL, WHITE};
+    use super::{brand_fill, with_a, WHITE};
     /// The hero meta line (`.hero-meta-row`, white at 0.9).
     pub const META_INK: [f32; 4] = with_a(WHITE, 0.90);
     /// The rating badge's fill (`.hero-meta-badge`).
@@ -1810,23 +2257,33 @@ pub mod home_lf {
     pub const DOT_IDLE: [f32; 4] = with_a(WHITE, 0.28);
     pub const DOT_ACTIVE: [f32; 4] = WHITE;
     /// The focused hero's accent band where it peaks (`.hero-carousel-container.focused::after`).
-    pub const FOCUS_BAND: [f32; 4] = with_a(BRAND_FILL, 0.15);
+    #[inline]
+    pub fn focus_band() -> [f32; 4] {
+        with_a(brand_fill(), 0.15)
+    }
     // browse-look slice: Indicator Style's Lines and Progress (`.indicator-lines .hero-dot`, the
     // base `.hero-dot` and its `.hero-dot-progress`)
     /// A line segment for another slide, white .25 (the one on screen is [`DOT_ACTIVE`]).
     pub const LINE_IDLE: [f32; 4] = with_a(WHITE, 0.25);
     /// A pill for another slide, white .2 inside its own white .2 edge.
     pub const PILL_IDLE: [f32; 4] = with_a(WHITE, 0.20);
-    /// The current slide's pill, the accent's ink, and the accent filling it over the switch timer.
-    pub const PILL_ACTIVE: [f32; 4] = super::BRAND_INK;
-    pub const PILL_FILL: [f32; 4] = BRAND_FILL;
+    /// The current slide's pill, Litefin's ink pick (`--jf-accent-content-color`, on the hero, not
+    /// on the accent), and the accent filling it over the switch timer.
+    #[inline]
+    pub fn pill_active() -> [f32; 4] {
+        super::selected_fill()
+    }
+    #[inline]
+    pub fn pill_fill() -> [f32; 4] {
+        brand_fill()
+    }
 }
 
 /// **Litefin's library and search surfaces** (`docs/litefin-look.md` 6, 7) that no shared role
 /// names. The browse slice reads these; every other control there takes the shared Litefin roles
-/// ([`ACTION_FILL`], [`BRAND_FILL`], [`SELECTED_FILL`] and their inks).
+/// ([`ACTION_FILL`], [`brand_fill`], [`selected_fill`] and their inks).
 pub mod browse_lf {
-    use super::{with_a, VIOLET_500, WHITE};
+    use super::{palette, with_a, WHITE};
 
     /// The alphabet bar's pill, white .05 (6 Alphabet bar; 2.1's 0.05 chip/surface weight).
     pub const ALPHA_BAR: [f32; 4] = with_a(WHITE, 0.05);
@@ -1835,20 +2292,32 @@ pub mod browse_lf {
     /// A genre row's focused header: white .15 behind the title (6 Genres tab).
     pub const GENRE_HEADER_FOCUS: [f32; 4] = with_a(WHITE, 0.15);
     /// The focused genre header's 3px accent border (6 Genres tab).
-    pub const GENRE_HEADER_RING: [f32; 4] = VIOLET_500;
+    #[inline]
+    pub fn genre_header_ring() -> [f32; 4] {
+        palette().accent
+    }
     /// The search field's border while it holds focus: the accent (7 Input, `.search-input:focus`).
     /// Litefin's own field outranks the upstream "ink only" Search focus verdict in this fork.
-    pub const SEARCH_BORDER_FOCUS: [f32; 4] = VIOLET_500;
+    #[inline]
+    pub fn search_border_focus() -> [f32; 4] {
+        palette().accent
+    }
 }
 
 /// **The card slice's roles** (`docs/litefin-look.md` 4.2 Badges): Litefin's `tinted` badge skin,
 /// the household's (spec 0), is the accent with its lavender ink and no border. Roles of their own
-/// beside [`BRAND_FILL`]/[`BRAND_INK`], which light a CONTROL: a badge is a mark on artwork.
+/// beside [`brand_fill`]/[`brand_ink`], which light a CONTROL: a badge is a mark on artwork.
 pub mod cards_lf {
-    /// A card badge's fill - the episode code and the watched check - `#6b6ede`.
-    pub const BADGE_FILL: [f32; 4] = super::VIOLET_500;
-    /// The badge's text and glyph, `#d4d5f7` (2.1 Text on accent).
-    pub const BADGE_INK: [f32; 4] = super::VIOLET_200;
+    /// A card badge's fill - the episode code and the watched check - the accent.
+    #[inline]
+    pub fn badge_fill() -> [f32; 4] {
+        super::palette().accent
+    }
+    /// The badge's text and glyph, the accent's ink (2.1 Text on accent).
+    #[inline]
+    pub fn badge_ink() -> [f32; 4] {
+        super::palette().ink
+    }
     // browse-look slice: Badge Style Dark (`html[data-badge-style="dark"]`): black .65 under
     // white ink inside a 1px white .15 edge, the favourite's heart in its own red.
     pub const BADGE_DARK_FILL: [f32; 4] = super::with_a(super::BLACK, 0.65);
@@ -1874,7 +2343,8 @@ pub mod details_lf {
     pub const TECH_PILL_FILL: [f32; 4] = with_a(WHITE, 0.09);
     pub const TECH_PILL_BORDER: [f32; 4] = with_a(WHITE, 0.16);
     /// The HDR pill's warm tint and the Dolby Vision pill's violet one (`.tech-pill-hdr`,
-    /// `.tech-pill-dovi`), each a two-stop wash over the plain pill.
+    /// `.tech-pill-dovi`), each a two-stop wash over the plain pill. The violet is Dolby Vision's
+    /// own, not the accent: Litefin's pill is fixed violets whatever the Theme color.
     pub const TECH_PILL_HDR: ([f32; 4], [f32; 4]) = (with_a(AMBER_300, 0.30), with_a(AMBER_300, 0.12));
     pub const TECH_PILL_DOVI: ([f32; 4], [f32; 4]) = (with_a(VIOLET_500, 0.40), with_a(VIOLET_500, 0.16));
     /// A rich-metadata chip: white .05 inside a 2px white .10 border (5 Rich metadata table).
@@ -1887,13 +2357,16 @@ pub mod details_lf {
 /// **Litefin's sign-in screens** (`docs/litefin-look.md` 8, modern layout): the roles its brand
 /// pane, inputs, buttons and who's-watching tiles need that no shared role covers.
 pub mod settings_lf {
-    use super::{with_a, GREY_0A, VIOLET_500, WHITE};
+    use super::{palette, with_a, GREY_0A, WHITE};
 
     /// An input's and a secondary button's fill, and the ground under a who's-watching avatar:
     /// Litefin's `--jf-surface` `#0a0a0a` (8 Buttons, Inputs, User picker).
     pub const LOGIN_FILL: [f32; 4] = GREY_0A;
     /// The 4px ring of a focused input, secondary button or avatar: the accent (8).
-    pub const LOGIN_RING: [f32; 4] = VIOLET_500;
+    #[inline]
+    pub fn login_ring() -> [f32; 4] {
+        palette().accent
+    }
     /// The ring's width (8: "focused accent 4px border").
     pub const LOGIN_RING_W: f32 = 4.0;
     /// The corner of every sign-in button and input (2.3 Login buttons / inputs).

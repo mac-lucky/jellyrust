@@ -146,7 +146,7 @@ fn every_moved_row_is_reachable_under_its_category() {
         t.set(category_form(c, &inputs), None);
         (0..t.table.n_rows() as usize).filter_map(|i| t.id_at(i).cloned()).collect()
     };
-    assert_eq!(rows_of(C::Display), [RowId::Language, RowId::Ui("time_format")]);
+    assert_eq!(rows_of(C::Display), [RowId::Language, RowId::Ui("theme_color"), RowId::Ui("rounded_corners"), RowId::Ui("time_format")]);
     let ui = |c: C| super::super::ui_pref_rows::rows_in(UI_PREF_ROWS, c).map(|(_, r)| RowId::Ui(r.key));
     assert_eq!(rows_of(C::Home), [RowId::Favourites].into_iter().chain(ui(C::Home)).collect::<Vec<_>>());
     assert_eq!(rows_of(C::Details), [RowId::TrailerAutoplay].into_iter().chain(ui(C::Details)).collect::<Vec<_>>());
@@ -597,4 +597,24 @@ fn a_refusal_while_a_page_slides_out_does_not_close_settings() {
         assert!(!now.contains(&segment(SettingsPage::AdminLibraries)), "picker={picker}: back on the root: {now}");
         assert!(now.contains(&segment(SettingsPage::Root)), "picker={picker}: {now}");
     }
+}
+
+// ---- theme-accent slice
+/// **Display > Theme color mounts Litefin's swatch grid**, not the shared list every other UI
+/// pref's picker is: one ten-a-row grid over the fifty swatches, where Time format's picker is the
+/// list.
+#[test]
+fn theme_color_mounts_the_swatch_grid_and_other_pickers_the_list() {
+    let _g = nj_base::testlock::serial();
+    let _sess = scratch_session("nav-structure-theme-color");
+    let groups = |key: &'static str| {
+        let s = surface_at(SettingsPage::Picker(PickerKind::Ui(key)));
+        let top = s.top().expect("the picker is mounted");
+        let mut out = Vec::new();
+        top.screen.groups(&cx(None), &mut out);
+        out.iter().map(|g| (matches!(g.kind, crate::ui::screen::GroupKind::Grid { cols: 10, .. }), g.len)).collect::<Vec<_>>()
+    };
+    assert_eq!(groups(super::super::ui_pref_rows::THEME_COLOR), [(true, crate::ui::theme::SWATCHES.len())]);
+    let list = groups("time_format");
+    assert!(!list.is_empty() && list.iter().all(|&(grid, _)| !grid), "Time format's picker is the list: {list:?}");
 }

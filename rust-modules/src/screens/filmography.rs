@@ -742,7 +742,7 @@ impl FilmographyScreen {
                     key: thumb,
                     res: (PV.w as c_int, PV.h as c_int),
                 },
-                theme::CARD_RING_RAD,
+                theme::card_ring_rad(),
                 false,
                 1.0,
                 0.0,

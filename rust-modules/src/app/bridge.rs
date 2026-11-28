@@ -778,6 +778,11 @@ impl Bridge {
         if crate::screens::registry::tile_facts::publish(&session.ui_prefs) {
             nj_machine::idle::invalidate();
         }
+        // theme-accent slice: the Theme color and Rounded corners every draw wears (`theme::palette`)
+        let accent = crate::ui::theme::SWATCHES[crate::screens::ui_pref_rows::theme_swatch(&session.ui_prefs)];
+        if crate::ui::theme::publish(accent, !session.ui_prefs.rounded_corners_off) {
+            nj_machine::idle::invalidate();
+        }
         let rail = crate::ui::dispatch::rail_entry(&d.nav).and_then(|id| d.nav.entry(id)).map(|e| e.arg.clone());
         let Some(route) = rail.filter(Self::draws_chrome_for) else {
             d.nav.tabs.strip.clear();

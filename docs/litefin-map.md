@@ -3,10 +3,12 @@
 Mapped 2026-11-20 at upstream 116bff91 (read-only survey). Line numbers drift; symbols do not.
 
 Superseded since by the theme/telemetry/Polish lanes (trust these over the sections below):
-- Ground is #000000. Litefin's accent is NEW roles in theme.rs (BRAND_*, FOCUS_RING #6b6ede 3px,
-  FOCUS_BORDER, SELECTED_*, CARD_BG, TEXT_FAINT, RESUME_FILL accent, radius::{BASE, LG},
-  `theme::sidebar`, `theme::osd`); ACCENT stays the white control focus fill on purpose.
-  CARD_RING_RAD is 9 (image clip inside a 3px ring; ring outer corner 12), not 4.
+- Ground is #000000. Litefin's accent is NEW roles in theme.rs (brand_*, focus_ring 3px,
+  focus_border, selected_*, resume_fill, the accent roles of `theme::sidebar` and `theme::osd`),
+  FUNCTIONS of the viewer's Theme color over `theme::palette()` (#6b6ede by default), beside the
+  constant CARD_BG and TEXT_FAINT; ACCENT stays the white control focus fill on purpose.
+  radius::{base(), lg()} and card_ring_rad() (9: image clip inside a 3px ring; ring outer
+  corner 12) follow Rounded corners.
   `consts::CONTENT_LEFT` (100, the rail width) is the content left edge; MARGIN_X is unchanged.
 - Fonts: pkg/appfont.ttf = Poppins Regular, pkg/appfont-bold.ttf = Poppins SemiBold (cut by
   tools/cut-poppins.py, digits frozen tabular); Inter lives on as pkg/appfont-inter*.ttf, the UI

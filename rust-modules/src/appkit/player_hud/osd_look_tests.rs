@@ -113,11 +113,11 @@ fn with(edit: impl FnOnce(&mut UiPrefs)) -> UiPrefs {
 fn each_look_default_is_the_look_the_hud_drew_before() {
     let p = UiPrefs::default();
     assert_eq!(transport_look(&p), TransportLook::default());
-    assert_eq!(TransportLook::default().palette.focus_fill, osd::BUTTON_FOCUS_FILL);
-    assert_eq!((TransportLook::default().palette.focus_ink, TransportLook::default().palette.on), (osd::BUTTON_FOCUS_INK, osd::BUTTON_ACTIVE_INK));
+    assert_eq!(TransportLook::default().palette.focus_fill, osd::button_focus_fill());
+    assert_eq!((TransportLook::default().palette.focus_ink, TransportLook::default().palette.on), (osd::button_focus_ink(), osd::button_active_ink()));
     assert_eq!(TransportLook::default().focus_border, None, "the household's hidden focus border");
     let seek = SeekLook::of(&p);
-    assert_eq!((seek.thumb, seek.fill), (osd::THUMB_INK, osd::SEEK_FILL));
+    assert_eq!((seek.thumb, seek.fill), (osd::THUMB_INK, osd::seek_fill()));
     assert_eq!(osd::gradient_from(p.osd_gradient_opacity.fraction()), osd::GRADIENT_FROM);
     assert_eq!(p.osd_track_menu_opacity.fraction(), osd::TRACK_MENU_DIM);
     assert!(!Controls::NONE.laid_out(p.osd_layout).centered);
@@ -134,7 +134,7 @@ fn the_button_shape_reaches_the_focused_face() {
         (OsdButtonShape::Squircle, Some(d * osd::BUTTON_SQUIRCLE_RAD)), (OsdButtonShape::Outline, None), (OsdButtonShape::IconOnly, None)] {
         let prims = one_button(&with(|p| p.osd_button_shape = shape), true, false);
         assert_eq!(rrects(&prims).first().map(|r| r.0), want, "{shape:?}: the focused fill's corner");
-        assert_eq!(glyph_inks(&prims), [osd::BUTTON_FOCUS_INK], "{shape:?}: the focused ink either way");
+        assert_eq!(glyph_inks(&prims), [osd::button_focus_ink()], "{shape:?}: the focused ink either way");
     }
     // a focus border follows the shape's corner, and Icon only draws none
     let bordered = |shape| one_button(&with(|p| { p.osd_button_shape = shape; p.osd_focus_border = crate::catalog::session::OsdFocusBorder::White; }), true, false);
@@ -156,7 +156,7 @@ fn the_unfocused_style_reaches_a_control_at_rest() {
     for style in OsdUnfocusedStyle::LADDER {
         assert!(rrects(&rest(style, true)).is_empty() && rings(&rest(style, true)).is_empty(), "{style:?}: an active toggle is bare");
         let focused = one_button(&with(|p| p.osd_unfocused_style = style), true, false);
-        assert_eq!(rrects(&focused), [(osd::BUTTON_D * 0.5, osd::BUTTON_FOCUS_FILL)], "{style:?}: focus keeps its own face");
+        assert_eq!(rrects(&focused), [(osd::BUTTON_D * 0.5, osd::button_focus_fill())], "{style:?}: focus keeps its own face");
     }
 }
 
@@ -165,11 +165,11 @@ fn the_unfocused_style_reaches_a_control_at_rest() {
 #[test]
 fn the_button_style_and_focus_border_pick_their_roles() {
     use crate::catalog::session::{OsdButtonStyle as S, OsdFocusBorder as B};
-    for (style, palette) in [(S::FollowGlobal, osd::BUTTONS_THEME_DEFAULT), (S::ThemeDefault, osd::BUTTONS_THEME_DEFAULT),
-        (S::ThemeInverted, osd::BUTTONS_THEME_INVERTED), (S::MonochromeBw, osd::BUTTONS_MONOCHROME_BW),
-        (S::MonochromeWb, osd::BUTTONS_MONOCHROME_WB), (S::WhiteAccent, osd::BUTTONS_WHITE_ACCENT),
-        (S::BlackAccent, osd::BUTTONS_BLACK_ACCENT), (S::AccentWhite, osd::BUTTONS_ACCENT_WHITE),
-        (S::AccentBlack, osd::BUTTONS_ACCENT_BLACK)] {
+    for (style, palette) in [(S::FollowGlobal, osd::buttons_theme_default()), (S::ThemeDefault, osd::buttons_theme_default()),
+        (S::ThemeInverted, osd::buttons_theme_inverted()), (S::MonochromeBw, osd::BUTTONS_MONOCHROME_BW),
+        (S::MonochromeWb, osd::BUTTONS_MONOCHROME_WB), (S::WhiteAccent, osd::buttons_white_accent()),
+        (S::BlackAccent, osd::buttons_black_accent()), (S::AccentWhite, osd::buttons_accent_white()),
+        (S::AccentBlack, osd::buttons_accent_black())] {
         let prefs = with(|p| p.osd_button_style = style);
         let focused = one_button(&prefs, true, false);
         assert_eq!((rrects(&focused)[0].1, glyph_inks(&focused)[0]), (palette.focus_fill, palette.focus_ink), "{style:?}");
@@ -183,7 +183,7 @@ fn the_button_style_and_focus_border_pick_their_roles() {
         assert_eq!((border(B::White), border(B::Black)), (Some(osd::BUTTON_BORDER_WHITE), Some(osd::BUTTON_BORDER_BLACK)));
     }
     let drawn = one_button(&with(|p| { p.osd_button_style = S::ThemeDefault; }), true, false);
-    assert_eq!(rings(&drawn), [(osd::BUTTON_D * 0.5, osd::BUTTON_FOCUS_BORDER_W, osd::BUTTON_FOCUS_INK)],
+    assert_eq!(rings(&drawn), [(osd::BUTTON_D * 0.5, osd::BUTTON_FOCUS_BORDER_W, osd::button_focus_ink())],
         "an explicit theme accent draws its lavender focus border");
 }
 
@@ -192,7 +192,7 @@ fn the_button_style_and_focus_border_pick_their_roles() {
 fn the_seek_inks_reach_the_thumb_and_the_fill() {
     use crate::catalog::session::{OsdProgressColor, OsdSeekInk, OsdThumbColor};
     for (ink, role) in [(OsdSeekInk::White, osd::SEEK_INK_WHITE), (OsdSeekInk::Black, osd::SEEK_INK_BLACK),
-        (OsdSeekInk::ThemeAccent, osd::SEEK_INK_ACCENT), (OsdSeekInk::ThemeInverted, osd::SEEK_INK_INVERTED)] {
+        (OsdSeekInk::ThemeAccent, osd::seek_ink_accent()), (OsdSeekInk::ThemeInverted, osd::seek_ink_inverted())] {
         let prefs = with(|p| { p.osd_thumb_color = OsdThumbColor(ink); p.osd_progress_color = OsdProgressColor(ink); });
         let fills = rrects(&capture_prims(|| draw_seek_row(Painter::recording(), bar(Knob::Focused), &[], SeekLook::of(&prefs))));
         // the track, the played part, the thumb
@@ -259,7 +259,7 @@ fn the_saved_look_reaches_the_live_slot_and_hud() {
             &Default::default(), slot, Busy::None, 1, BTN_SUBTITLES, 0, true, m, store.view())));
         (c, prims)
     };
-    let inverted = osd::BUTTONS_THEME_INVERTED.focus_fill;
+    let inverted = osd::buttons_theme_inverted().focus_fill;
     let (c, prims) = hud();
     assert!(!c.centered);
     assert_eq!(ramps(&prims), [(osd::GRADIENT_TO, osd::GRADIENT_FROM), (osd::GRADIENT_FROM, osd::GRADIENT_TO)]);

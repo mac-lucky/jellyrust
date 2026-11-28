@@ -124,10 +124,10 @@ impl RailPart {
             let focused = f.focus.current == Some(FocusKey { entry: self.entry, elem: self.elems[index] });
             let (size, ink) = if focused {
                 let disc = slot.scaled(LETTER_POP);
-                p.rect(disc, disc.w * 0.5, theme::BRAND_FILL, theme::BRAND_FILL, 0.0);
-                (theme::size::lf::S22, theme::BRAND_INK)
+                p.rect(disc, disc.w * 0.5, theme::brand_fill(), theme::brand_fill(), 0.0);
+                (theme::size::lf::S22, theme::brand_ink())
             } else if current == Some(index) {
-                (theme::size::lf::S22, theme::BRAND_ACTIVE_INK)
+                (theme::size::lf::S22, theme::brand_active_ink())
             } else { (theme::size::lf::S18, theme::TEXT_SECONDARY) };
             crate::ui::label::Label::new(label.as_ptr(), size, ink).bold()
                 .h(crate::ui::label::HAlign::Center).draw(p, slot);

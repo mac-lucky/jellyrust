@@ -149,9 +149,9 @@ impl Rows {
         }
         let frame = self.languages_rect(top);
         if focus > 0.01 {
-            let rad = theme::radius::BASE;
-            p.rrect(frame, rad, rad, theme::with_a(theme::BRAND_PANEL, theme::BRAND_PANEL[3] * focus));
-            p.rring(frame, rad, FOCUS_RING_W, theme::with_a(theme::FOCUS_RING, focus));
+            let rad = theme::radius::base();
+            p.rrect(frame, rad, rad, theme::with_a(theme::brand_panel(), theme::brand_panel()[3] * focus));
+            p.rring(frame, rad, FOCUS_RING_W, theme::with_a(theme::focus_ring(), focus));
         }
         let rh = row_h();
         let right = frame.x + frame.w - PAD_X;

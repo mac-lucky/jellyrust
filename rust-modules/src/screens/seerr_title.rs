@@ -362,11 +362,11 @@ impl SeerrTitleScreen {
         let chain = self.chain(measure);
         Self::draw_backdrop(p, t);
         let poster = Rect::new(lay::SPLIT_X, lay::SPLIT_TOP, lay::POSTER_W, lay::PosterShape::Portrait.h());
-        p.rrect(poster, theme::radius::BASE, theme::radius::BASE, theme::CARD_BG);
+        p.rrect(poster, theme::radius::base(), theme::radius::base(), theme::CARD_BG);
         if let Some(url) = &t.poster {
             let (tex, w, h) = crate::ui::widgets::resolve_tex_wh_on(crate::seerr::ART_SRV, url, lay::POSTER_W as i32, poster.h as i32, 0);
             if tex != 0 {
-                p.tex_uv(tex, poster.cover_uv(w, h, crate::ui::Crop::Centre), poster, theme::radius::BASE, theme::TINT_WHITE);
+                p.tex_uv(tex, poster.cover_uv(w, h, crate::ui::Crop::Centre), poster, theme::radius::base(), theme::TINT_WHITE);
             }
         }
         title_view(&t.title, measure).draw(p, Rect::new(lay::INFO_X, chain.title_y, lay::TITLE_W, 0.0));
