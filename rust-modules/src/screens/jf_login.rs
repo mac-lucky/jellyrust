@@ -1178,11 +1178,11 @@ impl JfLoginScreen {
         } else {
             (buf.text().to_owned(), buf.text()[..buf.caret()].to_owned())
         };
-        let ink = if editing { theme::FIELD_EDITING_INK } else { theme::text_primary() };
+        let ink = if editing { theme::field_editing_ink() } else { theme::text_primary() };
         let mut caret_x = inner.x;
         if shown.is_empty() {
             if field == SERVER && !editing {
-                Label::new(msg::jellyfin_login_server_hint_c().as_ptr(), FIELD_SZ, theme::TEXT_TERTIARY)
+                Label::new(msg::jellyfin_login_server_hint_c().as_ptr(), FIELD_SZ, theme::text_tertiary())
                     .draw(p, inner);
             }
         } else {
@@ -1311,7 +1311,7 @@ impl JfLoginScreen {
             Some(origin) => format!("{} \u{b7} {}:{}", self.server_name, origin.host(), origin.port()),
             None => self.server_name.clone(),
         };
-        TextView::new(&server, theme::size::lf::S19, theme::TEXT_TERTIARY)
+        TextView::new(&server, theme::size::lf::S19, theme::text_tertiary())
             .max_lines(1)
             .draw(p, Rect::new(tx, rect.y + rect.h * 0.5 + 4.0, tw, rect.h * 0.5));
     }
@@ -1363,7 +1363,7 @@ impl JfLoginScreen {
                     .max_lines(1)
                     .draw(p, Rect::new(line.x + mark + theme::space::XS, line.y, line.w - mark - theme::space::XS, line.h));
             } else {
-                TextView::new(&address, theme::size::lf::S19, theme::TEXT_TERTIARY).max_lines(1).draw(p, line);
+                TextView::new(&address, theme::size::lf::S19, theme::text_tertiary()).max_lines(1).draw(p, line);
             }
         }
     }
@@ -1429,7 +1429,7 @@ impl JfLoginScreen {
             .bold()
             .max_lines(1)
             .draw(p, Rect::new(tx, r.y + 16.0, tw, r.h * 0.5));
-        TextView::new(&recent.address, theme::size::lf::S19, theme::TEXT_TERTIARY)
+        TextView::new(&recent.address, theme::size::lf::S19, theme::text_tertiary())
             .max_lines(1)
             .draw(p, Rect::new(tx, r.y + r.h * 0.5 + 6.0, tw, r.h * 0.5));
     }
@@ -1437,7 +1437,7 @@ impl JfLoginScreen {
     /// A small upper-case heading in the form ("RECENT").
     fn draw_caption(p: Painter, text: &str, rect: Rect) {
         let up = cstring(&text.to_uppercase());
-        Label::new(up.as_ptr(), LABEL_SZ, theme::TEXT_TERTIARY).bold().v(VAlign::Middle).draw(p, rect);
+        Label::new(up.as_ptr(), LABEL_SZ, theme::text_tertiary()).bold().v(VAlign::Middle).draw(p, rect);
     }
 
     /// The thin rule between two parts of the form; with a word, the word sits in a gap at its
@@ -1452,7 +1452,7 @@ impl JfLoginScreen {
                 let y = rect.cy();
                 p.rrect(Rect::new(rect.x, y, side, 1.0), 0.0, 0.0, theme::hairline());
                 p.rrect(Rect::new(rect.x + rect.w - side, y, side, 1.0), 0.0, 0.0, theme::hairline());
-                Label::new(word.as_ptr(), LABEL_SZ, theme::TEXT_TERTIARY)
+                Label::new(word.as_ptr(), LABEL_SZ, theme::text_tertiary())
                     .h(HAlign::Center)
                     .v(VAlign::Middle)
                     .draw(p, rect);

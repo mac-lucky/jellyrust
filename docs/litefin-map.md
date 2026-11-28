@@ -3,7 +3,7 @@
 Mapped 2026-11-20 at upstream 116bff91 (read-only survey). Line numbers drift; symbols do not.
 
 Superseded since by the theme/telemetry/Polish lanes (trust these over the sections below):
-- Ground is #000000 in Black (OLED), the default Theme Mode; the other dark modes are
+- Ground is #000000 in Black (OLED), the default Theme Mode; the other modes, dark and light, are
   `theme::Ground`, read through functions (surface_app(), text_primary(), ...). Litefin's accent
   is NEW roles in theme.rs (brand_*, focus_ring 3px,
   focus_border, selected_*, resume_fill, the accent roles of `theme::sidebar` and `theme::osd`),

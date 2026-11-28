@@ -1,0 +1,18 @@
+{
+  "settings.theme_light.tinted_light": {
+    "value": "Light Tinted",
+    "description": "Theme Mode picker: the name of one theme mode, also the Theme mode row's value. Litefin's own name for it; short. A lighter, mid-tone background tinted with the theme color, under cream text."
+  },
+  "settings.theme_light.frost": {
+    "value": "Frost",
+    "description": "Theme Mode picker: the name of one theme mode, also the Theme mode row's value. Litefin's own name for it; short. A cool, icy light theme with dark slate text."
+  },
+  "settings.theme_light.paper": {
+    "value": "Paper",
+    "description": "Theme Mode picker: the name of one theme mode, also the Theme mode row's value. Litefin's own name for it; short. A warm sepia light theme, like old printed paper."
+  },
+  "settings.theme_light.classic_light": {
+    "value": "Light Classic",
+    "description": "Theme Mode picker: the name of one theme mode, also the Theme mode row's value. Litefin's own name for it; short. Near-white with near-black text."
+  }
+}

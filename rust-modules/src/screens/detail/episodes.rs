@@ -248,7 +248,7 @@ fn draw_row(
     let card_focused = focused == Some((i, Row::Still));
     let pop = ((scale - 1.0) / (FOCUS_SCALE - 1.0)).clamp(0.0, 1.0);
     let card = still_rect(i, top).scaled(scale);
-    p.rrect(card, card_radius(), card_radius(), theme::mix(theme::brand_panel(), theme::brand_panel_focus(), pop));
+    p.rrect(card, card_radius(), card_radius(), theme::details_lf::episode_row(pop));
     let s = card.w / LIST_W;
     let thumb = Rect::new(card.x, card.y, THUMB_W * s, card.h);
     p.rrect(thumb, card_radius(), card_radius(), theme::card_placeholder());

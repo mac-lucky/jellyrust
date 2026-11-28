@@ -43,7 +43,7 @@ impl View for ValueChip<'_> {
         let (fill, value_ink, name_ink) = if self.focused {
             (super::ACCENT, super::ACCENT_INK, theme::with_a(super::ACCENT_INK, NOTE_ALPHA))
         } else {
-            (theme::control_idle_fill(), theme::CONTROL_IDLE_INK, theme::text_secondary())
+            (theme::control_idle_fill(), theme::control_idle_ink(), theme::text_secondary())
         };
         let r = self.rect;
         p.rrect(r, r.h * 0.5, r.h * 0.5, fill);

@@ -45,8 +45,18 @@ kill. Full design + migration status: `docs/ui-system-migration.md`.
    `text_reading()`, `text_faint()`, `control_idle_fill()`, `hairline()`, `action_fill()` and the
    rest, where the capitalised constants of those names stood (the names in this rule's examples
    are those functions now). Black (OLED) is the default and draws every one of them bit for bit
-   as the constant did (`theme::modes_tests`); `TEXT_TERTIARY` stays one constant, as it sits on
-   artwork. A test wears a mode with `theme::wear_mode_for_test`. Panel and still corners that
+   as the constant did (`theme::modes_tests`); `TEXT_TERTIARY` stays one constant for fine print
+   on artwork and video, and fine print on the page, its panels and washes is `text_tertiary()`.
+   The light canvases (Frost, Paper, Light Classic, `theme::Ground::flipped`) put dark ink on a
+   light page, so chrome drawn ON THE PAGE in white is a function too: a white-ramp role is
+   `theme::ramp(dark_a, light_a)` (the mode's ink at the alpha its stylesheet restates), a label on
+   the mode's own plate is `control_idle_ink()` (a keyed Accent face rests on that plate there too;
+   `CONTROL_IDLE_INK` is for the video film and the dark modes' keyed face), a dim is
+   `overlay_dim(a)`. A new `with_a(WHITE, a)` role that sits on the page is wrong on those three;
+   one that sits on artwork stays a constant. The player draws inside `theme::over_video`, which
+   keeps its dark chrome where Litefin does (`theme::light_tests`); Home's hero copy is the ink on
+   the light canvas's pale wash (`theme::hero_wash`) at every Text Vignette Contrast level. A
+   test wears a mode with `theme::wear_mode_for_test`. Panel and still corners that
    are not `base()`/`lg()` take their own rungs (`radius::menu()`, `sheet()`, `alert()`,
    `thumb()`), so Rounded corners off squares them too.
 

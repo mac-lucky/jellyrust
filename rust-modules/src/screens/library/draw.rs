@@ -191,7 +191,7 @@ impl LibraryScreen {
     /// the genre's name with its cap top at `cap_y`.
     fn draw_genre_heading(&self, p: crate::ui::Painter, title: &str, face: Rect, cap_y: f32, focused: bool) {
         if focused {
-            p.rect(face, theme::radius::base(), theme::browse_lf::GENRE_HEADER_FOCUS, theme::browse_lf::GENRE_HEADER_FOCUS, 0.0);
+            p.rect(face, theme::radius::base(), theme::browse_lf::genre_header_focus(), theme::browse_lf::genre_header_focus(), 0.0);
             p.rring(face, theme::radius::base(), theme::FOCUS_RING_W, theme::browse_lf::genre_header_ring());
         }
         let title = std::ffi::CString::new(title).unwrap_or_default();

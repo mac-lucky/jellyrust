@@ -822,7 +822,8 @@ pub struct TableView {
     /// The look, see [`TableStyle`] and [`TableView::set_style`].
     style: TableStyle,
     /// Semantic ink for section labels. Ambient routes can raise this role for contrast without
-    /// replacing the shared table header renderer or changing row/detail hierarchy.
+    /// replacing the shared table header renderer or changing row/detail hierarchy. The default,
+    /// [`theme::TEXT_TERTIARY`], draws as the Theme Mode's [`theme::text_tertiary`].
     pub header_ink: [f32; 4],
     /// The floor [`Self::menu_panel_width`] clamps to; [`MENU_MIN_W`] unless a panel family sets a
     /// wider one (the in-player popovers: [`theme::layout::PLAYER_MENU_MIN_W`]).
@@ -1346,7 +1347,7 @@ impl TableView {
     pub(crate) fn fit_notes(&self, frame_w: f32, measure: &dyn nj_machine::machine::Measure) {
         let w = self.note_column_w(frame_w);
         for row in self.sections.iter().flat_map(|s| s.rows.iter()).filter(|r| r.is_note()) {
-            let lines = crate::ui::text_view::TextView::new(&row.label, theme::size::CAPTION, theme::TEXT_TERTIARY)
+            let lines = crate::ui::text_view::TextView::new(&row.label, theme::size::CAPTION, theme::text_tertiary())
                 .with_measure(measure)
                 .line_count(w);
             row.note_lines.set(lines.clamp(1, u8::MAX as usize) as u8);
@@ -1724,7 +1725,7 @@ impl TableView {
             Label::new(
                 nj_platform::i18n::msg::widgets_tracks_empty_c().as_ptr(),
                 theme::size::BODY,
-                theme::TEXT_TERTIARY,
+                theme::text_tertiary(),
             )
             .h(HAlign::Center)
             .draw(p, frame);
@@ -1745,13 +1746,15 @@ impl TableView {
         let vis_bot = frame.y + frame.h;
 
         let white = (m.idle_ink)();
-        let dimc = theme::TEXT_TERTIARY; // was #8a8a8e; unified onto the tertiary grey
+        let dimc = theme::text_tertiary(); // was #8a8a8e; unified onto the tertiary grey
         let ink = (m.focus_ink)(); // text/glyph over the focus fill
         let content_x = frame.x + m.side + m.pad;
         let text_right = frame.x + frame.w - m.side - m.pad;
         let lead = self.lead_w();
         // Litefin's section titles wear their style's ink; a Classic table's are its own role.
-        let header_ink = m.header_ink.map_or(self.header_ink, |ink| ink());
+        // theme-light slice: the default ink is the Theme Mode's tertiary, read at draw time
+        let own_ink = if self.header_ink == theme::TEXT_TERTIARY { theme::text_tertiary() } else { self.header_ink };
+        let header_ink = m.header_ink.map_or(own_ink, |ink| ink());
 
         // ---- sliding pill (under the rows) — warm off-white; top/bottom edges morph independently ----
         // It follows its GROUP's dim: the focused row of an unreachable server must not be the one
@@ -1805,11 +1808,11 @@ impl TableView {
                     let band = Rect::new(content_x, sy + HEADER_CAP_INSET, (text_right - content_x).max(0.0), baseline - cap_top);
                     if let Some((title, x0)) = self.title_run(measure) {
                         let glyph = CString::new(TITLE_BACK_GLYPH).unwrap_or_default();
-                        Label::new(glyph.as_ptr(), hsz, self.header_ink).v(VAlign::CapTop).draw(p, band);
+                        Label::new(glyph.as_ptr(), hsz, own_ink).v(VAlign::CapTop).draw(p, band);
                         let text_band = Rect::new(band.x + x0, band.y, (band.w - x0).max(0.0), band.h);
                         let text = nj_gfx::text::elide_by(&title, text_band.w, false, |t| measure.width_str(t, hsz, false));
                         if let Ok(cs) = CString::new(text) {
-                            Label::new(cs.as_ptr(), hsz, self.header_ink).v(VAlign::CapTop).draw(p, text_band);
+                            Label::new(cs.as_ptr(), hsz, own_ink).v(VAlign::CapTop).draw(p, text_band);
                         }
                     }
                 }
@@ -2001,7 +2004,7 @@ impl TableView {
                     // knocked out of the interior
                     let sty = crate::ui::widgets::BadgeStyle::Outlined {
                         col: base,
-                        border: if focused { base } else { theme::OVERLAY_BORDER },
+                        border: if focused { base } else { theme::overlay_border() },
                         bg: row_bg,
                     };
                     bx += crate::ui::widgets::badge(p, bx, cyc, b.text(), None, sty, measure) + BADGE_GAP;
@@ -2177,9 +2180,9 @@ fn row_value_ink(row: &Row, focused: bool) -> [f32; 4] {
     match (focused, row.dim, row.value_dim) {
         (true, false, false) => theme::ROW_VALUE_INK_ON,
         (true, _, _) => theme::ROW_VALUE_INK_ON_DIM,
-        (false, true, _) => theme::ROW_VALUE_INK_DIM,
+        (false, true, _) => theme::row_value_ink_dim(),
         (false, false, false) => theme::text_secondary(),
-        (false, false, true) => theme::TEXT_TERTIARY,
+        (false, false, true) => theme::text_tertiary(),
     }
 }
 

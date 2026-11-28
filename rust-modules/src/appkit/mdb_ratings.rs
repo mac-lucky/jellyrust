@@ -184,7 +184,7 @@ pub(crate) fn draw_pills(p: Painter, marks: &[Mark], x: f32, top: f32, line_h: f
     let cy = top + line_h * 0.5;
     let ty = nj_gfx::text::text_vcenter_y(PILL_SZ, 1, cy);
     for (at, w, mark_w, badge, text) in &laid {
-        p.rrect(Rect::new(*at, cy - h * 0.5, *w, h), PILL_RAD, PILL_RAD, theme::home_lf::BADGE_FILL);
+        p.rrect(Rect::new(*at, cy - h * 0.5, *w, h), PILL_RAD, PILL_RAD, theme::home_lf::badge_fill());
         let mx = at + PILL_PAD.0;
         match badge {
             Badge::Glyph(layers) => {

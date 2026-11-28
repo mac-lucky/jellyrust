@@ -99,8 +99,8 @@ fn the_grid_draws_every_swatch_in_its_code_and_marks_the_current_one() {
     let marks = rrects.iter().filter(|(r, col)| r.w == theme::swatches::MARK_D && *col == theme::swatches::MARK).count();
     assert_eq!(marks, 1, "one current swatch");
     let rims: Vec<_> = prims.iter().filter(|p| p.tag == 3).map(|p| [3, 4, 5, 6].map(|i| f(p.values[i]))).collect();
-    assert_eq!(rims.iter().filter(|c| **c == theme::swatches::RIM_CURRENT).count(), 1, "the current swatch alone has the white rim");
-    assert_eq!(rims.iter().filter(|c| **c == theme::swatches::RIM).count(), 49, "every other one the faint rim");
+    assert_eq!(rims.iter().filter(|c| **c == theme::swatches::rim_current()).count(), 1, "the current swatch alone has the white rim");
+    assert_eq!(rims.iter().filter(|c| **c == theme::swatches::rim()).count(), 49, "every other one the faint rim");
 }
 
 /// OK on the current swatch pops with no write; OK on another writes it through the Theme color

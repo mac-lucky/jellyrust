@@ -756,7 +756,7 @@ impl<H: DirectoryLike> Screen<H> for OnboardScreen {
             } else {
                 Spinner::new(lf.x + lf.w * 0.5, lf.y + StatusOverlay::CTRL_H, 22.0)
                     .phase(self.phase_ms as u32)
-                    .tint(theme::TEXT_TERTIARY)
+                    .tint(theme::text_tertiary())
                     .draw(&env, p);
             }
             return;

@@ -2426,6 +2426,9 @@ pub(crate) unsafe fn draw(app: &mut App, fr: &mut Frame) -> (i32, i32, i32, i32)
                         // never was: what is behind these panels is a hardware video plane GL
                         // cannot read back, so there is no host snapshot to take
                         // (`RenderStrategy::VideoPlane`).
+                        // theme-light slice: over video a light Theme Mode keeps the player's
+                        // dark chrome for the rest of this branch (`theme::over_video`)
+                        let _video = crate::ui::theme::over_video();
                         app.pages.draw(&mut app.bridge, true);
                         // Skipped rather than drawn while one of the player's own panels is
                         // up — `More` carries this very panel's own toggle, and the panel's
@@ -5238,5 +5241,19 @@ mod video_plane_gate_tests {
             .find("let (_vx, _vy, _vw, _vh) = draw(app, fr);")
             .expect("the loop's draw");
         assert!(call < draw, "the compositor is told before the frame is drawn");
+    }
+
+    /// theme-light slice: **the player branch draws its pages over video in the dark chrome.** A
+    /// light Theme Mode's player keeps Litefin's dark chrome only while `theme::over_video`'s guard
+    /// is held around the dispatcher's draw; the loop needs a live SDL window, so this is pinned
+    /// from its source: the guard is taken on the line before the player branch's page draw.
+    #[test]
+    fn the_player_branch_draws_inside_the_video_ground() {
+        let whole = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/app/run.rs"))
+            .expect("read run.rs");
+        let src = whole.split("#[cfg(test)]\nmod video_plane_gate_tests").next().expect("the loop's source");
+        let lines: Vec<&str> = src.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+        let at = lines.iter().position(|l| *l == "app.pages.draw(&mut app.bridge, true);").expect("the player branch's draw");
+        assert_eq!(lines[at - 1], "let _video = crate::ui::theme::over_video();", "the guard is held around the player's draw");
     }
 }

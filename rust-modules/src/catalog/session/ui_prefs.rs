@@ -1422,10 +1422,8 @@ impl UiPrefs {
 // ---- end theme-accent slice
 
 // ---- theme-modes slice
-/// Theme Mode as Litefin stores it (`litefin:themeMode`): its dark modes, in its picker's order
-/// ([`ThemeMode::LADDER`]), then its light modes. Those are a later slice: a stored one is kept as
-/// stored, so a build that draws them gets the pick back, but it is drawn as Black and the picker
-/// does not offer it.
+/// Theme Mode as Litefin stores it (`litefin:themeMode`); [`ThemeMode::LADDER`] is its picker's
+/// order, the light modes among the dark ones (theme-light slice).
 #[derive(Serialize, Deserialize, Default, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
 pub(crate) enum ThemeMode {
@@ -1446,8 +1444,8 @@ pub(crate) enum ThemeMode {
 }
 
 impl ThemeMode {
-    pub(crate) const LADDER: [Self; 9] = [Self::Black, Self::Ambient, Self::Ember, Self::Sunset, Self::Nocturne, Self::Abyss,
-        Self::Cyberpunk, Self::Tinted, Self::ClassicDark];
+    pub(crate) const LADDER: [Self; 13] = [Self::Black, Self::Ambient, Self::Ember, Self::Sunset, Self::Nocturne, Self::Abyss,
+        Self::Cyberpunk, Self::Tinted, Self::TintedLight, Self::ClassicDark, Self::Frost, Self::Paper, Self::ClassicLight];
 }
 // ---- end theme-modes slice
 

@@ -374,6 +374,28 @@ pub(crate) mod draw_census {
         f();
         PRIMS.with(|l| l.borrow_mut().take()).unwrap_or_default()
     }
+    /// Whether some recorded primitive declares a colour of `c`'s rgb, any alpha (a colour is
+    /// declared as tag 4 and its four channels' bits).
+    pub(crate) fn declares(prims: &[Prim], c: [f32; 4]) -> bool {
+        let want = [4, c[0].to_bits() as u64, c[1].to_bits() as u64, c[2].to_bits() as u64];
+        prims.iter().any(|p| p.values.windows(5).any(|w| w[..4] == want))
+    }
+    pub(crate) use super::theme::contrast_over as contrast;
+    /// theme-light slice: what the recorded gradient quads (`grad4`, tag 17) composite to at
+    /// `(x, y)` over the opaque `page`, each quad's corners blended across it and laid in draw
+    /// order; textures and every other primitive are not counted.
+    pub(crate) fn ground_at(prims: &[Prim], page: [f32; 4], x: f32, y: f32) -> [f32; 4] {
+        let inside = |r: Rect| r.x <= x && x < r.x + r.w && r.y <= y && y < r.y + r.h;
+        let lerp = |a: [f32; 4], b: [f32; 4], t: f32| std::array::from_fn(|i| a[i] + (b[i] - a[i]) * t);
+        prims.iter().filter(|p| p.tag == 17 && inside(p.at)).fold(page, |under, p| {
+            // grad4 records its four corners (top left, top right, bottom right, bottom left) as
+            // `[4, [4, r, g, b, a] x 4]`
+            let k: [[f32; 4]; 4] = std::array::from_fn(|i| std::array::from_fn(|c| f32::from_bits(p.values[2 + 5 * i + c] as u32)));
+            let (u, v) = ((x - p.at.x) / p.at.w, (y - p.at.y) / p.at.h);
+            let c: [f32; 4] = lerp(lerp(k[0], k[1], u), lerp(k[3], k[2], u), v);
+            super::theme::mix(under, c, c[3] * p.alpha)
+        })
+    }
     thread_local! {
         static ICONS: RefCell<Option<Vec<(crate::ui::icons::Icon, Rect, [f32; 4])>>> = const { RefCell::new(None) };
     }
@@ -1961,7 +1983,7 @@ mod tests {
     #[test]
     fn a_zoomed_painter_maps_every_primitive_through_one_transform() {
         let s = std::ffi::CString::new("a line").unwrap();
-        let (sz, col) = (theme::size::CAPTION, theme::TEXT_TERTIARY);
+        let (sz, col) = (theme::size::CAPTION, theme::text_tertiary());
         let zoom = Zoom { s: 1.05, ox: 500.0, oy: 300.0 };
         let one = |v: Vec<(u64, Rect)>| {
             assert_eq!(v.len(), 1, "one call logs exactly one census entry, got {v:?}");

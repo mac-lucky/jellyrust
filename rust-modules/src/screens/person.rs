@@ -1331,7 +1331,7 @@ impl PersonScreen {
             Label::new(
                 self.shelf_count_c[kind].as_ptr(),
                 theme::size::CAPTION,
-                theme::TEXT_TERTIARY,
+                theme::text_tertiary(),
             )
             .v(VAlign::Baseline)
             .draw(

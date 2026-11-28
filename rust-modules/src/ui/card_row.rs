@@ -540,9 +540,9 @@ pub(crate) fn heading_flow(
         return dx; // one source: the heading is the title and nothing else
     }
     dx += HEADING_SOURCE_PAD;
-    dx += run("\u{b7}", dx, theme::size::BODY, 0, theme::TEXT_SEPARATOR);
+    dx += run("\u{b7}", dx, theme::size::BODY, 0, theme::text_separator());
     dx += HEADING_SOURCE_PAD;
-    dx += run(source, dx, theme::size::BODY, 0, theme::TEXT_TERTIARY);
+    dx += run(source, dx, theme::size::BODY, 0, theme::text_tertiary());
     dx
 }
 

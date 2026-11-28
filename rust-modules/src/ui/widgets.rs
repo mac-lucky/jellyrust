@@ -522,7 +522,7 @@ pub(crate) fn card_named(p: Painter, frame: Rect, art: Art, fan_name: Option<&st
                     p,
                     crate::ui::icons::Icon::User,
                     Rect::new(r.cx() - d * 0.5, r.cy() - d * 0.5, d, d),
-                    theme::TEXT_TERTIARY,
+                    theme::text_tertiary(),
                 );
             }
         }
@@ -1457,14 +1457,14 @@ impl<'a> KeyHint<'a> {
         let sz = theme::size::CAPTION;
         let ty = nj_gfx::text::text_vcenter_y(sz, 0, cy);
         let layout = self.layout(measure);
-        p.text(self.pre.as_ptr(), x, ty, sz, theme::TEXT_TERTIARY, 0, 0);
+        p.text(self.pre.as_ptr(), x, ty, sz, theme::text_tertiary(), 0, 0);
         key_cap(p, x + layout.key_x, cy, self.key, theme::text_secondary(), measure);
         p.text(
             self.post.as_ptr(),
             x + layout.post_x,
             ty,
             sz,
-            theme::TEXT_TERTIARY,
+            theme::text_tertiary(),
             0,
             0,
         );
@@ -1530,7 +1530,7 @@ pub(crate) fn dotted_run(
             bx += pad;
             // `c"·"`, not `CString::new` — the separator is a compile-time constant, and this runs
             // once per gap per frame on the detail facts row and the bio identity line.
-            bx += p.text(c"\u{b7}".as_ptr(), bx, y, sz, theme::TEXT_SEPARATOR, 0, 0);
+            bx += p.text(c"\u{b7}".as_ptr(), bx, y, sz, theme::text_separator(), 0, 0);
             bx += pad;
         }
         if let Ok(pc) = CString::new(*part) {
@@ -1669,7 +1669,7 @@ fn skeleton_sheen(p: Painter, r: Rect, rad: f32, phase: f32) {
         }
         // a linear tent, peaking at the band's centre
         let t = 1.0 - ((sx + step * 0.5 - centre).abs() / (band * 0.5)).clamp(0.0, 1.0);
-        let c = theme::white(SKEL_SHEEN_A * t);
+        let c = theme::skeleton_film(SKEL_SHEEN_A * t);
         p.rect(Rect::new(x0, r.y, x1 - x0, r.h), rad, c, c, 0.0);
     }
 }
@@ -1678,7 +1678,7 @@ fn skeleton_sheen(p: Painter, r: Rect, rad: f32, phase: f32) {
 /// the block it stands in keeps its height and nothing reflows when the words land.
 pub(crate) fn skeleton_bar(p: Painter, r: Rect, phase: f32) {
     let rad = r.h * 0.5; // a chip radius on a text-line bar IS its half height
-    let base = theme::white(SKEL_BAR_A);
+    let base = theme::skeleton_film(SKEL_BAR_A);
     p.rect(r, rad, base, base, 0.0);
     skeleton_sheen(p, r, rad, phase);
 }
@@ -1811,23 +1811,44 @@ pub(crate) fn vignette_alphas(level: u16) -> Option<(f32, f32)> {
 }
 
 fn hero_vignette(p: Painter, level: u16) {
-    let Some((start, mid)) = vignette_alphas(level) else { return };
     let (w, h) = (VIGNETTE_W * crate::ui::consts::SCR_W, crate::ui::landing_hero::HEIGHT);
-    let (a, b, c) = (theme::scrim(start), theme::scrim(mid), theme::scrim(0.0));
+    // theme-light slice: a light canvas draws its pale wash (`theme::hero_wash`) in place of the
+    // black vignette at every level
+    let [a, b, c] = match theme::hero_wash() {
+        Some(wash) => wash,
+        None => {
+            let Some((start, mid)) = vignette_alphas(level) else { return };
+            [theme::scrim(start), theme::scrim(mid), theme::scrim(0.0)]
+        }
+    };
+    // theme-light slice: on a light page the wash fades out down the hero with the art's own
+    // vertical mask rather than ending in a seam at the hero's foot
+    if theme::palette().ground.flipped {
+        use crate::ui::landing_hero::{mask, MASK_Y};
+        let ys = MASK_Y.map(|s| s.0 * h);
+        ramp_grid(p, &[0.0, 0.45 * w, w], &ys, |x, y| {
+            let k = if x <= 0.0 { a } else if x < w { b } else { c };
+            theme::with_a(k, k[3] * mask(&MASK_Y, y / h))
+        });
+        return;
+    }
     p.grad4(Rect::new(0.0, 0.0, 0.45 * w, h), [a, b, b, a]);
     p.grad4(Rect::new(0.45 * w, 0.0, 0.55 * w, h), [b, c, c, b]);
 }
 
 /// The fill's colour on the page at `(x, y)` of the slide: the corners' bilinear blend, feathered
 /// into the page toward the hero's foot and shaded on the text side.
-fn fill_ground(corners: [[f32; 3]; 4], x: f32, y: f32) -> [f32; 4] {
-    use crate::ui::landing_hero::{mask, HEIGHT};
+fn fill_ground(corners: [[f32; 3]; 4], shade: [f32; 4], x: f32, y: f32) -> [f32; 4] {
+    use crate::ui::landing_hero::{mask, HEIGHT, MASK_Y};
     let (u, v) = ((x / crate::ui::consts::SCR_W).clamp(0.0, 1.0), (y / HEIGHT).clamp(0.0, 1.0));
     let lerp = |a: [f32; 3], b: [f32; 3], t: f32| [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
     let [tl, tr, br, bl] = corners;
     let c = lerp(lerp(tl, tr, u), lerp(bl, br, u), v);
     let canvas = theme::mix(theme::surface_app(), [c[0], c[1], c[2], 1.0], mask(&FILL_FEATHER, v));
-    theme::mix(canvas, theme::scrim(1.0), mask(&FILL_SHADE, u))
+    // theme-light slice: on a light page the shade fades down the hero with the art's vertical
+    // mask, as the vignette does, so the hero's foot is the page rather than a seam
+    let fade = if theme::palette().ground.flipped { mask(&MASK_Y, v) } else { 1.0 };
+    theme::mix(canvas, shade, mask(&FILL_SHADE, u) * fade)
 }
 
 /// Quads over the grid `xs` x `ys` (each sorted), each corner coloured by `ink`; a quad with
@@ -1857,8 +1878,15 @@ fn grid_stops(stops: &[(f32, f32)], f: impl Fn(f32) -> f32, extra: &[f32], lo: f
 fn hero_backdrop_filled(p: Painter, layers: &[HeroArt], corners: [[f32; 3]; 4]) {
     use crate::ui::landing_hero::{art_box, mask, HEIGHT, MASK_X, MASK_Y};
     let w = crate::ui::consts::SCR_W;
-    let g = |x: f32, y: f32| fill_ground(corners, x, y);
-    let feather = grid_stops(&FILL_FEATHER, |v| v * HEIGHT, &[], 0.0, HEIGHT);
+    // theme-light slice: on a light canvas the text side leans toward its pale wash instead
+    let shade = theme::hero_wash().map_or(theme::scrim(1.0), |w| theme::with_a(w[0], 1.0));
+    let g = |x: f32, y: f32| fill_ground(corners, shade, x, y);
+    // theme-light slice: a light page's shade fades down MASK_Y (`fill_ground`), so the quads take
+    // its stops too
+    let flipped = theme::palette().ground.flipped;
+    let fade_ys = MASK_Y.map(|s| s.0 * HEIGHT);
+    let fade: &[f32] = if flipped { &fade_ys } else { &[] };
+    let feather = grid_stops(&FILL_FEATHER, |v| v * HEIGHT, fade, 0.0, HEIGHT);
     ramp_grid(p, &grid_stops(&FILL_SHADE, |u| u * w, &[], 0.0, w), &feather, g);
     let end = MASK_Y[MASK_Y.len() - 1].0 * HEIGHT;
     let mut zoom: Option<f32> = None;
@@ -1876,9 +1904,9 @@ fn hero_backdrop_filled(p: Painter, layers: &[HeroArt], corners: [[f32; 3]; 4]) 
     let shade_xs = grid_stops(&FILL_SHADE, |u| u * w, &[x0, x1], x0, x1);
     let xs = grid_stops(&MASK_X, |u| b.x + u * b.w, &shade_xs, x0, x1);
     let ys = grid_stops(&FILL_FEATHER, |v| v * HEIGHT, &[b.y.max(0.0), end], b.y.max(0.0), end);
-    ramp_grid(p, &xs, &ys, |x, y| theme::with_a(g(x, y), 1.0 - mask(&MASK_X, (x - b.x) / b.w)));
-    let ys = grid_stops(&MASK_Y, |v| v * HEIGHT, &ys, b.y.max(0.0), end);
-    ramp_grid(p, &shade_xs, &ys, |x, y| theme::with_a(g(x, y), 1.0 - mask(&MASK_Y, y / HEIGHT)));
+    let ys_y = grid_stops(&MASK_Y, |v| v * HEIGHT, &ys, b.y.max(0.0), end);
+    ramp_grid(p, &xs, if flipped { &ys_y } else { &ys }, |x, y| theme::with_a(g(x, y), 1.0 - mask(&MASK_X, (x - b.x) / b.w)));
+    ramp_grid(p, &shade_xs, &ys_y, |x, y| theme::with_a(g(x, y), 1.0 - mask(&MASK_Y, y / HEIGHT)));
 }
 // ---- end browse-look slice
 
@@ -2375,7 +2403,7 @@ impl Spinner {
             cy,
             r,
             phase: 0,
-            col: [1.0, 1.0, 1.0, 1.0],
+            col: theme::spinner_ink(),
             dots: 10,
             dot_r: Self::dot_r(r),
         }
@@ -3139,7 +3167,7 @@ impl<'a> StatusOverlay<'a> {
         match kind {
             StatusKind::Working => (STATUS_CAP_SZ, false, theme::text_secondary()),
             StatusKind::Failed => (STATUS_FAILED_VERDICT_SZ, true, theme::text_secondary()),
-            StatusKind::Empty => (STATUS_CAP_SZ, false, theme::TEXT_TERTIARY),
+            StatusKind::Empty => (STATUS_CAP_SZ, false, theme::text_tertiary()),
         }
     }
     /// The reason's rung and ink by kind: a `Failed` reason is regular `size::BODY` in
@@ -3147,7 +3175,7 @@ impl<'a> StatusOverlay<'a> {
     pub(crate) fn reason_face(kind: StatusKind) -> (c_int, [f32; 4]) {
         match kind {
             StatusKind::Failed => (STATUS_FAILED_REASON_SZ, theme::text_secondary()),
-            StatusKind::Working | StatusKind::Empty => (STATUS_REASON_SZ, theme::TEXT_TERTIARY),
+            StatusKind::Working | StatusKind::Empty => (STATUS_REASON_SZ, theme::text_tertiary()),
         }
     }
     /// Whether the reason sits in the design system's RESERVED TWO-LINE slot — every `Failed`
@@ -3253,7 +3281,7 @@ impl<'a> StatusOverlay<'a> {
     }
     /// The note's view: centred `CAPTION` tertiary, wrapping to two lines rather than shrinking.
     fn note_view(&self, line: &'a core::ffi::CStr) -> TextView<'a> {
-        TextView::new(line.to_str().unwrap_or(""), Self::NOTE_SZ, theme::TEXT_TERTIARY)
+        TextView::new(line.to_str().unwrap_or(""), Self::NOTE_SZ, theme::text_tertiary())
             .h(HAlign::Center)
             .max_lines(2)
     }
@@ -3560,7 +3588,7 @@ impl<'a> StatusOverlay<'a> {
             }
         }
         if let (Some(line), Some(band)) = (self.note, self.note_band(&b, measure)) {
-            let ink = theme::TEXT_TERTIARY;
+            let ink = theme::text_tertiary();
             if self.note_busy {
                 // Cap-top on the band's top edge, exactly where the settled note's `TextView` puts
                 // its first line, so a report that lands does not hop; the ring sits on the cap band.
@@ -4049,7 +4077,7 @@ pub(crate) fn draw_login_brand(p: Painter, measure: &dyn nj_machine::machine::Me
         .bold()
         .leading(LOGIN_BRAND_SZ as f32 * 1.05)
         .with_measure(measure);
-    let tagline = TextView::new(nj_platform::i18n::msg::settings_login_tagline(), LOGIN_TAGLINE_SZ, theme::settings_lf::TAGLINE)
+    let tagline = TextView::new(nj_platform::i18n::msg::settings_login_tagline(), LOGIN_TAGLINE_SZ, theme::settings_lf::tagline())
         .with_measure(measure);
     let (bw, tw) = (w, w.min(LOGIN_TAGLINE_W));
     let (bh, th) = (brand.measure_h(bw), tagline.measure_h(tw));
@@ -4182,7 +4210,7 @@ pub(crate) fn draw_login_person(p: Painter, circle: Rect, pitch: f32, who: Login
     let ty = circle.y + circle.h + (r.h - circle.h) * 0.5 + LOGIN_NAME_GAP;
     TextView::new(label, LOGIN_CTL_SZ, ink).bold().h(HAlign::Center).max_lines(1).draw(p, Rect::new(tx, ty, cell_w, LOGIN_NAME_H));
     if let Some(sub) = sub {
-        TextView::new(sub, theme::size::lf::S19, theme::TEXT_TERTIARY)
+        TextView::new(sub, theme::size::lf::S19, theme::text_tertiary())
             .h(HAlign::Center)
             .max_lines(1)
             .draw(p, Rect::new(tx, ty + LOGIN_NAME_H, cell_w, LOGIN_SUB_H));
@@ -4369,7 +4397,7 @@ impl View for FieldList<'_> {
                 }
                 Some(_) => {
                     if let Ok(cs) = CString::new(f.key) {
-                        Label::new(cs.as_ptr(), FIELD_VAL_SZ, theme::TEXT_TERTIARY)
+                        Label::new(cs.as_ptr(), FIELD_VAL_SZ, theme::text_tertiary())
                             .h(HAlign::Right)
                             .draw(p, Rect::new(self.frame.x, y, FIELD_KEY_W, FIELD_ROW_H));
                     }
@@ -4607,7 +4635,7 @@ impl TabPill {
                 // back on `TAB_PLATE_SELECTED`'s .20 from underneath.
                 let plate_a = theme::TAB_PLATE_IDLE[3] * (1.0 - fm);
                 let fill = (self.plated && plate_a > 0.002)
-                    .then(|| theme::with_a(theme::TAB_PLATE_IDLE, plate_a));
+                    .then(|| theme::with_a(theme::tab_plate(theme::TAB_PLATE_IDLE), plate_a));
                 (fill, ink, sm.max(fm))
             }
             None => match self.style {
@@ -4617,20 +4645,20 @@ impl TabPill {
                 TabStyle::Button if self.selected => {
                     // Both standalone neighbours already have a resting plate. Use the shared
                     // plated-selection tint so the active mode stays visible beside that ground.
-                    (Some(theme::TAB_PLATE_SELECTED), theme::text_primary(), 1.0)
+                    (Some(theme::tab_plate(theme::TAB_PLATE_SELECTED)), theme::text_primary(), 1.0)
                 }
                 // The standalone pill is a CONTROL FACE, so its idle fill is the one the GROUND
                 // supplies — the light film over video, the dark plate on a page. See
                 // [`ControlGround`], and the rim it is drawn with below.
-                TabStyle::Button => (Some(self.ground.idle_fill()), theme::CONTROL_IDLE_INK, 1.0),
+                TabStyle::Button => (Some(self.ground.idle_fill()), self.ground.idle_ink(), 1.0),
                 TabStyle::Segment { .. } if self.focused => {
                     (Some(crate::ui::ACCENT), crate::ui::ACCENT_INK, 1.0)
                 }
                 TabStyle::Segment { selected: true } if self.plated => {
-                    (Some(theme::TAB_PLATE_SELECTED), theme::text_primary(), 1.0)
+                    (Some(theme::tab_plate(theme::TAB_PLATE_SELECTED)), theme::text_primary(), 1.0)
                 }
                 TabStyle::Segment { .. } if self.plated => {
-                    (Some(theme::TAB_PLATE_IDLE), theme::TEXT_TERTIARY, 0.0)
+                    (Some(theme::tab_plate(theme::TAB_PLATE_IDLE)), theme::text_tertiary(), 0.0)
                 }
                 TabStyle::Segment { selected: true } => {
                     (Some(theme::OVERLAY_FOCUS_PILL), theme::text_primary(), 1.0)
@@ -4639,7 +4667,7 @@ impl TabPill {
                 // this arm draws on a CONTROLLED ground (the detail page's season row) where nothing
                 // is solved, so the muted idle ink costs nothing and is the design-system default.
                 // See `a_settled_mixed_pill_is_the_boolean_look_it_replaced`.
-                TabStyle::Segment { .. } => (None, theme::TEXT_TERTIARY, 0.0),
+                TabStyle::Segment { .. } => (None, theme::text_tertiary(), 0.0),
             },
         }
     }
@@ -5126,7 +5154,7 @@ impl TabStrip {
         // a plate that dipped with the press would say the selection had moved when it had not.
         cap(
             &self.sel,
-            theme::TAB_PLATE_SELECTED_OVER,
+            theme::tab_plate(theme::TAB_PLATE_SELECTED_OVER),
             None,
             1.0,
             // No cast: it marks a PAGE fact (which department you are browsing), not the control
@@ -5327,11 +5355,11 @@ pub(crate) enum RailPlate {
 impl RailLook {
     pub(crate) fn selected_ink(self) -> [f32; 4] {
         use theme::sidebar as sb;
-        match self.selected { RailInk::White => sb::ICON_ACTIVE, RailInk::Accent => sb::icon_accent(), RailInk::Grey => sb::icon_grey(), RailInk::Black => sb::ICON_BLACK }
+        match self.selected { RailInk::White => sb::icon_active(), RailInk::Accent => sb::icon_accent(), RailInk::Grey => sb::icon_grey(), RailInk::Black => sb::ICON_BLACK }
     }
     pub(crate) fn idle_ink(self) -> [f32; 4] {
         use theme::sidebar as sb;
-        match self.idle { RailIdleInk::Grey => sb::ICON_IDLE, RailIdleInk::White => sb::ICON_ACTIVE, RailIdleInk::Black => sb::ICON_BLACK, RailIdleInk::Accent => sb::icon_accent() }
+        match self.idle { RailIdleInk::Grey => sb::icon_idle(), RailIdleInk::White => sb::icon_idle_white(), RailIdleInk::Black => sb::ICON_BLACK, RailIdleInk::Accent => sb::icon_accent() }
     }
     pub(crate) fn plate_fill(self) -> Option<[f32; 4]> {
         use theme::sidebar as sb;
@@ -5636,7 +5664,7 @@ fn draw_rail_mark(p: Painter, slot: Rect, icon: crate::ui::icons::Icon, icon_on:
     let s = 1.0 + (sb::FOCUS_SCALE - 1.0) * f;
     let clear = |c: [f32; 4]| [c[0], c[1], c[2], 0.0];
     let (rest_fill, rest_rim) = if active {
-        (sb::SQUIRCLE_ACTIVE, sb::SQUIRCLE_ACTIVE_RIM)
+        (sb::squircle_active(), sb::squircle_active_rim())
     } else {
         (clear(sb::squircle_focus()), clear(sb::SQUIRCLE_FOCUS_RIM))
     };
@@ -5684,7 +5712,7 @@ fn draw_rail_avatar(p: Painter, data: AvatarRead<'_>, f: f32, look: RailLook) {
     if look.shadows {
         p.shadow(r, d * 0.5, RAIL_SHADOW_BLUR, RAIL_SHADOW_DY, sb::ICON_SHADOW);
     }
-    p.rrect(r, d * 0.5, d * 0.5, sb::AVATAR_FILL);
+    p.rrect(r, d * 0.5, d * 0.5, sb::avatar_fill());
     p.tex_uv(t, r.cover_uv(tw, th, crate::ui::Crop::Centre), r, d * 0.5, theme::TINT_WHITE);
     let a = rail_amount(f);
     if a > 0.004 {
@@ -5703,7 +5731,7 @@ pub(crate) fn draw_clock(p: Painter, text: &CStr) {
     }
     let sz = theme::size::lf::S22;
     let ty = nj_gfx::text::text_vcenter_y(sz, 0, sb::CLOCK_TOP + sb::CLOCK_LINE_H * 0.5);
-    p.text(text.as_ptr(), crate::ui::consts::SCR_W - sb::CLOCK_RIGHT, ty, sz, sb::CLOCK_INK, 2, 0);
+    p.text(text.as_ptr(), crate::ui::consts::SCR_W - sb::CLOCK_RIGHT, ty, sz, sb::clock_ink(), 2, 0);
 }
 
 /// [`ChromeRead`]'s avatar, re-drawn over the account menu's scrim — the `Scrim::lift` contract
@@ -5896,11 +5924,13 @@ impl ControlPalette {
             theme::CONTROL_FOCUS_AMBIENT_C,
             1.0,
         );
-        let idle = keyed(
-            theme::CONTROL_IDLE_FACE_L,
-            theme::CONTROL_IDLE_AMBIENT_C,
-            theme::CONTROL_IDLE_FACE_A,
-        );
+        // theme-light slice: a light canvas rests its controls on its own plate (`--jf-button-bg`,
+        // Litefin's `.btn-secondary` there), not on a dark face keyed off the light page
+        let idle = if theme::palette().ground.flipped {
+            theme::control_idle_fill()
+        } else {
+            keyed(theme::CONTROL_IDLE_FACE_L, theme::CONTROL_IDLE_AMBIENT_C, theme::CONTROL_IDLE_FACE_A)
+        };
         let spent = theme::mix(
             focus_top,
             theme::surface_app(),
@@ -5992,6 +6022,14 @@ impl ControlGround {
         match self {
             ControlGround::Keyed => theme::control_idle_fill(),
             ControlGround::Unkeyed => theme::CONTROL_IDLE_FILL_UNKEYED,
+        }
+    }
+    /// The label on [`Self::idle_fill`]: the Theme Mode's control ink on a page, white on the
+    /// video's light film (theme-light slice).
+    fn idle_ink(self) -> [f32; 4] {
+        match self {
+            ControlGround::Keyed => theme::control_idle_ink(),
+            ControlGround::Unkeyed => theme::CONTROL_IDLE_INK,
         }
     }
 }
@@ -6171,7 +6209,7 @@ impl ControlStyle {
                 ink: theme::ACCENT_INK,
                 spent: palette.spent,
             },
-            ControlStyle::Accent => flat(palette.idle, theme::CONTROL_IDLE_INK, palette.spent),
+            ControlStyle::Accent => flat(palette.idle, theme::control_idle_ink(), palette.spent),
             ControlStyle::Custom { fill, ink } => flat(fill, ink, theme::CONTROL_SPENT_FILL),
             ControlStyle::Keyline if focused && ground == ControlGround::Keyed => ControlFace {
                 top: palette.focus_top,
@@ -6188,7 +6226,7 @@ impl ControlStyle {
                 theme::CONTROL_SPENT_FILL,
             ),
             ControlStyle::Danger if focused => {
-                flat(theme::DANGER, theme::text_primary(), theme::DANGER)
+                flat(theme::DANGER, theme::control_danger_focus_ink(), theme::DANGER)
             }
             ControlStyle::Danger => {
                 let idle = if ground == ControlGround::Keyed {
@@ -6203,7 +6241,7 @@ impl ControlStyle {
             }
             ControlStyle::Action { active } => flat(
                 theme::action_fill(),
-                if active { theme::brand_active_ink() } else { theme::CONTROL_IDLE_INK },
+                if active { theme::brand_active_ink() } else { theme::control_idle_ink() },
                 theme::brand_fill_active(),
             ),
         }
@@ -6910,7 +6948,7 @@ pub(crate) fn rating_group(
         bx,
         base,
         theme::size::MICRO,
-        theme::TEXT_TERTIARY,
+        theme::text_tertiary(),
         0,
         1,
     );
@@ -6948,7 +6986,7 @@ pub(crate) fn rating_group(
                 bx,
                 base,
                 theme::size::MICRO,
-                theme::TEXT_TERTIARY,
+                theme::text_tertiary(),
                 0,
                 1,
             );
@@ -7037,11 +7075,11 @@ impl LfPlate {
         };
         let ink = match self {
             LfPlate::Rating => {
-                p.rrect(r, rad, rad, lf::RATING_BADGE_FILL);
-                lf::RATING_BADGE_INK
+                p.rrect(r, rad, rad, lf::rating_badge_fill());
+                lf::rating_badge_ink()
             }
             LfPlate::Tech(tone) => {
-                p.rrect(r, rad, rad, lf::TECH_PILL_FILL);
+                p.rrect(r, rad, rad, lf::tech_pill_fill());
                 let tint = match tone {
                     PillTone::Plain => None,
                     PillTone::Hdr => Some(lf::TECH_PILL_HDR),
@@ -7050,7 +7088,7 @@ impl LfPlate {
                 if let Some((top, bot)) = tint {
                     p.rect(r, rad, top, bot, 0.0);
                 }
-                p.rring(r, rad, self.border(), lf::TECH_PILL_BORDER);
+                p.rring(r, rad, self.border(), lf::tech_pill_border());
                 theme::text_primary()
             }
             LfPlate::Chip { focused: true } => {
@@ -7058,8 +7096,8 @@ impl LfPlate {
                 theme::brand_ink()
             }
             LfPlate::Chip { focused: false } => {
-                p.rrect(r, rad, rad, lf::CHIP_FILL);
-                p.rring(r, rad, self.border(), lf::CHIP_BORDER);
+                p.rrect(r, rad, rad, lf::chip_fill());
+                p.rring(r, rad, self.border(), lf::chip_border());
                 theme::text_primary()
             }
         };

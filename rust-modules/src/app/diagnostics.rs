@@ -1653,7 +1653,7 @@ pub(crate) fn draw(&self) {
         theme::text_primary()
     };
     for (lines, y, ink, bold) in [
-        (&self.head_lines[0], HEAD_IDENTITY_Y, theme::TEXT_TERTIARY, false),
+        (&self.head_lines[0], HEAD_IDENTITY_Y, theme::text_tertiary(), false),
         (&self.head_lines[1], layout.verdict_y, verdict_ink, true),
     ] {
         for (i, line) in lines.iter().enumerate() {
@@ -1765,7 +1765,7 @@ fn draw_chart(&self, p: Painter, r: Rect) {
         let by = r.y + i as f32 * lane_h;
         let band = (lane_h - 4.0).max(8.0);
         if let Ok(cs) = CString::new(label) {
-            Label::new(cs.as_ptr(), theme::size::DIAGNOSTIC, theme::TEXT_TERTIARY)
+            Label::new(cs.as_ptr(), theme::size::DIAGNOSTIC, theme::text_tertiary())
                 .draw(p, Rect::new(r.x, by, key_w, lane_h));
         }
         let latest = history.latest().unwrap_or(SweepSample::EMPTY);
@@ -1773,7 +1773,7 @@ fn draw_chart(&self, p: Painter, r: Rect) {
             0 => match link_state(latest.budget_kbps, latest.demand_kbps) {
                 LinkState::Sustains => theme::DIAG_LINK_SUSTAINS,
                 LinkState::Deficit => theme::DIAG_LINK_DEFICIT,
-                LinkState::Unknown => theme::TEXT_TERTIARY,
+                LinkState::Unknown => theme::text_tertiary(),
             },
             1 => theme::DIAG_NETWORK_ACTIVITY,
             _ => theme::resume_fill(),
@@ -1786,8 +1786,8 @@ fn draw_chart(&self, p: Painter, r: Rect) {
         p.rect(
             Rect::new(bx, by + band - 1.0, bars_w, 1.0),
             0.0,
-            theme::TEXT_TERTIARY,
-            theme::TEXT_TERTIARY,
+            theme::text_tertiary(),
+            theme::text_tertiary(),
             0.0,
         );
         for k in 0..HIST_N {
@@ -1803,7 +1803,7 @@ fn draw_chart(&self, p: Painter, r: Rect) {
                     match link_state(s.budget_kbps, s.demand_kbps) {
                         LinkState::Sustains => theme::DIAG_LINK_SUSTAINS,
                         LinkState::Deficit => theme::DIAG_LINK_DEFICIT,
-                        LinkState::Unknown => theme::TEXT_TERTIARY,
+                        LinkState::Unknown => theme::text_tertiary(),
                     },
                 ),
                 1 => (s.activity_kbps, activity_peak, theme::DIAG_NETWORK_ACTIVITY),

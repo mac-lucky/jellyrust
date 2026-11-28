@@ -5,21 +5,33 @@
 //! no rows rests *Try again* on the idle face keyed off the worn page.
 use super::*;
 use crate::ui::theme::{self, Mode};
-
-/// Whether some recorded primitive declares a colour of `rgb` (any alpha).
-fn declares(prims: &[crate::ui::draw_census::Prim], c: [f32; 4]) -> bool {
-    let want = [4, c[0].to_bits() as u64, c[1].to_bits() as u64, c[2].to_bits() as u64];
-    prims.iter().any(|p| p.values.windows(5).any(|w| w[..4] == want))
-}
+use crate::ui::draw_census::declares;
 
 /// What one Home frame declares and inks, over three seeded rows under a hero whose art has landed.
-fn home_frame() -> (Vec<crate::ui::draw_census::Prim>, Vec<crate::ui::draw_census::TextRun>) {
+pub(super) fn home_frame() -> (Vec<crate::ui::draw_census::Prim>, Vec<crate::ui::draw_census::TextRun>) {
+    home_frame_at(0)
+}
+
+/// [`home_frame`] at Text Vignette Contrast `vignette` (theme-light slice).
+pub(super) fn home_frame_at(vignette: u16) -> (Vec<crate::ui::draw_census::Prim>, Vec<crate::ui::draw_census::TextRun>) {
+    home_frame_of(vignette, None)
+}
+
+/// [`home_frame_at`] with every seeded row edited by `edit` first and BlurHash Color Fill on,
+/// which fills only when the edit gives the rows colours (theme-light slice).
+pub(super) fn home_frame_of(
+    vignette: u16,
+    edit: Option<&dyn Fn(&mut crate::catalog_fetch::PmsMovie)>,
+) -> (Vec<crate::ui::draw_census::Prim>, Vec<crate::ui::draw_census::TextRun>) {
     crate::ui::tex::install(&HeroArtSpy);
     crate::ui::tex::reset_for_test(64 << 20);
     HERO_ART.with(|a| *a.borrow_mut() = HeroArtState::default());
     let mut state = crate::catalog_fetch::PmsState::default();
     let adapter = std::sync::Arc::new(crate::catalog_fetch::PmsAdapter::default());
     crate::catalog_fetch::seed_for_test(&mut state, &adapter, 3, crate::catalog_fetch::HubState::Ready);
+    if let Some(edit) = edit {
+        crate::catalog_fetch::edit_seeded_for_test(&mut state, edit);
+    }
     let snapshot = crate::catalog_fetch::hubs_snapshot(&state);
     let view = snapshot.view();
     deliver_hero_art(&view.hero(0).expect("a hero").item.art);
@@ -27,6 +39,8 @@ fn home_frame() -> (Vec<crate::ui::draw_census::Prim>, Vec<crate::ui::draw_censu
     for frame in 1..=90 {
         let _ = step(&mut s, view, None, &hero_tick(frame * 16));
     }
+    s.prefs.hero_vignette = crate::catalog::session::ui_prefs::HeroVignette(vignette);
+    s.prefs.hero_blurhash_fill = edit.is_some();
     let context = cx(view, None);
     let mut runs = Vec::new();
     let prims = crate::ui::draw_census::capture_prims(|| {

@@ -256,7 +256,7 @@ impl<'a> LinkedHeading<'a> {
                         cy,
                         theme::size::LABEL,
                         false,
-                        theme::TEXT_SEPARATOR,
+                        theme::text_separator(),
                     );
                     rx += ENTRY_RUN_GAP;
                     rx += draw_middle(
@@ -269,7 +269,7 @@ impl<'a> LinkedHeading<'a> {
                         if focused {
                             theme::ROW_VALUE_INK_ON
                         } else {
-                            theme::TEXT_TERTIARY
+                            theme::text_tertiary()
                         },
                     );
                 }
@@ -316,7 +316,7 @@ impl<'a> LinkedHeading<'a> {
             match (self.presentation, focused) {
                 (_, true) => ACCENT_INK,
                 (Presentation::Entry, false) => theme::text_primary(),
-                (Presentation::Heading, false) => theme::TEXT_TERTIARY,
+                (Presentation::Heading, false) => theme::text_tertiary(),
             },
         );
     }

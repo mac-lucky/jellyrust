@@ -8,10 +8,11 @@ use crate::catalog::session::ui_prefs::ThemeMode;
 use crate::catalog::session::UiPrefs;
 use crate::ui::theme::{self, Mode};
 use nj_platform::i18n::{language_on_this_thread_for_test, SHIPPED};
+use crate::ui::draw_census::declares;
 
 /// The three settings are Litefin's keys' values: the mode by its name, both switches off by
-/// default and stored as nothing; a light mode (a later slice) is kept as stored and drawn as
-/// Black, and a name Litefin never wrote reads as Black.
+/// default and stored as nothing; a light mode is kept as stored and drawn as itself (theme-light
+/// slice), and a name Litefin never wrote reads as Black.
 #[test]
 fn the_theme_mode_settings_are_stored_as_litefin_stores_them() {
     let mut p = UiPrefs::default();
@@ -19,7 +20,8 @@ fn the_theme_mode_settings_are_stored_as_litefin_stores_them() {
     assert_eq!(serde_json::to_string(&p).unwrap(), "{}", "the defaults store nothing");
     let names: Vec<_> = ThemeMode::LADDER.iter().map(|m| serde_json::to_string(m).unwrap()).collect();
     assert_eq!(names, [r#""black""#, r#""ambient""#, r#""ember""#, r#""sunset""#, r#""nocturne""#, r#""abyss""#,
-        r#""cyberpunk""#, r#""tinted""#, r#""classic-dark""#]);
+        r#""cyberpunk""#, r#""tinted""#, r#""tinted-light""#, r#""classic-dark""#, r#""frost""#, r#""paper""#,
+        r#""classic-light""#]);
     (p.theme_mode, p.lighter_background, p.signature_accent) = (ThemeMode::ClassicDark, true, true);
     let json = serde_json::to_string(&p).unwrap();
     assert_eq!(serde_json::from_str::<UiPrefs>(&json).unwrap(), p, "{json}");
@@ -27,16 +29,17 @@ fn the_theme_mode_settings_are_stored_as_litefin_stores_them() {
         assert_eq!(serde_json::from_str::<UiPrefs>(unknown).unwrap().theme_mode, ThemeMode::Black, "{unknown}");
     }
     let row = super::super::ui_pref_rows::row("theme_mode").unwrap();
-    for light in ["tinted-light", "frost", "paper", "classic-light"] {
+    for (light, mode) in ["tinted-light", "frost", "paper", "classic-light"].into_iter().zip(Mode::LIGHT) {
         let mut p = serde_json::from_str::<UiPrefs>(&format!(r#"{{"theme_mode":"{light}"}}"#)).unwrap();
-        assert_eq!(super::super::ui_pref_rows::theme_mode(p.theme_mode), Mode::Black, "{light} is drawn as Black");
-        assert_eq!((row.get)(&p), 0, "{light}: the picker reads Black");
+        assert_eq!(super::super::ui_pref_rows::theme_mode(p.theme_mode), mode, "{light} is drawn as itself");
+        let at = Mode::ALL.iter().position(|m| *m == mode).unwrap();
+        assert_eq!(usize::from((row.get)(&p)), at, "{light}: the picker reads it at Litefin's place");
         p.time_format = crate::catalog::session::ui_prefs::TimeFormat::H12;
         let saved = serde_json::to_string(&p).unwrap();
         assert!(saved.contains(&format!(r#""theme_mode":"{light}""#)), "another setting's write keeps {light}: {saved}");
     }
     let modes: Vec<_> = ThemeMode::LADDER.into_iter().map(super::super::ui_pref_rows::theme_mode).collect();
-    assert_eq!(modes, Mode::DARK, "the stored modes and the theme's share Litefin's order");
+    assert_eq!(modes, Mode::ALL, "the stored modes and the theme's share Litefin's order");
 }
 
 /// Display lists Theme Mode first, then Theme color, the one switch the mode offers, and Rounded
@@ -50,7 +53,7 @@ fn the_display_page_lists_each_switch_only_where_the_mode_offers_it() {
     assert_eq!(keys(), ["theme_mode", "theme_color", "rounded_corners", "time_format", "wol_on_startup", "wol_on_timeout", "wol_on_discovery", "wol_extended_wait", "wol_mac"], "Black");
     for (i, mode) in ThemeMode::LADDER.into_iter().enumerate() {
         assert!(crate::catalog::session::ui_prefs::save(|p| p.theme_mode = mode));
-        let theme = Mode::DARK[i];
+        let theme = Mode::ALL[i];
         let switch = if theme.offers_lighter() { Some("lighter_background") }
             else if theme.signature().is_some() { Some("signature_accent") } else { None };
         let mut want = vec!["theme_mode", "theme_color"];
@@ -59,7 +62,7 @@ fn the_display_page_lists_each_switch_only_where_the_mode_offers_it() {
         assert_eq!(keys(), want, "{mode:?}");
     }
     let row = super::super::ui_pref_rows::row("theme_mode").unwrap();
-    assert_eq!(row.choice().map(<[_]>::len), Some(Mode::DARK.len()), "one label per mode");
+    assert_eq!(row.choice().map(<[_]>::len), Some(Mode::ALL.len()), "one label per mode");
     assert_eq!(row.activation(), RowKind::Nav(SettingsPage::Picker(PickerKind::Ui("theme_mode"))));
 }
 
@@ -89,12 +92,6 @@ fn the_display_rows_fit_in_every_language_and_mode() {
         }
     }
     crate::ui::table::assert_no_fit_failures(&out);
-}
-
-/// Whether some recorded primitive declares a colour of `c`'s rgb (any alpha).
-fn declares(prims: &[crate::ui::draw_census::Prim], c: [f32; 4]) -> bool {
-    let want = [4, c[0].to_bits() as u64, c[1].to_bits() as u64, c[2].to_bits() as u64];
-    prims.iter().any(|p| p.values.windows(5).any(|w| w[..4] == want))
 }
 
 /// **The Display page stands on the worn mode**: recorded under Ember, the page's ground, its

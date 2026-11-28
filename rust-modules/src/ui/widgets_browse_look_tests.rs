@@ -71,6 +71,84 @@ fn the_text_vignette_follows_its_level() {
     assert_eq!(v[0].1.h, crate::ui::landing_hero::HEIGHT);
 }
 
+/// theme-light slice: on Light Classic's light page every Text Vignette Contrast level draws its
+/// pale wash (its own page; the copy is its ink, as on Frost and Paper), never the black
+/// vignette, faded down the hero with the art's own vertical mask instead of the two full-height
+/// quads that would end in a seam.
+#[test]
+fn light_classics_vignette_fades_down_the_hero() {
+    use crate::ui::draw_census::{capture_prims, declares};
+    let _worn = theme::wear_mode_for_test(theme::DEFAULT_ACCENT, true, theme::Mode::ClassicLight, false, false);
+    let prims = |level| capture_prims(|| hero_backdrop_dressed(Painter::recording(), &[], HeroDress { fill: None, vignette: level }));
+    for level in [0, 10, 70, 90] {
+        let wash = prims(level);
+        assert!(wash.len() > 2 && declares(&wash, theme::surface_app()), "{level}: the page's own wash, masked");
+        let black = vignette_alphas(level).is_some_and(|(start, _)| declares(&wash, theme::scrim(start)));
+        assert!(!black, "{level}: no black vignette");
+    }
+}
+
+/// theme-light slice: **a light canvas's rail stays legible over its hero.** The rail is
+/// transparent there and its icons are the canvas's dark inks: on Frost, Paper and Light Classic,
+/// at every Text Vignette Contrast level and under a dark BlurHash fill, every idle and active icon
+/// holds 3:1 over what stands behind it anywhere in the rail's band. Black keeps its vignette from
+/// the screen's edge.
+#[test]
+fn a_light_canvas_keeps_its_rail_legible_over_the_hero() {
+    use crate::ui::draw_census::{capture_prims, contrast, ground_at};
+    use theme::sidebar as sb;
+    let dark = [[0.05; 3]; 4];
+    for mode in [theme::Mode::Frost, theme::Mode::Paper, theme::Mode::ClassicLight] {
+        let _worn = theme::wear_mode_for_test(theme::DEFAULT_ACCENT, true, mode, false, false);
+        let page = theme::surface_app();
+        for (level, fill) in [(0, None), (30, None), (70, None), (90, None), (0, Some(dark)), (70, Some(dark)), (90, Some(dark))] {
+            let prims = capture_prims(|| hero_backdrop_dressed(Painter::recording(), &[], HeroDress { fill, vignette: level }));
+            let mut y = RAIL_BAND_TOP;
+            while y < RAIL_BAND_BOTTOM {
+                for x in [36.0, 50.0, 64.0] {
+                    let under = ground_at(&prims, page, x, y);
+                    let squircle = theme::mix(under, sb::squircle_active(), sb::squircle_active()[3]);
+                    for (what, c) in [("idle", contrast(sb::icon_idle(), under)), ("idle white", contrast(sb::icon_idle_white(), under)),
+                        ("active", contrast(sb::icon_active(), squircle))] {
+                        assert!(c >= 3.0, "{mode:?} level {level} fill {}: the {what} icon at ({x}, {y}) reads {c:.2}:1", fill.is_some());
+                    }
+                }
+                y += 16.0;
+            }
+        }
+    }
+    let _black = theme::wear_mode_for_test(theme::DEFAULT_ACCENT, true, theme::Mode::Black, false, false);
+    let prims = capture_prims(|| hero_backdrop_dressed(Painter::recording(), &[], HeroDress { fill: None, vignette: 70 }));
+    assert_eq!(prims[0].at.x, 0.0);
+}
+
+/// theme-light slice: **on a light canvas the BlurHash fill's shade fades down the hero** with the
+/// art's vertical mask, as the vignette does: the hero's foot is the page across the whole width
+/// (no seam where the rows' ground begins), and the card captions in its lower band keep the
+/// page's dark ink legible. A dark mode's shade stays whole to the foot.
+#[test]
+fn a_light_canvas_fades_the_fills_shade_into_its_page() {
+    use crate::ui::draw_census::{capture_prims, contrast, ground_at};
+    use crate::ui::landing_hero::HEIGHT;
+    let dark = [[0.05; 3]; 4];
+    for (mode, level) in [(theme::Mode::ClassicLight, 90), (theme::Mode::ClassicLight, 0), (theme::Mode::Frost, 90), (theme::Mode::Paper, 0)] {
+        let _worn = theme::wear_mode_for_test(theme::DEFAULT_ACCENT, true, mode, false, false);
+        let page = theme::surface_app();
+        let prims = capture_prims(|| hero_backdrop_dressed(Painter::recording(), &[], HeroDress { fill: Some(dark), vignette: level }));
+        for x in [180.0, 600.0, 1200.0, 1800.0] {
+            let foot = ground_at(&prims, page, x, HEIGHT - 0.5);
+            assert!((0..3).all(|i| (foot[i] - page[i]).abs() < 0.01), "{mode:?} {level}: the foot at x {x} is {foot:?}, the page {page:?}");
+            for y in [880.0, 888.0, 900.0] {
+                let c = contrast(theme::text_primary(), ground_at(&prims, page, x, y));
+                assert!(c >= 4.5, "{mode:?} {level}: a caption's ink at ({x}, {y}) reads {c:.2}:1");
+            }
+        }
+    }
+    let _ember = theme::wear_mode_for_test(theme::DEFAULT_ACCENT, true, theme::Mode::Ember, false, false);
+    let shaded = theme::mix(theme::surface_app(), theme::scrim(1.0), FILL_SHADE[0].1);
+    assert_eq!(fill_ground(dark, theme::scrim(1.0), 0.0, HEIGHT), shaded, "a dark mode's shade is whole at the foot");
+}
+
 /// BlurHash Color Fill: off (the default) the ground is the bare one; on, the slide's colours
 /// fill the whole hero, feathered into the page at its foot and shaded on the text side.
 #[test]
@@ -85,7 +163,7 @@ fn the_blurhash_fill_grounds_the_slide_in_its_colours() {
     assert!(filled.len() > bare.len());
     let left = filled.iter().find(|(_, r)| r.x == 0.0 && r.y == 0.0).expect("the fill reaches the slide's top left");
     assert!(left.1.w > 0.0);
-    let g = |x: f32, y: f32| fill_ground(red, x, y);
+    let g = |x: f32, y: f32| fill_ground(red, theme::scrim(1.0), x, y);
     let top_right = g(crate::ui::consts::SCR_W, 0.0);
     assert!((top_right[0] - 0.8).abs() < 1e-3, "unshaded and unfeathered at the top right: the colour itself");
     assert!(g(0.0, 0.0)[0] < 0.1, "shaded on the text side");
@@ -112,11 +190,11 @@ fn the_rail_inks_and_plate_follow_their_settings() {
     let _serial = nj_base::testlock::serial();
     use theme::sidebar as sb;
     let d = RailLook::default();
-    assert_eq!((d.selected_ink(), d.idle_ink(), d.plate_fill()), (sb::ICON_ACTIVE, sb::ICON_IDLE, None));
+    assert_eq!((d.selected_ink(), d.idle_ink(), d.plate_fill()), (sb::icon_active(), sb::icon_idle(), None));
     let inks = [RailInk::White, RailInk::Accent, RailInk::Grey, RailInk::Black].map(|selected| RailLook { selected, ..d }.selected_ink());
-    assert_eq!(inks, [sb::ICON_ACTIVE, sb::icon_accent(), sb::icon_grey(), sb::ICON_BLACK]);
+    assert_eq!(inks, [sb::icon_active(), sb::icon_accent(), sb::icon_grey(), sb::ICON_BLACK]);
     let idle = [RailIdleInk::Grey, RailIdleInk::White, RailIdleInk::Black, RailIdleInk::Accent].map(|idle| RailLook { idle, ..d }.idle_ink());
-    assert_eq!(idle, [sb::ICON_IDLE, sb::ICON_ACTIVE, sb::ICON_BLACK, sb::icon_accent()]);
+    assert_eq!(idle, [sb::icon_idle(), sb::icon_active(), sb::ICON_BLACK, sb::icon_accent()]);
     let plates = [RailPlate::Theme, RailPlate::Black, RailPlate::Semi, RailPlate::TintedSemi, RailPlate::Transparent]
         .map(|plate| RailLook { plate, ..d }.plate_fill());
     assert_eq!(plates, [Some(sb::plate_theme()), Some(sb::PLATE_BLACK), Some(sb::PLATE_SEMI), Some(sb::plate_tinted()), None]);
@@ -183,7 +261,7 @@ fn the_rail_draw_wears_the_sidebar_look() {
     let marks = |look| drawn(look).into_iter().filter(|(_, _, ink)| *ink != shadow_tap()).collect::<Vec<_>>();
     let today = marks(RailLook::default());
     assert_eq!(today.iter().map(|m| m.0).collect::<Vec<_>>(), [Icon::Home, Icon::SearchFill, Icon::Settings, Icon::Account]);
-    assert_eq!(today.iter().map(|m| m.2).collect::<Vec<_>>(), [sb::ICON_IDLE, sb::ICON_ACTIVE, sb::ICON_IDLE, sb::ICON_IDLE]);
+    assert_eq!(today.iter().map(|m| m.2).collect::<Vec<_>>(), [sb::icon_idle(), sb::icon_active(), sb::icon_idle(), sb::icon_idle()]);
     assert_eq!(drawn(RailLook::default()).len(), 4, "no shadows by default");
     for (i, m) in today.iter().take(3).enumerate() {
         assert_eq!((m.1.cx(), m.1.cy()), (rail_item_rect(i, 3).cx(), rail_item_rect(i, 3).cy()), "item {i} centred in its slot");

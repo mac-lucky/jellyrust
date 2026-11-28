@@ -137,8 +137,11 @@ pub(crate) enum Draw {
 /// [`Draw`] for a `Role::Dim` — pure, and the home of the bit-identity contract above.
 pub(crate) fn plan(latched: bool, weight: f32, alpha: f32) -> Draw {
     let w = weight.clamp(0.0, 1.0);
-    if !latched || w <= 0.0 {
-        Draw::Flat(theme::scrim_black(alpha))
+    // theme-light slice: a light canvas dims toward its overlay colour, which the field's one
+    // multiply cannot reach, so it is the flat dim there (`theme::overlay_dim`, black elsewhere)
+    let ink = theme::overlay_dim(alpha);
+    if !latched || w <= 0.0 || ink[..3] != [0.0; 3] {
+        Draw::Flat(ink)
     } else {
         // `mix(SCRIM_BLACK_INK, field, w)` with a zero ink IS `field * w`, which is what the
         // shader's one multiply already does. No second uniform, no second mix.

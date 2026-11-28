@@ -113,14 +113,44 @@ There is no blur, glass or gradient surface anywhere in the black theme. Surface
 #000000.
 
 The page, its surfaces and its inks above are Black (OLED)'s, the default Theme Mode. The viewer
-picks another of Litefin's dark modes in Settings > Display (Theme Mode; Lighter Background and
+picks another of Litefin's thirteen modes in Settings > Display (Theme Mode; Lighter Background and
 Override Theme Color where the mode offers them): `ui/theme_modes.rs` holds each mode's values from
 `LM _applyDynamicTheme` and `themes/<mode>.css` (`docs/litefin-settings.md` "Theme modes"), and
 every page, surface and ink role follows it. A value Litefin states translucent over its page is
 composited over the mode's page where the role was opaque here (Ember's surface
 `rgba(255,158,84,.05)` is `#19100a`). The details backdrop gradient is the page colour
 (`rgba(var(--jf-background-rgb), a)`), black in Black. Not drawn: the atmosphere layers some modes
-paint under the page (Ember's firelight, Ambient's glow, Tinted's corner wash) and the light modes.
+paint under the page (Ember's firelight, Ambient's glow, Tinted's corner wash, Frost's glacier sky,
+Paper's parchment vignette).
+
+The light canvases (Frost, Paper, Light Classic) put dark ink on a light page, as `frost.css` and
+`paper.css` restate the dark chrome for it: the white overlay ramp above becomes the mode's ink at
+the alphas those stylesheets give (`theme::ramp`), the idle rail icons its secondary text, the
+fine print its muted ink (`theme::text_tertiary`), a modal's dim its `--jf-overlay-bg` colour, a
+focused button's border its ink, an idle button its `--jf-button-bg` plate under its ink (a
+focused destructive one keeps `.btn-danger`'s white label on its red), an outlined row badge's
+ring its ink at .55, and the
+Home hero's copy in Frost and Paper stands on the pale wash `.hero-item::before` restates, which
+Litefin draws at every Text Vignette Contrast level. On a light canvas the hero's vignette and the
+BlurHash fill's shade fade down the hero with the art's vertical mask, so the hero's foot is the
+page rather than a seam under the rows. Light Classic restates no hero vignette, and Litefin's
+immersive-performance hero hides `.hero-item::before`, so its copy stands on the bare light page
+(the art starts at 35% of the width): at every level it takes the ink over its own page at
+Frost's alphas, as Frost and Paper do. A black vignette there would darken only the copy's left
+edge and leave white copy on light grey for most of its width. Frost's and Paper's `.hero-logo`
+adds `drop-shadow(0 2px 10px)` in their ink at .4 under the clearLogo, which is near-white artwork
+that would vanish on the wash (`theme::hero_logo_shadow`, the logo texture's copies in that ink,
+dropped 2 px and spread); Light Classic's and Light Tinted's stylesheets give none. The details page's
+accent-dark panels would sit under dark inks: the focused rich-metadata table takes the accent at
+.07 that `frost.css` / `paper.css` restate (Light Classic too), and a season's episode row the
+mode's card toward its hover shade. What stands on artwork stays as Litefin keeps it (the hero's
+pager dots, card badges, the collapsed rail's dark Libraries popover), and the player keeps its
+dark chrome over video (`theme::over_video`: Black's surfaces under Litefin's in-player white .95,
+.7 and .55 inks). Light Tinted is Litefin's mid-tone tinted page under cream inks
+(`getTintedLightColors`), so its chrome stays white like Tinted's; its button and input plates are
+Tinted's, where Litefin's dynamic block gives it the light canvases' `#eeeeee` under cream labels.
+Settings' category column stands on `--sidebar-bg`: the alternate shade in Tinted, Light Tinted,
+Dark Classic and Light Classic, the page elsewhere.
 
 ### 2.2 Typography
 
@@ -568,8 +598,8 @@ All em values resolve against 16px (`.player-osd` sets no font size). Sources:
 1. **Navigation is a left rail, not a top bar.** A transparent 100px icon rail on every page,
    content starts at x=100, labels only as an accent tooltip pill next to the focused icon.
 2. **No glass.** No blur, no live-backdrop panels, no frosted bars. Pure #000000 canvas (Black, the
-   default Theme Mode; the other dark modes their own flat page), flat white-alpha fills (0.05 to
-   0.15), and the hero fades into the page through alpha masks.
+   default Theme Mode; the other modes their own flat page), flat white-alpha fills (0.05 to
+   0.15; the mode's ink on a light canvas), and the hero fades into the page through alpha masks.
 3. **Focus is scale plus a flat 3px accent ring (artwork) or an accent fill (controls), never a
    glow or shadow.** Cards pop only 1.02; controls pop 1.05 to 1.2 with a spring overshoot.
 4. **One accent, derived.** The Theme color, `#6b6ede` by default, with its derived ink

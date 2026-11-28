@@ -413,6 +413,8 @@ impl Transport {
         if self.alpha <= 0.01 {
             return;
         }
+        // theme-light slice: the preview's transport is the player's, dark over the video
+        let _video = crate::ui::theme::over_video();
         let p = p.alpha(self.alpha);
         crate::appkit::player_hud::draw_scrim(p);
         // `if let Ok`, not `.unwrap_or_default()` — the player HUD's own rule (5a221a54): a title
@@ -882,5 +884,25 @@ mod tests {
             "hint={} should be climbing back toward peak, not sitting at the old resting value",
             t.hint
         );
+    }
+
+    /// theme-light slice: **the trailer's transport keeps the player's dark chrome on a light
+    /// canvas.** Recorded under Frost, its kicker, title and read-outs are the video ground's light
+    /// inks (`theme::over_video`), none of them Frost's dark page inks, and the page's palette is
+    /// worn again after the draw.
+    #[test]
+    fn the_transport_keeps_its_dark_chrome_on_a_light_canvas() {
+        use crate::ui::theme::{self, Mode};
+        let mut t = Transport::IDLE;
+        t.reveal();
+        let _ = run(&mut t, 0, 100, true, false, false);
+        let _worn = theme::wear_mode_for_test(theme::DEFAULT_ACCENT, true, Mode::Frost, false, false);
+        let (page, video) = (theme::palette(), theme::Ground::of(Mode::Frost, theme::DEFAULT_ACCENT, false).video());
+        let measure = crate::ui::fixture::FixtureMeasure;
+        let runs = crate::ui::draw_census::capture_runs(|| t.draw(Painter::recording(), "Sintel", "Trailer", &measure));
+        assert!(runs.iter().any(|r| r.text == "Sintel" && r.ink[..3] == video.text[..3]), "the title in the video ground's ink: {runs:?}");
+        assert!(!runs.iter().any(|r| r.ink[..3] == page.ground.text[..3] || r.ink[..3] == page.ground.text2[..3]),
+            "nothing in Frost's page inks: {runs:?}");
+        assert_eq!(theme::palette(), page);
     }
 }

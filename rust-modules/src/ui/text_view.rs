@@ -513,7 +513,7 @@ impl<'a> TextView<'a> {
     /// `w`-wide column to `drawn_h`: `text_secondary()` while `marked` (the block holds a pressed
     /// focus), `TEXT_TERTIARY` otherwise. The pair to [`fade_for_more`](Self::fade_for_more).
     pub(crate) fn draw_more(&self, p: Painter, x: f32, top: f32, w: f32, drawn_h: f32, marked: bool) {
-        let ink = if marked { crate::ui::theme::text_secondary() } else { crate::ui::theme::TEXT_TERTIARY };
+        let ink = if marked { crate::ui::theme::text_secondary() } else { crate::ui::theme::text_tertiary() };
         Label::new(more_mark().as_ptr(), self.sz, ink).bold().h(HAlign::Right).v(VAlign::CapTop)
             .draw(p, Rect::new(x, self.last_line_cap_y(top, drawn_h), w, 0.0));
     }

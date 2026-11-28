@@ -222,7 +222,7 @@ fn field<H: SearchLike>(screen: &SearchScreen, f: &mut DrawFrame<'_, '_, H>, p: 
     // Two draws: a rim in the same pass as this white film would be added to its white ink.
     p.rect(rect, theme::radius::lg(), theme::action_fill(), theme::action_fill(), 0.0);
     p.rring(rect, theme::radius::lg(), theme::ACTION_BORDER_W, field_border(screen.hot.pos));
-    let ink = if blank { theme::TEXT_TERTIARY } else { theme::text_primary() };
+    let ink = if blank { theme::text_tertiary() } else { theme::text_primary() };
     let text = Rect::new(rect.x + FIELD_PAD, rect.y, rect.w - 2.0 * FIELD_PAD, rect.h);
     let (run_dx, caret_dx) = run_layout(
         data.run_w,
@@ -256,14 +256,14 @@ fn field<H: SearchLike>(screen: &SearchScreen, f: &mut DrawFrame<'_, '_, H>, p: 
                 text.x + caret_dx + CARET_W + GHOST_GAP,
                 text_y,
                 FIELD_TEXT,
-                theme::TEXT_TERTIARY,
+                theme::text_tertiary(),
                 0,
                 0,
             );
         }
     }
     if let Some(line) = &data.scope_line {
-        Label::new(line.as_ptr(), theme::size::CAPTION, theme::TEXT_TERTIARY).draw(
+        Label::new(line.as_ptr(), theme::size::CAPTION, theme::text_tertiary()).draw(
             p,
             Rect::new(
                 rect.x,
@@ -281,7 +281,7 @@ fn recents<H: SearchLike>(screen: &SearchScreen, f: &mut DrawFrame<'_, '_, H>, p
     Label::new(
         nj_platform::i18n::msg::browse_search_recents_c().as_ptr(),
         theme::size::CAPTION,
-        theme::TEXT_TERTIARY,
+        theme::text_tertiary(),
     )
     .draw(
         p,
@@ -595,15 +595,15 @@ fn heading_flow(
     );
     if !count.is_empty() {
         dx += COUNT_GAP;
-        dx += run(count, dx, theme::size::BODY, 0, theme::TEXT_TERTIARY, false);
+        dx += run(count, dx, theme::size::BODY, 0, theme::text_tertiary(), false);
     }
     if source.is_empty() {
         return dx;
     }
     dx += SOURCE_PAD;
-    dx += run(c"·", dx, theme::size::BODY, 0, theme::TEXT_SEPARATOR, true);
+    dx += run(c"\u{b7}", dx, theme::size::BODY, 0, theme::text_separator(), true);
     dx += SOURCE_PAD;
-    dx += run(source, dx, theme::size::BODY, 0, theme::TEXT_TERTIARY, true);
+    dx += run(source, dx, theme::size::BODY, 0, theme::text_tertiary(), true);
     dx
 }
 

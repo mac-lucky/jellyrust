@@ -119,11 +119,11 @@ impl SwatchPage {
         Header::new(Self::layout(), Some(FIELD.crumb()), FIELD.title(), copy).paint(p, f.measure);
         let selected = self.state.selected as usize;
         let (pill, name, text_w) = Self::preview(selected, f.measure);
-        p.rrect(pill, sw::PREVIEW_RAD, sw::PREVIEW_RAD, sw::PREVIEW_FILL);
-        p.rring(pill, sw::PREVIEW_RAD, 1.0, sw::PREVIEW_RIM);
+        p.rrect(pill, sw::PREVIEW_RAD, sw::PREVIEW_RAD, sw::preview_fill());
+        p.rring(pill, sw::PREVIEW_RAD, 1.0, sw::preview_rim());
         let dot = Rect::new(pill.x + 1.0 + sw::PREVIEW_PAD_X, pill.cy() - sw::PREVIEW_DOT * 0.5, sw::PREVIEW_DOT, sw::PREVIEW_DOT);
         p.rrect(dot, dot.w * 0.5, dot.w * 0.5, theme::swatch(SWATCHES[selected.min(SWATCHES.len() - 1)]));
-        p.rring(dot, dot.w * 0.5, 2.0, sw::PREVIEW_DOT_RIM);
+        p.rring(dot, dot.w * 0.5, 2.0, sw::preview_dot_rim());
         let text = CString::new(name).unwrap_or_default();
         Label::new(text.as_ptr(), PREVIEW_SZ, theme::text_primary())
             .draw(p, Rect::new(dot.x + dot.w + sw::PREVIEW_DOT_GAP, pill.y, text_w, pill.h));
@@ -135,10 +135,10 @@ impl SwatchPage {
             let r = rest.scaled(s);
             let rad = r.w * 0.5;
             if hot {
-                p.shadow_outside(r, rad, sw::GLOW_BLUR, 0.0, sw::GLOW);
+                p.shadow_outside(r, rad, sw::GLOW_BLUR, 0.0, sw::glow());
             }
             // Litefin's `.active` rule follows `:focus`, so the current swatch keeps its white rim
-            let rim = if current { sw::RIM_CURRENT } else if hot { sw::RIM_FOCUS } else { sw::RIM };
+            let rim = if current { sw::rim_current() } else if hot { sw::rim_focus() } else { sw::rim() };
             p.rring(r, rad, sw::RIM_W * s, rim);
             let fill = r.inset((sw::RIM_W + sw::INSET) * s);
             p.rrect(fill, fill.w * 0.5, fill.w * 0.5, theme::swatch(code));

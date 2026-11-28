@@ -398,7 +398,7 @@ pub(crate) fn draw(p: Painter, rest: Rect, r: Rect, rad: f32, name: &str) {
     p.rrect(r, rad, rad, theme::card_placeholder());
     let fit = fitted(name, &NEUTRAL_NAME, rest, neutral_band(rest));
     let (glyph, column) = layout(r, fit.column, fit.height());
-    icons::draw(p, Icon::Collection, glyph, theme::TEXT_TERTIARY);
+    icons::draw(p, Icon::Collection, glyph, theme::text_tertiary());
     draw_lines(p, &fit, column.cx(), column.y + NAME_CAP_DROP * fit.sz as f32, theme::text_secondary());
 }
 

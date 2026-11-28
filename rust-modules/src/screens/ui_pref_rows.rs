@@ -652,7 +652,9 @@ choice!("segment_source", Player, msg::settings_playback_features_segment_source
 choice!("theme_mode", Display, msg::settings_theme_modes_mode, msg::settings_theme_modes_mode_detail, theme_mode: ThemeMode, [
     msg::settings_theme_modes_black, msg::settings_theme_modes_ambient, msg::settings_theme_modes_ember,
     msg::settings_theme_modes_sunset, msg::settings_theme_modes_nocturne, msg::settings_theme_modes_abyss,
-    msg::settings_theme_modes_cyberpunk, msg::settings_theme_modes_tinted, msg::settings_theme_modes_classic_dark]),
+    msg::settings_theme_modes_cyberpunk, msg::settings_theme_modes_tinted, msg::settings_theme_light_tinted_light,
+    msg::settings_theme_modes_classic_dark, msg::settings_theme_light_frost, msg::settings_theme_light_paper,
+    msg::settings_theme_light_classic_light]),
 switch!("lighter_background", Display, msg::settings_theme_modes_lighter, msg::settings_theme_modes_lighter_detail,
     lighter_background),
 switch!("signature_accent", Display, msg::settings_theme_modes_signature, msg::settings_theme_modes_signature_detail,
@@ -885,7 +887,7 @@ const THEME_MODES_PLACES: [(&str, Option<&str>); 3] =
     [("theme_mode", None), ("lighter_background", Some(THEME_COLOR)), ("signature_accent", Some(THEME_COLOR))];
 /// The theme's mode for the stored one (the two lists share Litefin's order).
 pub(crate) fn theme_mode(m: ThemeMode) -> crate::ui::theme::Mode {
-    crate::ui::theme::Mode::DARK[ThemeMode::LADDER.iter().position(|x| *x == m).unwrap_or(0)]
+    crate::ui::theme::Mode::ALL[ThemeMode::LADDER.iter().position(|x| *x == m).unwrap_or(0)]
 }
 /// Whether the viewer's Theme Mode offers the switch `key`, as Litefin shows it: Lighter
 /// Background where the mode has a lighter shade, Override Theme Color where it has a signature

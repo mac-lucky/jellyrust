@@ -567,7 +567,7 @@ pub(crate) fn library_line(films: usize, shows: usize) -> Option<String> {
 /// head ladder ([`theme::alert`]), the same flow [`head_h`] measures.
 fn draw_head(p: Painter, person: &Person, c: Rect, measure: &dyn nj_machine::machine::Measure) {
     let mut y = c.y;
-    Label::new(nj_platform::i18n::msg::browse_person_eyebrow_c().as_ptr(), theme::size::CAPTION, theme::TEXT_TERTIARY)
+    Label::new(nj_platform::i18n::msg::browse_person_eyebrow_c().as_ptr(), theme::size::CAPTION, theme::text_tertiary())
         .bold().h(theme::alert::TEXT_ALIGN).v(VAlign::CapTop).draw(p, Rect::new(c.x, y, c.w, 0.0));
     y += theme::alert::EYEBROW_LEAD + theme::alert::GAP_EYEBROW_TITLE;
 
@@ -658,7 +658,7 @@ fn draw_foot(p: Painter, person: &Person, c: Rect, measure: &dyn nj_machine::mac
                 c.x,
                 nj_gfx::text::text_vcenter_y(sz, 0, cy),
                 sz,
-                theme::TEXT_TERTIARY,
+                theme::text_tertiary(),
                 0,
                 0,
             );

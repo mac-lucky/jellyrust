@@ -2894,7 +2894,7 @@ fn meta_source_flow(
         SYN_W - dx,
         theme::size::lf::S21,
         0,
-        theme::TEXT_SEPARATOR,
+        theme::text_separator(),
     );
     dx += SOURCE_PAD;
     dx += run(
@@ -2903,7 +2903,7 @@ fn meta_source_flow(
         SYN_W - dx,
         theme::size::lf::S21,
         0,
-        theme::TEXT_TERTIARY,
+        theme::text_tertiary(),
     );
     dx
 }
@@ -2965,7 +2965,7 @@ fn meta_runs(hero: &PmsMovie) -> Vec<MetaItem> {
 fn draw_meta(p: Painter, runs: &[MetaItem], x: f32, top: f32, measure: &dyn Measure) -> f32 {
     let (sz, badge_sz) = (theme::size::lf::S21, theme::size::lf::S18);
     let text = |cs: &CString, at: f32| {
-        Label::new(cs.as_ptr(), sz, theme::home_lf::META_INK).draw(p, Rect::new(at, top, f32::INFINITY, META_LH))
+        Label::new(cs.as_ptr(), sz, theme::home_lf::meta_ink()).draw(p, Rect::new(at, top, f32::INFINITY, META_LH))
     };
     let mut dx = 0.0;
     for (i, run) in runs.iter().enumerate() {
@@ -2981,7 +2981,7 @@ fn draw_meta(p: Painter, runs: &[MetaItem], x: f32, top: f32, measure: &dyn Meas
                 // the badge's line box is its 1.5 lines plus its padding, centred on the meta line
                 let h = badge_sz as f32 * 1.5 + 2.0 * BADGE_PAD.1;
                 let r = Rect::new(x + dx, top + (META_LH - h) * 0.5, w, h);
-                p.rrect(r, BADGE_RAD, BADGE_RAD, theme::home_lf::BADGE_FILL);
+                p.rrect(r, BADGE_RAD, BADGE_RAD, theme::home_lf::badge_fill());
                 Label::new(cs.as_ptr(), badge_sz, theme::text_primary()).bold().h(crate::ui::label::HAlign::Center).draw(p, r);
                 dx += w;
             }
@@ -3060,7 +3060,7 @@ fn hero_content(hero: &PmsMovie, source: &str, text_title: bool, mdb: Option<&[c
     } else {
         &hero.title
     };
-    let synopsis = TextView::new(&hero.summary, theme::size::lf::S20, theme::text_secondary())
+    let synopsis = TextView::new(&hero.summary, theme::size::lf::S20, theme::home_lf::synopsis_ink())
         .leading(SYN_LH)
         .max_lines(SYN_LINES);
     let lines = if hero.summary.is_empty() {

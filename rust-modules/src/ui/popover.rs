@@ -499,7 +499,7 @@ impl Popover {
     /// the scrim left out — calling [`painter`](Self::painter) as well would dim twice.
     pub(crate) fn scrim(&self, scrim_a: f32) {
         if scrim_a > 0.0 {
-            let dim = theme::scrim_black(scrim_a * self.appear() * crate::ui::nav::page_alpha());
+            let dim = theme::overlay_dim(scrim_a * self.appear() * crate::ui::nav::page_alpha());
             Painter::root().rect(Rect::FULL, 0.0, dim, dim, 0.0);
         }
     }

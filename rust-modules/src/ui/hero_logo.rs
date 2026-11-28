@@ -227,7 +227,9 @@ impl<'a> HeroLogo<'a> {
             let (w, h) = fit(self.rung, sw, sh, band.w);
             // NOT pixel-snapped: a logo is SCALED content, and the crispness contract snaps
             // 1:1-texel content only (see the note above `theme.rs`'s size ladder).
-            p.tex(tex, place(band, w, h, self.align), 0.0, theme::TINT_WHITE);
+            let r = place(band, w, h, self.align);
+            draw_logo_shadow(p, tex, r);
+            p.tex(tex, r, 0.0, theme::TINT_WHITE);
             return;
         }
         // `cs` must outlive the draw — `Label` holds a non-owning pointer (ui/CLAUDE.md's first gotcha)
@@ -239,6 +241,25 @@ impl<'a> HeroLogo<'a> {
             .h(self.align)
             .v(VAlign::Baseline)
             .draw(p, band);
+    }
+}
+
+/// theme-light slice: Frost's and Paper's `.hero-logo` `drop-shadow(0 2px 10px ...)` under Home's
+/// clearLogo (`theme::hero_logo_shadow`): a near-white logo would vanish on their pale wash.
+const LOGO_SHADOW_DY: f32 = 2.0;
+/// The softening copies' offsets around the shadow's centre (a quarter of the 10 px blur, as
+/// Sidebar Icon Shadows spreads its 6 px one), each at half the ink's alpha.
+const LOGO_SHADOW_TAPS: [(f32, f32); 4] = [(-2.5, 0.0), (2.5, 0.0), (0.0, -2.5), (0.0, 2.5)];
+
+/// The logo's drop shadow at `r`, where the ground gives one: copies of the logo texture tinted
+/// in the shadow ink, dropped and spread. Nothing on every other ground.
+fn draw_logo_shadow(p: Painter, tex: u32, r: Rect) {
+    let Some(ink) = theme::hero_logo_shadow() else { return };
+    // shortcut: the tint multiplies the texel's colour, so a coloured logo's shadow is darker than
+    // its alpha alone would cast; the painter has no alpha-only texture draw to do better
+    let shadow = theme::with_a(ink, ink[3] / LOGO_SHADOW_TAPS.len() as f32 * 2.0);
+    for (dx, dy) in LOGO_SHADOW_TAPS {
+        p.tex(tex, Rect::new(r.x + dx, r.y + LOGO_SHADOW_DY + dy, r.w, r.h), 0.0, shadow);
     }
 }
 
@@ -539,12 +560,79 @@ mod tests {
     }
 
     /// A clear logo is artwork: both draws pass it unchanged, never through a mode's warm or cool
-    /// text ink (Litefin draws hero logos untinted). Read from the source, as the recorded texture
-    /// census keeps no tint.
+    /// text ink (Litefin draws hero logos untinted). Read from the source, so the contained draw
+    /// is covered too; the one other textured draw is the drop shadow's copies, in its own ink
+    /// ([`a_light_canvas_drops_a_shadow_under_the_hero_logo`] reads the recorded tints).
     #[test]
     fn a_clear_logo_is_drawn_untinted() {
         let draws: Vec<&str> = include_str!("hero_logo.rs").lines().filter(|l| l.trim_start().starts_with("p.tex(")).collect();
-        assert_eq!(draws.len(), 2, "{draws:?}");
-        assert!(draws.iter().all(|l| l.trim_end().ends_with("theme::TINT_WHITE);")), "{draws:?}");
+        let (shadow, logo): (Vec<&str>, Vec<&str>) = draws.iter().partition(|l| l.trim_end().ends_with(", shadow);"));
+        assert_eq!((logo.len(), shadow.len()), (2, 1), "{draws:?}");
+        assert!(logo.iter().all(|l| l.trim_end().ends_with("theme::TINT_WHITE);")), "{draws:?}");
+    }
+
+    /// theme-light slice: **Frost's and Paper's hero logo casts `.hero-logo`'s drop shadow.** Under
+    /// Home's clearLogo they draw copies of the logo's texture in their ink (`rgba(27,44,56,.4)`,
+    /// `rgba(51,42,31,.4)`), dropped 2 px and spread around that point, then the logo itself last,
+    /// at its own place and untinted; Black, a dark mode, Light Tinted and Light Classic, whose
+    /// stylesheets give it none, draw the logo alone.
+    #[test]
+    fn a_light_canvas_drops_a_shadow_under_the_hero_logo() {
+        use crate::ui::draw_census::capture_prims;
+        use crate::ui::theme::Mode;
+        use nj_machine::machine::PosterKey;
+        struct One;
+        impl crate::ui::tex::Source for One {
+            fn probe(&self, _: u16, _: &str, _: i32, _: i32, _: bool) -> Option<PosterKey> { None }
+            fn warm(&self, _: u16, _: &str, _: i32, _: i32, _: bool) -> crate::ui::tex::Warm { crate::ui::tex::Warm::Known }
+            fn logo(&self, _: u16, _: &str) -> Option<PosterKey> { Some(PosterKey(0)) }
+            fn logo_warm(&self, _: u16, _: &str) -> crate::ui::tex::Warm { crate::ui::tex::Warm::Known }
+            fn unresident(&self, _: PosterKey, _: bool) {}
+            fn idle(&self) -> bool { true }
+        }
+        struct Up;
+        impl crate::ui::tex::Uploader for Up {
+            fn upload(&mut self, d: &crate::ui::tex::Decoded) -> crate::ui::tex::Tex { crate::ui::tex::Tex { id: 7, w: d.w, h: d.h } }
+            fn warm(&mut self, _: crate::ui::tex::Tex) {}
+            fn free(&mut self, _: crate::ui::tex::Tex) {}
+        }
+        static SOURCE: One = One;
+        crate::ui::tex::install(&SOURCE);
+        crate::ui::tex::reset_for_test(1 << 20);
+        // a 5:1 wordmark, resident as texture 7
+        let rgba = vec![0xff; 50 * 10 * 4].into_boxed_slice();
+        crate::ui::tex::accept(crate::ui::tex::PosterReady { key: PosterKey(0), result: Ok(crate::ui::tex::Decoded { w: 50, h: 10, rgba }) });
+        let mut budget = crate::ui::frame::Budget::new();
+        budget.begin_frame(0);
+        let mut present = nj_machine::present::Present::new();
+        let mut handle = nj_machine::machine::PresentHandle::of(&mut present);
+        crate::ui::tex::prepare(&mut budget, &mut Up, &mut handle, || 0);
+        let measure = crate::ui::fixture::FixtureMeasure;
+        let band = Rect::new(180.0, 300.0, 400.0, band_h(Hero));
+        let tint = |v: &[u64]| -> [f32; 4] { std::array::from_fn(|i| f32::from_bits(v[v.len() - 4 + i] as u32)) };
+        let draws = |mode| {
+            let _worn = theme::wear_mode_for_test(theme::DEFAULT_ACCENT, true, mode, false, false);
+            let prims = capture_prims(|| HeroLogo::new(1, "42", "A Title", Hero).draw(Painter::recording(), band, &measure));
+            prims.into_iter().filter(|p| p.tag == 12).map(|p| (p.at, tint(&p.values))).collect::<Vec<_>>()
+        };
+        let (w, h) = fit(Hero, 50.0, 10.0, band.w);
+        let logo = place(band, w, h, HAlign::Left);
+        for (mode, ink) in [(Mode::Frost, [27u8, 44, 56]), (Mode::Paper, [51, 42, 31])] {
+            let d = draws(mode);
+            assert_eq!(d.len(), 1 + LOGO_SHADOW_TAPS.len(), "{mode:?}: the shadow's copies and the logo: {d:?}");
+            assert_eq!(d.last().copied(), Some((logo, theme::TINT_WHITE)), "{mode:?}: the logo last, untinted");
+            let want = ink.map(|c| f32::from(c) / 255.0);
+            let taps = LOGO_SHADOW_TAPS.len() as f32;
+            let mut centre = (0.0, 0.0);
+            for (r, t) in &d[..LOGO_SHADOW_TAPS.len()] {
+                assert!(t[..3].iter().zip(want).all(|(a, b)| (a - b).abs() < 1e-6) && t[3] > 0.0 && t[3] <= 0.4, "{mode:?}: {t:?}");
+                assert_eq!((r.w, r.h), (logo.w, logo.h), "{mode:?}: a copy of the logo");
+                centre = (centre.0 + r.x / taps, centre.1 + r.y / taps);
+            }
+            assert!((centre.0 - logo.x).abs() < 1e-3 && (centre.1 - logo.y - 2.0).abs() < 1e-3, "{mode:?}: dropped 2 px: {centre:?}");
+        }
+        for mode in [Mode::Black, Mode::Ember, Mode::TintedLight, Mode::ClassicLight] {
+            assert_eq!(draws(mode), [(logo, theme::TINT_WHITE)], "{mode:?}: the logo alone");
+        }
     }
 }

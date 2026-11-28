@@ -339,7 +339,7 @@ impl AboutPanelScreen {
             s.eyebrow,
             theme::size::CAPTION,
             EYEBROW_LEAD,
-            theme::TEXT_TERTIARY,
+            theme::text_tertiary(),
             true,
         );
         if s.synopsis > 0.0 {
@@ -351,7 +351,7 @@ impl AboutPanelScreen {
                 s.tagline,
                 theme::size::CAPTION,
                 FINE_LEAD,
-                theme::TEXT_TERTIARY,
+                theme::text_tertiary(),
                 false,
             );
         }

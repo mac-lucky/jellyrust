@@ -11,6 +11,9 @@ use crate::ui::screen::{ScreenArg, ScreenEvent};
 // theme-modes slice: Home on another Theme Mode's ground
 #[path = "theme_modes_tests.rs"]
 mod theme_modes_tests;
+// theme-light slice: Home on a light Theme Mode
+#[path = "theme_light_tests.rs"]
+mod theme_light_tests;
 
 /// How many rows the layout sweeps cover: past the data layer's own cap, which is not Home's.
 const SWEEP_ROWS: usize = 40;
@@ -948,7 +951,7 @@ fn the_hero_source_run_keeps_the_lines_rung_and_takes_one_step_of_ink() {
         theme::TEXT_TERTIARY,
         "one step under the line's own ink, never level with it"
     );
-    assert_ne!(runs[1].ink, theme::home_lf::META_INK);
+    assert_ne!(runs[1].ink, theme::home_lf::meta_ink());
 }
 
 #[test]

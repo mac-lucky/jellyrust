@@ -117,7 +117,7 @@ impl RailPart {
     pub(super) fn draw_with_current<H: LibraryLike>(&self, f: &mut DrawFrame<'_, '_, H>, _frame: Rect, current: Option<usize>) {
         if !self.eligible(f.cx) || !crate::ui::on_axis(self.rect.y, self.rect.h, crate::ui::consts::SCR_H, 0.0) { return; }
         let p = f.painter.alpha(f.page_alpha);
-        p.rect(self.rect, theme::browse_lf::ALPHA_BAR_RAD, theme::browse_lf::ALPHA_BAR, theme::browse_lf::ALPHA_BAR, 0.0);
+        p.rect(self.rect, theme::browse_lf::ALPHA_BAR_RAD, theme::browse_lf::alpha_bar(), theme::browse_lf::alpha_bar(), 0.0);
         let current = current.map(|index| self.letter_for_item(index));
         for (index, label) in self.labels.iter().enumerate() {
             let slot = self.slot(index, At::Drawn);

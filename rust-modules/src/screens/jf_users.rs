@@ -292,9 +292,9 @@ impl JfUsersScreen {
             p,
             crate::ui::icons::Icon::Server,
             Rect::new(x, y + (FOOTER_H - FOOTER_MARK) * 0.5, FOOTER_MARK, FOOTER_MARK),
-            theme::TEXT_TERTIARY,
+            theme::text_tertiary(),
         );
-        TextView::new(&self.server, theme::size::lf::S19, theme::TEXT_TERTIARY)
+        TextView::new(&self.server, theme::size::lf::S19, theme::text_tertiary())
             .max_lines(1)
             .draw(p, Rect::new(x + FOOTER_MARK + gap, y + (FOOTER_H - measure.cap_h(theme::size::lf::S19)) * 0.5, tw + 1.0, FOOTER_H));
     }

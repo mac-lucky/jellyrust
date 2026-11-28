@@ -2362,11 +2362,17 @@ pub(crate) fn seed_two_library_home_for_test(
 /// browse-look slice: give every seeded row BlurHash corners, `blur(rk)`, and re-commit.
 #[cfg(test)]
 pub(crate) fn blur_seeded_for_test(state: &mut PmsState, blur: impl Fn(&str) -> [[f32; 3]; 4]) {
-    nj_base::testlock::assert_held("the pms hub catalog (blur_seeded_for_test)");
+    edit_seeded_for_test(state, |m| (m.blur, m.has_blur) = (blur(&m.rk), true));
+}
+
+/// theme-light slice: edit every seeded row with `edit`, and re-commit.
+#[cfg(test)]
+pub(crate) fn edit_seeded_for_test(state: &mut PmsState, edit: impl Fn(&mut PmsMovie)) {
+    nj_base::testlock::assert_held("the pms hub catalog (edit_seeded_for_test)");
     for b in state.srcs.iter_mut().filter_map(|s| s.last.as_mut()) {
         let rows = b.shelves.iter_mut().flat_map(|s| s.items.iter_mut()).chain(b.cw.iter_mut().map(|c| &mut c.m));
         for m in rows {
-            (m.blur, m.has_blur) = (blur(&m.rk), true);
+            edit(m);
         }
     }
     let build = merge_with_scope(&state.srcs, &BrowseScope::standalone());

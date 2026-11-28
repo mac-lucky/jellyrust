@@ -1024,12 +1024,12 @@ impl RouteLayout {
             p,
             Icon::ChevronLeft,
             Rect::new(self.narrative.x, cy - mark * 0.5, mark, mark),
-            theme::TEXT_TERTIARY,
+            theme::text_tertiary(),
         );
         let (_, ink_r) = icons::ink_x(Icon::ChevronLeft);
         let x = self.narrative.x + mark * ink_r + theme::space::XS;
         let ty = crumb_label_top(cy, measure.cap_h(sz));
-        TextView::new(back_to, sz, theme::TEXT_TERTIARY)
+        TextView::new(back_to, sz, theme::text_tertiary())
             .max_lines(1)
             .draw(p, Rect::new(x, ty, self.narrative.x + self.narrative.w - x, h));
     }
@@ -1059,10 +1059,11 @@ impl RouteLayout {
     }
 
     /// **The category list's ground** ([`RouteKind::Panel`]): Litefin's `#000000` panel between two
-    /// 1px divider lines (9 Left category list).
+    /// 1px divider lines (9 Left category list), on `--sidebar-bg` where the Theme Mode maps it to
+    /// the alternate shade (`theme::settings_column`).
     pub(crate) fn draw_menu_ground(self, p: Painter) {
         let m = self.menu;
-        p.rect(m, 0.0, theme::surface_app(), theme::surface_app(), 0.0);
+        p.rect(m, 0.0, theme::settings_column(), theme::settings_column(), 0.0);
         for x in [m.x, m.x + m.w - 1.0] {
             p.rect(Rect::new(x, m.y, 1.0, m.h), 0.0, theme::hairline(), theme::hairline(), 0.0);
         }

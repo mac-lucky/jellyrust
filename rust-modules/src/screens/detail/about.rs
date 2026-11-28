@@ -6,7 +6,8 @@
 //! Show Detailed View Button (`detail_layout::HeroChain::more`). The table directly below the split ([`LANGUAGES_ELEM`]) holds Genres,
 //! Directors and Writers as chips plus the Audio and Subtitles languages, and opens the Track
 //! information panel, so it is a stop only while the item has its own file to inspect. The
-//! focused table takes Litefin's accent outline and accent-dark fill.
+//! focused table takes Litefin's accent outline and accent-dark fill (on a light canvas the
+//! accent's light wash, `theme::details_lf::table_focus`).
 
 use std::ffi::CString;
 
@@ -150,7 +151,8 @@ impl Rows {
         let frame = self.languages_rect(top);
         if focus > 0.01 {
             let rad = theme::radius::base();
-            p.rrect(frame, rad, rad, theme::with_a(theme::brand_panel(), theme::brand_panel()[3] * focus));
+            let panel = theme::details_lf::table_focus();
+            p.rrect(frame, rad, rad, theme::with_a(panel, panel[3] * focus));
             p.rring(frame, rad, FOCUS_RING_W, theme::with_a(theme::focus_ring(), focus));
         }
         let rh = row_h();
@@ -237,6 +239,37 @@ mod tests {
         rows.invalidate();
         rows.update(&d, RichMetadata::default());
         assert_eq!(rows.rows[0].chips, ["Action"]);
+    }
+
+    /// theme-light slice: **the focused table reads on a light canvas.** Recorded at full focus under
+    /// Frost, Paper and Light Classic, its panel is the accent's light wash
+    /// (`theme::details_lf::table_focus`) and every label and chip drawn on it holds 4.5:1 there;
+    /// under Black it is still the accent-dark panel.
+    #[test]
+    fn the_focused_table_reads_on_a_light_canvas() {
+        use crate::ui::draw_census::{capture_prims, capture_runs, contrast, declares};
+        use crate::ui::theme::Mode;
+        let measure = crate::ui::fixture::FixtureMeasure;
+        let mut rows = Rows::new();
+        rows.update(&movie(), RichMetadata::default());
+        let record = || {
+            let mut runs = Vec::new();
+            let prims = capture_prims(|| runs = capture_runs(|| rows.draw(Painter::recording(), 0.0, 1.0, &measure)));
+            (prims, runs)
+        };
+        assert!(declares(&record().0, theme::brand_panel()), "Black: the accent-dark panel");
+        for mode in [Mode::Frost, Mode::Paper, Mode::ClassicLight] {
+            let _worn = theme::wear_mode_for_test(theme::DEFAULT_ACCENT, true, mode, false, false);
+            let (prims, runs) = record();
+            let panel = theme::details_lf::table_focus();
+            assert!(declares(&prims, panel) && !declares(&prims, theme::brand_panel()), "{mode:?}: the light wash");
+            let ground = theme::mix(theme::surface_app(), panel, panel[3]);
+            assert!(runs.iter().any(|r| r.text == "Drama"), "{mode:?}: the chips are drawn");
+            for r in &runs {
+                let c = contrast(r.ink, ground);
+                assert!(c >= 4.5, "{mode:?}: {:?} inked {:?} reads {c:.2}:1 on the focused table", r.text, r.ink);
+            }
+        }
     }
 
     /// Every row label is app text and fits its 120px column in every shipped language, at the

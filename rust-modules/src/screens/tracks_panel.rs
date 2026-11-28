@@ -806,7 +806,7 @@ fn head(f: &mut Flow, text: &str, x: f32, w: f32) {
         HEAD_H,
         theme::size::CAPTION,
         true,
-        theme::TEXT_TERTIARY,
+        theme::text_tertiary(),
         theme::alert::TEXT_ALIGN,
     );
 }
@@ -820,7 +820,7 @@ fn pair(f: &mut Flow, pr: &Pair, x: f32, w: f32) {
         LABEL_H,
         theme::size::CAPTION,
         false,
-        theme::TEXT_TERTIARY,
+        theme::text_tertiary(),
         theme::alert::TEXT_ALIGN,
     );
     f.advance(PAIR_GAP);
@@ -867,7 +867,7 @@ fn track_line(f: &mut Flow, row: &TrackRow, x: f32, w: f32) {
                 if let Ok(cs) = CString::new(nj_gfx::text::elide_by(&row.detail, dw, false, |t| {
                     f.tm.width_str(t, theme::size::CAPTION, false)
                 })) {
-                    Label::new(cs.as_ptr(), theme::size::CAPTION, theme::TEXT_TERTIARY)
+                    Label::new(cs.as_ptr(), theme::size::CAPTION, theme::text_tertiary())
                         .h(HAlign::Right)
                         .v(VAlign::CapTop)
                         .draw(
@@ -997,7 +997,7 @@ impl TracksPanelScreen {
         let cw = PANEL_W - 2.0 * PAD;
         let mut y = r.y + PAD;
         let eyebrow = nj_platform::i18n::msg::widgets_tracks_heading_c();
-        Label::new(eyebrow.as_ptr(), theme::size::CAPTION, theme::TEXT_TERTIARY).h(theme::alert::TEXT_ALIGN)
+        Label::new(eyebrow.as_ptr(), theme::size::CAPTION, theme::text_tertiary()).h(theme::alert::TEXT_ALIGN)
             .bold()
             .v(VAlign::CapTop)
             .draw(p, Rect::new(cx, y, cw, theme::alert::EYEBROW_LEAD));
@@ -1017,7 +1017,7 @@ impl TracksPanelScreen {
             if let Ok(cs) = CString::new(nj_gfx::text::elide_by(&d.file, cw, false, |t| {
                 measure.width_str(t, theme::size::MICRO, false)
             })) {
-                Label::new(cs.as_ptr(), theme::size::MICRO, theme::TEXT_TERTIARY).h(theme::alert::TEXT_ALIGN)
+                Label::new(cs.as_ptr(), theme::size::MICRO, theme::text_tertiary()).h(theme::alert::TEXT_ALIGN)
                     .v(VAlign::CapTop)
                     .draw(p, Rect::new(cx, y, cw, PATH_H));
             }
@@ -1070,7 +1070,7 @@ impl TracksPanelScreen {
                 p,
                 icon,
                 Rect::new(gx, cy - GLYPH * 0.5, GLYPH, GLYPH),
-                theme::TEXT_TERTIARY,
+                theme::text_tertiary(),
             );
             gx += GLYPH + theme::space::XS + 4.0;
         }
@@ -1078,7 +1078,7 @@ impl TracksPanelScreen {
         // above already advances by 12, so the label takes the pen where it is rather than adding a
         // second nudge of its own (which is what made this one gap 16 while its neighbour was 12).
         let hint = nj_platform::i18n::msg::widgets_hint_scroll_c();
-        Label::new(hint.as_ptr(), theme::size::CAPTION, theme::TEXT_TERTIARY)
+        Label::new(hint.as_ptr(), theme::size::CAPTION, theme::text_tertiary())
             .draw(p, Rect::new(gx, fy, cw, FOOTER_H));
         // right: Press [BACK] to return, RIGHT-aligned on the padding edge. The shared
         // `widgets::KeyHint` places by x and each caller solves its own alignment, so a right edge is

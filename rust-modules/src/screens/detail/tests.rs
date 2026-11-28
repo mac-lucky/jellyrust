@@ -4391,3 +4391,8 @@ fn a_refetching_page_prewarms_once_the_refetch_has_landed() {
     test_store().run(MetadataCmd::Clear);
     clear();
 }
+
+// ---- theme-light slice: the details page on a light Theme Mode
+#[path = "theme_light_tests.rs"]
+mod theme_light_tests;
+// ---- end theme-light slice
