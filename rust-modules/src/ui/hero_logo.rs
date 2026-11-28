@@ -199,15 +199,16 @@ impl<'a> HeroLogo<'a> {
     }
 
     /// Draw into `band` — `band.w` is the column the logo is contained to, `band.y + band.h` the
-    /// anchor line, and `band.h` should be [`band_h`] of the same rung. Ink is [`theme::text_primary()`]
-    /// for both the logo tint and the fallback text (the value all three sites passed already).
+    /// anchor line, and `band.h` should be [`band_h`] of the same rung. The logo is drawn as it is
+    /// ([`theme::TINT_WHITE`]: a mode's warm or cool text ink would recolour the artwork), the
+    /// fallback text in [`theme::text_primary()`].
     /// Draws only through `p`, so the caller's cascade alpha fades logo and fallback identically.
     pub fn draw(&self, p: Painter, band: Rect, measure: &dyn Measure) {
         if self.contained {
             if let Some((tex, sw, sh)) = crate::ui::tex::logo_src(self.sid, self.rk) {
                 let (w, h) = contain(sw, sh, band.w, band.h);
                 let r = place(band, w, h, self.align);
-                p.tex(tex, Rect::new(r.x, band.y + (band.h - h) * 0.5, w, h), 0.0, theme::text_primary());
+                p.tex(tex, Rect::new(r.x, band.y + (band.h - h) * 0.5, w, h), 0.0, theme::TINT_WHITE);
             }
             return;
         }
@@ -226,7 +227,7 @@ impl<'a> HeroLogo<'a> {
             let (w, h) = fit(self.rung, sw, sh, band.w);
             // NOT pixel-snapped: a logo is SCALED content, and the crispness contract snaps
             // 1:1-texel content only (see the note above `theme.rs`'s size ladder).
-            p.tex(tex, place(band, w, h, self.align), 0.0, theme::text_primary());
+            p.tex(tex, place(band, w, h, self.align), 0.0, theme::TINT_WHITE);
             return;
         }
         // `cs` must outlive the draw — `Label` holds a non-owning pointer (ui/CLAUDE.md's first gotcha)
@@ -535,5 +536,15 @@ mod tests {
         assert!(runs.iter().any(|r| r.text == "A Title"), "{runs:?}");
         draw(false);
         assert_eq!(ASKED.with(Cell::get), 1, "the default asks for the logo");
+    }
+
+    /// A clear logo is artwork: both draws pass it unchanged, never through a mode's warm or cool
+    /// text ink (Litefin draws hero logos untinted). Read from the source, as the recorded texture
+    /// census keeps no tint.
+    #[test]
+    fn a_clear_logo_is_drawn_untinted() {
+        let draws: Vec<&str> = include_str!("hero_logo.rs").lines().filter(|l| l.trim_start().starts_with("p.tex(")).collect();
+        assert_eq!(draws.len(), 2, "{draws:?}");
+        assert!(draws.iter().all(|l| l.trim_end().ends_with("theme::TINT_WHITE);")), "{draws:?}");
     }
 }
