@@ -934,7 +934,7 @@ pub(crate) struct Episode {
 
 /// One slot per [`Spot`] section id. Section 6 is extras, 7 the collection shelf. Do not shrink
 /// this without a migration of remembered columns.
-pub(crate) const SPOT_SECTION_SLOTS: usize = 8;
+pub(crate) const SPOT_SECTION_SLOTS: usize = 9;
 
 /// One extra row. Play fields match [`Episode`]. A row with an empty part is still a shelf tile;
 /// OK refuses it.
@@ -1529,6 +1529,11 @@ pub(crate) struct Detail {
     /// under a Russian title. Empty when the server sent none, which simply means no cross-source
     /// lookup is possible for this item.
     pub(crate) guid: String,
+    /// The item's TMDB id (`catalog::Metadata::tmdb`), empty without one: what the Details page's
+    /// Seerr rows ask about (seerr-discover slice). Kept off the wire while empty, so a recording
+    /// made before the field existed still round-trips (`language_tag`'s rule).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub(crate) tmdb: String,
     pub(crate) is_show: bool,
     pub(crate) kind: String, // this item's own type: movie | episode | show | season
     pub(crate) show_title: String, // grandparentTitle — the show name, when this item is an episode
@@ -2257,6 +2262,7 @@ fn fetch_detail(sid: crate::catalog::ServerId, rk: &str) -> Option<(Detail, Stri
         rk: rk.to_string(),
         // the portable identity — what "Also available" resolves across the other sources
         guid: it.guid.clone(),
+        tmdb: it.tmdb.clone(),
         is_show: it.kind == "show",
         kind: it.kind.clone(),
         show_title: it.grandparent_title.clone(),

@@ -22,7 +22,7 @@ fn content_instances_compare_item_identity_and_keep_distinct_entries() {
 #[test]
 fn a_page_arg_wears_the_chrome_its_own_table_says() {
     for r in every_route() {
-        let want = if matches!(r, AppArg::Home | AppArg::Library | AppArg::Search | AppArg::Favorites | AppArg::Content(_)) {
+        let want = if matches!(r, AppArg::Home | AppArg::Library | AppArg::Search | AppArg::Favorites | AppArg::Discover | AppArg::Content(_)) {
             Chrome::TabBar
         } else {
             Chrome::None

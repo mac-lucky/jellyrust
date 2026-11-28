@@ -115,7 +115,7 @@ fn bare(sid: ServerId, rk: &str) -> DetailScreen {
         season_pop: CtlPop::new(),
         ctl_pop: CtlPop::new(),
         season_metrics: season::Metrics::new(),
-        about_rows: about::Rows::new(),
+        about_rows: about::Rows::new(), seerr: super::seerr::SeerrRows::new(), seerr_on: false,
         selected: {
             // No production `HubsStore`/`PmsState` is ever seeded in this file (fixtures come from
             // `crate::metadata::set_current_for_test`, not the hub catalog), so an empty owned

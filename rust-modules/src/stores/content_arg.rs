@@ -10,6 +10,9 @@ pub(crate) enum ContentArg {
     Person { sid: crate::catalog::ServerId, key: String, guid: String, name: String, thumb: String },
     Filmography { sid: crate::catalog::ServerId, key: String },
     Collection(crate::catalog::collections::CollectionRef),
+    /// A Seerr title outside the library (the Seerr detail page): Discover's cards and the
+    /// Details page's Seerr recommendations open it.
+    Seerr { kind: crate::seerr::models::MediaKind, tmdb_id: i64 },
 }
 
 impl nj_machine::machine::LogicalState for ContentArg {
@@ -21,6 +24,7 @@ impl nj_machine::machine::LogicalState for ContentArg {
             Self::Collection(id) => {
                 c.u32(3).u32(u32::from(id.sid.raw())).str(&id.rk).u64(id.sec as u64).u64(id.tag as u64).str(&id.name);
             }
+            Self::Seerr { kind, tmdb_id } => { c.u32(4).str(kind.wire()).u64(*tmdb_id as u64); }
         }
     }
     fn probe(&self, out: &mut String) { out.push_str("content_arg"); }
@@ -37,6 +41,7 @@ impl ContentArg {
             (Self::Filmography { sid: a, key: x }, Self::Filmography { sid: b, key: y }) =>
                 a == b && x == y,
             (Self::Collection(a), Self::Collection(b)) => a.same_collection(b),
+            (Self::Seerr { kind: a, tmdb_id: x }, Self::Seerr { kind: b, tmdb_id: y }) => a == b && x == y,
             _ => false,
         }
     }

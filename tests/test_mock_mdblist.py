@@ -50,7 +50,8 @@ class MockMdbList(unittest.TestCase):
             self.assertEqual(film(2011, "season"), {})
         finally:
             mock_jf.PROVIDER_IDS = False
-        self.assertEqual(mock_jf.demo_provider_ids(105, "movie"), {}, "without the flag the demo carries none")
+        self.assertEqual(mock_jf.demo_provider_ids(105, "movie"), {"Tmdb": str(mock_jf.DEMO_TMDB + 105)},
+                         "without the flag the demo carries only the Seerr mock's TMDB id")
         status, body = self.call(f"/imdb/movie/{imdb}/")
         self.assertEqual(status, 200)
         sources = [r["source"] for r in body["ratings"]]

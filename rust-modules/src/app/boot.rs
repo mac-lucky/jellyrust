@@ -1415,6 +1415,7 @@ pub(crate) unsafe fn construct(
             #[cfg(feature = "devtriggers")]
             poster_gate: Default::default(),
             pick_user,
+            seerr: Default::default(),
             home_osc_last,
             hero_osc_last,
             home_fold_osc_last,

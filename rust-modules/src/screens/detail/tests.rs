@@ -127,7 +127,7 @@ fn bare(_guard: &nj_base::testlock::Serial, sid: ServerId, rk: &str) -> DetailSc
         season_pop: CtlPop::new(),
         ctl_pop: CtlPop::new(),
         season_metrics: season::Metrics::new(),
-        about_rows: about::Rows::new(),
+        about_rows: about::Rows::new(), seerr: super::seerr::SeerrRows::new(), seerr_on: false,
         selected: {
             let pms_state = crate::catalog_fetch::PmsState::default();
             crate::catalog_fetch::movie(&pms_state, crate::catalog_fetch::index_of_rk(&pms_state, sid, rk).max(0) as usize)
@@ -281,7 +281,7 @@ fn logical_hash_names_the_full_restore_target() {
         section: 2,
         col: 1,
         ep_text: true,
-        saved_col: [0, 1, 2, 3, 4, 5, 0, 0],
+        saved_col: [0, 1, 2, 3, 4, 5, 0, 0, 0],
         season: Some(2),
     };
     let right = left.clone();
@@ -3956,7 +3956,7 @@ fn the_column_and_table_follow_the_details_tab() {
     assert_eq!(labels(RichMetadata::GenresWriters), [msg::details_genres(), msg::details_directors()]);
     assert_eq!(labels(RichMetadata::GenresOnly), [msg::details_genres()]);
     assert!(labels(RichMetadata::None).is_empty());
-    assert_eq!(about::block_h(&d, RichMetadata::None), 0.0, "an empty table takes no room");
+    assert_eq!(about::block_h(&d, RichMetadata::None, 0), 0.0, "an empty table takes no room");
     clear();
     drop(guard);
 }
@@ -4028,4 +4028,203 @@ fn the_mdblist_row_is_held_ahead_so_its_answer_moves_nothing() {
     assert_eq!(bare(&guard, sid, "105").compute_hero_chain(Some(&d), &measure), off, "switched off: today's chain");
     clear();
     drop(guard);
+}
+
+// ---- seerr-discover slice
+
+/// Seerr connected for the signed-in Jellyfin user (`seerr::live::connected`), or nothing set up.
+fn seerr_connected(on: bool) {
+    use crate::seerr::store::{self, Stored};
+    crate::jf::store::forget_everything();
+    store::set(Stored::default());
+    if !on { return; }
+    crate::jf::store::remember(crate::jf::store::Stored { server: "https://jf.example.org:443".into(), token: "t".into(),
+        user_id: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".into(), ..Default::default() });
+    store::set(Stored { enabled: true, url: "https://seerr.example.org".into(), api_key: "sample-seerr-key".into() });
+    let summary = crate::seerr::Summary { version: "2.7.3".into(), viewer: Some("alex".into()), images: crate::seerr::ImageSource::Seerr };
+    store::record(&store::connection().unwrap(), store::viewer_id().as_deref(), Ok(summary));
+}
+
+fn seerr_asks(out: Vec<nj_machine::machine::Stamped<TestHost>>)
+    -> Vec<(crate::screens::registry::SeerrCall, std::sync::mpsc::Sender<crate::screens::registry::SeerrReply>)> {
+    out.into_iter().filter_map(|st| match st.fx { Fx::App(AppFx::SeerrCall { call, reply }) => Some((call, reply)), _ => None }).collect()
+}
+
+/// **The three Details-page Seerr settings.** With Seerr connected a film with a TMDB id is asked
+/// about once: its recommendations (Seerr recommendations, on by default) become a shelf at the
+/// end of the flow, and with Show streaming services (off by default) its services in the chosen
+/// country become rows of the metadata table. Switched off, or with Seerr off, the sections stay
+/// away and nothing is asked.
+#[test]
+fn the_seerr_rows_follow_the_details_settings_and_stay_away_without_seerr() {
+    use crate::screens::registry::{SeerrCall, SeerrReply};
+    use crate::seerr::models::{Card, MediaKind, MediaStatus, Title, WatchProvider, WatchProviders};
+    let sid = ServerId::UNSET;
+    let film = Detail { sid, rk: "film".into(), kind: "movie".into(), tmdb: "603".into(), ..Default::default() };
+    let guard = install(film);
+    let tick = ScreenEvent::Tick(Tick { ms: 16, dt_us: 16_667 });
+    let shelf = |s: &DetailScreen| { let (secs, n) = s.sections(s.detail(test_store().view())); secs[..n].contains(&8) };
+
+    seerr_connected(false);
+    let mut screen = bare(&guard, sid, "film");
+    let (_, out) = step(&mut screen, &tick, None);
+    assert!(seerr_asks(out).is_empty(), "Seerr off: nothing is asked");
+    assert!(!shelf(&screen));
+
+    seerr_connected(true);
+    let mut screen = bare(&guard, sid, "film");
+    let (_, out) = step(&mut screen, &tick, None);
+    let asks = seerr_asks(out);
+    assert_eq!(asks.iter().map(|(c, _)| c.clone()).collect::<Vec<_>>(),
+        [SeerrCall::Recommendations { kind: MediaKind::Movie, tmdb_id: 603 }], "recommendations on, services off: Litefin's defaults");
+    assert!(!shelf(&screen), "nothing until the answer lands");
+    let card = |id| Card { kind: MediaKind::Movie, tmdb_id: id, title: format!("s{id}"), year: String::new(), poster: None,
+        status: MediaStatus::Unknown, jellyfin_id: None };
+    asks.into_iter().next().unwrap().1.send(SeerrReply::Cards(Ok(vec![card(1), card(2)]))).unwrap();
+    let (_, out) = step(&mut screen, &tick, None);
+    assert!(seerr_asks(out).is_empty(), "asked once per item");
+    assert!(shelf(&screen), "the shelf joins the flow");
+    assert_eq!(screen.seerr_len(), 2);
+    screen.prefs.seerr_recommendations_off = true;
+    assert!(!shelf(&screen), "switched off, the shelf leaves");
+
+    let mut screen = bare(&guard, sid, "film");
+    screen.prefs.watch_providers = true;
+    screen.prefs.watch_region = Some("PL".into());
+    let (_, out) = step(&mut screen, &tick, None);
+    let asks = seerr_asks(out);
+    assert_eq!(asks.len(), 2);
+    let title = Title { watch_providers: vec![WatchProviders { region: "PL".into(),
+        flatrate: vec![WatchProvider { id: 1, name: "sstream".into(), display_priority: 1 }], buy: vec![] }], ..Default::default() };
+    for (call, reply) in asks {
+        match call {
+            SeerrCall::Title { .. } => reply.send(SeerrReply::Title(Ok(title.clone()))).unwrap(),
+            _ => reply.send(SeerrReply::Cards(Ok(Vec::new()))).unwrap(),
+        }
+    }
+    step(&mut screen, &tick, None);
+    step(&mut screen, &tick, None);
+    assert_eq!(screen.about_rows.extra_len(), 1, "the PL services are a table row");
+    assert!(!shelf(&screen), "no recommendations, no shelf");
+    screen.prefs.watch_region = Some("US".into());
+    step(&mut screen, &tick, None);
+    assert_eq!(screen.about_rows.extra_len(), 0, "another country's services are not shown");
+
+    seerr_connected(false);
+    step(&mut screen, &tick, None);
+    assert_eq!(screen.about_rows.extra_len(), 0, "Seerr going away takes its rows");
+    clear();
+}
+
+/// **Seerr's streaming rows land above the remote without moving it.** They join the About table,
+/// which sits above Cast; when they land while the remote rests on Cast, the page carries its
+/// scroll by the rows' height, so the focused credit stays where it was drawn.
+#[test]
+fn seerr_rows_landing_above_the_focus_leave_it_where_it_was_drawn() {
+    use crate::screens::registry::{SeerrCall, SeerrReply};
+    use crate::seerr::models::{Title, WatchProvider, WatchProviders};
+    let sid = ServerId::UNSET;
+    let mut film = Detail { sid, rk: "film".into(), kind: "movie".into(), tmdb: "603".into(), ..Default::default() };
+    film.cast = (0..4).map(|i| crate::metadata::Cast { tag: format!("Actor {i}"), role: "Role".into(), thumb: String::new(),
+        id: i + 1, tag_key: String::new() }).collect();
+    let guard = install(film);
+    seerr_connected(true);
+    let mut screen = bare(&guard, sid, "film");
+    screen.prefs.watch_providers = true;
+    screen.prefs.watch_region = Some("PL".into());
+    let credit = screen.engine_key(cast::elem(0).unwrap()).expect("cast identity");
+    let tick = |i: u32| ScreenEvent::Tick(Tick { ms: i * 16, dt_us: 16_667 });
+    let (_, out) = step(&mut screen, &tick(1), Some(credit));
+    let asks = seerr_asks(out);
+    let to = FocusKey { entry: EntryId(7), elem: credit };
+    step(&mut screen, &ScreenEvent::FocusMoved { from: None, to, by: By::Dir }, Some(credit));
+    for i in 2..240 { step(&mut screen, &tick(i), Some(credit)); }
+    let measure = crate::ui::fixture::FixtureMeasure;
+    let drawn = |s: &DetailScreen| Focusable::<TestHost>::place(s, &credit, &cx(&measure, Some(credit)), At::Drawn).unwrap().rect.y;
+    let before = drawn(&screen);
+    assert!(screen.scroll_target > 0.0, "the page scrolled to Cast");
+    let title = Title { watch_providers: vec![WatchProviders { region: "PL".into(),
+        flatrate: vec![WatchProvider { id: 1, name: "sstream".into(), display_priority: 1 }],
+        buy: vec![WatchProvider { id: 2, name: "sbuy".into(), display_priority: 1 }] }], ..Default::default() };
+    for (call, reply) in asks {
+        let _ = reply.send(match call {
+            SeerrCall::Title { .. } => SeerrReply::Title(Ok(title.clone())),
+            _ => SeerrReply::Cards(Ok(Vec::new())),
+        });
+    }
+    let target = screen.scroll_target;
+    step(&mut screen, &tick(240), Some(credit));
+    assert_eq!(screen.about_rows.extra_len(), 2, "Stream and Buy joined the table");
+    assert!(screen.scroll_target > target, "the target follows Cast down");
+    assert!((drawn(&screen) - before).abs() < 0.5, "the focused credit moved from {before} to {}", drawn(&screen));
+    for i in 241..300 { step(&mut screen, &tick(i), Some(credit)); }
+    assert!((drawn(&screen) - before).abs() < 0.5, "...and stays there");
+    seerr_connected(false);
+    clear();
+}
+
+/// **Back to a page whose remote was on the Seerr shelf finds the shelf.** A page pushed over this
+/// one makes another item the metadata store's current one; while it is away the page has no
+/// item, which is not a new item: its Seerr rows wait for it, and are not asked for again.
+#[test]
+fn the_seerr_shelf_waits_while_another_item_is_current() {
+    use crate::screens::registry::SeerrReply;
+    use crate::seerr::models::{Card, MediaKind, MediaStatus};
+    let sid = ServerId::UNSET;
+    let film = Detail { sid, rk: "film".into(), kind: "movie".into(), tmdb: "603".into(), ..Default::default() };
+    let guard = install(film.clone());
+    seerr_connected(true);
+    let mut screen = bare(&guard, sid, "film");
+    let tick = ScreenEvent::Tick(Tick { ms: 16, dt_us: 16_667 });
+    let (_, out) = step(&mut screen, &tick, None);
+    let card = |id| Card { kind: MediaKind::Movie, tmdb_id: id, title: format!("s{id}"), year: String::new(), poster: None,
+        status: MediaStatus::Available, jellyfin_id: Some(format!("{id:032x}")) };
+    seerr_asks(out).into_iter().next().unwrap().1.send(SeerrReply::Cards(Ok(vec![card(1), card(2)]))).unwrap();
+    step(&mut screen, &tick, None);
+    assert_eq!(screen.seerr_len(), 2);
+    let other = Detail { sid, rk: "other".into(), kind: "movie".into(), tmdb: "604".into(), ..Default::default() };
+    crate::metadata::set_current_for_test(test_store().state_mut(), Some(other));
+    step(&mut screen, &tick, None);
+    crate::metadata::set_current_for_test(test_store().state_mut(), None);
+    step(&mut screen, &tick, None);
+    crate::metadata::set_current_for_test(test_store().state_mut(), Some(film));
+    let (_, out) = step(&mut screen, &tick, None);
+    assert!(seerr_asks(out).is_empty(), "the item was asked about already");
+    assert_eq!(screen.seerr_len(), 2, "the shelf is still there for focus to come back to");
+    seerr_connected(false);
+    clear();
+}
+
+/// Back from a Seerr shelf card's page reads that title again, so a request filed there shows on
+/// the card; the shelf's cards stay where they are.
+#[test]
+fn back_from_a_seerr_shelf_card_shows_what_its_page_did() {
+    use crate::screens::registry::{SeerrCall, SeerrReply};
+    use crate::seerr::models::{Card, MediaKind, MediaStatus, Title};
+    let sid = ServerId::UNSET;
+    let film = Detail { sid, rk: "film".into(), kind: "movie".into(), tmdb: "603".into(), ..Default::default() };
+    let guard = install(film);
+    seerr_connected(true);
+    let mut screen = bare(&guard, sid, "film");
+    let tick = ScreenEvent::Tick(Tick { ms: 16, dt_us: 16_667 });
+    let (_, out) = step(&mut screen, &tick, None);
+    let card = |id| Card { kind: MediaKind::Movie, tmdb_id: id, title: format!("s{id}"), year: String::new(), poster: None,
+        status: MediaStatus::Unknown, jellyfin_id: None };
+    seerr_asks(out).into_iter().next().unwrap().1.send(SeerrReply::Cards(Ok(vec![card(1), card(2)]))).unwrap();
+    step(&mut screen, &tick, None);
+    let second = super::seerr::elem(1).unwrap();
+    let (_, out) = step(&mut screen, &ScreenEvent::Activate(second), Some(second));
+    assert!(out.iter().any(|st| matches!(&st.fx, Fx::App(AppFx::Content(ContentReq::Push(ContentArg::Seerr { tmdb_id: 2, .. }))))));
+    let (_, out) = step(&mut screen, &ScreenEvent::Uncover, Some(second));
+    let asks = seerr_asks(out);
+    assert_eq!(asks.iter().map(|(c, _)| c.clone()).collect::<Vec<_>>(), [SeerrCall::Title { kind: MediaKind::Movie, tmdb_id: 2 }]);
+    let mut t = Title { tmdb_id: 2, ..Default::default() };
+    t.media.status = MediaStatus::Processing;
+    asks.into_iter().next().unwrap().1.send(SeerrReply::Title(Ok(t))).unwrap();
+    step(&mut screen, &tick, Some(second));
+    let cards = screen.seerr.cards(&screen.prefs, true);
+    assert_eq!(cards.iter().map(|c| (c.tmdb_id, c.status)).collect::<Vec<_>>(),
+        [(1, MediaStatus::Unknown), (2, MediaStatus::Processing)]);
+    seerr_connected(false);
+    clear();
 }

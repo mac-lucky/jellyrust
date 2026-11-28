@@ -34,8 +34,10 @@ pub(crate) fn route_word(route: &AppArg) -> &'static str {
         // manifest intentionally records that opaque modal as `route=person`.
         AppArg::Content(ContentArg::Person { .. } | ContentArg::Filmography { .. }) => "person",
         AppArg::Content(ContentArg::Collection(_)) => "collection",
+        AppArg::Content(ContentArg::Seerr { .. }) => crate::screens::registry::word::SEERR_TITLE,
         AppArg::Search => "search",
         AppArg::Favorites => crate::screens::registry::word::FAVORITES,
+        AppArg::Discover => crate::screens::registry::word::DISCOVER,
         AppArg::Player => "player",
         AppArg::Home => "home",
         // Not pages: a surface's word is ` overlay=`, and none of these reaches the page stack's
@@ -53,7 +55,8 @@ pub(crate) fn route_word(route: &AppArg) -> &'static str {
         | AppArg::TracksPanel(_)
         | AppArg::AboutPanel
         | AppArg::PersonBio
-        | AppArg::CollectionAbout => "",
+        | AppArg::CollectionAbout
+        | AppArg::SeerrSeasons(_) => "",
     }
 }
 /// **Every PAGE argument, one per heartbeat word** — the domain [`route_word`] is applied over to DERIVE the
@@ -69,7 +72,7 @@ pub(crate) fn route_word(route: &AppArg) -> &'static str {
 /// holds one and asks about it. Its two readers are this module's word derivation and
 /// `app::bridge`'s argument tests, which used to keep a second copy of the same list.
 #[cfg(test)]
-pub(crate) fn every_route() -> [AppArg; 11] {
+pub(crate) fn every_route() -> [AppArg; 13] {
     use crate::screens::registry::ContentArg;
     let sid = crate::catalog::ServerId::UNSET;
     [
@@ -86,6 +89,8 @@ pub(crate) fn every_route() -> [AppArg; 11] {
         AppArg::Search,
         AppArg::Favorites,
         AppArg::Player,
+        AppArg::Discover,
+        AppArg::Content(ContentArg::Seerr { kind: crate::seerr::models::MediaKind::Movie, tmdb_id: 1 }),
     ]
 }
 

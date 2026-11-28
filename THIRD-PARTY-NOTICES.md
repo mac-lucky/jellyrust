@@ -171,6 +171,9 @@ Copyright (c) Tailwind Labs, Inc. Licence: **MIT** (`licenses/MIT.txt`).
 The path data `M5 13l4 4L19 7` on a 24×24 grid is identical to Heroicons v1
 `optimized/outline/check.svg` (confirmed against upstream). *Modified*: stroke width 2 → 3,
 stroke colour set to white.
+The `clock-fill` icon (`assets/icons/clock-fill.svg`, a Seerr card's requested mark) is Heroicons
+v2's 24px solid `clock`, the path Litefin's Seerr cards draw (`src/utils/CardRenderer.js`).
+*Modified*: fill set to white.
 
 **Remix Icon** — the left rail's and the Libraries list's marks: `home`, `favorites` (heart),
 `search`, `random` (dice), `libraries`, `settings`, `library-movies`, `library-tv` and `account`,
@@ -184,6 +187,8 @@ Copyright (c) Remix Design (https://github.com/Remix-Design/RemixIcon). Licence:
 2.0** (`licenses/Apache-2.0.txt`). The path data is the one Litefin's sidebar and settings list
 draw (`src/utils/Icons.js`, which carries the Remix glyphs unchanged).
 *Modified*: each path wrapped in its own SVG with an explicit white fill.
+The rail's Discover mark, `discover-line.svg` and `discover-fill.svg`, is Remix `compass-3`, under the
+same notice and the same modification.
 The upstream repository contains no `NOTICE` file, so no NOTICE content is propagated.
 
 **Material Symbols** - the Settings Subtitles category's mark, `subtitles-line.svg` and

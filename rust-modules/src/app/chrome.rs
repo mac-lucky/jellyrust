@@ -19,6 +19,8 @@ use nj_machine::machine::{FocusKey, Measure};
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Dest {
     Home,
+    /// Seerr's Discover page, on the rail only while Seerr is connected for the viewer.
+    Discover,
     Favorites,
     Search,
     Random,
@@ -43,11 +45,13 @@ struct Item {
 }
 
 /// The nav items, top to bottom: Litefin's `MODERN_STATIC_ITEMS` as the household sees them
-/// (`docs/litefin-look.md` 3), until Sidebar Order moves them ([`rail_order`]). A new destination
-/// is one entry here, with a fresh id, its arm in `bridge::rail_activate` and its
-/// `ui_prefs::RailItem`.
-const ITEMS: [Item; 6] = [
+/// (`docs/litefin-look.md` 3), until Sidebar Order moves them ([`rail_order`]); Discover rides
+/// under Home, Litefin's place, while Seerr is connected ([`ChromeSnapshot::discover`]). A new
+/// destination is one entry here, with a fresh id, its arm in `bridge::rail_activate` and, when
+/// Sidebar Order places it, its `ui_prefs::RailItem`.
+const ITEMS: [Item; 7] = [
     Item { dest: Dest::Home, id: 0, icon: Icon::Home, icon_on: Icon::HomeFill, label: nj_platform::i18n::msg::sidebar_home },
+    Item { dest: Dest::Discover, id: 7, icon: Icon::Discover, icon_on: Icon::DiscoverFill, label: nj_platform::i18n::msg::sidebar_discover },
     Item { dest: Dest::Favorites, id: 5, icon: Icon::Favorites, icon_on: Icon::FavoritesFill, label: nj_platform::i18n::msg::sidebar_favorites },
     Item { dest: Dest::Search, id: 3, icon: Icon::SearchLine, icon_on: Icon::SearchFill, label: nj_platform::i18n::msg::sidebar_search },
     Item { dest: Dest::Random, id: 6, icon: Icon::Random, icon_on: Icon::RandomFill, label: nj_platform::i18n::msg::sidebar_random },
@@ -117,6 +121,11 @@ struct Library {
 pub(crate) struct ChromeSnapshot {
     /// Sidebar Order's items, top first; empty is [`ITEMS`]' order.
     order: Vec<Dest>,
+    /// Seerr is connected for the viewer (`seerr::live::connected`, set by the bridge before each
+    /// refresh): the Discover item is on the rail.
+    pub(crate) discover: bool,
+    /// What [`Self::discover`] was when the items were last built.
+    discover_shown: bool,
     /// The visible nav items' destinations and keys, parallel to `items`.
     dests: Vec<(Dest, u32)>,
     items: Vec<RailEntry>,
@@ -169,7 +178,7 @@ impl ChromeSnapshot {
         let sections: Vec<_> = directory.sections().iter()
             .filter_map(|s| Some((LibrarySectionIdentity { sid: s.sid?, key: s.key }, s.kind, s.row.title.as_str())))
             .collect();
-        let same = sections.len() == self.libraries.len() && !self.items.is_empty()
+        let same = sections.len() == self.libraries.len() && !self.items.is_empty() && self.discover == self.discover_shown
             && sections.iter().zip(&self.libraries).all(|((id, kind, title), lib)|
                 *id == lib.identity && *kind == lib.kind && *title == lib.title);
         if same { return; }
@@ -185,8 +194,14 @@ impl ChromeSnapshot {
             };
             RailEntry { icon, icon_on, label, label_w }
         }).collect();
-        let ordered: Vec<&Item> = if self.order.is_empty() { ITEMS.iter().collect() }
+        self.discover_shown = self.discover;
+        let mut ordered: Vec<&Item> = if self.order.is_empty() { ITEMS.iter().filter(|item| item.dest != Dest::Discover).collect() }
             else { self.order.iter().filter_map(|dest| ITEMS.iter().find(|item| item.dest == *dest)).collect() };
+        // Discover is not one of Sidebar Order's items: it sits under Home while Seerr is connected
+        if self.discover {
+            let at = ordered.iter().position(|item| item.dest == Dest::Home).map_or(0, |home| home + 1);
+            ordered.insert(at, ITEMS.iter().find(|item| item.dest == Dest::Discover).expect("Discover is one of the items"));
+        }
         let visible = ordered.into_iter().filter(|item| item.dest != Dest::Libraries || !self.libraries.is_empty());
         (self.dests, self.items) = visible.map(|item| {
             let (label, label_w) = rail_text((item.label)(), widgets::RAIL_LABEL_TEXT_MAX, true, measure);
@@ -412,6 +427,31 @@ mod tests {
         assert_eq!(snapshot.library_key(&section(0, 2)), Some(before[1]), "a returning library gets its own key back");
     }
 
+    /// Discover is on the rail, under Home, only while Seerr is connected; the other items keep
+    /// their keys either way and the block re-centres.
+    #[test]
+    fn discover_is_on_the_rail_under_home_only_while_seerr_is_connected() {
+        let directory = directory(&[(0, 1, SecKind::Movie, "Filmy")]);
+        let mut snapshot = snapshot(&directory);
+        let keys = |s: &ChromeSnapshot| { let mut m = Vec::new(); s.members(false, &mut m); m.iter().map(|m| m.elem).collect::<Vec<_>>() };
+        let without = keys(&snapshot);
+        assert_eq!(snapshot.slot_of(Dest::Discover), None, "not connected: the rail is as before");
+        assert_eq!(without.len(), 7);
+        snapshot.discover = true;
+        snapshot.refresh(&crate::ui::fixture::FixtureMeasure, directory.view());
+        let with = keys(&snapshot);
+        assert_eq!(with[1], item_key(Dest::Discover), "Litefin's place: under Home");
+        assert_eq!(snapshot.control(item_key(Dest::Discover)), Some(Control::Item(Dest::Discover)));
+        assert_eq!([&with[..1], &with[2..]].concat(), without, "nothing else renumbers");
+        let mut members = Vec::new();
+        snapshot.members(false, &mut members);
+        assert_eq!(members[0].target, widgets::rail_item_rect(0, 7), "seven items re-centre the block");
+        snapshot.discover = false;
+        snapshot.refresh(&crate::ui::fixture::FixtureMeasure, directory.view());
+        assert_eq!(keys(&snapshot), without, "and it leaves again");
+        assert_eq!(snapshot.control(item_key(Dest::Discover)), None);
+    }
+
     /// Libraries leaves the rail while the server has none to list, and the block re-centres.
     #[test]
     fn libraries_is_on_the_rail_only_while_there_is_a_library() {
@@ -451,6 +491,14 @@ mod tests {
         assert_eq!(snapshot.control(item_key(Dest::Settings)), Some(Control::Item(Dest::Settings)));
         assert_eq!(snapshot.control(item_key(Dest::Random)), None, "a hidden item is not on the rail");
         assert_eq!(snapshot.slot_of(Dest::Libraries), Some(2), "the popover hangs from Libraries where it now stands");
+        // Discover is not one of Sidebar Order's items: connected, it sits under Home wherever Home is
+        snapshot.discover = true;
+        snapshot.refresh(&crate::ui::fixture::FixtureMeasure, directory.view());
+        snapshot.members(false, &mut members);
+        let order = [Dest::Settings, Dest::Search, Dest::Libraries, Dest::Home, Dest::Discover];
+        assert_eq!(members.iter().map(|m| m.elem).collect::<Vec<_>>(),
+            order.iter().map(|d| item_key(*d)).chain([ACCOUNT_KEY]).collect::<Vec<_>>());
+        snapshot.discover = false;
         snapshot.set_order(rail_order(&UiPrefs::default()));
         snapshot.refresh(&crate::ui::fixture::FixtureMeasure, directory.view());
         snapshot.members(false, &mut members);

@@ -733,6 +733,50 @@ pub(crate) fn card_badges(p: Painter, card: Rect, m: &TileFacts<'_>) {
     }
 }
 
+// ---- seerr-discover slice
+/// **Seerr's status on a card** (Litefin's `.seerr-card-icon`): where the title stands on the
+/// household's Seerr. A title nobody requested wears no mark.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum SeerrMark {
+    /// Requested, pending approval or processing: a clock.
+    Requested,
+    /// Some seasons in the library: a dash.
+    Partial,
+    Available,
+}
+
+/// Litefin's Seerr card marks sit 10 in from the picture's corners: the status disc 25 across, the
+/// type pill padded 3 x 10 round its small caps.
+const SEERR_MARK_INSET: f32 = 10.0;
+const SEERR_MARK_D: f32 = 25.0;
+const SEERR_MARK_GLYPH: f32 = 19.0;
+const SEERR_TYPE_SZ: c_int = theme::size::lf::S16;
+const SEERR_TYPE_PAD: (f32, f32) = (10.0, 3.0);
+
+/// A Seerr card's marks on `card` (the picture as drawn): the type pill top-left, `kind` being the
+/// app's MOVIE or SERIES word, and the status disc top-right.
+pub(crate) fn seerr_marks(p: Painter, card: Rect, kind: &CStr, series: bool, mark: Option<SeerrMark>) {
+    use nj_machine::machine::Measure;
+    use theme::seerr_lf as lf;
+    let h = LegacyMeasure.cap_h(SEERR_TYPE_SZ) + 2.0 * (SEERR_TYPE_PAD.1 + 4.0);
+    let w = LegacyMeasure.width(kind, SEERR_TYPE_SZ, true) + 2.0 * SEERR_TYPE_PAD.0;
+    let pill = Rect::new(card.x + SEERR_MARK_INSET, card.y + SEERR_MARK_INSET, w, h);
+    p.rrect(pill, h * 0.5, h * 0.5, if series { lf::SERIES_FILL } else { lf::MOVIE_FILL });
+    let y = nj_gfx::text::text_vcenter_y(SEERR_TYPE_SZ, 1, pill.cy());
+    p.text(kind.as_ptr(), pill.x + SEERR_TYPE_PAD.0, y, SEERR_TYPE_SZ, lf::TYPE_INK, 0, 1);
+    let Some(mark) = mark else { return };
+    let (fill, ink, icon) = match mark {
+        SeerrMark::Requested => (lf::REQUESTED_FILL, lf::REQUESTED_INK, crate::ui::icons::Icon::Clock),
+        SeerrMark::Partial => (lf::AVAILABLE_FILL, lf::AVAILABLE_INK, crate::ui::icons::Icon::Minus),
+        SeerrMark::Available => (lf::AVAILABLE_FILL, lf::AVAILABLE_INK, crate::ui::icons::Icon::CheckCircleFill),
+    };
+    let disc = Rect::new(card.x + card.w - SEERR_MARK_INSET - SEERR_MARK_D, card.y + SEERR_MARK_INSET, SEERR_MARK_D, SEERR_MARK_D);
+    p.rrect(disc, SEERR_MARK_D * 0.5, SEERR_MARK_D * 0.5, fill);
+    let g = SEERR_MARK_GLYPH;
+    crate::ui::icons::draw(p, icon, Rect::new(disc.cx() - g * 0.5, disc.cy() - g * 0.5, g, g), ink);
+}
+// ---- end seerr-discover slice
+
 /// Person-glyph box as a fraction of a headshot tile — the [`Art::Person`] fallback's one ratio.
 /// Deliberately TIGHTER than [`DISC_ICON_RATIO`] (0.54, the ratio every disc *control* glyph uses,
 /// and what the profile chip's own fallback works out to): a cast card is 228px wide, and 0.54 of

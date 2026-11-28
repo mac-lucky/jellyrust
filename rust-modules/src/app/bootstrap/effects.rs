@@ -13,6 +13,7 @@ fn content(arg: &crate::screens::registry::ContentArg) -> Value {
         ContentArg::Person { sid, key, guid, name, thumb } => json!({"person":[sid.raw(),key,guid,name,thumb]}),
         ContentArg::Filmography { sid, key } => json!({"filmography":[sid.raw(),key]}),
         ContentArg::Collection(id) => json!({"collection":[id.sid.raw(),id.rk,id.sec,id.tag,id.name]}),
+        ContentArg::Seerr { kind, tmdb_id } => json!({"seerr":[kind.wire(),tmdb_id]}),
     }
 }
 fn argument(arg: &crate::screens::registry::AppArg) -> Result<Value, &'static str> {
@@ -185,6 +186,7 @@ fn content_request(request: &crate::screens::registry::ContentReq) -> Result<Val
             ContentPanel::About => json!("about"),
             ContentPanel::Bio => json!("bio"),
             ContentPanel::CollectionAbout => json!("collection_about"),
+            ContentPanel::SeerrSeasons { tmdb_id, anchor } => json!({"seerr_seasons":[tmdb_id,anchor]}),
         }}),
         // Full playback still needs its own controlled bootstrap and resource/result contract.
         ContentReq::Play { .. } => return Err("unsupported controlled playback effect"),

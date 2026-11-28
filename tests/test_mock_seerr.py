@@ -65,16 +65,19 @@ class MockSeerr(unittest.TestCase):
 
     def test_discover_pages_carry_artwork_and_media_info(self):
         page = self.json("/api/v1/discover/trending?page=1")
-        self.assertEqual((page["page"], page["totalPages"]), (1, 3))
+        self.assertEqual((page["page"], page["totalPages"]), (1, 5))
         first = page["results"][0]
         self.assertTrue(first["posterPath"].startswith("/") and first["backdropPath"].startswith("/"))
-        self.assertEqual(first["mediaInfo"]["jellyfinMediaId"], "c" * 32)
+        self.assertEqual(first["mediaInfo"]["jellyfinMediaId"], mock_seerr.gid(102), "Sintel, in mock_jf --demo")
+        movies = [self.json(f"/api/v1/discover/movies?page={n}") for n in (1, 2, 3)]
+        self.assertEqual([len(p["results"]) for p in movies], [20, 20, 5], "three pages to page through")
+        self.assertEqual(len({r["id"] for p in movies for r in p["results"]}), 45, "no title twice")
         for path in ["movies", "tv", "movies/upcoming", "tv/upcoming"]:
             self.assertTrue(self.json(f"/api/v1/discover/{path}?page=1")["results"], path)
 
     def test_details_and_a_request_that_is_recorded(self):
-        self.assertEqual(self.json("/api/v1/movie/1000")["runtime"], 101)
-        self.assertEqual([s["seasonNumber"] for s in self.json("/api/v1/tv/2001")["seasons"]], [1, 2])
+        self.assertEqual(self.json("/api/v1/movie/1003")["runtime"], 101)
+        self.assertEqual([s["seasonNumber"] for s in self.json("/api/v1/tv/2001")["seasons"]], [1, 2, 3])
         self.assertEqual(self.call("/api/v1/movie/1")[0], 404)
         status, _ = self.call("/api/v1/request", user=mock_seerr.LINKED_ID, body={"mediaType": "tv", "mediaId": 2001, "seasons": [2]})
         self.assertEqual(status, 201)
@@ -82,12 +85,42 @@ class MockSeerr(unittest.TestCase):
         self.assertEqual(self.json("/api/v1/tv/2001")["mediaInfo"]["status"], 2, "now pending")
 
     def test_a_request_does_not_outlive_its_case(self):
-        self.call("/api/v1/request", user=mock_seerr.LINKED_ID, body={"mediaType": "movie", "mediaId": 1000})
-        self.assertEqual(len(self.json("/api/v1/movie/1000")["mediaInfo"]["requests"]), 1)
+        self.call("/api/v1/request", user=mock_seerr.LINKED_ID, body={"mediaType": "movie", "mediaId": 1003})
+        self.assertEqual(len(self.json("/api/v1/movie/1003")["mediaInfo"]["requests"]), 1)
         self.assertEqual(self.json("/api/v1/discover/movies?page=1")["results"][0]["mediaInfo"]["requests"], [],
                          "the Discover row is not the details' copy")
         mock_seerr.State.requests.clear()
-        self.assertEqual(self.json("/api/v1/movie/1000")["mediaInfo"]["requests"], [])
+        self.assertEqual(self.json("/api/v1/movie/1003").get("mediaInfo"), None)
+
+    def test_recommendations_and_watch_providers(self):
+        recs = self.json("/api/v1/movie/1000/recommendations?page=1")["results"]
+        self.assertTrue(recs and all(r["mediaType"] == "movie" for r in recs))
+        self.assertTrue(self.json("/api/v1/tv/2000/recommendations?page=1")["results"])
+        self.assertEqual(self.call("/api/v1/movie/1/recommendations?page=1")[0], 404)
+        regions = [w["iso_3166_1"] for w in self.json("/api/v1/movie/1000")["watchProviders"]]
+        self.assertEqual(regions, ["US", "GB", "PL"])
+        tv = self.json("/api/v1/tv/2000")
+        self.assertEqual([s["seasonNumber"] for s in tv["seasons"]], [1, 2, 3])
+        self.assertEqual(tv["mediaInfo"]["seasons"], [{"seasonNumber": 1, "status": 5}], "season 1 is in the library")
+
+    def test_a_request_seerr_would_not_file_is_its_409_or_202(self):
+        body = {"mediaType": "movie", "mediaId": 1002}
+        self.assertEqual(self.call("/api/v1/request", user=mock_seerr.LINKED_ID, body=body)[0], 201)
+        self.assertEqual(self.call("/api/v1/request", user=mock_seerr.LINKED_ID, body=body)[0], 409, "asked twice")
+        self.assertEqual(self.call("/api/v1/request", user=mock_seerr.LINKED_ID, body={"mediaType": "movie", "mediaId": 1001})[0],
+                         409, "already pending")
+        self.assertEqual(self.call("/api/v1/request", user=mock_seerr.LINKED_ID,
+                                   body={"mediaType": "tv", "mediaId": 2000, "seasons": [1]})[0], 202, "in the library")
+        self.assertEqual(self.call("/api/v1/request", user=mock_seerr.LINKED_ID,
+                                   body={"mediaType": "tv", "mediaId": 2000, "seasons": [1, 2]})[0], 201)
+        seasons = self.json("/api/v1/tv/2000")["mediaInfo"]["seasons"]
+        self.assertEqual(seasons, [{"seasonNumber": 1, "status": 5}, {"seasonNumber": 2, "status": 2}], "season 2 now pending")
+
+    def test_a_deleted_title_keeps_its_completed_request_and_takes_a_new_one(self):
+        info = self.json("/api/v1/movie/1004")["mediaInfo"]
+        self.assertEqual((info["status"], [r["status"] for r in info["requests"]]), (7, [5]))
+        self.assertEqual(self.call("/api/v1/request", user=mock_seerr.LINKED_ID, body={"mediaType": "movie", "mediaId": 1004})[0], 201)
+        self.assertEqual([r["status"] for r in self.json("/api/v1/movie/1004")["mediaInfo"]["requests"]], [5, 1])
 
     def test_the_image_proxy_follows_cache_images(self):
         status, body = self.call("/imageproxy/tmdb/t/p/w500/p1000.jpg", key=None)

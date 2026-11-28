@@ -14,6 +14,8 @@ mod hero;
 mod related;
 mod season;
 mod section;
+// seerr-discover slice: the Seerr recommendations shelf and streaming rows
+mod seerr;
 mod trailer;
 #[cfg(test)]
 mod tests;
@@ -60,7 +62,7 @@ const EP_SCALE_MAX: usize = 40;
 const K_SCROLL: f32 = crate::ui::consts::K_SCROLL;
 const K_STRIP_SCROLL: f32 = 240.0;
 
-pub(crate) const SHAPE: &str = "DetailScreen{return_pending:bool,next_elem:u32,keys:[DetailKey{identity:DetailIdentity,elem:u32}],sid:u32,rk:str,pending_season:opt<u32>,season_settle:f32,refresh:u32,restore:opt<RestoreIntent{spot:Spot{section:u32,col:u32,ep_text:bool,saved_col:[u32;8],season:opt<u64>},episode:opt<str>,season_requested:bool}>}";
+pub(crate) const SHAPE: &str = "DetailScreen{return_pending:bool,next_elem:u32,keys:[DetailKey{identity:DetailIdentity,elem:u32}],sid:u32,rk:str,pending_season:opt<u32>,season_settle:f32,refresh:u32,restore:opt<RestoreIntent{spot:Spot{section:u32,col:u32,ep_text:bool,saved_col:[u32;9],season:opt<u64>},episode:opt<str>,season_requested:bool}>}";
 
 const _: () = assert!(hero::HERO_ELEM_RANGE_END == season::SEASON_ELEM_RANGE_START);
 const _: () = assert!(season::SEASON_ELEM_RANGE_END == episodes::EPISODES_ELEM_RANGE_START);
@@ -69,7 +71,8 @@ const _: () = assert!(related::RELATED_ELEM_RANGE_END == cast::CAST_ELEM_RANGE_S
 const _: () = assert!(cast::CAST_ELEM_RANGE_END == about::ABOUT_ELEM_RANGE_START);
 const _: () = assert!(about::ABOUT_ELEM_RANGE_END == extras::EXTRAS_ELEM_RANGE_START);
 const _: () = assert!(extras::EXTRAS_ELEM_RANGE_END == collection::COLLECTION_ELEM_RANGE_START);
-const _: () = assert!(collection::COLLECTION_ELEM_RANGE_END <= FIRST_ITEM_ELEM);
+const _: () = assert!(collection::COLLECTION_ELEM_RANGE_END == seerr::SEERR_ELEM_RANGE_START);
+const _: () = assert!(seerr::SEERR_ELEM_RANGE_END <= FIRST_ITEM_ELEM);
 
 #[derive(Clone)]
 struct RestoreIntent {
@@ -189,6 +192,9 @@ pub(crate) struct DetailScreen {
     ctl_pop: CtlPop<7>,
     season_metrics: season::Metrics,
     about_rows: about::Rows,
+    /// seerr-discover slice: Seerr's rows for this item, and whether Seerr is connected (this tick).
+    seerr: seerr::SeerrRows,
+    seerr_on: bool,
     /// The catalog row for this item, captured ONCE at [`new`](Self::new). This is a
     /// fallback used only before/if `metadata::current()` has a `Detail` for this item (see
     /// [`selected`](Self::selected)'s callers); it is never re-read from the catalog afterward, so
@@ -260,7 +266,7 @@ struct LayoutCache {
     content_top: f32,
     top: [f32; section::SLOTS],
     block: [f32; section::SLOTS],
-    seen: u8,
+    seen: u16,
     end: f32,
 }
 
@@ -401,6 +407,8 @@ impl DetailScreen {
             ctl_pop: CtlPop::new(),
             season_metrics: season::Metrics::new(),
             about_rows: about::Rows::new(),
+            seerr: seerr::SeerrRows::new(),
+            seerr_on: false,
             selected,
             spin_ms: 0.0,
             spin_phase: nj_machine::motion::Phase::default(),
@@ -448,6 +456,11 @@ impl DetailScreen {
     /// The More Like This row's cards; none with Hide More Like This.
     fn related_len(&self, d: &Detail) -> usize {
         if self.prefs.hide_similar { 0 } else { d.related.len() }
+    }
+
+    /// The Seerr recommendations shelf's cards: none while Seerr is off or the setting is.
+    fn seerr_len(&self) -> usize {
+        self.seerr.cards(&self.prefs, self.seerr_on).len()
     }
 
     /// The Cast & Crew row's tiles; none with Hide Cast & Guest Stars.
@@ -503,6 +516,7 @@ impl DetailScreen {
         if local < season::SEASON_ELEM_RANGE_START
             || local >= about::ABOUT_ELEM_RANGE_START && local < about::ABOUT_ELEM_RANGE_END
             || local == collection::HEADING_ELEM
+            || seerr::locate(local).is_some()
         {
             Some(local)
         } else {
@@ -852,8 +866,9 @@ impl DetailScreen {
             3 => related::block_h(0.0),
             7 => collection::block_h(0.0),
             4 => cast::block_h(),
-            5 => about::block_h(d, self.prefs.rich_metadata),
+            5 => about::block_h(d, self.prefs.rich_metadata, self.about_rows.extra_len()),
             6 => extras::block_h(0.0),
+            8 => related::block_h(0.0),
             _ => 0.0,
         }
     }
@@ -870,6 +885,7 @@ impl DetailScreen {
             3 => &self.related,
             6 => &self.extras,
             7 => &self.collection,
+            8 => &self.seerr.row,
             _ => return 0.0,
         };
         card_row::BAND_OPEN * row.band_expand().clamp(0.0, 1.0)
@@ -899,7 +915,7 @@ impl DetailScreen {
             1 if next == Some(2) => TAB_EP_GAP,
             5 => about::GAP_BELOW,
             2 => episodes::LIST_BOTTOM,
-            3 | 4 | 6 | 7 => crate::ui::consts::UNDER_LABEL_AIR,
+            3 | 4 | 6 | 7 | 8 => crate::ui::consts::UNDER_LABEL_AIR,
             _ => SECTION_GAP,
         }
     }
@@ -916,7 +932,7 @@ impl DetailScreen {
         let live = &sections[..n];
         let mut top = [0.0f32; section::SLOTS];
         let mut block = [0.0f32; section::SLOTS];
-        let mut seen = 0u8;
+        let mut seen = 0u16;
         let mut y = content_top;
         for (pos, &sec) in live.iter().enumerate().skip(1) {
             let si = sec as usize;
@@ -982,6 +998,10 @@ impl DetailScreen {
             }
             if self.related_len(d) > 0 {
                 out[n] = section::SectionId::Related.raw();
+                n += 1;
+            }
+            if self.seerr_len() > 0 {
+                out[n] = section::SectionId::Seerr.raw();
                 n += 1;
             }
         }
@@ -1083,6 +1103,9 @@ impl DetailScreen {
         if let Some(i) = cast::locate(elem) {
             return Some(Located::Cast(i));
         }
+        if let Some(i) = seerr::locate(elem) {
+            return Some(Located::Seerr(i));
+        }
         about::locate(elem, tracks).map(Located::About)
     }
 
@@ -1155,6 +1178,7 @@ impl DetailScreen {
                 }
             }
             4 if self.cast_len(d) > 0 => cast::elem(clamp(intent.spot.col, d.credits_len())),
+            8 if self.seerr_len() > 0 => seerr::elem(clamp(intent.spot.col, self.seerr_len())),
             5 => {
                 let more = self.layout.get().is_none_or(|c| c.chain.more);
                 let tracks = self.tracks_available(meta);
@@ -1251,6 +1275,21 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
                         self.block_h(6, d, measure),
                     ),
                     len: extras::len(d),
+                    elem: ElemKind::Card,
+                }),
+                8 => out.push(GroupSpec {
+                    id: seerr::SEERR_GROUP,
+                    kind: GroupKind::Row { wrap: false },
+                    seat: Seat::Remembered,
+                    reachable: AxisMask::BOTH,
+                    edge: [EdgeRule::Geometric, EdgeRule::Geometric, EdgeRule::Stop, EdgeRule::Stop],
+                    extent: Rect::new(
+                        crate::ui::consts::MARGIN_X,
+                        top,
+                        crate::ui::consts::SCR_W - 2.0 * crate::ui::consts::MARGIN_X,
+                        self.block_h(8, d, measure),
+                    ),
+                    len: self.seerr_len(),
                     elem: ElemKind::Card,
                 }),
                 3 => out.push(GroupSpec {
@@ -1389,6 +1428,7 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
                 row_move(i, self.detail(meta).map(extras::len).unwrap_or(0), dir)
                     .and_then(extras::elem)
             }
+            Located::Seerr(i) => row_move(i, self.seerr_len(), dir).and_then(seerr::elem),
             Located::Collection(i) => {
                 row_move(i, self.detail(meta).map(collection::len).unwrap_or(0), dir)
                     .and_then(collection::elem)
@@ -1473,6 +1513,14 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
                 (
                     related::rect(&self.related, i, top, at == At::Drawn),
                     related::rect(&self.related, i, top, false),
+                    Some(i as u32),
+                )
+            }
+            Located::Seerr(i) => {
+                let top = self.section_top_at(8, d?, measure, at) - vertical;
+                (
+                    seerr::rect(&self.seerr.row, i, top, at == At::Drawn),
+                    seerr::rect(&self.seerr.row, i, top, false),
                     Some(i as u32),
                 )
             }
@@ -1660,6 +1708,17 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
                 from_i,
             ))
             .unwrap_or(extras::EXTRAS_ELEM_RANGE_START)
+        } else if group == seerr::SEERR_GROUP {
+            seerr::elem(card_row::column_near_x(
+                from.rect.cx(),
+                section::CARD_X,
+                section::POSTERS.w + section::POSTERS.gap,
+                section::POSTERS.w,
+                self.seerr.row.scroll_x(),
+                self.seerr_len(),
+                from_i,
+            ))
+            .unwrap_or(seerr::SEERR_ELEM_RANGE_START)
         } else if group == related::RELATED_GROUP {
             let n = d.map(|d| d.related.len()).unwrap_or(0).min(512);
             related::elem(card_row::column_near_x(
@@ -1728,6 +1787,7 @@ impl DetailScreen {
             }
             Located::Related(i) => d.is_some_and(|d| i < self.related_len(d).min(512)),
             Located::Extras(i) => d.is_some_and(|d| i < extras::len(d)),
+            Located::Seerr(i) => d.is_some() && i < self.seerr_len(),
             Located::Collection(i) => d.is_some_and(|d| i < collection::len(d)),
             Located::CollectionHeading => d.is_some_and(|d| collection::len(d) > 0),
             Located::Cast(i) => d.is_some_and(|d| i < self.cast_len(d).min(512)),
@@ -2085,6 +2145,11 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Machine<H> for Det
                 }
                 Handled::Yes
             }
+            // seerr-discover slice: a request filed from a Seerr card's page shows on its card.
+            ScreenEvent::Uncover => {
+                self.seerr.uncovered(self.seerr_on, fx);
+                Handled::No
+            }
             ScreenEvent::WillLeave(Leave::ForGood) | ScreenEvent::Unmount => {
                 self.pending_season = None;
                 self.season_settle = 0.0;
@@ -2295,6 +2360,17 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Screen<H> for Deta
                         f.measure,
                     ),
                     5 => self.about_rows.draw(below_hero, top, self.about_lang_lift.factor(), f.measure),
+                    8 => seerr::draw(
+                        below_hero,
+                        self.seerr.cards(&self.prefs, self.seerr_on),
+                        &self.seerr.row,
+                        top,
+                        match focus {
+                            Some(Located::Seerr(i)) => Some(i),
+                            _ => None,
+                        },
+                        f.measure,
+                    ),
                     _ => {}
                 }
             }
@@ -2688,6 +2764,7 @@ impl DetailScreen {
                 (0..self.cast_len(d).min(512))
                     .filter_map(|i| cast::elem(i).map(|e| (e, Activate::Press))),
             );
+            elems.extend((0..self.seerr_len()).filter_map(|i| seerr::elem(i).map(|e| (e, Activate::Press))));
             if self.hero_chain(f.cx.measure, meta).more {
                 elems.push((about::CARD_ELEM, Activate::Press));
             }
@@ -2899,6 +2976,8 @@ enum Located {
     About(usize),
     Collection(usize),
     CollectionHeading,
+    /// A Seerr recommendation (seerr-discover slice).
+    Seerr(usize),
 }
 
 impl Located {
@@ -2912,6 +2991,7 @@ impl Located {
             Self::Collection(index) => collection::elem(index),
             Self::CollectionHeading => Some(collection::HEADING_ELEM),
             Self::Cast(index) => cast::elem(index),
+            Self::Seerr(index) => seerr::elem(index),
             Self::About(0) => Some(about::CARD_ELEM),
             Self::About(_) => Some(about::LANGUAGES_ELEM),
         }
@@ -2926,6 +3006,7 @@ impl Located {
             Self::Collection(_) | Self::CollectionHeading => 7,
             Self::Cast(_) => 4,
             Self::About(_) => 5,
+            Self::Seerr(_) => 8,
         }
     }
 
@@ -2940,6 +3021,7 @@ impl Located {
             Self::CollectionHeading => collection::HEADING_GROUP,
             Self::Cast(_) => cast::CAST_GROUP,
             Self::About(_) => about::ABOUT_GROUP,
+            Self::Seerr(_) => seerr::SEERR_GROUP,
         }
     }
 
@@ -2947,7 +3029,7 @@ impl Located {
         match self {
             Self::Hero(c) => c.elem() as usize,
             Self::Season(i) | Self::Episode(i, _) | Self::Related(i) | Self::Extras(i) | Self::Cast(i)
-            | Self::Collection(i) => i,
+            | Self::Collection(i) | Self::Seerr(i) => i,
             Self::CollectionHeading => 0,
             Self::About(0) => 0,
             // Legacy Spot/focusprobe vocabulary keeps the four visual About columns numbered
@@ -3039,7 +3121,7 @@ impl DetailScreen {
     /// A key's move or a click takes the page and its rows back from the pointer.
     fn release_glides(&mut self) {
         self.free = false;
-        for row in [&mut self.related, &mut self.collection, &mut self.extras, &mut self.cast] {
+        for row in [&mut self.related, &mut self.collection, &mut self.extras, &mut self.cast, &mut self.seerr.row] {
             row.unfree();
         }
     }
@@ -3063,6 +3145,9 @@ impl DetailScreen {
             self.extras.glide(dx, extras::len(d), &section::STILLS);
         } else if sec == SectionId::Cast.raw() {
             self.cast.glide(dx, d.credits_len(), &section::POSTERS);
+        } else if sec == SectionId::Seerr.raw() {
+            let n = self.seerr_len();
+            self.seerr.row.glide(dx, n, &section::POSTERS);
         }
     }
 
@@ -3167,6 +3252,25 @@ impl DetailScreen {
         self.pump_restore(meta, fx);
         let d = self.detail(meta);
         let loaded = d.is_some();
+        // seerr-discover slice: Seerr's rows follow the item. Their streaming rows join the About
+        // table near the top of the flow, so a landing (or Seerr going away) moves every section
+        // below it: the page re-reveals the focused section as a store landing does, and the drawn
+        // scroll moves with the target, so the row the remote rests on holds still on screen.
+        let before = (self.seerr_len(), self.about_rows.extra_len());
+        self.seerr_on = crate::seerr::live::connected();
+        let landed = self.seerr.update(d, &self.prefs, self.seerr_on, fx);
+        self.about_rows.set_extra(self.seerr.watch(&self.prefs, self.seerr_on));
+        if landed || before != (self.seerr_len(), self.about_rows.extra_len()) {
+            self.layout.set(None);
+            let held = self.scroll_target;
+            if self.free {
+                self.scroll_target = self.scroll_target.clamp(0.0, self.max_scroll(meta, cx.measure));
+            } else {
+                self.reveal_focus(cx.focus.current, cx.measure, meta);
+            }
+            self.scroll.pos += self.scroll_target - held;
+            fx.invalidate(Provenance::Landing(fx.from()));
+        }
         if let Some(d) = d {
             self.season_metrics.update(d, cx.measure);
             self.about_rows.update(d, self.prefs.rich_metadata);
@@ -3242,6 +3346,12 @@ impl DetailScreen {
             };
             self.cast
                 .update(d.credits_len(), cast_focus, &section::POSTERS, dt);
+            let seerr_focus = match focused {
+                Some(Located::Seerr(i)) => Some(i),
+                _ => None,
+            };
+            let n = self.seerr_len();
+            self.seerr.row.update(n, seerr_focus, &section::POSTERS, dt);
 
             let tab_focus = match focused {
                 Some(Located::Season(i)) => Some(i),
@@ -3693,6 +3803,13 @@ impl DetailScreen {
             }
             Some(Located::CollectionHeading) => {
                 if let Some(target) = self.detail(meta).and_then(collection::target) {
+                    self.content(fx, ContentReq::Push(target));
+                }
+            }
+            Some(Located::Seerr(i)) => {
+                if let Some(card) = self.seerr.cards(&self.prefs, self.seerr_on).get(i) {
+                    let target = crate::screens::registry::seerr_card::open(card);
+                    self.seerr.opened = Some(i);
                     self.content(fx, ContentReq::Push(target));
                 }
             }

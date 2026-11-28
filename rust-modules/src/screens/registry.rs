@@ -36,6 +36,8 @@ use crate::ui::screen::{Mounter, ReturnState, Screen};
 /// The one conversion from a catalog row to the plain facts `ui` draws a tile from. It lives here
 /// because a screen may name `registry` but never a sibling screen, and `ui` cannot name the row.
 pub(crate) mod tile_facts;
+/// A Seerr card's draw and its OK, shared by Discover and the Details page (seerr-discover slice).
+pub(crate) mod seerr_card;
 
 /// The application's effects (spec §3.1). `Store` since phase 4; `Consent` and `Loop` since 5b.
 pub(crate) enum AppFx {
@@ -76,6 +78,31 @@ pub(crate) enum AppFx {
     /// mdblist slice: Settings > Plugins > MDBList's Test connection, the same road as Seerr's: the
     /// kept key checked on a worker (`app::bridge`), answered on `reply`.
     MdbList { reply: std::sync::mpsc::Sender<Result<crate::mdblist::Account, crate::mdblist::MdbError>> },
+    // ---- seerr-discover slice
+    /// A Discover read or a request, made on a worker through the shared client
+    /// (`seerr::live::client`) and answered on `reply`, which the page polls each tick. Off or
+    /// not set up answers `NotConfigured` and dials nothing.
+    SeerrCall { call: SeerrCall, reply: std::sync::mpsc::Sender<SeerrReply> },
+}
+
+/// What a Discover or Seerr detail page asks of the Seerr server.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum SeerrCall {
+    /// Page `page` (from 1) of a Discover list.
+    Discover { list: crate::seerr::client::DiscoverList, page: u32 },
+    Title { kind: crate::seerr::models::MediaKind, tmdb_id: i64 },
+    Recommendations { kind: crate::seerr::models::MediaKind, tmdb_id: i64 },
+    Request(crate::seerr::models::NewRequest),
+}
+
+/// [`SeerrCall`]'s answer.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum SeerrReply {
+    /// A Discover page: its number, the list's page count and its cards.
+    Page(Result<(u32, u32, Vec<crate::seerr::models::Card>), crate::seerr::SeerrError>),
+    Title(Result<crate::seerr::models::Title, crate::seerr::SeerrError>),
+    Cards(Result<Vec<crate::seerr::models::Card>, crate::seerr::SeerrError>),
+    Requested(Result<(), crate::seerr::SeerrError>),
 }
 
 /// **What the Jellyfin sign-in screen asks for.** Every network step runs on a worker
@@ -901,7 +928,7 @@ fn write_home_hub(hub: &HomeHubIdentity, c: &mut nj_machine::machine::Canon) {
     }
 }
 
-pub(crate) const PAGE_MEMORY_SHAPE: &str = "PageMemory{None,Detail:{spot:Spot{section:i32,col:i32,ep_text:bool,saved_col:[i32;8],season:Option<i64>},next_elem:u32,keys:[{identity:DetailIdentity{Season(sid:u32,show:str,rk:str),Episode(sid:u32,rk:str,text:bool),Related(sid:u32,rk:str),Cast(sid:u32,key:str,guid:str,name:str,role:str),Extra(sid:u32,rk:str),CollectionMember(sid:u32,rk:str),Slot(u32)},elem:u32}]},Person:{next_card_elem:u32,header_marked:bool,card_keys:[{sid:ServerId,rk:String,elem:u32}]},Collection:{next_elem:u32,header_marked:bool,card_keys:[{sid:ServerId,rk:String,elem:u32}]},Filmography:{next_elem:u32,department:String,keys:[{department:String,catalog_id:Option<String>,elem:u32}],preview:Option<(String,String)>},Home:{next_group:u32,next_elem:u32,groups:[{identity:HomeHubIdentity{ContinueWatching,Identifier{sid:ServerId,id:String,key:String},Key{sid:ServerId,key:String},Ephemeral{generation:u32,ordinal:u32}},group:u32}],items:[{identity:HomeItemIdentity{Item{hub:HomeHubIdentity,sid:ServerId,rk:String},Slot{hub:HomeHubIdentity,generation:u32,ordinal:u32}},elem:u32,last_row:u32,last_col:u32}],carousel:Option<(ServerId,String)>,strip_chosen:bool,scroll_y:f32,row_scroll:[(group:u32,scroll:f32)]},Library:{next_elem:u32,section:Option<{sid:ServerId,key:i64}>,scroll:f32,keys:[{identity:LibraryIdentity,elem:u32,last_group:u32,last_index:u32}],shelf_scroll:[(hub:String,scroll:f32)],epoch:Option<u32>,query:Option<u32>,grid_reset_pending:bool,viewports:[LibraryViewport{epoch:u32,section:{sid:u32,key:u64},scroll:f32,shelves:[(id:str,x:f32)]}],genres:Off|Rows|Drill{id:str}}}";
+pub(crate) const PAGE_MEMORY_SHAPE: &str = "PageMemory{None,Detail:{spot:Spot{section:i32,col:i32,ep_text:bool,saved_col:[i32;9],season:Option<i64>},next_elem:u32,keys:[{identity:DetailIdentity{Season(sid:u32,show:str,rk:str),Episode(sid:u32,rk:str,text:bool),Related(sid:u32,rk:str),Cast(sid:u32,key:str,guid:str,name:str,role:str),Extra(sid:u32,rk:str),CollectionMember(sid:u32,rk:str),Slot(u32)},elem:u32}]},Person:{next_card_elem:u32,header_marked:bool,card_keys:[{sid:ServerId,rk:String,elem:u32}]},Collection:{next_elem:u32,header_marked:bool,card_keys:[{sid:ServerId,rk:String,elem:u32}]},Filmography:{next_elem:u32,department:String,keys:[{department:String,catalog_id:Option<String>,elem:u32}],preview:Option<(String,String)>},Home:{next_group:u32,next_elem:u32,groups:[{identity:HomeHubIdentity{ContinueWatching,Identifier{sid:ServerId,id:String,key:String},Key{sid:ServerId,key:String},Ephemeral{generation:u32,ordinal:u32}},group:u32}],items:[{identity:HomeItemIdentity{Item{hub:HomeHubIdentity,sid:ServerId,rk:String},Slot{hub:HomeHubIdentity,generation:u32,ordinal:u32}},elem:u32,last_row:u32,last_col:u32}],carousel:Option<(ServerId,String)>,strip_chosen:bool,scroll_y:f32,row_scroll:[(group:u32,scroll:f32)]},Library:{next_elem:u32,section:Option<{sid:ServerId,key:i64}>,scroll:f32,keys:[{identity:LibraryIdentity,elem:u32,last_group:u32,last_index:u32}],shelf_scroll:[(hub:String,scroll:f32)],epoch:Option<u32>,query:Option<u32>,grid_reset_pending:bool,viewports:[LibraryViewport{epoch:u32,section:{sid:u32,key:u64},scroll:f32,shelves:[(id:str,x:f32)]}],genres:Off|Rows|Drill{id:str}}}";
 
 /// Effects cross the screen/loop boundary; screens do not poll one another's pending latches.
 pub(crate) enum ContentReq {
@@ -959,6 +986,9 @@ pub(crate) enum ContentReq {
 /// anchored to a button whose OK navigates.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum ContentPanel {
+    /// The Seerr detail page's season picker (`screens::seerr_title::SeerrSeasonsScreen`) for the
+    /// series `tmdb_id`, anchored to its Request seasons control.
+    SeerrSeasons { tmdb_id: i64, anchor: [u32; 4] },
     /// *Also available* (`screens::alt_sources`), anchored to the drawn rect of the pill that
     /// opened it — bit-preserving, so a canonical argument holds it without float equality.
     AltSources { anchor: [u32; 4] },
@@ -1040,6 +1070,10 @@ impl ContentPanel {
             Self::About => (Style::Alert, AppArg::AboutPanel),
             Self::Bio => (Style::Alert, AppArg::PersonBio),
             Self::CollectionAbout => (Style::Alert, AppArg::CollectionAbout),
+            Self::SeerrSeasons { tmdb_id, anchor } => (
+                Style::Compact,
+                AppArg::SeerrSeasons(crate::screens::seerr_title::SeerrSeasonsArg { host, tmdb_id, anchor }),
+            ),
         })
     }
 }
@@ -1170,6 +1204,8 @@ pub(crate) enum AppMsg {
     /// The *Audio & Subtitles* surface committed a row: Play on the page on `(sid, rk)` starts on
     /// `choice` while the page describes the version whose part is `part`.
     TracksChosen { sid: crate::catalog::ServerId, rk: String, part: String, choice: crate::metadata::TrackChoice },
+    /// The Seerr season picker committed: request these seasons of the series `tmdb_id`.
+    SeerrSeasonsChosen { tmdb_id: i64, seasons: Vec<i64> },
 }
 
 /// What an owned screen asks the LEGACY LOOP to do, because the owner of that decision is not on
@@ -1260,6 +1296,8 @@ pub(crate) mod word {
     pub(crate) const ITEM_MENU: &str = "itemmenu";
     pub(crate) const PERSON: &str = "person";
     pub(crate) const FAVORITES: &str = "favorites";
+    pub(crate) const DISCOVER: &str = "discover";
+    pub(crate) const SEERR_TITLE: &str = "seerrtitle";
     pub(crate) const COLLECTION: &str = "collection";
     pub(crate) const SETTINGS: &str = "settings";
     pub(crate) const PRIVACY: &str = "privacy";
@@ -1575,6 +1613,8 @@ pub(crate) enum AppArg {
     /// The Collection page's summary sheet — the About panel over `collection::current()`. **It
     /// carries nothing**, for `PersonBio`'s reasons.
     CollectionAbout,
+    /// The Seerr detail page's season picker (`screens::seerr_title::SeerrSeasonsScreen`).
+    SeerrSeasons(crate::screens::seerr_title::SeerrSeasonsArg),
     /// plex.tv sign-in (QR) — shown when there is no usable session.
     Login,
     /// The "who's watching" Plex Home picker.
@@ -1601,6 +1641,9 @@ pub(crate) enum AppArg {
     /// The Favorites page (`screens::favorites`), the rail's second item: a peer of Home like
     /// Search, its rows the user's favourites as the browsed server lists them.
     Favorites,
+    /// The Discover page (`screens::discover`): Seerr's lists, a peer of Home on the rail while
+    /// Seerr is connected.
+    Discover,
     /// Playback. Its panels are NOT here — they are entries on the player page's own
     /// `ModalStack` ([`Self::PlayerOverlay`]), and the container owns which one is up.
     Player,
@@ -1612,10 +1655,10 @@ pub(crate) enum AppArg {
     Settings(SettingsPage),
 }
 
-pub(crate) const ARG_SHAPE: &str = "AppArg{Login,Profiles,Onboard,Home,Library,Search,Favorites,Player,Content:{Detail{sid:u32,rk:str},Person{sid:u32,key:str,guid:str,name:str,thumb:str},Filmography{sid:u32,key:str},Collection{sid:u32,rk:str,sec:i64,tag:i64,name:str}},Settings:SettingsPage{Root,Favourites,Privacy,Legal,About,Document(u8),Language,Contribute,Picker(u8,Ui:str),RootBack,Category(u8)},LibraryMenu{host:u32,target:{epoch:u32,sid:u32,section:u64},kind:u32,anchor:[u32;4]},\
+pub(crate) const ARG_SHAPE: &str = "AppArg{Login,Profiles,Onboard,Home,Library,Search,Favorites,Player,Content:{Detail{sid:u32,rk:str},Person{sid:u32,key:str,guid:str,name:str,thumb:str},Filmography{sid:u32,key:str},Collection{sid:u32,rk:str,sec:i64,tag:i64,name:str},Seerr{kind:str,tmdb_id:i64}},Discover,Settings:SettingsPage{Root,Favourites,Privacy,Legal,About,Document(u8),Language,Contribute,Picker(u8,Ui:str),RootBack,Category(u8)},LibraryMenu{host:u32,target:{epoch:u32,sid:u32,section:u64},kind:u32,anchor:[u32;4]},\
      PlayerOverlay{Tracks(tab:i32),Info,Chapters,More(quality:bool)},\
      AltSources{host:u32,sid:u32,rk:str,anchor:[u32;4]},\
-     TracksPanel{page:i32},AboutPanel,PersonBio,CollectionAbout,AccountMenu,\
+     TracksPanel{page:i32},AboutPanel,PersonBio,CollectionAbout,SeerrSeasons{host:u32,tmdb:i64,anchor:[u32;4]},AccountMenu,\
      ItemMenu{sid:u32,rk:str,kind:{Card{from_deck:bool,type:u32},Episode{mark:u32},Season{mark:u32}},\
      host:u32,focus:Option<{entry:u32,elem:u32}>,anchor:[u32;4],loaded_episode:bool,from_home:bool},\
      Versions{host:u32,sid:u32,rk:str,anchor:[u32;4]},\
@@ -1636,6 +1679,7 @@ impl LogicalState for AppArg {
             Self::CollectionAbout => { c.u32(12); }
             Self::Versions(arg) => { c.u32(13); arg.write(c); }
             Self::TrackChoice(arg) => { c.u32(14); arg.write(c); }
+            Self::SeerrSeasons(arg) => { c.u32(15); arg.write(c); }
             // 8 and 9 rather than the 6/7 the profile and card menus carried on their own
             // branch: this canon tag is the surface's identity in a recorded state, so two
             // surfaces merged from two lanes may not share one. 4/5 are the library and player
@@ -1654,6 +1698,7 @@ impl LogicalState for AppArg {
             Self::Search => { c.u32(0).u32(9); }
             // 11, after the player's 10: page canon bytes are allocated forward like `ScreenId`.
             Self::Favorites => { c.u32(0).u32(11); }
+            Self::Discover => { c.u32(0).u32(12); }
             Self::Player => { c.u32(0).u32(10); }
             Self::Content(arg) => { c.u32(1); arg.write(c); }
             Self::Settings(page) => { c.u32(2); page.write(c); }
@@ -1674,7 +1719,7 @@ impl crate::ui::screen::ScreenArg for AppArg {
     /// focus there, with Settings as the current item (`ui::dispatch::rail_entry`).
     fn chrome(&self) -> Chrome {
         match self {
-            AppArg::Home | AppArg::Library | AppArg::Search | AppArg::Favorites | AppArg::Content(_)
+            AppArg::Home | AppArg::Library | AppArg::Search | AppArg::Favorites | AppArg::Discover | AppArg::Content(_)
             | AppArg::Settings(_) => Chrome::TabBar,
             AppArg::Login
             | AppArg::Profiles
@@ -1690,7 +1735,8 @@ impl crate::ui::screen::ScreenArg for AppArg {
             | AppArg::TracksPanel(_)
             | AppArg::AboutPanel
             | AppArg::PersonBio
-            | AppArg::CollectionAbout => Chrome::None,
+            | AppArg::CollectionAbout
+            | AppArg::SeerrSeasons(_) => Chrome::None,
         }
     }
     fn id(&self) -> ScreenId {
@@ -1707,9 +1753,11 @@ impl crate::ui::screen::ScreenArg for AppArg {
             AppArg::AboutPanel => 21,
             AppArg::PersonBio => 22,
             AppArg::CollectionAbout => 24,
+            AppArg::SeerrSeasons(_) => 30,
             AppArg::Versions(_) => 25,
             AppArg::TrackChoice(_) => 26,
             AppArg::Favorites => 27,
+            AppArg::Discover => 28,
             // 19 and 20, not the 5 and 6 `Route::Account`/`Route::ItemMenu` vacated when this
             // phase deleted them, and not the 17/18 these two carried on their own branch: ids
             // are allocated forward here so a retired identity is never handed to the screen
@@ -1737,6 +1785,7 @@ impl crate::ui::screen::ScreenArg for AppArg {
             AppArg::Content(ContentArg::Person { .. }) => 9,
             AppArg::Content(ContentArg::Filmography { .. }) => 14,
             AppArg::Content(ContentArg::Collection(_)) => 23,
+            AppArg::Content(ContentArg::Seerr { .. }) => 29,
         })
     }
     fn title(&self) -> Option<&str> {
@@ -1864,6 +1913,7 @@ where
             AppArg::CollectionAbout => Box::new(
                 crate::screens::about_panel::AboutPanelScreen::collection(entry),
             ),
+            AppArg::SeerrSeasons(arg) => Box::new(crate::screens::seerr_title::SeerrSeasonsScreen::new(entry, *arg)),
             AppArg::Content(ContentArg::Detail { sid, rk }) => {
                 let mut page = crate::screens::detail::DetailScreen::new(entry, *sid, rk.clone(), H::hubs(cx));
                 // No `RequestDetail` push here: `DetailScreen`'s own `Enter(Fresh)` handler (fired
@@ -1897,6 +1947,8 @@ where
                 if let PageMemory::Collection(memory) = &ret.memory { page.restore(memory); }
                 Box::new(page)
             }
+            AppArg::Content(ContentArg::Seerr { kind, tmdb_id }) =>
+                Box::new(crate::screens::seerr_title::SeerrTitleScreen::new(entry, id, *kind, *tmdb_id)),
             // the first-run Favourites screen is OWNED (§14: "retirement 5b Onboard"); the route
             // word stays the loop's while the loop still names the page
             AppArg::Onboard => Box::new(crate::screens::onboard::OnboardScreen::first_run(
@@ -1938,6 +1990,7 @@ where
                 Box::new(page)
             }
             AppArg::Favorites => Box::new(crate::screens::favorites::FavoritesScreen::new(entry, id)),
+            AppArg::Discover => Box::new(crate::screens::discover::DiscoverScreen::new(entry, id)),
             // Phase 9: the player is an OWNED screen — the instance that holds the HUD, the scrub
             // gesture, the held-key timer, the control row's springs and the Up Next countdown,
             // and that answers `RenderStrategy::VideoPlane`. Its transport is pinned from the
@@ -2031,6 +2084,7 @@ pub(crate) fn every_surface_arg() -> Vec<AppArg> {
         AppArg::AboutPanel,
         AppArg::PersonBio,
         AppArg::CollectionAbout,
+        AppArg::SeerrSeasons(crate::screens::seerr_title::SeerrSeasonsArg { host: nj_machine::machine::InstanceId(1), tmdb_id: 1, anchor: [0; 4] }),
     ];
     // The player's panels are ONE screen with several kinds, and each answers a different
     // `Screen::name` — so every kind is listed, not one representative.
@@ -2048,6 +2102,7 @@ pub(crate) fn every_surface_arg() -> Vec<AppArg> {
             | AppArg::AboutPanel
             | AppArg::PersonBio
             | AppArg::CollectionAbout
+            | AppArg::SeerrSeasons(_)
             | AppArg::PlayerOverlay(_)
             | AppArg::Settings(_) => {}
             // The eight PAGE variants. Named rather than swept into a `_`, so the exhaustiveness
@@ -2059,6 +2114,7 @@ pub(crate) fn every_surface_arg() -> Vec<AppArg> {
             | AppArg::Library
             | AppArg::Search
             | AppArg::Favorites
+            | AppArg::Discover
             | AppArg::Player
             | AppArg::Content(_) => {
                 panic!("a page argument is not a surface: its word is `route=`")
@@ -2123,6 +2179,9 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
     crate::screens::jf_users::SHAPE,
     crate::screens::favorites::SHAPE,
     crate::screens::preferences::LIBRARIES_SHAPE,
+    crate::screens::discover::SHAPE,
+    crate::screens::seerr_title::SHAPE,
+    crate::screens::seerr_title::SEASONS_SHAPE,
 ];
 
 /// The pin over [`SCREEN_SHAPES`] — bump it in the same edit that adds an entry, and say why.
@@ -2255,9 +2314,12 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
 // picker's (`PickerV2`, a UI preference's key) move.
 // Previous pin: 0xa956_b59b_d7b5_6789. Account settings: the Home library list page
 // (`LibrariesV1`) joins and the picker records a Library order place (`PickerV3`).
-// Previous pin: 0x9534_5e00_675a_6444. The player's HUD records where OSD Focus Restore parked
-// its ring (`parked`), beside the Library layout's poster columns.
-const SCREEN_SHAPES_PIN: u64 = 0x3edf_6775_30d7_bd40;
+// Previous pin: 0x3edf_6775_30d7_bd40. Seerr Discover: `AppArg` gains `Discover`, the Seerr title
+// page (`Content::Seerr`) and the season picker surface; `PageMemory`'s detail spot remembers a
+// ninth section (the Seerr shelf, `saved_col:[i32;9]`); the Discover (with the card it re-reads
+// on Uncover), Seerr title and season picker (with a failed read) shapes join, and DetailScreen's
+// restore spot says its nine saved columns.
+const SCREEN_SHAPES_PIN: u64 = 0xcd9a_6f20_9916_3ae4;
 
 #[cfg(test)]
 mod arg_tests {

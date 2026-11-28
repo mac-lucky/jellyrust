@@ -1,0 +1,184 @@
+{
+  "sidebar.discover": {
+    "value": "Discover",
+    "description": "The rail item that opens the Discover page (Seerr's lists); shown only while Seerr is connected. Short: it is a tooltip pill."
+  },
+  "discover.trending": {
+    "value": "Trending",
+    "description": "Discover page: the row of titles trending on TMDB, as Seerr lists them."
+  },
+  "discover.popular_movies": {
+    "value": "Popular movies",
+    "description": "Discover page: the row of popular films."
+  },
+  "discover.upcoming_movies": {
+    "value": "Upcoming movies",
+    "description": "Discover page: the row of films coming out soon."
+  },
+  "discover.popular_series": {
+    "value": "Popular series",
+    "description": "Discover page: the row of popular series."
+  },
+  "discover.upcoming_series": {
+    "value": "Upcoming series",
+    "description": "Discover page: the row of series starting soon."
+  },
+  "discover.loading": {
+    "value": "Loading Discover...",
+    "description": "Discover page: shown while the first row is being read from Seerr."
+  },
+  "discover.failed": {
+    "value": "Could not load content from Seerr.",
+    "description": "Discover page: the verdict when no row could be read from Seerr."
+  },
+  "discover.failed.reason": {
+    "value": "Check the connection in Settings > Plugins > Seerr.",
+    "description": "Discover page: the line under the failure verdict; keep the Settings menu names as the app shows them."
+  },
+  "discover.empty": {
+    "value": "Seerr has nothing to show right now.",
+    "description": "Discover page: shown when every Seerr list answered empty."
+  },
+  "discover.badge.movie": {
+    "value": "MOVIE",
+    "description": "The small capital pill on a Discover card that marks a film; capitals, one short word."
+  },
+  "discover.badge.series": {
+    "value": "SERIES",
+    "description": "The small capital pill on a Discover card that marks a series; capitals, one short word."
+  },
+  "seerr.title.loading": {
+    "value": "Loading...",
+    "description": "Seerr detail page: shown while the title is read from Seerr."
+  },
+  "seerr.title.failed": {
+    "value": "Could not load this title from Seerr.",
+    "description": "Seerr detail page: the verdict when the title could not be read."
+  },
+  "seerr.action.open": {
+    "value": "View in Jellyfin",
+    "description": "Seerr detail page: the name under the control that opens the title's own page in the Jellyfin library."
+  },
+  "seerr.action.request": {
+    "value": "Request",
+    "description": "Seerr detail page: the name under the control that asks Seerr for a film."
+  },
+  "seerr.action.request_seasons": {
+    "value": "Request seasons",
+    "description": "Seerr detail page: the name under the control that opens the season picker of a series; also the picker's heading."
+  },
+  "seerr.action.requested": {
+    "value": "Requested",
+    "description": "Seerr detail page: the name of the state control when the title is already requested."
+  },
+  "seerr.action.available": {
+    "value": "Available",
+    "description": "Seerr detail page: the name of the state control when the title is in the library."
+  },
+  "seerr.status.available": {
+    "value": "Available",
+    "description": "A title's or a season's Seerr status: in the library."
+  },
+  "seerr.status.partial": {
+    "value": "Partly available",
+    "description": "A series' Seerr status: some of its seasons are in the library."
+  },
+  "seerr.status.requested": {
+    "value": "Requested",
+    "description": "A title's or a season's Seerr status: approved and on its way."
+  },
+  "seerr.status.pending": {
+    "value": "Pending",
+    "description": "A title's or a season's Seerr status: requested, waiting for approval."
+  },
+  "seerr.status.not_requested": {
+    "value": "Not requested",
+    "description": "A title's or a season's Seerr status: nobody asked for it."
+  },
+  "seerr.request.sent": {
+    "value": "Request sent.",
+    "description": "Seerr detail page: the line under the actions after Seerr took a request."
+  },
+  "seerr.seasons.choose": {
+    "value": "Choose seasons",
+    "description": "Season picker: the confirm row while no season is chosen (it does nothing until one is)."
+  },
+  "settings.details.seerr_recommendations": {
+    "value": "Seerr recommendations",
+    "description": "Settings > Details: the switch for the row of Seerr's recommendations on a detail page; shown while Seerr is connected."
+  },
+  "settings.details.seerr_recommendations.detail": {
+    "value": "Show Seerr's recommendations on details pages.",
+    "description": "Settings > Details: the description under Seerr recommendations; one line."
+  },
+  "settings.details.watch_providers": {
+    "value": "Show streaming services",
+    "description": "Settings > Details: the switch for where to watch a title, from Seerr; shown while Seerr is connected."
+  },
+  "settings.details.watch_providers.detail": {
+    "value": "Show where to watch films and series, from Seerr.",
+    "description": "Settings > Details: the description under Show streaming services; one line."
+  },
+  "settings.details.watch_region": {
+    "value": "Streaming availability country",
+    "description": "Settings > Details: the choice of country whose streaming services are shown; shown while Seerr is connected."
+  },
+  "settings.details.watch_region.detail": {
+    "value": "The country whose streaming services are shown.",
+    "description": "Settings > Details: the description under Streaming availability country; one line."
+  },
+  "details.seerr_recommendations": {
+    "value": "Recommendations",
+    "description": "Detail page: the heading of the row of Seerr's recommendations for the title."
+  },
+  "details.watch.stream": {
+    "value": "Stream",
+    "description": "Detail page metadata table: the label of the row of subscription services the title streams on; one short word, 120px column."
+  },
+  "details.watch.buy": {
+    "value": "Buy",
+    "description": "Detail page metadata table: the label of the row of services selling the title; one short word, 120px column."
+  },
+  "seerr.seasons.count": {
+    "value": {
+      "one": "{count} season",
+      "other": "{count} seasons"
+    },
+    "args": {
+      "count": "i64"
+    },
+    "description": "Seerr detail page meta line: how many seasons a series has."
+  },
+  "seerr.seasons.episodes": {
+    "value": {
+      "one": "{count} episode",
+      "other": "{count} episodes"
+    },
+    "args": {
+      "count": "i64"
+    },
+    "description": "Season picker: the line under a season, how many episodes it has."
+  },
+  "seerr.seasons.confirm": {
+    "value": {
+      "one": "Request {count} season",
+      "other": "Request {count} seasons"
+    },
+    "args": {
+      "count": "i64"
+    },
+    "description": "Season picker: the last row, which requests the chosen seasons."
+  },
+  "seerr.requests_off": {
+    "value": "Requests are off: no Seerr user is linked to you.",
+    "description": "Seerr detail page: the line under the actions when no Seerr user is linked to the signed-in Jellyfin user, so nothing can be requested; one line."
+  },
+  "seerr.error.not_found": {
+    "value": "Seerr does not know this title.",
+    "description": "Seerr detail page: why the title could not be read, or a request was not filed, when Seerr has no record of the title (its 404); one line."
+  },
+  "seerr.error.server": {
+    "value": "Seerr could not answer just now. Try again later.",
+    "description": "Seerr detail page: why the title could not be read, or a request was not filed, when Seerr answered with an error of its own; one line."
+  }
+}

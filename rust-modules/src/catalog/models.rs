@@ -275,6 +275,10 @@ pub struct Metadata {
     /// Plex's own client matches these two, which is the behaviour "Also available" reproduces.
     #[serde(default, deserialize_with = "de_str")]
     pub guid: String,
+    /// The item's TMDB id as its server knows it (Jellyfin's `ProviderIds.Tmdb`), empty without
+    /// one: what the Details page asks Seerr about (seerr-discover slice).
+    #[serde(skip)]
+    pub tmdb: String,
     #[serde(default)]
     pub title: String,
     /// The LIBRARY this row lives in, on the server that answered ("Movies", "Film Club"). Sent on

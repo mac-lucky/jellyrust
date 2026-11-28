@@ -23,9 +23,11 @@ pub(crate) enum SectionId {
     Extras = 6,
     /// A member movie's collection shelf, drawn directly above Related.
     Collections = 7,
+    /// Seerr's recommendations for the title, under Related (seerr-discover slice).
+    Seerr = 8,
 }
 
-const _: () = assert!(SLOTS == (SectionId::Collections as usize) + 1);
+const _: () = assert!(SLOTS == (SectionId::Seerr as usize) + 1);
 /// The hero is slot 0, which is what `DetailScreen::sections` and every `Spot` walk assume.
 const _: () = assert!(SectionId::Hero.raw() == 0);
 

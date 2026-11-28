@@ -1809,3 +1809,23 @@ pub mod settings_lf {
     /// The brand pane's tagline, white at .5 (8 Left brand pane).
     pub const TAGLINE: [f32; 4] = with_a(WHITE, 0.5);
 }
+
+// ---- seerr-discover slice
+/// **Litefin's Seerr card marks** (`styles/discover.css` `.seerr-card-icon`, `.seerr-type-badge`):
+/// the status disc top-right of a Discover card and the MOVIE / SERIES pill top-left, each a
+/// translucent fill under a light ink.
+pub mod seerr_lf {
+    use super::{rgb8, with_a, WHITE};
+
+    /// Requested, pending or processing: `rgba(21,32,125,.7)` under `#bdd7fc`.
+    pub const REQUESTED_FILL: [f32; 4] = with_a(rgb8(21, 32, 125), 0.7);
+    pub const REQUESTED_INK: [f32; 4] = rgb8(0xbd, 0xd7, 0xfc);
+    /// Available or partly available: `rgba(87,141,89,.7)` under `#c7f6d1`.
+    pub const AVAILABLE_FILL: [f32; 4] = with_a(rgb8(87, 141, 89), 0.7);
+    pub const AVAILABLE_INK: [f32; 4] = rgb8(0xc7, 0xf6, 0xd1);
+    /// The type pill: a movie's `rgba(37,80,183,.7)`, a series' `rgba(107,33,168,.7)`, white text.
+    pub const MOVIE_FILL: [f32; 4] = with_a(rgb8(37, 80, 183), 0.7);
+    pub const SERIES_FILL: [f32; 4] = with_a(rgb8(107, 33, 168), 0.7);
+    pub const TYPE_INK: [f32; 4] = WHITE;
+}
+// ---- end seerr-discover slice

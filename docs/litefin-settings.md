@@ -205,9 +205,9 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 | Hide Next Up | `pref:hideNextUpSection` | on, off | off | - | feature: details-sections |
 | Hide Cast & Guest Stars | `pref:hideCastSection` | on, off | off | - | exists: Settings > Details page > Hide cast and guest stars (`screens/detail/mod.rs` `sections`) |
 | Hide More Like This | `pref:hideSimilarSection` | on, off | off | - | exists: Settings > Details page > Hide More Like This (`screens/detail/mod.rs` `sections`) |
-| Show streaming services | `pref:showWatchProviders` | on, off | off | - | new: S8 (Details-page UI over the Seerr client, `seerr/`) |
-| Seerr Recommendations | `pref:SeerrRecommendations` | on, off | on | - | new: S8 (Details-page UI over the Seerr client, `seerr/`) |
-| Streaming availability country | `pref:watchProviderRegion` | two-letter country codes | `IT` | - | new: S8 (Details-page UI over the Seerr client, `seerr/`) |
+| Show streaming services | `pref:showWatchProviders` | on, off | off | - | exists: Settings > Details page > Show streaming services, listed while Seerr is connected (`screens/detail/seerr.rs` `watch_rows`: Stream and Buy rows of the metadata table, the chosen country only) |
+| Seerr Recommendations | `pref:SeerrRecommendations` | on, off | on | - | exists: Settings > Details page > Seerr recommendations, listed while Seerr is connected (`screens/detail/seerr.rs`: a shelf of Discover's cards at the end of the page) |
+| Streaming availability country | `pref:watchProviderRegion` | two-letter country codes | `IT` | - | exists: Settings > Details page > Streaming availability country, listed while Seerr is connected (`catalog/session/ui_prefs.rs` `watch_region`: 36 codes; the default is the TV's locale's country, else US, not Litefin's fixed `IT`, which would be wrong for most households) |
 
 ## 5. Sidebar
 
@@ -699,10 +699,9 @@ Rows per status, across all sixteen tables (361 rows):
 
 | Status | Rows |
 |---|---|
-| `exists` | 106 |
+| `exists` | 109 |
 | `fixed` | 111 |
 | `new: S1` | 1 |
-| `new: S8` | 3 |
 | `new: S9` | 3 |
 | `new: S10` | 2 |
 | `feature` | 78 |
@@ -716,7 +715,7 @@ Per category:
 | 1. Display | 40 | 1 | 14 | 6 | 13 | 0 | 6 |
 | 2. Layout | 26 | 7 | 12 | 0 | 5 | 2 | 0 |
 | 3. Home | 39 | 12 | 7 | 0 | 17 | 2 | 1 |
-| 4. Details Page | 25 | 11 | 0 | 3 | 9 | 2 | 0 |
+| 4. Details Page | 25 | 14 | 0 | 0 | 9 | 2 | 0 |
 | 5. Sidebar | 19 | 3 | 11 | 0 | 4 | 0 | 1 |
 | 6. Player OSD | 30 | 10 | 18 | 0 | 2 | 0 | 0 |
 | 7. Playback | 62 | 25 | 17 | 0 | 6 | 0 | 14 |

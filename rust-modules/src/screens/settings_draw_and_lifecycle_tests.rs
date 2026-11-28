@@ -148,6 +148,7 @@ fn opening_settings_never_writes_the_session_file() {
 fn every_category_detail_line_fits_a_known_good_width() {
     let _g = nj_base::testlock::serial();
     let _sess = multi_user_session("category-detail-widths");
+    let _seerr = super::super::ui_pref_rows::list_seerr_rows_for_test();
     let sz = theme::size::CAPTION;
     let known_good = "Privacy, licences, source code, trademarks and contact.";
     let budget = MEASURE.width_str(known_good, sz, false);

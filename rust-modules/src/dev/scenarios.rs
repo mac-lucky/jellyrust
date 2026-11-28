@@ -83,6 +83,8 @@ pub(crate) struct Scenarios {
     #[cfg(feature = "devtriggers")]
     pub(crate) poster_gate: poster_gate::Scene,
     pub(crate) pick_user: Option<usize>,
+    /// The Seerr triggers' state (`seerr_arm`).
+    pub(crate) seerr: SeerrDev,
     pub(crate) home_osc_last: u32,
     pub(crate) hero_osc_last: u32,
     pub(crate) home_fold_osc_last: u32,
@@ -1163,6 +1165,72 @@ fn favorites_arm(app: &mut App, fr: &mut Frame) {
     }
 }
 
+/// The Seerr triggers' state: whether each has done its part.
+#[derive(Default)]
+pub(crate) struct SeerrDev {
+    discover_done: bool,
+    title_done: bool,
+    ok_done: bool,
+}
+
+/// `/tmp/nativejelly-discover[=<row>]` - once Home is up and Seerr is connected (the rail then
+/// shows Discover), open the Discover page as its rail item does; with a row number, put the remote
+/// on that row's first card once it has landed (rows in Litefin's order, empty ones skipped).
+/// `/tmp/nativejelly-seerrtitle=movie:<tmdb id>|tv:<tmdb id>` - once Home is up and Seerr is
+/// connected, open that title's Seerr detail page; with `/tmp/nativejelly-seerrok`, press OK on the
+/// page's request control once it is at rest (a movie's Request, a series' Request seasons), or,
+/// with `discover=<row>`, on the Discover card the remote was put on.
+/// Against `tests/mock_seerr.py` only: OK files a request.
+fn seerr_arm(app: &mut App, fr: &mut Frame) {
+    let ready = crate::seerr::live::connected() && fr.now.wrapping_sub(app.t0) > 400 && !app.pages.has_pending_navigation();
+    if !app.scenarios.seerr.discover_done {
+        match nj_base::devtrig::read("discover") {
+            None => app.scenarios.seerr.discover_done = true,
+            Some(value) => {
+                let row = value.trim().parse::<usize>().ok();
+                if matches!(app.route(), AppArg::Discover) {
+                    if row.is_none_or(|row| crate::app::bridge::dev_discover_row(&mut app.pages, row)) {
+                        app.scenarios.seerr.discover_done = true;
+                    }
+                } else if matches!(app.route(), AppArg::Home) && ready {
+                    crate::app::bridge::nav_select_tab(&mut app.pages, AppArg::Discover);
+                }
+            }
+        }
+    }
+    if !app.scenarios.seerr.title_done {
+        let Some(spec) = nj_base::devtrig::read("seerrtitle") else { app.scenarios.seerr.title_done = true; return };
+        let target = spec.trim().split_once(':').and_then(|(kind, id)| Some((match kind {
+            "movie" => crate::seerr::models::MediaKind::Movie,
+            "tv" => crate::seerr::models::MediaKind::Series,
+            _ => return None,
+        }, id.parse::<i64>().ok()?)));
+        let Some((kind, tmdb_id)) = target else {
+            nj_base::eventlog::log(&format!("seerrtitle={spec}: want movie:<id> or tv:<id>"));
+            app.scenarios.seerr.title_done = true;
+            return;
+        };
+        if matches!(app.route(), AppArg::Home) && ready {
+            app.scenarios.seerr.title_done = true;
+            crate::app::bridge::nav_push_with_return(&mut app.pages,
+                AppArg::Content(crate::screens::registry::ContentArg::Seerr { kind, tmdb_id }), Default::default());
+        }
+        return;
+    }
+    if app.scenarios.seerr.ok_done { return; }
+    if !nj_base::devtrig::flag("seerrok") { app.scenarios.seerr.ok_done = true; return; }
+    let loaded = app.pages.nav.top_page().and_then(|e| e.inst.as_ref()).and_then(|i| i.screen.as_any())
+        .and_then(|a| a.downcast_ref::<crate::screens::seerr_title::SeerrTitleScreen>())
+        .is_some_and(|page| !page.controls().is_empty());
+    // ...or a card the `discover=<row>` trigger put the remote on.
+    let on_card = app.scenarios.seerr.discover_done && matches!(app.route(), AppArg::Discover)
+        && nj_base::devtrig::read("discover").is_some_and(|v| !v.trim().is_empty());
+    if (loaded || on_card) && screenshot::at_rest(fr.now, Some(1500)) {
+        app.scenarios.seerr.ok_done = true;
+        app.inputs.extend(crate::app::bridge::script_key(Key::Ok, Tick { ms: fr.now, dt_us: 0 }));
+    }
+}
+
 /// `/tmp/nativejelly-random` — once Home has come to rest, pick a random title as the rail's
 /// Random item does; its detail page opens when the pick lands.
 fn random_arm(app: &mut App, fr: &mut Frame) {
@@ -2049,6 +2117,7 @@ pub(crate) unsafe fn each_frame(app: &mut App, fr: &mut Frame) -> bool {
     library_arm(app, fr);
     rail_arm(app, fr);
     favorites_arm(app, fr);
+    seerr_arm(app, fr);
     random_arm(app, fr);
     screenshot::libtype_arm(app, fr);
     screenshot::libgrid_arm(app, fr);

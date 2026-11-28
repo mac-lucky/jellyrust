@@ -465,10 +465,13 @@ fn probe_of_code(code: u8) -> Option<Outcome> {
 /// microsecond earlier anyway.
 pub fn client_for(id: ServerId) -> Option<&'static Client> {
     let i = id.index()?;
+    // The slot first: an id past the table (Seerr's artwork rides `seerr::ART_SRV`) names no
+    // server, and would overflow the mask below.
+    let slot = SLOTS.get(i)?;
     if i < FLOOR.load(Ordering::Relaxed) || ACTIVE.load(Ordering::Acquire) & (1u32 << i) == 0 {
         return None;
     }
-    let p = SLOTS.get(i)?.load(Ordering::Acquire);
+    let p = slot.load(Ordering::Acquire);
     // SAFETY: a slot holds either null or a pointer from `Box::into_raw` that is NEVER freed
     // (see the module doc on the deliberate leak), published with a Release store paired to this
     // Acquire load. So a non-null read is always a fully-initialised, permanently-live `Client`.

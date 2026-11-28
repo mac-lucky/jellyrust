@@ -489,6 +489,7 @@ pub fn item(it: &BaseItemDto, section_id: i64) -> Metadata {
         subtype,
         extra_type: extra_type_num,
         guid: portable_guid(it),
+        tmdb: it.provider_ids.get("Tmdb").cloned().unwrap_or_default(),
         title: it.name.clone(),
         library_section_id: section_id,
         year: it.production_year.unwrap_or(0),

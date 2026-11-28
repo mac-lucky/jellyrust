@@ -401,6 +401,26 @@ number!("ass_letter_spacing", Subtitles, msg::settings_subtitles_ass_letter_spac
     || "4 px", || "6 px", || "8 px", || "10 px", || "12 px", || "14 px", || "16 px", || "18 px", || "20 px", || "22 px",
     || "24 px", || "26 px", || "28 px", || "30 px", || "32 px", || "34 px", || "36 px", || "38 px", || "40 px"]),
 // ---- end subtitles-osd slice
+// ---- seerr-discover slice: Litefin's Details-page Seerr rows, listed while Seerr is connected (`SEERR_ROWS`)
+switch!("seerr_recommendations", Details, msg::settings_details_seerr_recommendations,
+    msg::settings_details_seerr_recommendations_detail, !seerr_recommendations_off),
+switch!("watch_providers", Details, msg::settings_details_watch_providers, msg::settings_details_watch_providers_detail,
+    watch_providers),
+UiPrefRow {
+    key: "watch_region",
+    category: SettingsCategory::Details,
+    kind: UiPrefKind::Choice(REGIONS),
+    title: msg::settings_details_watch_region,
+    detail: msg::settings_details_watch_region_detail,
+    get: |p| crate::catalog::session::ui_prefs::WATCH_REGIONS.iter().position(|r| *r == p.watch_region()).unwrap_or(0) as u8,
+    // The TV's own country is stored as no choice, so it keeps following the locale.
+    set: |p, v| {
+        let code = crate::catalog::session::ui_prefs::WATCH_REGIONS.get(v as usize).copied();
+        let own = crate::catalog::session::ui_prefs::locale_region(nj_platform::i18n::current().format_locale());
+        p.watch_region = code.filter(|c| *c != own).map(str::to_owned);
+    },
+},
+// ---- end seerr-discover slice
 ];
 
 // ---- subtitles-osd slice: the option labels its rows share. Numbers and units are not translated,
@@ -413,6 +433,41 @@ const PERCENT: &[fn() -> &'static str] = &[|| "0%", || "5%", || "10%", || "15%",
 const THICKNESS: &[fn() -> &'static str] = &[|| "0.0 px", || "0.5 px", || "1.0 px", || "1.5 px", || "2.0 px", || "2.5 px",
     || "3.0 px", || "3.5 px", || "4.0 px", || "4.5 px", || "5.0 px"];
 // ---- end subtitles-osd slice
+
+// ---- seerr-discover slice
+/// The rows that are Seerr's: listed only while Seerr is connected for the viewer.
+const SEERR_ROWS: [&str; 3] = ["seerr_recommendations", "watch_providers", "watch_region"];
+/// A row a category page lists now: Seerr's only while Seerr is connected for the viewer.
+pub(crate) fn listed(r: &UiPrefRow) -> bool {
+    #[cfg(test)]
+    if SEERR_LISTED.with(std::cell::Cell::get) { return true; }
+    !SEERR_ROWS.contains(&r.key) || crate::seerr::live::connected()
+}
+#[cfg(test)]
+thread_local! {
+    // TEST ONLY: the Settings sweeps list Seerr's rows on this thread as if Seerr were connected.
+    static SEERR_LISTED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+/// While held, this thread's category pages list Seerr's rows as if Seerr were connected, so the
+/// Settings sweeps (every row listed once, every detail line fits) cover them.
+#[cfg(test)]
+pub(crate) struct SeerrRowsListed;
+#[cfg(test)]
+pub(crate) fn list_seerr_rows_for_test() -> SeerrRowsListed {
+    SEERR_LISTED.with(|c| c.set(true));
+    SeerrRowsListed
+}
+#[cfg(test)]
+impl Drop for SeerrRowsListed {
+    fn drop(&mut self) {
+        SEERR_LISTED.with(|c| c.set(false));
+    }
+}
+/// [`crate::catalog::session::ui_prefs::WATCH_REGIONS`]' labels: the codes themselves.
+const REGIONS: &[fn() -> &'static str] = &[|| "AR", || "AT", || "AU", || "BE", || "BR", || "BY", || "CA", || "CH", || "CL",
+    || "CO", || "CZ", || "DE", || "DK", || "ES", || "FI", || "FR", || "GB", || "HU", || "IE", || "IN", || "IT", || "JP", || "KR",
+    || "MX", || "NL", || "NO", || "NZ", || "PL", || "PT", || "RO", || "RU", || "SE", || "TR", || "UA", || "US", || "ZA"];
+// ---- end seerr-discover slice
 
 // ---- player-settings slice: the option lists and ladder helpers its rows share ----
 /// `SkipInterval::LADDER`'s labels.
@@ -443,6 +498,7 @@ pub(crate) fn row(key: &str) -> Option<&'static UiPrefRow> {
 /// `table`'s rows for `category`, with each row's position in `table` (its focus key's offset).
 pub(crate) fn rows_in(table: &'static [UiPrefRow], category: SettingsCategory) -> impl Iterator<Item = (usize, &'static UiPrefRow)> {
     table.iter().enumerate().filter(move |(_, r)| r.category == category)
+        .filter(|(_, r)| listed(r))
 }
 
 impl UiPrefRow {
@@ -591,6 +647,38 @@ pub(crate) mod tests {
         assert!(write.poll());
         assert_eq!(toggle.table_row(&write.shown(&prefs, toggle)).toggle, Some(false),
             "a refused write shows the stored value again");
+    }
+
+    // ---- seerr-discover slice
+
+    /// Seerr's three Details rows are listed, after the rest, only while Seerr is connected for the
+    /// viewer; their defaults are Litefin's (recommendations on, services off) and the country is the
+    /// TV's own until one is picked.
+    #[test]
+    fn the_seerr_rows_are_listed_only_while_seerr_is_connected() {
+        let _g = nj_base::testlock::serial();
+        let _language = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
+        let keys = || rows_in(UI_PREF_ROWS, SettingsCategory::Details).map(|(_, r)| r.key).collect::<Vec<_>>();
+        crate::seerr::store::set(Default::default());
+        assert!(!keys().iter().any(|k| SEERR_ROWS.contains(k)), "Seerr off: the page is as before");
+        {
+            let _listed = list_seerr_rows_for_test();
+            assert_eq!(keys()[keys().len() - 3..], SEERR_ROWS);
+        }
+        let p = UiPrefs::default();
+        let read = |key| { let t = row(key).unwrap().table_row(&p); t.value.map(|v| v.to_string()).or(t.toggle.map(|on| on.to_string())).unwrap() };
+        assert_eq!(read("seerr_recommendations"), "true");
+        assert_eq!(read("watch_providers"), "false");
+        assert_eq!(read("watch_region"), p.watch_region());
+        let r = row("watch_region").unwrap();
+        let labels: Vec<&str> = r.choice().unwrap().iter().map(|label| label()).collect();
+        assert_eq!(labels, crate::catalog::session::ui_prefs::WATCH_REGIONS, "each label names the country it stores");
+        let mut q = UiPrefs::default();
+        (r.set)(&mut q, crate::catalog::session::ui_prefs::WATCH_REGIONS.iter().position(|c| *c == "DE").unwrap() as u8);
+        let own = p.watch_region().to_owned();
+        assert_eq!(q.watch_region.as_deref(), (own != "DE").then_some("DE"));
+        (r.set)(&mut q, (r.get)(&UiPrefs::default()));
+        assert_eq!(q.watch_region, None, "picking the TV's own country follows the locale again");
     }
 
     // ---- home-details slice

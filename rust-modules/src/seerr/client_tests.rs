@@ -89,6 +89,15 @@ fn seerr(method: Method, path: &str) -> Answer {
                 {"seasonNumber": 2, "name": "Season 2", "episodeCount": 8}],
             "mediaInfo": {"id": 10, "tmdbId": 1399, "status": 4, "seasons": [{"seasonNumber": 1, "status": 5}]}})),
         (Method::Get, "/api/v1/movie/1") => ok(json!({"id": 1, "title": "Untracked"})),
+        (Method::Get, "/api/v1/movie/603/recommendations?page=1") => ok(json!({"page": 1, "totalPages": 1, "totalResults": 2,
+            "results": [{"id": 604, "title": "Reloaded", "releaseDate": "2003-05-15", "posterPath": "/r.jpg",
+                         "mediaInfo": {"status": 3}},
+                        {"id": 605, "title": "Revolutions", "releaseDate": null}]})),
+        (Method::Get, "/api/v1/tv/1399/recommendations?page=1") => ok(json!({"page": 1, "totalPages": 1, "totalResults": 1,
+            "results": [{"id": 1400, "name": "Another"}]})),
+        (Method::Get, "/api/v1/movie/700") => ok(json!({"id": 700, "title": "Watchable", "releaseDate": "2020-01-02", "runtime": 0,
+            "watchProviders": [{"iso_3166_1": "US", "flatrate": [{"id": 8, "name": "sstream", "displayPriority": 1}], "buy": null},
+                               {"iso_3166_1": "PL", "flatrate": [], "buy": [{"id": 9, "name": "sbuy", "displayPriority": 2}]}]})),
         (Method::Post, "/api/v1/request") => Some((201, serde_json::to_vec(&json!({"id": 77, "status": 1, "is4k": false})).unwrap())),
         _ => Some((404, Vec::new())),
     }
@@ -391,4 +400,63 @@ fn an_api_key_is_one_word_of_visible_ascii() {
     for bad in ["", "two words", "line\r\nX-Evil: 1", "tab\there"] {
         assert!(ApiKey::new(bad).is_none(), "{bad:?}");
     }
+}
+
+// ---- seerr-discover slice
+
+/// Recommendations are the title's own path as the viewer, one kind; a card carries its poster
+/// through the image source, Seerr's status and the year.
+#[test]
+fn recommendations_read_as_cards_with_their_status_and_poster() {
+    let fake = Fake::new(seerr);
+    let c = opened(&fake);
+    let page = c.recommendations(MediaKind::Movie, 603).unwrap();
+    let cards: Vec<Card> = page.items.iter().map(|i| c.card(i)).collect();
+    assert_eq!(cards[0], Card { kind: MediaKind::Movie, tmdb_id: 604, title: "Reloaded".into(), year: "2003".into(),
+        poster: Some("https://seerr.example.org:443/imageproxy/tmdb/t/p/w342/r.jpg".into()), status: MediaStatus::Processing,
+        jellyfin_id: None });
+    assert_eq!((cards[1].year.as_str(), cards[1].poster.as_ref()), ("", None), "no date, no poster");
+    assert_eq!(c.recommendations(MediaKind::Series, 1399).unwrap().items[0].kind, MediaKind::Series);
+    let calls = fake.calls();
+    assert_eq!(calls[0].path, "/api/v1/movie/603/recommendations?page=1");
+    assert_eq!(calls[1].path, "/api/v1/tv/1399/recommendations?page=1");
+    assert!(calls.iter().all(|c| c.has("X-Api-User: 57")));
+}
+
+/// A title for the Seerr page: a movie's runtime and genres, a series' seasons with each one's
+/// status (its own, or a live request's), and the watch providers as Seerr lists them.
+#[test]
+fn a_title_reads_its_meta_seasons_status_and_providers() {
+    let fake = Fake::new(seerr);
+    let c = opened(&fake);
+    let m = c.title(MediaKind::Movie, 603).unwrap();
+    assert_eq!((m.title.as_str(), m.runtime, m.genres.clone()), ("The Matrix", Some(136), vec!["Action".to_owned()]));
+    assert_eq!(m.poster.as_deref(), Some("https://seerr.example.org:443/imageproxy/tmdb/t/p/w342/m.jpg"));
+    assert_eq!(m.media.jellyfin_media_id.as_deref(), Some("abcd"));
+    let s = c.title(MediaKind::Series, 1399).unwrap();
+    assert_eq!(s.seasons.iter().map(|x| (x.number, x.status)).collect::<Vec<_>>(),
+        [(1, MediaStatus::Available), (2, MediaStatus::Unknown)]);
+    let w = c.title(MediaKind::Movie, 700).unwrap();
+    assert_eq!(w.runtime, None, "a zero runtime is none");
+    assert_eq!(w.year, "2020");
+    assert_eq!(crate::seerr::models::providers_in(&w.watch_providers, "us"), (vec!["sstream".to_owned()], vec![]));
+    assert_eq!(crate::seerr::models::providers_in(&w.watch_providers, "PL"), (vec![], vec!["sbuy".to_owned()]));
+    let mut asked = MediaInfo::default();
+    asked.requests = vec![MediaRequest { seasons: vec![RequestedSeason { season_number: 2 }], ..Default::default() }];
+    assert_eq!(asked.season(2), MediaStatus::Pending, "a season in a live request");
+    assert_eq!(asked.season(3), MediaStatus::Unknown);
+    asked.requests[0].status = RequestStatus::Completed;
+    assert_eq!(asked.season(2), MediaStatus::Unknown, "a completed request is not one on its way");
+}
+
+/// A card is in the library only when Seerr says available (or partly) AND names the Jellyfin item.
+#[test]
+fn a_card_is_in_the_library_only_with_a_status_and_an_id() {
+    let card = |status, id: Option<&str>| Card { kind: MediaKind::Movie, tmdb_id: 1, title: String::new(), year: String::new(),
+        poster: None, status, jellyfin_id: id.map(str::to_owned) };
+    assert_eq!(card(MediaStatus::Available, Some("abcd")).in_library(), Some("abcd"));
+    assert_eq!(card(MediaStatus::PartiallyAvailable, Some("abcd")).in_library(), Some("abcd"));
+    assert_eq!(card(MediaStatus::Available, None).in_library(), None);
+    assert_eq!(card(MediaStatus::Available, Some("")).in_library(), None);
+    assert_eq!(card(MediaStatus::Processing, Some("abcd")).in_library(), None);
 }

@@ -131,6 +131,14 @@ impl<'de> Deserialize<'de> for RequestStatus {
     }
 }
 
+impl RequestStatus {
+    /// Still on its way: pending or approved. A completed request stays on a title Seerr later
+    /// marks deleted, and Seerr files a new request over it (and over a declined one).
+    pub fn live(self) -> bool {
+        matches!(self, Self::Pending | Self::Approved)
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RequestedSeason {
@@ -316,6 +324,8 @@ pub struct MovieDetails {
     pub genres: Vec<Genre>,
     #[serde(default)]
     pub media_info: Option<MediaInfo>,
+    #[serde(default, deserialize_with = "nullable")]
+    pub watch_providers: Vec<WatchProviders>,
 }
 
 /// A season of a series (`Season`).
@@ -360,6 +370,127 @@ pub struct SeriesDetails {
     pub seasons: Vec<Season>,
     #[serde(default)]
     pub media_info: Option<MediaInfo>,
+    #[serde(default, deserialize_with = "nullable")]
+    pub watch_providers: Vec<WatchProviders>,
+}
+
+/// One streaming service TMDB lists for a title (`WatchProviderDetails`).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WatchProvider {
+    #[serde(default, deserialize_with = "nullable")]
+    pub id: i64,
+    #[serde(default, deserialize_with = "nullable")]
+    pub name: String,
+    #[serde(default, deserialize_with = "nullable")]
+    pub display_priority: i64,
+}
+
+/// A title's services in one country (`WatchProviders`): by subscription and to buy.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WatchProviders {
+    #[serde(default, rename = "iso_3166_1", deserialize_with = "nullable")]
+    pub region: String,
+    #[serde(default, deserialize_with = "nullable")]
+    pub flatrate: Vec<WatchProvider>,
+    #[serde(default, deserialize_with = "nullable")]
+    pub buy: Vec<WatchProvider>,
+}
+
+/// The service names a title lists in `region` alone, `(subscription, buy)`, each in TMDB's display
+/// order with no name twice: another country's services are never shown in its place.
+pub fn providers_in(all: &[WatchProviders], region: &str) -> (Vec<String>, Vec<String>) {
+    let names = |list: &[WatchProvider]| {
+        let mut sorted: Vec<&WatchProvider> = list.iter().filter(|p| !p.name.trim().is_empty()).collect();
+        sorted.sort_by_key(|p| p.display_priority);
+        let mut out: Vec<String> = Vec::new();
+        for p in sorted {
+            if !out.iter().any(|n| n == p.name.trim()) {
+                out.push(p.name.trim().to_owned());
+            }
+        }
+        out
+    };
+    all.iter().find(|w| w.region.eq_ignore_ascii_case(region))
+        .map_or_else(Default::default, |w| (names(&w.flatrate), names(&w.buy)))
+}
+
+/// One Discover card as a page draws it: its identity, label, artwork URL and Seerr's status.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Card {
+    pub kind: MediaKind,
+    pub tmdb_id: i64,
+    pub title: String,
+    /// The release (or first air) year, empty when Seerr has no date.
+    pub year: String,
+    pub poster: Option<String>,
+    pub status: MediaStatus,
+    /// The Jellyfin item, once Seerr has it in the library.
+    pub jellyfin_id: Option<String>,
+}
+
+impl Card {
+    /// The Jellyfin item to open instead of a Seerr page: Seerr has the title in the library.
+    pub fn in_library(&self) -> Option<&str> {
+        matches!(self.status, MediaStatus::Available | MediaStatus::PartiallyAvailable)
+            .then_some(self.jellyfin_id.as_deref()).flatten().filter(|id| !id.is_empty())
+    }
+}
+
+/// One season of a series as its request picker lists it, with Seerr's status for it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SeasonRow {
+    pub number: i64,
+    pub name: String,
+    pub episodes: i64,
+    pub status: MediaStatus,
+}
+
+/// A title as the Seerr detail page draws it, movie or series.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Title {
+    pub tmdb_id: i64,
+    pub title: String,
+    pub year: String,
+    /// Minutes, a movie's.
+    pub runtime: Option<i64>,
+    /// A series' seasons, specials left out.
+    pub seasons: Vec<SeasonRow>,
+    pub genres: Vec<String>,
+    pub overview: String,
+    pub poster: Option<String>,
+    pub backdrop: Option<String>,
+    pub media: MediaInfo,
+    pub watch_providers: Vec<WatchProviders>,
+}
+
+impl Title {
+    /// Seerr's status for the title: a live request (pending or approved) reads as requested
+    /// whatever the media record says yet.
+    pub fn status(&self) -> MediaStatus {
+        let live = self.media.requests.iter().any(|r| r.status.live());
+        match self.media.status {
+            MediaStatus::Unknown | MediaStatus::Deleted if live => MediaStatus::Pending,
+            s => s,
+        }
+    }
+}
+
+impl MediaInfo {
+    /// A season's status: the season's own, else the series' when it is in the library whole.
+    pub fn season(&self, number: i64) -> MediaStatus {
+        let own = self.seasons.iter().find(|s| s.season_number == number).map(|s| s.status);
+        let requested = self.requests.iter()
+            .filter(|r| r.status.live())
+            .any(|r| r.seasons.iter().any(|s| s.season_number == number));
+        match own {
+            Some(s) if s != MediaStatus::Unknown => s,
+            _ if requested => MediaStatus::Pending,
+            _ if self.status == MediaStatus::Available => MediaStatus::Available,
+            _ => MediaStatus::Unknown,
+        }
+    }
 }
 
 /// A request to create (`POST /api/v1/request`): a movie, or the chosen seasons of a series.

@@ -16,6 +16,15 @@ use serde::de::DeserializeOwned;
 /// TMDB's image host: where artwork comes from when the Seerr server does not proxy it.
 pub const TMDB_IMAGES: &str = "https://image.tmdb.org";
 
+/// TMDB's image sizes a card's poster and a page's backdrop are asked at.
+const POSTER_SIZE: &str = "w342";
+const BACKDROP_SIZE: &str = "w1280";
+
+/// The year of a TMDB date (`2026-05-01`), empty without one.
+fn year_of(date: &str) -> String {
+    date.get(..4).filter(|y| y.bytes().all(|b| b.is_ascii_digit())).unwrap_or("").to_owned()
+}
+
 /// `/user` page size, and the most pages a viewer lookup reads (2000 users).
 const USER_PAGE: i64 = 50;
 const MAX_USER_PAGES: i64 = 40;
@@ -229,6 +238,9 @@ pub enum DiscoverList {
 }
 
 impl DiscoverList {
+    /// The Discover page's rows, in Litefin's order (`pages/discover/DiscoverRowSet.js`).
+    pub const ROWS: [Self; 5] = [Self::Trending, Self::PopularMovies, Self::UpcomingMovies, Self::PopularSeries, Self::UpcomingSeries];
+
     fn path(self) -> &'static str {
         match self {
             Self::Trending => "/api/v1/discover/trending",
@@ -340,6 +352,51 @@ impl<T: Transport> Client<T> {
     pub fn discover(&self, list: DiscoverList, page: u32) -> Result<DiscoverPage, SeerrError> {
         let dto: PageDto = self.get(&format!("{}?page={}", list.path(), page.max(1)), true)?;
         Ok(dto.page(list.kind()))
+    }
+
+    /// The first page of Seerr's recommendations for a title (`/movie/{id}/recommendations`,
+    /// `/tv/{id}/recommendations`), as the viewer.
+    pub fn recommendations(&self, kind: MediaKind, tmdb_id: i64) -> Result<DiscoverPage, SeerrError> {
+        let dto: PageDto = self.get(&format!("/api/v1/{}/{tmdb_id}/recommendations?page=1", kind.wire()), true)?;
+        Ok(dto.page(Some(kind)))
+    }
+
+    /// A Discover row as a page draws it: the poster at the card's size, through [`Self::image_url`].
+    pub fn card(&self, item: &DiscoverItem) -> Card {
+        let info = item.media_info.as_ref();
+        Card {
+            kind: item.kind,
+            tmdb_id: item.tmdb_id,
+            title: item.title.clone(),
+            year: year_of(&item.date),
+            poster: item.poster_path.as_deref().and_then(|p| self.image_url(p, POSTER_SIZE)),
+            status: info.map(|i| i.status).unwrap_or_default(),
+            jellyfin_id: info.and_then(|i| i.jellyfin_media_id.clone()),
+        }
+    }
+
+    /// A movie or a series as the Seerr detail page draws it, with its status and the requests it
+    /// has (`GET /api/v1/movie/{id}` or `/tv/{id}`).
+    pub fn title(&self, kind: MediaKind, tmdb_id: i64) -> Result<Title, SeerrError> {
+        let image = |p: &Option<String>, size| p.as_deref().and_then(|p| self.image_url(p, size));
+        let genres = |g: &[Genre]| g.iter().map(|g| g.name.clone()).filter(|n| !n.is_empty()).collect();
+        Ok(match kind {
+            MediaKind::Movie => {
+                let m = self.movie(tmdb_id)?;
+                Title { tmdb_id, year: year_of(&m.release_date), runtime: m.runtime.filter(|r| *r > 0), seasons: Vec::new(),
+                    genres: genres(&m.genres), poster: image(&m.poster_path, POSTER_SIZE), backdrop: image(&m.backdrop_path, BACKDROP_SIZE),
+                    media: m.media_info.unwrap_or_default(), watch_providers: m.watch_providers, title: m.title, overview: m.overview }
+            }
+            MediaKind::Series => {
+                let s = self.series(tmdb_id)?;
+                let media = s.media_info.unwrap_or_default();
+                let seasons = s.seasons.iter().filter(|x| x.season_number > 0).map(|x| SeasonRow { number: x.season_number,
+                    name: x.name.clone(), episodes: x.episode_count, status: media.season(x.season_number) }).collect();
+                Title { tmdb_id, year: year_of(&s.first_air_date), runtime: None, seasons, genres: genres(&s.genres),
+                    poster: image(&s.poster_path, POSTER_SIZE), backdrop: image(&s.backdrop_path, BACKDROP_SIZE), media,
+                    watch_providers: s.watch_providers, title: s.name, overview: s.overview }
+            }
+        })
     }
 
     /// `GET /api/v1/movie/{id}`.

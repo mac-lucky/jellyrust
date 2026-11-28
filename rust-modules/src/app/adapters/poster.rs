@@ -603,6 +603,16 @@ fn built_key(srv: ServerId, path: &str, w: c_int, h: c_int, png: bool) -> Option
     if path.is_empty() {
         return None;
     }
+    // Seerr's artwork: the path is the absolute image URL `seerr::Client::image_url` built.
+    if srv.raw() == crate::seerr::ART_SRV {
+        if !seerr_art_url(path) { return None; }
+        // SAFETY: as below.
+        let memo = unsafe {
+            (*std::ptr::addr_of_mut!(KEY_MEMO)).get_or_insert_with(|| KeyMemo { map: std::collections::HashMap::new() })
+        };
+        let s = memo.get_or_build(srv.raw(), path, w, h, png, 0, || path.to_owned());
+        return (s.len() <= KEY_MAX).then_some(s);
+    }
     let c = crate::catalog::client_for(srv)?;
     // SAFETY: main-thread only (every caller is a draw path), and the borrow is consumed by the
     // caller before the memo can be touched again; the `'static` is that discipline, not a fact.
@@ -1703,6 +1713,27 @@ fn disk_namespace(client: &crate::catalog::Client) -> String {
     }
 }
 
+/// A Seerr image URL as `seerr::Client::image_url` builds them: http(s), a host, a path.
+fn seerr_art_url(url: &str) -> bool {
+    url.split_once("://").is_some_and(|(scheme, rest)| matches!(scheme, "http" | "https")
+        && rest.split_once('/').is_some_and(|(host, path)| !host.is_empty() && !path.is_empty()))
+}
+
+/// Fetch a Seerr image: the server's own image proxy or TMDB's image host, with no credential
+/// (the request door refuses nothing that carries none, over either transport).
+fn fetch_seerr_art(url: &str) -> crate::catalog::ArtFetch {
+    let Some((scheme, rest)) = url.split_once("://") else { return crate::catalog::ArtFetch::Status(404) };
+    let Some((authority, path)) = rest.split_once('/') else { return crate::catalog::ArtFetch::Status(404) };
+    let Some(origin) = crate::seerr::client::parse_url(&format!("{scheme}://{authority}")) else {
+        return crate::catalog::ArtFetch::Status(404);
+    };
+    match crate::http::request_bulk(&origin, &format!("/{path}"), crate::http::Method::Get, &[], None) {
+        Some(r) if r.ok() => crate::catalog::ArtFetch::Bytes(r.body),
+        Some(r) => crate::catalog::ArtFetch::Status(r.status),
+        None => crate::catalog::ArtFetch::NoResponse,
+    }
+}
+
 /// Diagnostic snapshot only: reading counters must never initialize or scan the disk cache
 /// on the frame thread. The two demand workers are the only callers that open it.
 pub(crate) fn log_cache_stats() {
@@ -1733,13 +1764,25 @@ fn load_art<T>(
     srv: ServerId,
     key_s: &str,
     cache_gen: u64,
+    decode: impl FnMut(&[u8]) -> Option<T>,
+) -> Loaded<T> {
+    load_art_from(&disk_namespace(client), srv, key_s, cache_gen, |k| client.fetch_built_outcome(k), decode)
+}
+
+/// [`load_art`] for any namespace and transport: the disk tier under `namespace`, then `fetch`.
+fn load_art_from<T>(
+    namespace: &str,
+    srv: ServerId,
+    key_s: &str,
+    cache_gen: u64,
+    fetch: impl FnOnce(&str) -> crate::catalog::ArtFetch,
     mut decode: impl FnMut(&[u8]) -> Option<T>,
 ) -> Loaded<T> {
     let mut out = Loaded { art: None, from_disk: false, stale: None, transient: false };
     let disk = if crate::dev::scenarios::imagecache_bypass_armed() {
         None
     } else {
-        nj_platform::imgcache::classify(&disk_namespace(client), key_s)
+        nj_platform::imgcache::classify(namespace, key_s)
     };
     if let Some(k) = &disk {
         if let Some(cached) = nj_platform::imgcache::read_at(cache_gen, k) {
@@ -1760,7 +1803,7 @@ fn load_art<T>(
         return out;
     }
     FETCHES.fetch_add(1, Ordering::Relaxed);
-    match client.fetch_built_outcome(key_s) {
+    match fetch(key_s) {
         crate::catalog::ArtFetch::Bytes(b) if !b.is_empty() => {
             out.art = decode(&b);
             if out.art.is_some() {
@@ -1958,6 +2001,16 @@ fn poster_worker() {
                 stale = loaded.stale.map(|k| (client, k));
                 transient = loaded.transient;
             }
+        } else if srv.raw() == crate::seerr::ART_SRV && cache_gen == nj_platform::imgcache::generation() {
+            let loaded = load_art_from("seerr", srv, &key_s, cache_gen, fetch_seerr_art, |b| {
+                let (mut dw, mut dh) = (0, 0);
+                let p = img::img_decode_rgba(b.as_ptr(), b.len() as c_int, &mut dw, &mut dh);
+                (!p.is_null()).then_some((p, dw, dh))
+            });
+            if let Some((p, dw, dh)) = loaded.art {
+                (px, w, h) = (p, dw, dh);
+            }
+            transient = loaded.transient;
         } else {
             transient = cache_gen == nj_platform::imgcache::generation();
             warn_fetch_failed(srv, ArtFail::NoServer);

@@ -317,6 +317,10 @@ pub enum Icon {
     AccountCircleFill,
     About,
     AboutFill,
+    // ---- seerr-discover slice: the rail's Discover item and a Seerr card's requested mark
+    Discover,
+    DiscoverFill,
+    Clock,
 }
 
 /// **Where a mark's INK sits inside its 24-unit viewBox**, as `(left, right)` fractions.
@@ -457,6 +461,9 @@ fn src(id: Icon) -> &'static str {
         Icon::AccountCircleFill => include_str!("../../../assets/icons/account-circle-fill.svg"),
         Icon::About => include_str!("../../../assets/icons/about-line.svg"),
         Icon::AboutFill => include_str!("../../../assets/icons/about-fill.svg"),
+        Icon::Discover => include_str!("../../../assets/icons/discover-line.svg"),
+        Icon::DiscoverFill => include_str!("../../../assets/icons/discover-fill.svg"),
+        Icon::Clock => include_str!("../../../assets/icons/clock-fill.svg"),
     }
 }
 
@@ -716,6 +723,17 @@ mod ink_tests {
             Icon::Plugins, Icon::PluginsFill, Icon::AccountCircle, Icon::AccountCircleFill,
             Icon::About, Icon::AboutFill, Icon::Libraries, Icon::LibrariesFill,
         ] {
+            let rgba = nj_gfx::svg::rasterize(src(id), px, px).unwrap_or_else(|| panic!("{id:?} failed at {px}px"));
+            let max = (0..px * px).map(|i| rgba[(i * 4 + 3) as usize]).max();
+            assert!(max >= Some(192), "{id:?} draws solid ink at {px}px: {max:?}");
+        }
+    }
+
+    /// seerr-discover slice: the rail's Discover marks at the rail's 28px and its pop, and a Seerr
+    /// card's requested clock at its 19px, each drawing solid ink.
+    #[test]
+    fn the_discover_and_clock_marks_rasterize() {
+        for (id, px) in [(Icon::Discover, 28), (Icon::DiscoverFill, 30), (Icon::Clock, 19)] {
             let rgba = nj_gfx::svg::rasterize(src(id), px, px).unwrap_or_else(|| panic!("{id:?} failed at {px}px"));
             let max = (0..px * px).map(|i| rgba[(i * 4 + 3) as usize]).max();
             assert!(max >= Some(192), "{id:?} draws solid ink at {px}px: {max:?}");

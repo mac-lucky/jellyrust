@@ -47,5 +47,10 @@ pub(crate) mod seerr;
 pub(crate) mod mdblist;
 /// Settings > Libraries: a server administrator's library scan and refreshes (admin-libraries slice).
 pub(crate) mod admin_libraries;
+// ---- seerr-discover slice
+/// The Discover page: Seerr's lists, from the rail while Seerr is connected.
+pub(crate) mod discover;
+/// The Seerr detail page of a title outside the library, and its season picker.
+pub(crate) mod seerr_title;
 /// The local UI preferences as Settings rows (`catalog::session::ui_prefs` has the recipe).
 pub(crate) mod ui_pref_rows;

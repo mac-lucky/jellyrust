@@ -68,14 +68,22 @@ pub fn current() -> Stored {
 }
 
 /// Make `next` the live connection (memory only; [`persist`] writes it). A change forgets the
-/// last check, which was about the old one.
+/// last check, which was about the old one, and the client opened with the old key
+/// (`live::forget`, once this lock is let go).
 pub fn set(next: Stored) {
-    let mut live = live();
-    if live.stored != next {
-        live.stored = next;
-        live.last = None;
-        GENERATION.fetch_add(1, Ordering::AcqRel);
-        REVISION.fetch_add(1, Ordering::AcqRel);
+    let changed = {
+        let mut live = live();
+        let changed = live.stored != next;
+        if changed {
+            live.stored = next;
+            live.last = None;
+            GENERATION.fetch_add(1, Ordering::AcqRel);
+            REVISION.fetch_add(1, Ordering::AcqRel);
+        }
+        changed
+    };
+    if changed {
+        super::live::forget();
     }
 }
 

@@ -82,7 +82,7 @@ fn body(entry: EntryId, rk: &str) -> DetailScreen {
         extras: CardRow::new(),
         cast: CardRow::new(), tabs: TabStrip::new(), season_pop: CtlPop::new(),
         ctl_pop: CtlPop::new(),
-        season_metrics: season::Metrics::new(), about_rows: about::Rows::new(), selected: None, spin_ms: 0.0,
+        season_metrics: season::Metrics::new(), about_rows: about::Rows::new(), seerr: super::seerr::SeerrRows::new(), seerr_on: false, selected: None, spin_ms: 0.0,
         spin_phase: nj_machine::motion::Phase::default(),
         layout: std::cell::Cell::new(None),
         layout_pinned: std::cell::Cell::new(false),

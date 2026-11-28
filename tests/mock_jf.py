@@ -179,6 +179,9 @@ def json_bytes(obj) -> bytes:
 
 DEMO = None  # the DemoJf `--demo` serves; None serves the synthetic library above
 PROVIDER_IDS = False  # `--provider-ids`: demo films and series carry the ids tests/mock_mdblist.py answers for
+# A demo film's or series' TMDB id is this plus its ratingKey (synthetic, not TMDB's own):
+# tests/mock_seerr.py --demo serves the same ids, so a detail page's Seerr rows find their title.
+DEMO_TMDB = 900_000
 TICKS_PER_MS = 10_000
 # Key blocks for what mock_pms keys by tag id, clear of its items (movies 101.., shows 201..,
 # seasons 2011.., episodes 2011001.., collections 50001..).
@@ -833,17 +836,17 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def demo_provider_ids(rk: int, kind: str) -> dict:
-    """A demo item's `ProviderIds`: none, unless `--provider-ids` asks for the ones
-    tests/mock_mdblist.py answers for. Those sit outside every real title's range (the ratingKey
-    plus 900000000): a film by IMDb's id and a series by TMDB's, so both of MDBList's lookups run;
-    a season or an episode carries none, as it asks as its series."""
-    if not PROVIDER_IDS:
+    """A demo item's `ProviderIds`. A film or a series carries the synthetic TMDB id
+    tests/mock_seerr.py --demo serves (DEMO_TMDB plus its ratingKey), so a detail page's Seerr rows
+    find their title. `--provider-ids` swaps in the ids tests/mock_mdblist.py answers for, outside
+    every real title's range (the ratingKey plus 900000000): a film by IMDb's id and a series by
+    TMDB's, so both of MDBList's lookups run. A season or an episode carries none: it asks as its
+    series."""
+    if kind not in ("movie", "show"):
         return {}
-    if kind == "movie":
-        return {"Imdb": f"tt{900_000_000 + rk}"}
-    if kind == "show":
-        return {"Tmdb": str(900_000_000 + rk)}
-    return {}
+    if not PROVIDER_IDS:
+        return {"Tmdb": str(DEMO_TMDB + rk)}
+    return {"Imdb": f"tt{900_000_000 + rk}"} if kind == "movie" else {"Tmdb": str(900_000_000 + rk)}
 
 
 def serve(host: str, port: int, demo: bool = False):

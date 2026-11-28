@@ -232,6 +232,7 @@ fn every_pickers_parent_is_the_page_that_lists_it() {
     use super::super::preferences::Kind;
     let _g = nj_base::testlock::serial();
     let _sess = multi_user_session("nav-structure-picker-parents");
+    let _seerr = super::super::ui_pref_rows::list_seerr_rows_for_test();
     let prefs = AudioPreferences::default();
     let mut seen = Vec::new();
     for kind in [Kind::Player, Kind::Subtitles] {

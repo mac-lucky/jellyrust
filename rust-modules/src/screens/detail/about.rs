@@ -90,9 +90,10 @@ pub(crate) fn rows_of(d: &Detail, style: RichMetadata) -> Vec<MetaRow> {
     .collect()
 }
 
-/// The table's settled height in the flow, its top margin included; 0 without a row.
-pub(crate) fn block_h(d: &Detail, style: RichMetadata) -> f32 {
-    let n = rows_of(d, style).len();
+/// The table's settled height in the flow, its top margin included; 0 without a row. `extra` is the
+/// rows that follow the item's own (the Seerr streaming services, `super::seerr`).
+pub(crate) fn block_h(d: &Detail, style: RichMetadata, extra: usize) -> f32 {
+    let n = rows_of(d, style).len() + extra;
     if n == 0 { 0.0 } else { MARGIN_TOP + n as f32 * row_h() }
 }
 
@@ -101,11 +102,25 @@ pub(crate) struct Rows {
     dirty: bool,
     identity: Option<(crate::catalog::ServerId, String)>,
     rows: Vec<MetaRow>,
+    /// Rows after the item's own: its streaming services from Seerr.
+    extra: Vec<MetaRow>,
 }
 
 impl Rows {
     pub(crate) fn new() -> Self {
-        Self { dirty: true, identity: None, rows: Vec::new() }
+        Self { dirty: true, identity: None, rows: Vec::new(), extra: Vec::new() }
+    }
+
+    /// The rows that follow the item's own; a change rebuilds the table.
+    pub(crate) fn set_extra(&mut self, extra: Vec<MetaRow>) {
+        if extra != self.extra {
+            self.extra = extra;
+            self.dirty = true;
+        }
+    }
+
+    pub(crate) fn extra_len(&self) -> usize {
+        self.extra.len()
     }
 
     pub(crate) fn update(&mut self, d: &Detail, style: RichMetadata) {
@@ -115,6 +130,7 @@ impl Rows {
         self.dirty = false;
         self.identity = Some((d.sid, d.rk.clone()));
         self.rows = rows_of(d, style);
+        self.rows.extend(self.extra.iter().cloned());
     }
 
     pub(crate) fn invalidate(&mut self) {
@@ -204,8 +220,9 @@ mod tests {
         assert_eq!(labels, [msg::details_genres(), msg::details_directors(), msg::details_writers(), msg::details_studios(), msg::details_audio()]);
         assert_eq!(rows[3].chips, ["Blender Studio"]);
         assert_eq!(rows[4].chips, ["English"]);
-        assert_eq!(block_h(&movie(), RichMetadata::default()), MARGIN_TOP + 5.0 * row_h());
-        assert_eq!(block_h(&Detail::default(), RichMetadata::default()), 0.0);
+        assert_eq!(block_h(&movie(), RichMetadata::default(), 0), MARGIN_TOP + 5.0 * row_h());
+        assert_eq!(block_h(&Detail::default(), RichMetadata::default(), 0), 0.0);
+        assert_eq!(block_h(&Detail::default(), RichMetadata::default(), 2), MARGIN_TOP + 2.0 * row_h(), "Seerr's rows alone");
     }
 
     /// A same-identity landing that changes what the item says reaches the table once invalidated.
@@ -237,6 +254,8 @@ mod tests {
                 msg::details_studios(),
                 msg::details_audio(),
                 msg::details_subtitles(),
+                msg::details_watch_stream(),
+                msg::details_watch_buy(),
             ] {
                 let w = measure.width_str(label, LABEL_SZ, false);
                 assert!(w <= LABEL_W, "{lang:?}: '{label}' is {w}px in a {LABEL_W}px column");

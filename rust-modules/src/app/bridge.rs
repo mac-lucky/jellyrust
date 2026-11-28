@@ -101,6 +101,11 @@ fn refresh_chrome(
     directory: crate::stores::browse::DirectoryView<'_>,
     captured: Option<(&crate::catalog::session::CurrentProfile, &crate::catalog::session::Session)>,
 ) {
+    // seerr-discover slice: the rail's Discover item follows the connection, and a connection
+    // that is on and set up gets its first check for the signed-in user from here.
+    #[cfg(not(test))]
+    crate::seerr::live::ensure_checked();
+    chrome.discover = crate::seerr::live::connected();
     match captured {
         Some(captured) => chrome.refresh_with_profile(measure, directory, Some(captured)),
         None => chrome.refresh(measure, directory),
@@ -816,6 +821,7 @@ impl Bridge {
         self.chrome.slot_of(match arg {
             AppArg::Home => Dest::Home,
             AppArg::Favorites => Dest::Favorites,
+            AppArg::Discover => Dest::Discover,
             AppArg::Search => Dest::Search,
             AppArg::Library => Dest::Libraries,
             AppArg::Settings(_) => Dest::Settings,
@@ -1550,6 +1556,7 @@ impl Bridge {
             AppFx::Favorites { reply } => fetch_favorites(reply),
             AppFx::Seerr { reply } => check_seerr(reply),
             AppFx::MdbList { reply } => check_mdblist(reply),
+            AppFx::SeerrCall { call, reply } => seerr_call(call, reply),
         }
     }
 
@@ -2673,6 +2680,7 @@ fn rail_activate(d: &mut Dispatcher<AppHost>, rig: &mut Bridge, entry: EntryId, 
         Control::Item(Dest::Home) if matches!(d.top_arg(), Some(AppArg::Home)) => { if !over_settings { nav_cancel(d); } }
         Control::Item(Dest::Home) => nav_home(d, ret),
         Control::Item(Dest::Favorites) => nav_peer(d, AppArg::Favorites, ret),
+        Control::Item(Dest::Discover) => nav_peer(d, AppArg::Discover, ret),
         Control::Item(Dest::Search) => nav_peer(d, AppArg::Search, ret),
         Control::Item(Dest::Random) => pick_random(d, rig, None),
         Control::Item(Dest::Libraries) => open_rail_popover(d, rig, entry, elem),
@@ -2757,14 +2765,7 @@ fn check_seerr(reply: std::sync::mpsc::Sender<Result<crate::seerr::Summary, crat
     };
     let viewer = crate::seerr::store::viewer_id();
     nj_base::task::spawn_small("seerr check", move || {
-        let outcome = crate::seerr::Client::open(&conn, viewer.as_deref()).map(|(_, summary)| summary);
-        nj_base::eventlog::log(&match &outcome {
-            Ok(s) => format!("seerr: connected images={} viewer={}",
-                if s.images == crate::seerr::ImageSource::Seerr { "seerr" } else { "tmdb" },
-                if s.viewer.is_some() { "mapped" } else { "none" }),
-            Err(e) => format!("seerr: check failed: {}", e.code()),
-        });
-        crate::seerr::store::record(&conn, viewer.as_deref(), outcome.clone());
+        let outcome = crate::seerr::live::check(&conn, viewer.as_deref());
         let _ = reply.send(outcome);
         nj_machine::idle::invalidate();
     });
@@ -2795,6 +2796,104 @@ fn check_mdblist(reply: std::sync::mpsc::Sender<Result<crate::mdblist::Account, 
         let _ = reply.send(outcome);
         nj_machine::idle::invalidate();
     });
+}
+
+// ---- seerr-discover slice
+/// A Discover read or a request (`AppFx::SeerrCall`), on a worker through the shared client
+/// (`seerr::live::client`, opened and checked once for the signed-in user). Off or not set up
+/// answers `NotConfigured` at once and dials nothing; a refused spawn drops the sender, which the
+/// page reads as no answer. A request logs its outcome alone: no title, user or key.
+fn seerr_call(call: crate::screens::registry::SeerrCall, reply: std::sync::mpsc::Sender<crate::screens::registry::SeerrReply>) {
+    if let Err(e) = crate::seerr::store::connection() {
+        let _ = reply.send(seerr_answer::<crate::seerr::client::Http>(call, Err(e)));
+        return;
+    }
+    nj_base::task::spawn_small("seerr", move || {
+        let _ = reply.send(seerr_answer(call, crate::seerr::live::client()));
+        nj_machine::idle::invalidate();
+    });
+}
+
+/// `call`'s answer from `client` (or why there is none).
+fn seerr_answer<T: crate::seerr::client::Transport>(call: crate::screens::registry::SeerrCall,
+    client: Result<std::sync::Arc<crate::seerr::Client<T>>, crate::seerr::SeerrError>) -> crate::screens::registry::SeerrReply {
+    use crate::screens::registry::{SeerrCall, SeerrReply};
+    let cards = |c: &crate::seerr::Client<T>, items: &[crate::seerr::models::DiscoverItem]| items.iter().map(|i| c.card(i)).collect::<Vec<_>>();
+    match call {
+        SeerrCall::Discover { list, page } => SeerrReply::Page(client.and_then(|c| c.discover(list, page)
+            .map(|p| (p.page.max(1) as u32, p.total_pages.max(1) as u32, cards(&c, &p.items))))),
+        SeerrCall::Title { kind, tmdb_id } => SeerrReply::Title(client.and_then(|c| c.title(kind, tmdb_id))),
+        SeerrCall::Recommendations { kind, tmdb_id } => SeerrReply::Cards(client.and_then(|c| c.recommendations(kind, tmdb_id)
+            .map(|p| cards(&c, &p.items)))),
+        SeerrCall::Request(request) => {
+            let outcome = client.and_then(|c| c.request(&request).map(|_| ()));
+            nj_base::eventlog::log(&match &outcome {
+                Ok(()) => "seerr: request filed".to_owned(),
+                Err(e) => format!("seerr: request not filed: {}", e.code()),
+            });
+            SeerrReply::Requested(outcome)
+        }
+    }
+}
+
+/// Each page's `SeerrCall` reaches the client call it names, with its page number, and the answer
+/// comes back as the reply that page reads.
+#[cfg(test)]
+mod seerr_call_tests {
+    use super::seerr_answer;
+    use crate::screens::registry::{SeerrCall, SeerrReply};
+    use crate::seerr::client::{Answer, ApiKey, Client, Connection, DiscoverList, Transport};
+    use crate::seerr::models::{MediaKind, MediaStatus, NewRequest};
+    use crate::seerr::SeerrError;
+    use std::cell::RefCell;
+    use std::sync::Arc;
+
+    /// A Seerr in a closure: records every call as `METHOD path`.
+    struct Wire(RefCell<Vec<String>>);
+    impl Transport for &Wire {
+        fn send(&self, _: &crate::catalog::Origin, method: crate::http::Method, path: &str, _: &[&str], _: Option<&[u8]>) -> Answer {
+            self.0.borrow_mut().push(format!("{method:?} {path}"));
+            let body = if path.starts_with("/api/v1/discover/") {
+                r#"{"page":2,"totalPages":4,"results":[{"id":11,"mediaType":"movie","title":"stitle","mediaInfo":{"status":5,"jellyfinMediaId":"abcd"}}]}"#
+            } else if path.ends_with("/recommendations?page=1") {
+                r#"{"page":1,"totalPages":1,"results":[{"id":12,"title":"srec"}]}"#
+            } else if path == "/api/v1/movie/603" {
+                r#"{"id":603,"title":"stitle","releaseDate":"1999-03-31"}"#
+            } else {
+                return Some((404, Vec::new()));
+            };
+            Some((200, body.as_bytes().to_vec()))
+        }
+    }
+
+    #[test]
+    fn each_call_reaches_its_client_call() {
+        let wire = Wire(RefCell::new(Vec::new()));
+        let conn = Connection { origin: crate::catalog::Origin::parse("https://seerr.example.org:443").unwrap(),
+            key: ApiKey::new("sample-seerr-key").unwrap(), generation: 0 };
+        let client = || Ok(Arc::new(Client::with(&conn, &wire, crate::catalog::CredentialPolicy::HttpsOnly)));
+        let SeerrReply::Page(Ok((page, pages, cards))) = seerr_answer(SeerrCall::Discover { list: DiscoverList::PopularMovies, page: 2 }, client())
+            else { panic!("a Discover page") };
+        assert_eq!((page, pages), (2, 4));
+        assert_eq!(cards.iter().map(|c| (c.tmdb_id, c.status, c.in_library())).collect::<Vec<_>>(), [(11, MediaStatus::Available, Some("abcd"))]);
+        let SeerrReply::Title(Ok(t)) = seerr_answer(SeerrCall::Title { kind: MediaKind::Movie, tmdb_id: 603 }, client())
+            else { panic!("a title") };
+        assert_eq!((t.tmdb_id, t.year.as_str()), (603, "1999"));
+        let SeerrReply::Cards(Ok(recs)) = seerr_answer(SeerrCall::Recommendations { kind: MediaKind::Movie, tmdb_id: 603 }, client())
+            else { panic!("recommendations") };
+        assert_eq!(recs.iter().map(|c| c.tmdb_id).collect::<Vec<_>>(), [12]);
+        let calls = wire.0.borrow().clone();
+        assert_eq!(calls.len(), 3);
+        assert!(calls[0].starts_with("Get /api/v1/discover/movies?page=2"), "{calls:?}");
+        assert_eq!(calls[1..], ["Get /api/v1/movie/603", "Get /api/v1/movie/603/recommendations?page=1"]);
+        // A client with no Seerr user for the viewer files nothing.
+        assert_eq!(seerr_answer(SeerrCall::Request(NewRequest::Movie { tmdb_id: 603 }), client()),
+            SeerrReply::Requested(Err(SeerrError::NoViewer)));
+        assert_eq!(wire.0.borrow().len(), 3, "no request was sent");
+        // No client: every call answers why.
+        assert_eq!(seerr_answer::<&Wire>(SeerrCall::Title { kind: MediaKind::Series, tmdb_id: 1 }, Err(SeerrError::NotConfigured)),
+            SeerrReply::Title(Err(SeerrError::NotConfigured)));
+    }
 }
 
 /// Open the Libraries popover from rail item `opener`, focus on the library on screen (or the
@@ -2853,6 +2952,19 @@ pub(crate) fn dev_favorites_row(d: &mut Dispatcher<AppHost>, row: usize) -> bool
     let entry = page.id;
     let Some(seat) = page.inst.as_ref().and_then(|inst| inst.screen.as_any())
         .and_then(|any| any.downcast_ref::<crate::screens::favorites::FavoritesScreen>())
+        .and_then(|screen| screen.first_card(row)) else { return false };
+    d.set_focus_in(Some(FocusKey { entry, elem: seat.0 }), Some(seat.1));
+    nj_machine::idle::invalidate();
+    true
+}
+
+/// The dev `discover=<row>` trigger's seat: the first card of shown row `row` on the Discover page
+/// on top. `false` until that row has landed.
+pub(crate) fn dev_discover_row(d: &mut Dispatcher<AppHost>, row: usize) -> bool {
+    let Some(page) = d.nav.top_page() else { return false };
+    let entry = page.id;
+    let Some(seat) = page.inst.as_ref().and_then(|inst| inst.screen.as_any())
+        .and_then(|any| any.downcast_ref::<crate::screens::discover::DiscoverScreen>())
         .and_then(|screen| screen.first_card(row)) else { return false };
     d.set_focus_in(Some(FocusKey { entry, elem: seat.0 }), Some(seat.1));
     nj_machine::idle::invalidate();

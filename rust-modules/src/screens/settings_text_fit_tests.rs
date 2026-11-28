@@ -76,6 +76,7 @@ fn overflowing_pages(tag: &str, inputs: &CategoryInputs, out: &mut Vec<String>) 
 #[test]
 fn every_settings_row_fits_its_column_in_every_language() {
     let mut out = Vec::new();
+    let _seerr = super::super::ui_pref_rows::list_seerr_rows_for_test();
     for language in SHIPPED {
         let _guard = language_on_this_thread_for_test(language);
         let tag = language.tag();

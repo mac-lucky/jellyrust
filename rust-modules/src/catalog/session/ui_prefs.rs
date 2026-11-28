@@ -225,6 +225,18 @@ pub(crate) struct UiPrefs {
     #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
     pub(crate) ass_letter_spacing: AssLetterSpacing,
     // ---- end subtitles-osd slice
+    // ---- seerr-discover slice: the Details page's Seerr rows (`docs/litefin-settings.md` 4)
+    /// Seerr recommendations, switched off: Litefin's default is on.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) seerr_recommendations_off: bool,
+    /// Show streaming services: where to watch a title, from Seerr (Litefin's default is off).
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) watch_providers: bool,
+    /// Streaming availability country, one of [`WATCH_REGIONS`]; `None` follows the TV's locale
+    /// ([`UiPrefs::watch_region`]).
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) watch_region: Option<String>,
+    // ---- end seerr-discover slice
     #[serde(flatten)]
     pub(crate) extensions: BTreeMap<String, Value>,
 }
@@ -945,6 +957,30 @@ impl SubtitleBackground {
     }
 }
 // ---- end subtitles-osd slice
+// ---- seerr-discover slice: the streaming availability country ------------------------------
+
+/// The countries Streaming availability country offers, as ISO 3166-1 codes (TMDB's watch
+/// provider regions the households of the shipped languages are in, and the large markets).
+pub(crate) const WATCH_REGIONS: [&str; 36] = ["AR", "AT", "AU", "BE", "BR", "BY", "CA", "CH", "CL", "CO", "CZ", "DE",
+    "DK", "ES", "FI", "FR", "GB", "HU", "IE", "IN", "IT", "JP", "KR", "MX", "NL", "NO", "NZ", "PL", "PT", "RO", "RU", "SE",
+    "TR", "UA", "US", "ZA"];
+
+/// The country a locale (`pl-PL`, `en_US`) names, when it is one of [`WATCH_REGIONS`]; else US.
+/// Litefin falls back to one fixed country (`WatchProviders.js`, IT); the television's own locale
+/// is the better guess for a household, so that is the default here.
+pub(crate) fn locale_region(locale: &str) -> &'static str {
+    let code = locale.split(['-', '_']).nth(1).unwrap_or("").to_ascii_uppercase();
+    WATCH_REGIONS.iter().find(|r| **r == code).copied().unwrap_or("US")
+}
+
+impl UiPrefs {
+    /// The country whose streaming services are shown: the one picked, else the TV's.
+    pub(crate) fn watch_region(&self) -> &str {
+        self.watch_region.as_deref().filter(|r| WATCH_REGIONS.contains(r))
+            .unwrap_or_else(|| locale_region(nj_platform::i18n::current().format_locale()))
+    }
+}
+// ---- end seerr-discover slice
 
 #[cfg(test)]
 mod tests {
@@ -1181,6 +1217,24 @@ mod tests {
         p.show_dates = ShowDates::None;
         let back: UiPrefs = serde_json::from_str(&serde_json::to_string(&p).unwrap()).unwrap();
         assert_eq!(back, p, "a stored choice round-trips");
+    }
+
+    /// seerr-discover slice: the streaming country follows the TV's locale until one is picked,
+    /// and a locale whose country is not offered reads as US.
+    #[test]
+    fn the_streaming_country_defaults_to_the_locales_own() {
+        assert_eq!(locale_region("pl-PL"), "PL");
+        assert_eq!(locale_region("be_BY"), "BY");
+        assert_eq!(locale_region("es-mx"), "MX");
+        assert_eq!(locale_region("en"), "US", "no country in the locale");
+        assert_eq!(locale_region("xx-ZZ"), "US", "a country not offered");
+        let p = UiPrefs::default();
+        assert!(!p.seerr_recommendations_off && !p.watch_providers, "Litefin's defaults: recommendations on, services off");
+        assert_eq!(p.watch_region(), locale_region(nj_platform::i18n::current().format_locale()));
+        let picked = UiPrefs { watch_region: Some("DE".into()), ..Default::default() };
+        assert_eq!(picked.watch_region(), "DE");
+        let stale = UiPrefs { watch_region: Some("QQ".into()), ..Default::default() };
+        assert_eq!(stale.watch_region(), p.watch_region(), "a code no longer offered follows the locale");
     }
 
     #[test]

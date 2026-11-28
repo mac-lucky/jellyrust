@@ -52,8 +52,10 @@ Rail triggers:
 - `rail=<slot>[,<rest ms>]` waits until 2 s after boot and until the page has been at rest for
   `<rest ms>` (1500 by default), then puts the remote on rail slot `<slot>`. Slots count the items
   shown, in Litefin's order: Home 0, Favorites 1, Search 2, Random 3, Libraries 4 (only while the
-  server lists a library), Settings 5, and the account at the item count (6); a `uiprefs=` that
-  moves or hides items (`sidebar_<item>=<place>`, 6 Hidden) renumbers them in its order. `rail=libraries`
+  server lists a library), Settings 5, and the account at the item count (6). While Seerr is
+  connected Discover is the slot under Home and every later item moves one down (Settings 6, the
+  account 7); a `uiprefs=` that moves or hides items (`sidebar_<item>=<place>`, 6 Hidden) renumbers
+  them in its order. `rail=libraries`
   opens the Libraries popover as its OK does, on the library on screen (else the first). It gives
   up after 20 s.
 - Over Settings: with `settings=<page>` the rail belongs to the Settings page, so the same `rail`
@@ -116,6 +118,39 @@ tools/litefin-shot.sh /tmp/shots/seerr.png settings=seerr seerr=http://127.0.0.1
 ```
 
 `seerr=` and `seerrkey=` hold the connection in memory for that run only (`dev::scenarios::arm_seerr`).
+The app checks the connection by itself once the Jellyfin account is up, so the rail shows Discover.
+With the mock started as `--demo` the cards wear the demo library's artwork; the Seerr triggers
+(`dev::scenarios::seerr_arm`) wait for that check:
+
+```sh
+python3 tests/mock_seerr.py --port 0 --demo &
+S="seerr=http://127.0.0.1:<port> seerrkey=mock-seerr-key"
+tools/litefin-shot.sh /tmp/shots/rail-discover.png $S heropin=0 rail=1   # Discover's label pill
+tools/litefin-shot.sh /tmp/shots/discover.png $S discover=0       # the remote on the first card
+tools/litefin-shot.sh /tmp/shots/in-library.png $S discover=0 seerrok      # OK on Sintel: its Jellyfin page
+tools/litefin-shot.sh /tmp/shots/seerr-movie.png $S seerrtitle=movie:900103
+tools/litefin-shot.sh /tmp/shots/request.png $S seerrtitle=movie:900104 seerrok   # files a request on the mock
+tools/litefin-shot.sh /tmp/shots/seasons.png $S seerrtitle=tv:900202 seerrok      # the season picker
+tools/litefin-shot.sh /tmp/shots/deleted.png $S seerrtitle=movie:900105   # deleted, its request completed: Request again
+tools/litefin-shot.sh /tmp/shots/services.png $S detail=105 detailsec=1 uiprefs=watch_providers=1
+tools/litefin-shot.sh /tmp/shots/recs.png $S detail=105 detailsec=4 uiprefs=watch_providers=1
+```
+
+Home with its hero carousel turning never comes to rest, so a rail shot over Home pins the hero
+(`heropin=0`). The mock serves each image at the TMDB size its path names (`w342` posters), as
+TMDB does; a larger image would push the simulator's texture set past its debug ceiling.
+
+- `discover[=<row>]` opens Discover from Home as its rail item does; with a row, the remote goes to
+  that row's first card once it has landed (rows in Litefin's order, empty ones skipped), and
+  `seerrok` then presses OK on that card.
+- `seerrtitle=movie:<id>|tv:<id>` opens that title's Seerr detail page from Home; `seerrok` then
+  presses OK on its request control once the page is at rest (a film's Request files a request on
+  the mock, a series' Request seasons opens the picker). The demo's TMDB ids are 900000 plus the
+  ratingKey (900102 Sintel is in the library, 900103 Sprite Fright is not, 900105 Tears of Steel
+  was and is deleted; 900201 Caminandes is partly available).
+- On a detail page the Seerr recommendations are the last row: `detailsec=<n>` walks down to them,
+  and `uiprefs=watch_providers=1` adds the Stream and Buy rows to the metadata table (the country is
+  the locale's, `uiprefs=watch_region=<n>` picks one).
 
 MDBList: Settings > Plugins > MDBList (`settings=mdblist`), the detail page's ratings row and the
 Home hero's pills talk to `tests/mock_mdblist.py`, which the harness does not start either, and

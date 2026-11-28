@@ -2639,6 +2639,9 @@ pub(crate) unsafe fn report(app: &mut App, fr: &mut Frame) {
                     crate::focusprobe::Screen::Collection,
                 AppArg::Search => crate::focusprobe::Screen::Search,
                 AppArg::Favorites => crate::focusprobe::Screen::Favorites,
+                // seerr-discover slice: both pages probe their content like the Favorites page.
+                AppArg::Discover => crate::focusprobe::Screen::Favorites,
+                AppArg::Content(crate::screens::registry::ContentArg::Seerr { .. }) => crate::focusprobe::Screen::Detail,
                 // The same words the heartbeat's `overlay=` uses, and — since phase 9 — from the
                 // same place: the SURFACE that is up. There is no second table; see
                 // `heartbeat_word_tests::focusprobe_player_overlay_delegates_to_the_shared_overlay_word_function`.
@@ -2659,7 +2662,8 @@ pub(crate) unsafe fn report(app: &mut App, fr: &mut Frame) {
                 | AppArg::TracksPanel(_)
                 | AppArg::AboutPanel
                 | AppArg::PersonBio
-                | AppArg::CollectionAbout => crate::focusprobe::Screen::Home,
+                | AppArg::CollectionAbout
+                | AppArg::SeerrSeasons(_) => crate::focusprobe::Screen::Home,
         };
         // The probe reads the OWNER, and answers the resting cursor when no player is mounted —
         // which is what every non-player screen used to read off `App`'s second copy.
@@ -3318,6 +3322,7 @@ mod lifecycle_regression_tests {
             #[cfg(feature = "devtriggers")]
             poster_gate: Default::default(),
                 pick_user: Default::default(),
+                seerr: Default::default(),
                 home_osc_last: Default::default(),
                 hero_osc_last: Default::default(),
                 home_fold_osc_last: Default::default(),
