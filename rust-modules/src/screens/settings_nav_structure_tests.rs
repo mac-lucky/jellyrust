@@ -147,7 +147,7 @@ fn every_moved_row_is_reachable_under_its_category() {
         t.set(category_form(c, &inputs), None);
         (0..t.table.n_rows() as usize).filter_map(|i| t.id_at(i).cloned()).collect()
     };
-    assert_eq!(rows_of(C::Display), [RowId::Language, RowId::Ui("theme_mode"), RowId::Ui("theme_color"), RowId::Ui("rounded_corners"),
+    assert_eq!(rows_of(C::Display), [RowId::Language, RowId::Ui("favorite_languages"), RowId::Ui("theme_mode"), RowId::Ui("theme_color"), RowId::Ui("rounded_corners"),
         RowId::Ui("time_format"), RowId::Ui("wol_on_startup"), RowId::Ui("wol_on_timeout"), RowId::Ui("wol_on_discovery"),
         RowId::Ui("wol_extended_wait"), RowId::Ui("wol_mac")]);
     let ui = |c: C| super::super::ui_pref_rows::rows_in(UI_PREF_ROWS, c).map(|(_, r)| RowId::Ui(r.key));
@@ -355,8 +355,8 @@ fn every_subtitles_field_pushes_its_picker() {
     let _signed_in = crate::jf::preferences::LiveSignInForTest::new("http://10.0.0.2:8096", "nav-structure-subtitles");
     let (request, snapshot) = PreferenceRequest::fixture_for_test("http://10.0.0.2:8096", "nav-structure-subtitles", AudioPreferences::default());
     let items = super::super::preferences::nav_items_for_test(super::super::preferences::Kind::Subtitles, Some(&AudioPreferences::default()));
-    assert_eq!(items.len(), 5 + 12 + 5 + 2, "the five local and account pickers, the subtitles-osd slice's twelve, the \
-        osd-look slice's five and the playback-look slice's two: {items:?}");
+    assert_eq!(items.len(), 5 + 12 + 5 + 2 + 3, "the five local and account pickers, the subtitles-osd slice's twelve, the \
+        osd-look slice's five, the playback-look slice's two and the subtitle-features slice's three: {items:?}");
     assert_every_nav_item_pushes_exactly_its_dest("subtitles", &items, &|| {
         let (mut d, mut rig, id) = surface_opened(SettingsPage::Category(SettingsCategory::Subtitles));
         frame(&mut d, &mut rig, 32, vec![]);

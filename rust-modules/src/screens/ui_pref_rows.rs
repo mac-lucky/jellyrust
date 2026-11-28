@@ -41,6 +41,8 @@ use crate::catalog::session::ui_prefs::{LibraryPageSize, ScrollAlignment, Scroll
 use crate::catalog::session::OsdButtonsLocation;
 // controls-debug slice
 use crate::catalog::session::ui_prefs::{ColourAction, HudMode, HudPosition, OverlayPosition, OverlaySize};
+// subtitle-features slice
+use crate::catalog::session::ui_prefs::{SecondarySubtitlePosition, SecondarySubtitleSize, SubtitleShadowOpacity};
 use super::family::HomeRowsList;
 use crate::ui::form::RowKind;
 use crate::ui::table::Row;
@@ -493,7 +495,10 @@ switch!("subtitle_osd_dodging", Subtitles, msg::settings_subtitles_osd_dodging, 
 choice!("subtitle_weight", Subtitles, msg::settings_subtitles_weight, msg::settings_subtitles_weight_detail,
     subtitle_weight: SubtitleWeight, [msg::settings_subtitles_weight_normal, msg::settings_subtitles_weight_bold]),
 choice!("subtitle_edge", Subtitles, msg::settings_subtitles_edge, msg::settings_subtitles_edge_detail, subtitle_edge: SubtitleEdge,
-    [msg::settings_subtitles_color_none, msg::settings_subtitles_edge_border]),
+    // subtitle-features slice: Litefin's five shadows beside None and Border, in its order
+    [msg::settings_subtitles_color_none, msg::settings_subtitle_features_edge_uniform, msg::settings_subtitles_edge_border,
+    msg::settings_subtitle_features_edge_uniform_border, msg::settings_subtitle_features_edge_drop_shadow,
+    msg::settings_subtitle_features_edge_raised, msg::settings_subtitle_features_edge_depressed]),
 number!("subtitle_border_width", Subtitles, msg::settings_subtitles_border_width, msg::settings_subtitles_border_width_detail,
     subtitle_border_width: SubtitleBorderWidth, [|| "1 px", || "2 px", || "3 px", || "4 px", || "5 px", || "6 px", || "7 px",
     || "8 px", || "9 px", || "10 px", || "11 px", || "12 px", || "13 px", || "14 px", || "15 px", || "16 px", || "17 px",
@@ -773,7 +778,39 @@ choice!("hud_position", Debug, msg::settings_controls_debug_hud_position, msg::s
     hud_position: HudPosition, [msg::settings_controls_debug_corner_top_right, msg::settings_controls_debug_corner_top_left,
     msg::settings_controls_debug_corner_bottom_right, msg::settings_controls_debug_corner_bottom_left]),
 // ---- end controls-debug slice
+// ---- subtitle-features slice: Litefin's Overlapping Subtitles & Signs, Shadow Opacity and secondary
+// subtitle rows on the Subtitles page (`LITEFIN_ORDER`), and Favorite Languages leading the Display
+// page (`SUBTITLE_FEATURES_PLACES`)
+switch!("subtitle_overlapping", Subtitles, msg::settings_subtitle_features_overlapping,
+    msg::settings_subtitle_features_overlapping_detail, !subtitle_overlapping_off),
+numbers!("subtitle_shadow_opacity", PERCENT, Subtitles, msg::settings_subtitle_features_shadow_opacity,
+    msg::settings_subtitle_features_shadow_opacity_detail, subtitle_shadow_opacity: SubtitleShadowOpacity),
+choice!("secondary_subtitle_size", Subtitles, msg::settings_subtitle_features_secondary_size,
+    msg::settings_subtitle_features_secondary_size_detail, secondary_subtitle_size: SecondarySubtitleSize,
+    [msg::settings_subtitle_features_size_smaller, msg::settings_subtitle_features_size_small, msg::settings_subtitle_features_size_medium,
+    msg::settings_subtitle_features_size_medium_large, msg::settings_subtitle_features_size_large,
+    msg::settings_subtitle_features_size_larger, msg::settings_subtitle_features_size_extra_large]),
+numbers!("secondary_subtitle_position", PERCENT, Subtitles, msg::settings_subtitle_features_secondary_position,
+    msg::settings_subtitle_features_secondary_position_detail, secondary_subtitle_position: SecondarySubtitlePosition),
+UiPrefRow { key: "favorite_languages", category: SettingsCategory::Display,
+    kind: UiPrefKind::Page { page: SettingsPage::FavoriteLanguages, value: |p| (favorite_languages_readout(p), false) },
+    title: msg::settings_subtitle_features_favorite_languages, detail: msg::settings_subtitle_features_favorite_languages_detail,
+    // `uiprefs=favorite_languages=0` clears the list; a language is picked on its page
+    get: |p| u8::from(!p.favorite_languages.is_empty()), set: |p, v| if v == 0 { p.favorite_languages.clear() } },
+// ---- end subtitle-features slice
 ];
+
+// ---- subtitle-features slice
+/// Favorite Languages leads the Display page, as it follows only App Language in Litefin's tab.
+const SUBTITLE_FEATURES_PLACES: [(&str, Option<&str>); 1] = [("favorite_languages", None)];
+/// Favorite Languages' read-out: how many languages, or All languages for none (Litefin's).
+fn favorite_languages_readout(p: &UiPrefs) -> String {
+    match p.favorite_languages.len() {
+        0 => msg::settings_subtitle_features_all_languages().to_string(),
+        n => msg::settings_subtitle_features_languages_selected(n as i64),
+    }
+}
+// ---- end subtitle-features slice
 
 // ---- connection-features slice
 /// Reverse Proxy Headers' read-out: how many headers the server signed in to has.
@@ -835,9 +872,9 @@ const LITEFIN_ORDER: &[&str] = &["osd_layout", "osd_buttons_location", "osd_grad
     "osd_button_shape", "osd_unfocused_style", "osd_thumb_color", "osd_progress_color", "up_next_style", "up_next_scale",
     "subtitle_delivery", "prefer_external_subtitles", "disable_ass_styling", "pgs_engine", "subtitle_custom_size",
     "subtitle_custom_position",
-    "subtitle_osd_dodging", "subtitle_weight", "subtitle_override_colors", "subtitle_text_opacity", "subtitle_pgs_opacity",
+    "subtitle_osd_dodging", "subtitle_overlapping", "subtitle_weight", "subtitle_override_colors", "subtitle_text_opacity", "subtitle_pgs_opacity",
     "subtitle_background", "subtitle_background_opacity", "subtitle_edge", "subtitle_border_width", "subtitle_border_opacity",
-    "subtitle_shadow_color", "ass_overrides", "ass_override_fonts", "ass_font_scale", "ass_bottom_offset",
+    "subtitle_shadow_color", "subtitle_shadow_opacity", "secondary_subtitle_size", "secondary_subtitle_position", "ass_overrides", "ass_override_fonts", "ass_font_scale", "ass_bottom_offset",
     "ass_override_outline_shadow", "ass_outline", "ass_shadow", "ass_line_height", "ass_letter_spacing"];
 // ---- end osd-look slice
 
@@ -1100,7 +1137,8 @@ pub(crate) fn rows_in(table: &'static [UiPrefRow], category: SettingsCategory) -
     rows.sort_by_key(|(_, r)| LITEFIN_ORDER.iter().chain(PLAYBACK_ORDER).position(|k| *k == r.key).unwrap_or(usize::MAX));
     let rows = seat_browse_look(seat_browse_look(rows, &BROWSE_LOOK_PLACES), &THEME_ACCENT_PLACES);
     let rows = seat_browse_look(rows, &OSD_FEATURES_PLACES); // osd-features slice
-    let rows = seat_home_rows(seat_browse_look(rows, &THEME_MODES_PLACES));
+    let rows = seat_browse_look(seat_browse_look(rows, &THEME_MODES_PLACES), &SUBTITLE_FEATURES_PLACES); // subtitle-features slice
+    let rows = seat_home_rows(rows);
     seat_browse_look(rows, &CONTROLS_DEBUG_PLACES).into_iter() // controls-debug slice
 }
 
@@ -1420,9 +1458,10 @@ pub(crate) mod tests {
             "osd_hide_show_name", "osd_time_display", "osd_track_menu_opacity", "osd_button_style", "osd_focus_border",
             "osd_button_shape", "osd_unfocused_style", "osd_thumb_color", "osd_progress_color", "up_next_style", "up_next_scale"]);
         assert_eq!(keys(SettingsCategory::Subtitles), ["subtitle_delivery", "prefer_external_subtitles", "disable_ass_styling",
-            "pgs_engine", "subtitle_custom_size", "subtitle_custom_position", "subtitle_osd_dodging", "subtitle_weight", "subtitle_override_colors",
-            "subtitle_text_opacity", "subtitle_pgs_opacity", "subtitle_background", "subtitle_background_opacity", "subtitle_edge",
-            "subtitle_border_width", "subtitle_border_opacity", "subtitle_shadow_color", "ass_overrides", "ass_override_fonts",
+            "pgs_engine", "subtitle_custom_size", "subtitle_custom_position", "subtitle_osd_dodging", "subtitle_overlapping", "subtitle_weight",
+            "subtitle_override_colors", "subtitle_text_opacity", "subtitle_pgs_opacity", "subtitle_background", "subtitle_background_opacity",
+            "subtitle_edge", "subtitle_border_width", "subtitle_border_opacity", "subtitle_shadow_color", "subtitle_shadow_opacity",
+            "secondary_subtitle_size", "secondary_subtitle_position", "ass_overrides", "ass_override_fonts",
             "ass_font_scale", "ass_bottom_offset", "ass_override_outline_shadow", "ass_outline", "ass_shadow", "ass_line_height",
             "ass_letter_spacing"]);
         let read = |p: &UiPrefs, key| {
@@ -1622,8 +1661,8 @@ pub(crate) mod tests {
         let _session = crate::catalog::session::TempSession::new("theme-accent-display");
         let _language = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
         let keys = rows_in(UI_PREF_ROWS, SettingsCategory::Display).map(|(_, r)| r.key).collect::<Vec<_>>();
-        assert_eq!(keys, ["theme_mode", "theme_color", "rounded_corners", "time_format", "wol_on_startup", "wol_on_timeout", "wol_on_discovery", "wol_extended_wait", "wol_mac"],
-            "Theme Mode leads (theme-modes slice), Wake-on-LAN ends the page (connection-features slice)");
+        assert_eq!(keys, ["favorite_languages", "theme_mode", "theme_color", "rounded_corners", "time_format", "wol_on_startup", "wol_on_timeout", "wol_on_discovery", "wol_extended_wait", "wol_mac"],
+            "Favorite Languages leads (subtitle-features slice), then Theme Mode (theme-modes slice), Wake-on-LAN ends the page (connection-features slice)");
         let read = |p: &UiPrefs, key| {
             let t = row(key).unwrap().table_row(p);
             t.value.map(|v| v.to_string()).or(t.toggle.map(|on| on.to_string())).unwrap()

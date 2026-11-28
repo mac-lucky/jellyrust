@@ -1396,6 +1396,31 @@ fn a_retry_keeps_the_subtitle_offset_a_new_item_does_not() {
     crate::player::reset_subtitle();
 }
 
+/// subtitle-features slice: a retry (Retry, Switch to Auto and play, an in-flight re-resolve) is the
+/// same item, so its secondary subtitle stays as picked, as the subtitle comes back through
+/// `RetryContext`; a new item starts it Off.
+#[test]
+fn a_retry_keeps_the_secondary_subtitle_a_new_item_does_not() {
+    let _g = nj_base::testlock::serial();
+    crate::player::reset_subtitle();
+    crate::player::sidecar::select_secondary_without_fetch_for_test(31);
+    let retry = RetryContext {
+        direct_play_mode: DirectPlayMode::Auto,
+        resume_ns: 0,
+        audio_sid: 17,
+        sub_sid: 23,
+        sub_off: false,
+        sub_offset_ms: 0,
+        suppress_enhancement: false,
+    };
+    reset_track_selection(crate::catalog::ServerId::UNSET, "rk-no-memory", Some(retry));
+    assert_eq!(crate::player::sidecar::secondary_stream(), Some(31), "a retry keeps the secondary subtitle");
+    reset_track_selection(crate::catalog::ServerId::UNSET, "rk-no-memory", None);
+    assert_eq!(crate::player::sidecar::secondary_stream(), None, "a new item starts it Off");
+    crate::player::reset_audio_track();
+    crate::player::reset_subtitle();
+}
+
 #[test]
 fn a_refused_retry_keeps_its_position_and_full_request_for_the_next_quality() {
     let mut ps = crate::route::PlaybackSession::IDLE;

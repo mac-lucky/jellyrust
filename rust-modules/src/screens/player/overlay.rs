@@ -70,9 +70,10 @@ use crate::screens::registry::{RepeatGate, PANEL_REPEAT_MS};
 /// `sel` is the highlighted row's index for every panel but the track menu and More, whose own
 /// canons ([`crate::appkit::track_menu::TrackMenuState::canon`], [`crate::appkit::more_menu::MoreMenuState::canon`])
 /// replace it: the track menu's `tab`, then for both the page-path depth, each pushed page's
-/// `{page,return_key}` and the selected row's KEY.
+/// `{page,return_key}` and the selected row's KEY, and for the track menu whether Favorite
+/// Languages' Show all row lists every track.
 pub(crate) const SHAPE: &str =
-    "PlayerOverlayScreen{kind:str,sel:u32|Tracks:{tab:u32,depth:u32,pages:[{page:u32,return_key:u32}],key:u32}|More:{depth:u32,pages:[{page:u32,return_key:u32}],key:u32}}";
+    "PlayerOverlayScreen{kind:str,sel:u32|Tracks:{tab:u32,depth:u32,pages:[{page:u32,return_key:u32}],key:u32,show_all:bool}|More:{depth:u32,pages:[{page:u32,return_key:u32}],key:u32}}";
 
 /// Which panel a [`PlayerOverlayArg`] names, and — since the argument is what the container holds
 /// for the whole life of the entry — the identity `ScreenArg::same_instance` compares.
@@ -252,7 +253,7 @@ pub(crate) struct PlayerOverlayScreen {
 /// preference this play resolved under (the show's own, else the account's —
 /// `route::cur_sub_pref_lang`), then the playing audio's language, then the current subtitle's
 /// own — each only if it names one. `ui/` never sees a Plex account type, only these codes.
-fn subtitle_yours_langs(ps: &crate::route::PlaybackSession, meta: crate::metadata::MetadataView<'_>) -> Vec<String> {
+pub(super) fn subtitle_yours_langs(ps: &crate::route::PlaybackSession, meta: crate::metadata::MetadataView<'_>) -> Vec<String> {
     let mut yours = Vec::new();
     if let Some(pref) = crate::route::cur_sub_pref_lang(ps) {
         if !pref.trim().is_empty() {
@@ -273,6 +274,8 @@ fn subtitle_yours_langs(ps: &crate::route::PlaybackSession, meta: crate::metadat
             }
         }
     }
+    // subtitle-features slice: then Favorite Languages, so their tracks are on the root too
+    yours.extend(crate::catalog::session::peek().ui_prefs.favorite_languages.iter().cloned());
     yours
 }
 

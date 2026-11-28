@@ -67,7 +67,7 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 | Setting (Litefin label) | Key | Values | Litefin default | Household | JellyRust |
 |---|---|---|---|---|---|
 | App Language | `app_language` | Litefin's UI languages | `en-us` | `pl` | exists: Settings > System > Language (be, en, es, pl, ru) |
-| Favorite Languages (modal) | `pref:favoriteLanguages` | any set of languages | all languages | - | feature: favorite-languages |
+| Favorite Languages (modal) | `pref:favoriteLanguages` | any set of languages | all languages | - | exists: Settings > Display > Favorite languages, leading the page (a switch per language of the server's culture list, saved on this TV in pick order, `screens/preferences/favorite_languages.rs`; the row reads the count or All languages). While it is not empty, Litefin's favourites view (`metadata::favorites_view`): the account and fallback language pickers list No preference, the favourites and the checked language, and the player's Audio tab and Secondary subtitles page their tracks and the playing one, each in the list's own order, with a last Show all (N) row that lists every entry and turns into Favorite languages only (`screens/preferences/picker.rs`, `appkit/track_menu.rs`). The Subtitles root adds them to the languages it lists on the root (after the play's preference and the audio and current subtitle languages), every other language staying behind its Other languages row, JellyRust's own Show all |
 | Display Scale | `pref:displayScale` | auto, 0.67, 0.75, 0.8, 0.85, 0.9, 0.95, 1, 1.05, 1.1, 1.15, 1.2 | auto (1.0 on a TV) | - | none: JellyRust draws a fixed 1920x1080 native surface |
 | Fullscreen Mode (Android only) | - | on, off | - | - | none: Android only |
 | Text scale | `litefin:textScale` | 0.8 to 1.4 in 0.05 steps | 1.0 | - | fixed: 1.0, the `theme::size` ladder (`ui/theme.rs`) |
@@ -358,7 +358,7 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 | Vertical Position | `player:subtitleVerticalPosition` | bottom low, bottom standard, bottom high, top, top low, custom | bottom standard | - | exists: Video & playback > Subtitle position (Low, Middle, High) |
 | Absolute Position (custom only) | `player:subtitleVerticalPositionCustom` | 0 to 100 | 10 | - | exists: Subtitles > Absolute position (Off stands for a Vertical position other than Custom; steps of 5) |
 | Subtitle OSD Dodging | `player:subtitleOsdDodging` | on, off | on | - | exists: Subtitles > Shift subtitles above controls (`screens/player/mod.rs` `draw`) |
-| Overlapping Subtitles & Signs | `player:subtitleOverlappingCues` | on, off | on | - | feature: single-cue-subtitles |
+| Overlapping Subtitles & Signs | `player:subtitleOverlappingCues` | on, off | on | - | exists: Subtitles > Overlapping subtitles & signs (`player/text_ass/features.rs` `CueRules`); on by default, today's view. Off shows one cue at a time by Litefin's rule (the cue on screen stays until it ends, then the earliest-starting one still running) and draws a sign at the bottom, in the sidecar converter and the embedded text feed alike; as in Litefin, whose rule is its text renderer's, authored ASS keeps its layout. A change reaches an embedded track at its next cue and a sidecar at its next download |
 | Font Weight | `player:subtitleWeight` | normal, bold | normal | - | exists: Subtitles > Font weight (`player/text_ass.rs` `header`); bold by default, as JellyRust has always drawn captions; Normal reaches the scripts Inter covers (Latin, Greek, Cyrillic), while the per-script Noto faces ship as Bold cuts only, so Thai, Arabic, Hebrew, Devanagari and the other fallback scripts stay bold |
 | SDR Text Color | `player:subtitleTextColor` | white, light grey, dark grey, black, yellow, cyan, blue | white | - | exists: player Subtitles menu > Style > Color (white and five greys, `catalog/session.rs` `SubtitleTone`) |
 | HDR Text Color | `player:subtitleTextColorHdr` | same seven | white | - | feature: hdr-dimming |
@@ -369,13 +369,13 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 | PGS HDR Opacity | `player:subtitlePgsOpacityHdr` | 0 to 100 | 80 | - | feature: hdr-dimming |
 | Background Color | `player:subtitleTextBackground` | none, then the seven colours | none | - | exists: Subtitles > Background color (text tracks: a libass box in place of the outline) |
 | Background Opacity | `player:subtitleBackgroundOpacity` | 0 to 100 | 100 | - | exists: Subtitles > Background opacity |
-| Shadow Style | `player:subtitleDropShadow` | none, uniform, border, uniform_border, dropshadow, raised, depressed | uniform | - | exists: Subtitles > Text shadow style, None and Border (`player/text_ass.rs` `header`); Border by default, as before; uniform, uniform + borders, drop shadow, raised and depressed are `subtitle-shadows` |
+| Shadow Style | `player:subtitleDropShadow` | none, uniform, border, uniform_border, dropshadow, raised, depressed | uniform | - | exists: Subtitles > Text shadow style, all seven in Litefin's order (`player/text_ass.rs` `header`, `player/text_ass/features.rs` `ShadowLook`); Border by default, as before. The five shadows are libass style fields and per-event tags on text tracks: Litefin's 6 px blur as `\blur3`, Uniform a blurred 1 px edge, Drop shadow a blurred 0.5 px one, Raised and Depressed a blurred dark shadow on the event and a light one on a copy a layer below, Uniform + borders the border over a blurred copy; under a Background color the box stays the edge |
 | Border Width (border styles) | `player:subtitleBorderWidth` | 1 to 20 | 3 | - | exists: Subtitles > Border width (the ASS outline in script pixels; 2 by default, as before) |
 | Border Opacity | `player:subtitleBorderOpacity` | 0 to 100 | 100 | - | exists: Subtitles > Border opacity (85 % by default, as before) |
 | Shadow Color | `player:subtitleDropShadowColor` | the seven colours, red, green, magenta, grey | black | - | exists: Subtitles > Shadow color (the border's colour, as Litefin's border takes it) |
-| Shadow Opacity | `player:subtitleDropShadowOpacity` | 0 to 100 | 20 | - | feature: subtitle-shadows |
-| Secondary Text Size | `player:secondarySubtitleSize` | smaller, small, medium, mediumlarge, large, larger, extralarge | medium | - | feature: secondary-subtitles |
-| Secondary Subtitle Position | `player:secondarySubtitleVerticalPositionCustom` | 0 to 100 | 80 | - | feature: secondary-subtitles |
+| Shadow Opacity | `player:subtitleDropShadowOpacity` | 0 to 100 | 20 | - | exists: Subtitles > Shadow opacity (steps of 5; Litefin's 20 by default): the alpha of the five shadows, the copies Litefin stacks counted in (eight for Uniform, three a side for Raised and Depressed); None and Border do not read it |
+| Secondary Text Size | `player:secondarySubtitleSize` | smaller, small, medium, mediumlarge, large, larger, extralarge | medium | - | exists: Subtitles > Secondary text size (`player/text_style.rs` `TextStyle::secondary`), sized against the caption's Medium as Litefin's 3 to 8 vh are against its 5, so a Medium secondary matches a Medium caption. The secondary subtitle is picked in the player's Subtitles menu > Secondary subtitles (text tracks only, as Litefin's), fetched as SubRip from the server beside the stream (`player/sidecar.rs` `select_secondary`; a failed fetch or an empty file is said in its own place, clear of the subtitle; a retry of the same item keeps it picked) and drawn by a libass worker of its own with the caption's look, at the movie's clock: the Timing offset is the subtitle's alone, as Litefin's secondary offset is never set |
+| Secondary Subtitle Position | `player:secondarySubtitleVerticalPositionCustom` | 0 to 100 | 80 | - | exists: Subtitles > Secondary subtitle position (steps of 5; Litefin's 80 by default): its foot that percent of the screen above the bottom, every cue at the bottom of that place. Below 50 it dodges the transport as the captions do (Litefin's hemisphere rule), and it moves clear of the subtitle when they would overlap (`screens/player/ass_subtitles.rs` `clear_of`): its text regions, its image (PGS, VobSub) rects and its notices. A subtitle the server burns into the picture has no place the client knows, so that one it cannot avoid |
 | Enable ASS Style Overrides | `player:enableAssStyleModifications` | on, off | off | - | exists: Subtitles > Enable ASS style overrides (style lines rewritten before libass, `player/ass_style.rs`; an event's own override still wins) |
 | Override ASS Fonts (overrides on) | `player:subtitleOverrideAssFonts` | on, off | off | - | exists: Subtitles > Override ASS fonts (the bundled Inter) |
 | ASS Font Family (font override on) | `player:subtitleFontAss` | default, the subtitle font list | default | - | feature: subtitle-fonts |
@@ -557,16 +557,12 @@ have (My Media lists only the libraries it opens, `jf/convert.rs` `view_item_typ
 - `logo-button`: Litefin Logo, Keep Dedicated Sidebar Button. Visible as Settings or Home makes the
   logo a focusable rail control with a focus state and a label pill, and hides the item it
   stands for; JellyRust's logo is a picture, never focused (Hidden alone would be a switch).
-- `favorite-languages`: Favorite Languages. Needs a many-of-many page over the server's culture
-  list and the audio and subtitle language pickers narrowed to it; a Settings row holds one choice.
 - `screensaver`: Screensaver style, Backdrop dim level, Hide title and catchphrase, Use Logo for
   Title. Needs an idle screensaver page; webOS never blanks a foreground native app.
 - `theme-songs`: Play Theme Songs, Play Theme Songs Once, Theme Song Volume. Needs audio playback
   of an item's theme song outside the video player.
 - `hdr-dimming`: OSD HDR Darker White, HDR Text Color, HDR Text Opacity, PGS HDR Opacity. Needs
   the player to know the picture is HDR and switch inks while it plays.
-- `secondary-subtitles`: Secondary Text Size, Secondary Subtitle Position. Needs a second
-  subtitle track rendered at once.
 - `profile-pin`: Require PIN for this profile, Change PIN. Needs a local PIN gate on Jellyfin
   profiles.
 - `local-intros`: Local Intros. Needs pre-roll intros before playback.
@@ -608,12 +604,6 @@ have (My Media lists only the libraries it opens, `jf/convert.rs` `view_item_typ
   needs its font files bundled, which costs package size and a licence review; Poppins ships as
   the UI face, but as a subtitle face it would lose the per-script fallbacks, which are cut against
   Inter.
-- `single-cue-subtitles`: Overlapping Subtitles & Signs. Off shows one cue at a time with signs
-  moved to the bottom; JellyRust hands every event to libass, so Off needs the text converters and
-  the ASS event feed to drop concurrent events.
-- `subtitle-shadows`: Shadow Opacity, and Shadow Style's uniform, uniform + borders, drop shadow,
-  raised and depressed. libass draws one sharp outline and one offset shadow per style; these are
-  blurred or two-tone text shadows, which need `\blur` on every event and a second layer per cue.
 - Options of rows that exist (no row of their own in the counts): `osd-stealth`, OSD Layout's
   hidden, an OSD that stays away until Down is held; `osd-button-shapes`, OSD Button Shape's
   organic leaf and hexagon, corner radii per corner and a polygon fill the renderer lacks;
@@ -743,10 +733,10 @@ Rows per status, across all sixteen tables (361 rows):
 
 | Status | Rows |
 |---|---|
-| `exists` | 224 |
+| `exists` | 229 |
 | `fixed` | 14 |
 | `new: S1` | 1 |
-| `feature` | 62 |
+| `feature` | 57 |
 | `out` | 16 |
 | `none` | 44 |
 
@@ -754,14 +744,14 @@ Per category:
 
 | Category | Rows | exists | fixed | new | feature | out | none |
 |---|---|---|---|---|---|---|---|
-| 1. Display | 40 | 11 | 14 | 1 | 8 | 0 | 6 |
+| 1. Display | 40 | 12 | 14 | 1 | 7 | 0 | 6 |
 | 2. Layout | 26 | 17 | 0 | 0 | 7 | 2 | 0 |
 | 3. Home | 39 | 29 | 0 | 0 | 7 | 2 | 1 |
 | 4. Details Page | 25 | 14 | 0 | 0 | 9 | 2 | 0 |
 | 5. Sidebar | 19 | 9 | 0 | 0 | 9 | 0 | 1 |
 | 6. Player OSD | 30 | 28 | 0 | 0 | 2 | 0 | 0 |
 | 7. Playback | 62 | 42 | 0 | 0 | 4 | 0 | 16 |
-| 8. Subtitles | 44 | 32 | 0 | 0 | 9 | 0 | 3 |
+| 8. Subtitles | 44 | 36 | 0 | 0 | 5 | 0 | 3 |
 | 9. Performance | 22 | 12 | 0 | 0 | 4 | 1 | 5 |
 | 10. Controls | 8 | 8 | 0 | 0 | 0 | 0 | 0 |
 | 11. Plugins | 7 | 3 | 0 | 0 | 1 | 1 | 2 |
@@ -784,7 +774,6 @@ Rows per feature group:
 | `details-layouts` | 3 |
 | `details-sections` | 2 |
 | `details-title-style` | 1 |
-| `favorite-languages` | 1 |
 | `fmp4-hls` | 2 |
 | `ghost-mode` | 1 |
 | `hdr-dimming` | 4 |
@@ -807,11 +796,8 @@ Rows per feature group:
 | `screen-lock` | 1 |
 | `screensaver` | 4 |
 | `scroll-snap` | 1 |
-| `secondary-subtitles` | 2 |
 | `sidebar-back-button` | 1 |
 | `sidebar-hide` | 1 |
 | `sidebar-layouts` | 2 |
-| `single-cue-subtitles` | 1 |
 | `subtitle-fonts` | 2 |
-| `subtitle-shadows` | 1 |
 | `theme-songs` | 3 |

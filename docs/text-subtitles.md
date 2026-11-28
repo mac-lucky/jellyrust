@@ -17,7 +17,27 @@ same-media demux reopens. Late producers cannot publish into a different media g
 
 For each vertical alignment class, the newest active cue wins. A longer older cue resumes
 when its shorter replacement expires; top signs and bottom dialogue can coexist. External
-timestamps are quantized down to libass centiseconds, at most 9.999 ms early.
+timestamps are quantized down to libass centiseconds, at most 9.999 ms early. Settings >
+Subtitles > Overlapping subtitles & signs switched off (`text_ass::CueRules`) shows one cue at a
+time instead, by Litefin's rule: the cue on screen stays until it ends, then the earliest-starting
+cue still running; a sign is drawn at the bottom. An embedded track takes a change at its next
+cue, a sidecar at its next download.
+
+Text shadow style's five shadows (uniform, uniform + borders, drop shadow, raised, depressed) and
+Shadow opacity are libass style fields plus per-event `\blur`, shadow-offset and colour tags, with
+a copy of each event one layer below for the two-tone and bordered ones; the worker adds the tags
+as it loads a text-origin source (`text_ass::features`), so None and Border draw as before.
+
+The secondary subtitle (the player's Subtitles menu > Secondary subtitles, text tracks only) is a
+second sidecar fetched from the server as SubRip, embedded tracks included, and drawn by a libass
+worker of its own in the caption's look at Secondary text size and position, every cue at the
+bottom of its place, at the movie's clock (the Timing offset is the subtitle's alone). It never
+changes the stream the route asked for. Below half the screen it lifts with the transport like the
+captions, and it is drawn last, moved clear of whatever of the subtitle's would overlap it: its
+libass regions, its image rects and its notices. A failed fetch, an empty file or a renderer fault
+of its own is said in its own place and size, moved clear of the subtitle the same way. A retry of
+the same item (Retry, Switch to Auto and play, a re-resolve of the playing item) keeps it picked; a new item
+starts it Off.
 
 Size and position update synthesized headers; tone and timing offset retain their existing
 controls. Settings > Subtitles' Custom size, Absolute position, Text opacity and Background

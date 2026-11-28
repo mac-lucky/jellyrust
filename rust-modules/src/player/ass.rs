@@ -1,4 +1,5 @@
-//! Styled subtitles, rendered by our pinned libass on one worker. The SDL thread
+//! Styled subtitles, rendered by our pinned libass on one worker per [`Slot`] (the secondary
+//! subtitle has its own). The SDL thread
 //! only replaces a bounded request slot and reads an immutable RGBA publication;
 //! it never parses fonts/events, rasterizes, or waits for the native renderer.
 use std::ffi::CString;
@@ -185,14 +186,28 @@ impl Runtime {
     }
 }
 
-#[inline]
-fn runtime() -> &'static Runtime {
-    &super::SHARED.ass_renderer
+/// subtitle-features slice: which renderer a request is for. The secondary subtitle has a worker
+/// and native renderer of its own, started at its first request.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Slot {
+    #[default]
+    Primary,
+    Secondary,
 }
 
-/// MAIN THREAD: ask for the frame right for `now_ms` and return only this selection's last
-/// completed frame. Contention drops this tick's request rather than waiting.
-pub(crate) fn request(
+impl Slot {
+    fn runtime(self) -> &'static Runtime {
+        match self {
+            Slot::Primary => &super::SHARED.ass_renderer,
+            Slot::Secondary => &super::SHARED.ass_secondary,
+        }
+    }
+}
+
+/// MAIN THREAD: ask `slot`'s renderer for the frame right for `now_ms` and return only this
+/// selection's last completed frame. Contention drops this tick's request rather than waiting.
+pub(crate) fn request_in(
+    slot: Slot,
     source: Arc<Source>,
     now_ms: i64,
     width: i32,
@@ -200,8 +215,9 @@ pub(crate) fn request(
     storage_width: i32,
     storage_height: i32,
 ) -> Option<Arc<Frame>> {
+    let runtime = || slot.runtime();
     if source.id == 0 {
-        clear();
+        clear_runtime(runtime());
         return None;
     }
     if runtime().source_id.load(Ordering::Acquire) != source.id {
@@ -227,7 +243,7 @@ pub(crate) fn request(
     };
     let started = *runtime()
         .started
-        .get_or_init(|| nj_base::task::spawn("styled subtitles", worker).is_some());
+        .get_or_init(|| nj_base::task::spawn("styled subtitles", move || worker(slot)).is_some());
     let mut mailbox = runtime().mailbox.try_lock().ok()?;
     if !started {
         return Some(mailbox.publish_error(key, error_frame(key, Fault::StartFailed)));
@@ -242,15 +258,15 @@ pub(crate) fn request(
     mailbox.view(&key)
 }
 
-/// MAIN THREAD: cancellation is immediate even while libass is rendering.
-pub(crate) fn clear() {
-    clear_runtime(runtime());
+/// MAIN THREAD: cancellation of `slot`'s renderer is immediate even while libass is rendering.
+pub(crate) fn clear_in(slot: Slot) {
+    clear_runtime(slot.runtime());
 }
 
-/// MAIN THREAD: hide a transient seek/buffering raster while retaining the bounded native cache.
-/// Off and unmount must still call clear(), including after a suspension.
-pub(crate) fn suspend() {
-    suspend_runtime(runtime());
+/// MAIN THREAD: hide a transient seek/buffering raster of `slot`'s renderer while retaining the
+/// bounded native cache. Off and unmount must still call [`clear_in`], including after a suspension.
+pub(crate) fn suspend_in(slot: Slot) {
+    suspend_runtime(slot.runtime());
 }
 
 fn suspend_runtime(runtime: &Runtime) {
@@ -301,7 +317,8 @@ fn error_frame(key: Key, message: Fault) -> Arc<Frame> {
     })
 }
 
-fn worker() {
+fn worker(slot: Slot) {
+    let runtime = || slot.runtime();
     runtime()
         .worker
         .set(std::thread::current())
@@ -704,7 +721,20 @@ fn libass_input(source: &Source, overrides: Option<super::ass_style::Overrides>)
         Content::Script { bytes, .. } => (bytes.as_ref(), 1),
     };
     let data = overrides.and_then(|o| super::ass_style::restyle(data, &o)).map_or(std::borrow::Cow::Borrowed(data), std::borrow::Cow::Owned);
+    // subtitle-features slice: a whole text-origin script takes its shadow's event tags here
+    let data = match (shadow_look(source), script) {
+        (Some(look), 1) => super::text_ass::decorate_script(&data, &look).map_or(data, std::borrow::Cow::Owned),
+        _ => data,
+    };
     (spacing, data, script)
+}
+
+/// subtitle-features slice: the shadow a text-origin source's events are drawn with.
+fn shadow_look(source: &Source) -> Option<super::text_ass::ShadowLook> {
+    match &source.origin {
+        Origin::Text(style) => super::text_ass::ShadowLook::of(style),
+        Origin::Authored => None,
+    }
 }
 
 impl Native {
@@ -767,18 +797,23 @@ impl Native {
 
     fn append(&mut self, source: &Source, from: usize) -> Result<(), Fault> {
         if let Content::Embedded { events, .. } = &source.content {
+            // subtitle-features slice: each event with its shadow's tags, and its under-layer copy
+            // while both fit the renderer's event bound
+            let look = shadow_look(source);
+            let with_under = events.len() * 2 <= MAX_EVENTS;
             for event in &events[from..] {
-                if unsafe {
-                    plx_ass_chunk(
-                        self.0,
-                        event.payload.as_ptr(),
-                        event.payload.len(),
-                        event.start_ms,
-                        event.duration_ms,
-                    )
-                } < 0
-                {
-                    return Err(Fault::TooManyEvents);
+                let decorated = look.as_ref().map(|look| super::text_ass::decorate_packet(&event.payload, look, with_under));
+                let (main, under) = match &decorated {
+                    Some((main, under)) => (main.as_slice(), under.as_deref()),
+                    None => (event.payload.as_ref(), None),
+                };
+                for payload in under.into_iter().chain([main]) {
+                    if unsafe {
+                        plx_ass_chunk(self.0, payload.as_ptr(), payload.len(), event.start_ms, event.duration_ms)
+                    } < 0
+                    {
+                        return Err(Fault::TooManyEvents);
+                    }
                 }
             }
         }

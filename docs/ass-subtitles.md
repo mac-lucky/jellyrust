@@ -60,7 +60,8 @@ retains the entire script. It also incorporates the video's font attachments, in
 those arrive after the external file. Source reuse includes server identity, stream identity,
 delivery key and codec. Backward seeks and Off→On do not re-download a loaded script.
 
-`player::ass` owns the native objects on one worker. A completed frame carries the interval of
+`player::ass` owns the native objects on one worker (the secondary subtitle, when one is on,
+has a second worker and renderer of its own, `ass::Slot::Secondary`). A completed frame carries the interval of
 playheads for which it remains valid. Ticks inside a static cue or gap queue no render job. The
 worker pre-renders one next boundary, held separately until the playhead reaches it. A current
 Normal job takes priority over an Ahead job; selection epochs and job sequences reject cancelled

@@ -223,6 +223,30 @@ CHAPTERED = {2011002: [(0, "Prologue"), (4_000, "Opening"), (20_000, "Story"), (
 # Routes the demo leaves to the synthetic handlers: sign-in, the user's configuration, cultures,
 # playback reports.
 SHARED = ("/Users/", "/Localization/", "/QuickConnect/", "/Sessions/")
+# subtitle-features slice: `--two-subs` gives every demo film that plays a file two external text
+# subtitle tracks, English and Polish, served as SubRip at the path an external track's key names
+# (`/Videos/{item}/{source}/Subtitles/{index}/0/Stream.srt`): a cue every 4 s, an overlapping second
+# line every 8 s and a top sign every 12 s, for the secondary subtitle and Overlapping Subtitles &
+# Signs. Off by default, so no other shot's track list changes.
+TWO_SUBS = False
+TWO_SUB_TRACKS = {100: ("eng", "English"), 101: ("pol", "Polski")}
+# `--two-subs-missing`: the Polish track is listed but its file answers 404, a failed fetch.
+TWO_SUBS_MISSING = False
+
+
+def two_subs_srt(index: int, duration_ms: int) -> bytes:
+    """Track `index`'s SubRip text over `duration_ms`."""
+    code, word = TWO_SUB_TRACKS[index]
+    cues = []
+    for n, t in enumerate(range(0, max(duration_ms, 4_000), 4_000)):
+        cues.append((t, t + 3_500, f"{word} {n + 1}"))
+        if n % 2 == 1:
+            cues.append((t + 1_000, t + 3_000, f"({word} {n + 1}b)"))
+        if n % 3 == 0:
+            cues.append((t, t + 6_000, "{\\an8}" + f"{word.upper()} SIGN {n // 3 + 1}"))
+    stamp = lambda ms: f"{ms // 3_600_000:02}:{ms // 60_000 % 60:02}:{ms // 1000 % 60:02},{ms % 1000:03}"
+    blocks = [f"{i}\n{stamp(a)} --> {stamp(b)}\n{text}\n" for i, (a, b, text) in enumerate(sorted(cues), start=1)]
+    return "\n".join(blocks).encode()
 
 
 def gid(rk: int) -> str:
@@ -506,7 +530,15 @@ class DemoJf:
                  "RunTimeTicks": it.get("duration", 0) * TICKS_PER_MS, "SupportsDirectPlay": True,
                  "SupportsDirectStream": True, "SupportsTranscoding": True,
                  "DefaultAudioStreamIndex": next((s["Index"] for s in streams if s["Type"] == "Audio"), None),
-                 "MediaStreams": streams}]
+                 "MediaStreams": streams + self.two_subs(it)}]
+
+    def two_subs(self, it):
+        """subtitle-features slice: `--two-subs`' two external text tracks of a film that plays a file."""
+        if not TWO_SUBS or it.get("type") != "movie" or self.media_file(gid(int(it["ratingKey"]))) is None:
+            return []
+        return [{"Type": "Subtitle", "Index": index, "Codec": "subrip", "Language": code, "DisplayTitle": f"{name} (SRT)",
+                 "IsExternal": True, "IsTextSubtitleStream": True, "DeliveryMethod": "External"}
+                for index, (code, name) in TWO_SUB_TRACKS.items()]
 
     def hash(self, rk, slot):
         """An image's BlurHash from its 2x2 area average: mock_pms's UltraBlurColors of a backdrop
@@ -796,6 +828,12 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, json_bytes({"Id": USER_ID, "Name": "Demo", "ServerId": SERVER_ID, "Configuration": CONFIG,
                                         "Policy": policy()}))
             return True
+        # subtitle-features slice: `--two-subs`' tracks, as SubRip
+        if TWO_SUBS and segs[:1] == ["Videos"] and len(segs) == 7 and segs[3] == "Subtitles" and segs[4].isdigit() \
+                and int(segs[4]) in TWO_SUB_TRACKS and not (TWO_SUBS_MISSING and int(segs[4]) == 101):
+            it = DEMO.rows.get(segs[1]) or {}
+            self._send(200, two_subs_srt(int(segs[4]), int(it.get("duration", 0))), "text/plain; charset=utf-8")
+            return True
         media = DEMO.media_file(segs[1]) if segs[:1] == ["Videos"] and len(segs) == 3 else None
         if media and segs[2].startswith("stream"):
             DEMO.serve_range(self, method, *media)
@@ -949,6 +987,10 @@ def main():
                    help="with --demo: add a playlist named 'Trending Movies' (the Home collection rows)")
     p.add_argument("--chapter-segments", action="store_true",
                    help="with --demo: Caminandes S1E2 has no MediaSegments, its intro and credits named by chapter")
+    p.add_argument("--two-subs", action="store_true",
+                   help="with --demo: films that play a file get two external text subtitle tracks (English, Polish)")
+    p.add_argument("--two-subs-missing", action="store_true",
+                   help="with --two-subs: the Polish track's file answers 404 (a failed subtitle fetch)")
     p.add_argument("--expect-header", action="append", default=[], metavar="NAME",
                    help="log, per request, whether it carried this reverse proxy header (by name; values never)")
     args = p.parse_args()
@@ -964,6 +1006,9 @@ def main():
     HOME_ROWS = args.home_rows
     global CHAPTER_SEGMENTS
     CHAPTER_SEGMENTS = args.chapter_segments
+    global TWO_SUBS, TWO_SUBS_MISSING
+    TWO_SUBS = args.two_subs
+    TWO_SUBS_MISSING = args.two_subs_missing
     serve(args.host, args.port, args.demo)
 
 

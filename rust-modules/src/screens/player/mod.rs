@@ -89,6 +89,29 @@ pub(crate) struct PlayerRender {
     pub(crate) subs: SubtitleBitmaps,
     pub(crate) ass: ass_subtitles::AssSubtitles,
     preview: crate::appkit::scrub_preview::ScrubPreview,
+    /// subtitle-features slice: the secondary subtitle, drawn beside the subtitle.
+    pub(crate) secondary: ass_subtitles::SecondarySubtitles,
+    /// subtitle-features slice: where the subtitle was drawn this frame (its libass regions, its
+    /// image rects and its notices), which the secondary subtitle keeps clear of.
+    avoid: Vec<Rect>,
+}
+
+impl PlayerRender {
+    /// subtitle-features slice: draw the secondary subtitle clear of everything of the subtitle's
+    /// drawn this frame, `notices` (its failure lines) included, and its own notice (`said`: a
+    /// failed fetch or a renderer fault) in its own place, clear of the same. Both dodge the
+    /// transport as the captions do when it sits in the bottom half (Litefin's hemisphere rule).
+    /// Answers the band the notice took.
+    fn draw_secondary(&mut self, lift: bool, prefs: &crate::catalog::session::UiPrefs, notices: [Option<Rect>; 2],
+        said: Option<&str>) -> Option<Rect> {
+        let bottom_half = prefs.secondary_subtitle_position.bottom_half();
+        self.avoid.clear();
+        self.avoid.extend(self.ass.drawn().iter().chain(self.subs.drawn()).copied().chain(notices.into_iter().flatten()));
+        self.secondary.0.draw_clear_of(lift && bottom_half, &self.avoid, bottom_half);
+        let avoid = &self.avoid;
+        said.and_then(|text| crate::appkit::player_hud::draw_secondary_message(text, prefs, lift && bottom_half,
+            |band| ass_subtitles::clear_of(&[band], avoid, bottom_half)))
+    }
 }
 
 impl Default for SubtitleBitmaps {
@@ -444,6 +467,7 @@ impl PlayerScreen {
         // …subtitles are NOT conditional: they are drawn on every frame of the route, HUD or no
         // HUD, which is exactly why a cue appearing had to become a report.
         mix(self.render.ass.fingerprint());
+        mix(self.render.secondary.0.fingerprint()); // subtitle-features slice
         mix(crate::player::active_bitmap_key(pos).unwrap_or(0) as u64);
         mix(u64::from(hud_up));
         mix(match self.slot {
@@ -616,6 +640,7 @@ impl<H: PlayerLike + crate::screens::registry::MetadataLike> Machine<H> for Play
         match ev {
             ScreenEvent::Tick(tick) => {
                 self.render.ass.update(H::session(cx), tick.ms);
+                self.render.secondary.0.update(H::session(cx), tick.ms); // subtitle-features slice
                 let failed = player_hud::readout_owns_frame(self.busy);
                 if failed && !self.failure_up {
                     self.failure_sel = 0;
@@ -658,6 +683,7 @@ impl<H: PlayerLike + crate::screens::registry::MetadataLike> Machine<H> for Play
                 // playback had ended; an instance is told exactly once.
                 self.render.subs.release();
                 self.render.ass.release();
+                self.render.secondary.0.release(); // subtitle-features slice
                 self.render.preview.release();
                 Handled::Yes
             }
@@ -1654,13 +1680,15 @@ impl<H: PlayerLike + crate::screens::registry::MetadataLike> Screen<H> for Playe
         // the middle, and the lift follows the panel rather than the transport there. The Timing
         // capsule is the exception: it HIDES the transport rather than sharing its read time, so
         // captions stay at their normal `SUB_BASE_Y` even while it is up (`Self::subs_lift`).
-        let subs_lift = self.caption_lift(ps, now, &crate::catalog::session::peek().ui_prefs);
+        let prefs = &crate::catalog::session::peek().ui_prefs;
+        let subs_lift = self.caption_lift(ps, now, prefs);
         self.render.ass.draw(subs_lift);
-        if let Some(message) = self.render.ass.error() {
-            crate::appkit::player_hud::draw_subtitle_message(message, subs_lift);
-        }
+        let fault = self.render.ass.error().and_then(|message| crate::appkit::player_hud::draw_subtitle_message(message, subs_lift));
         self.draw_subtitle_bitmap(subs_lift); // PGS/VobSub image subs
-        crate::appkit::player_hud::draw_subtitles(subs_lift, !crate::route::client_renders_subtitle(ps));
+        let notice = crate::appkit::player_hud::draw_subtitles(subs_lift, !crate::route::client_renders_subtitle(ps));
+        // subtitle-features slice: last, clear of all of the subtitle's, its own notice with it
+        let said = crate::player::sidecar::secondary_failure().or_else(|| self.render.secondary.0.error().map(String::from));
+        self.render.draw_secondary(subs_lift, prefs, [fault, notice], said.as_deref());
         // What a pointer can hit is registered AFTER the paint, by `record_stops`, from this
         // screen's own `Focusable` — the rects D-pad focus uses, in the z-order `groups` states.
         // `Hover::Ignore` on the transport's stops: the old pointer path never followed the mouse
@@ -1704,7 +1732,9 @@ impl<H: PlayerLike + crate::screens::registry::MetadataLike> Screen<H> for Playe
     fn render_report(&self) -> crate::ui::frame::RenderReport {
         let bitmap = self.render.subs.render_report();
         let ass = self.render.ass.render_report();
-        crate::ui::frame::RenderReport { textures: bitmap.textures + ass.textures, bytes: bitmap.bytes + ass.bytes }
+        let secondary = self.render.secondary.0.render_report(); // subtitle-features slice
+        crate::ui::frame::RenderReport { textures: bitmap.textures + ass.textures + secondary.textures,
+            bytes: bitmap.bytes + ass.bytes + secondary.bytes }
     }
     fn focus_source(&self) -> FocusSource {
         FocusSource::Engine
@@ -1884,6 +1914,52 @@ mod render_residency_tests {
             RenderReport::one(720, 120),
             "the cue on screen is one texture and its pixels",
         );
+    }
+
+    /// subtitle-features slice: the secondary subtitle keeps clear of an image subtitle's rects and
+    /// of the subtitle's notices as well as of its libass regions; nothing drawn, nothing to clear.
+    #[test]
+    fn the_secondary_keeps_clear_of_image_subtitles_and_notices() {
+        let low = low_secondary();
+        let pgs = Rect::new(560.0, 900.0, 800.0, 90.0);
+        let notice = Rect::new(0.0, 700.0, consts::SCR_W, 60.0);
+        let mut render = PlayerRender { subs: SubtitleBitmaps::stub_drawn(&[pgs]), ..PlayerRender::default() };
+        render.draw_secondary(false, &low, [Some(notice), None], None);
+        assert_eq!(render.avoid, [pgs, notice]);
+        let mut render = PlayerRender::default();
+        render.draw_secondary(false, &low, [None, None], None);
+        assert!(render.avoid.is_empty());
+    }
+
+    /// A secondary subtitle at the bottom (Secondary Subtitle Position 0).
+    fn low_secondary() -> crate::catalog::session::UiPrefs {
+        crate::catalog::session::UiPrefs {
+            secondary_subtitle_position: crate::catalog::session::ui_prefs::SecondarySubtitlePosition(0),
+            ..crate::catalog::session::UiPrefs::default()
+        }
+    }
+
+    /// subtitle-features slice: the secondary subtitle's own notice (a failed fetch, a renderer
+    /// fault) is said in its place, never over the subtitle: at the bottom it moves above the
+    /// subtitle's image rects and notice, as its cues do, and above the transport while that is up;
+    /// at Litefin's 80 it sits up top, clear of a subtitle at the bottom without moving.
+    #[test]
+    fn the_secondary_notice_never_overprints_the_subtitle() {
+        let _g = nj_base::testlock::serial();
+        let said = Some("Subtitle could not be loaded");
+        let overlaps = |a: Rect, b: Rect| a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+        let pgs = Rect::new(560.0, 960.0, 800.0, 90.0);
+        let notice = crate::appkit::player_hud::draw_subtitle_message("Subtitle could not be loaded", false).unwrap();
+        let mut render = PlayerRender { subs: SubtitleBitmaps::stub_drawn(&[pgs]), ..PlayerRender::default() };
+        let band = render.draw_secondary(false, &low_secondary(), [Some(notice), None], said).expect("said");
+        assert!(!overlaps(band, pgs) && !overlaps(band, notice), "{band:?} clear of {pgs:?} and {notice:?}");
+        assert!(band.y + band.h <= pgs.y.min(notice.y), "above the subtitle in the bottom half: {band:?}");
+        let up = render.draw_secondary(true, &low_secondary(), [None, None], said).expect("said");
+        assert!(up.y + up.h <= crate::appkit::player_hud::sub_ceil_y() + 4.0, "above the transport: {up:?}");
+        let top = render.draw_secondary(false, &crate::catalog::session::UiPrefs::default(), [Some(notice), None], said)
+            .expect("said");
+        assert!(top.y + top.h <= consts::SCR_H * 0.2 + 4.0 && !overlaps(top, notice), "its own place up top: {top:?}");
+        assert_eq!(render.draw_secondary(false, &low_secondary(), [None, None], None), None, "nothing to say");
     }
 }
 

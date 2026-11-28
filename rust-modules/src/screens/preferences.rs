@@ -45,6 +45,9 @@ pub(crate) use swatches::SwatchPage;
 // theme-modes slice: the Theme mode picker's names
 #[cfg(test)]
 mod theme_modes_tests;
+// subtitle-features slice: Favorite Languages, a page of its own
+mod favorite_languages;
+pub(crate) use favorite_languages::FavoriteLanguagesPage;
 #[cfg(test)]
 pub(crate) use libraries::library_nav_items_for_test;
 
@@ -155,7 +158,9 @@ enum Value { Quality(Quality), DirectPlay(DirectPlayMode), SubtitleSize(Subtitle
     Position(u8),
     /// playback-features slice: an audio fallback language's save, its slot and code (its picker
     /// lists [`Value::Language`]s).
-    Fallback(u8, String) }
+    Fallback(u8, String),
+    /// subtitle-features slice: Favorite Languages' save, the whole list.
+    Favorites(Vec<String>) }
 
 /// The hashed half of a transaction: what the page shows while a load or save is in flight.
 struct Io { busy: bool, status: String }
@@ -289,6 +294,7 @@ impl Txn {
             Value::Voice(value) => PreferenceCmd::VoicePreference { value, reply },
             Value::Ui(key, value) => PreferenceCmd::Ui { key, value, reply },
             Value::Fallback(slot, language) => PreferenceCmd::AudioFallback { slot, language, reply },
+            Value::Favorites(codes) => PreferenceCmd::FavoriteLanguages { codes, reply }, // subtitle-features slice
             _ => return,
         };
         self.pending = Some(Pending::Local(rx)); io.busy = true; self.saving = true;
@@ -825,6 +831,7 @@ fn listed_after(key: &str) -> Option<PickerKind> {
         "subtitle_custom_position" => Some(PickerKind::SubtitlePosition),
         // osd-look slice
         "subtitle_osd_dodging" | "subtitle_weight" => Some(PickerKind::SubtitlePosition),
+        "subtitle_overlapping" => Some(PickerKind::SubtitlePosition), // subtitle-features slice
         _ => None,
     }
 }

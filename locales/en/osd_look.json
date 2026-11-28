@@ -248,7 +248,7 @@
     "description": "Settings row title on the Subtitles page (Litefin's Subtitles tab)."
   },
   "settings.subtitles.shadow_color.detail": {
-    "value": "The color of the border around text subtitles.",
+    "value": "The color of the border or shadow around text subtitles.",
     "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
   },
   "settings.subtitles.color.red": {

@@ -32,22 +32,26 @@ use super::super::registry::ALERT;
 
 /// The Retry row's focus key: above any option position (the language list is a few hundred rows).
 const RETRY_KEY: u32 = 1 << 20;
+/// subtitle-features slice: the Show all row's focus key, past Retry's.
+const SHOW_ALL_KEY: u32 = RETRY_KEY + 1;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-enum OptionId { Choice(Value), Retry }
+enum OptionId { Choice(Value), Retry, ShowAll }
 #[derive(Clone, Debug)]
-enum PickAction { Pick(Value), Retry }
+enum PickAction { Pick(Value), Retry, ShowAll }
 
 struct PickerState {
     field: PickerKind, selected: u32, io: Io, quality: Quality, direct_play: DirectPlayMode,
     /// Position of the checked option (`u32::MAX` while none is).
     checked: u32, confirming: bool, affirmative: bool, alert_scroll: u32,
+    /// subtitle-features slice: a language picker Favorite Languages narrows lists every language.
+    show_all: bool,
 }
 impl LogicalState for PickerState {
     fn write(&self, c: &mut Canon) {
         c.u8(self.field.code()).u32(self.selected).bool(self.io.busy).str(&self.io.status)
             .u8(self.quality as u8).u8(self.direct_play as u8).u32(self.checked)
-            .bool(self.confirming).bool(self.affirmative).u32(self.alert_scroll);
+            .bool(self.confirming).bool(self.affirmative).u32(self.alert_scroll).bool(self.show_all);
         if let PickerKind::Ui(key) = self.field { c.str(key); }
         if let PickerKind::LibraryPosition(i) = self.field { c.u8(i); }
         if let PickerKind::AudioFallback(slot) = self.field { c.u8(slot); }
@@ -57,7 +61,7 @@ impl LogicalState for PickerState {
     }
 }
 
-pub(crate) const SHAPE: &str = "PickerV3{field:u8,selection:u32,busy:bool,status:str,quality:u8,direct_play:u8,checked:u32,confirm:bool,affirm:bool,alert_scroll:u32,ui_key:str?,place:u8?}";
+pub(crate) const SHAPE: &str = "PickerV4{field:u8,selection:u32,busy:bool,status:str,quality:u8,direct_play:u8,checked:u32,confirm:bool,affirm:bool,alert_scroll:u32,show_all:bool,ui_key:str?,place:u8?}";
 
 pub(crate) struct PickerPage {
     entry: EntryId,
@@ -74,14 +78,23 @@ pub(crate) struct PickerPage {
 }
 
 /// The picker's rows as a [`Form`], from plain inputs: one `Choice` per option (checked when it is
-/// `current`), then — only after a failed account write — the Retry button in its own section.
-fn option_form(options: Vec<(String, Value)>, current: &Value, busy: bool, retry: bool) -> Form<OptionId, PickAction, SettingsPage> {
+/// `current`), then - while Favorite Languages narrows a language list (`show_all`: how many there
+/// are in all, and whether all are listed) - the row that lists all or only the favourites, then -
+/// only after a failed account write - the Retry button in its own section.
+fn option_form(options: Vec<(String, Value)>, current: &Value, busy: bool, retry: bool, show_all: Option<(usize, bool)>)
+    -> Form<OptionId, PickAction, SettingsPage> {
     let mut choices = FormSection::new("");
     for (i, (label, value)) in options.into_iter().enumerate() {
         let mut row = Row::new(&label).checked(value == *current).dim(busy);
         // A language's name, and a place read out with its view's name, are the server's text.
         if matches!(&value, Value::Language(code) if !code.is_empty()) || matches!(value, Value::Position(_)) { row = row.server_label(); }
         choices = choices.item_keyed(OptionId::Choice(value.clone()), RowKey(i as u32), RowKind::Choice, PickAction::Pick(value), row);
+    }
+    // subtitle-features slice: Litefin's Show All toggle, last as in its track menu
+    if let Some((all, shown)) = show_all {
+        let label = if shown { nj_platform::i18n::msg::settings_subtitle_features_favorites_only().to_string() }
+            else { nj_platform::i18n::msg::settings_subtitle_features_show_all(all as i64) };
+        choices = choices.item_keyed(OptionId::ShowAll, RowKey(SHOW_ALL_KEY), RowKind::Button, PickAction::ShowAll, Row::new(label).dim(busy));
     }
     let retry = FormSection::new("").visible(retry).item_keyed(OptionId::Retry, RowKey(RETRY_KEY), RowKind::Button, PickAction::Retry,
         Row::new(nj_platform::i18n::msg::settings_audio_retry()).detail(nj_platform::i18n::msg::settings_audio_retry_detail()));
@@ -93,7 +106,7 @@ impl PickerPage {
         let mut s = Self { entry, form: FormTable::new(BAND),
             state: PickerState { field, selected: 0, io: Io { busy: false, status: String::new() },
                 quality: crate::route::quality(), direct_play: crate::route::direct_play_mode(),
-                checked: u32::MAX, confirming: false, affirmative: false, alert_scroll: 0 },
+                checked: u32::MAX, confirming: false, affirmative: false, alert_scroll: 0, show_all: false },
             title: String::new(), copy: String::new(),
             txn: Txn::new(true, matches!(field, PickerKind::HidePlayedInLatest | PickerKind::LibraryPosition(_))),
             alert: DecisionPrompt::new(ALERT_GROUP, ALERT, ALERT + 1, nj_platform::i18n::msg::settings_cancel_c(), nj_platform::i18n::msg::settings_playback_enable_force_c()),
@@ -118,8 +131,16 @@ impl PickerPage {
     /// moment a pick is made (before the write lands), so this can move without a receipt.
     fn checked_position(&self) -> u32 {
         let current = self.current();
-        field_options(self.state.field, self.state.quality, self.state.direct_play, self.txn.prefs())
-            .iter().position(|(_, v)| *v == current).map_or(u32::MAX, |i| i as u32)
+        self.options(&current).0.iter().position(|(_, v)| *v == current).map_or(u32::MAX, |i| i as u32)
+    }
+    /// subtitle-features slice: the options the page lists, and the Show all row's `(how many in
+    /// all, all listed)` while Favorite Languages narrows a language list.
+    fn options(&self, current: &Value) -> (Vec<(String, Value)>, Option<(usize, bool)>) {
+        let options = field_options(self.state.field, self.state.quality, self.state.direct_play, self.txn.prefs());
+        if !matches!(self.state.field, PickerKind::AudioLanguage | PickerKind::SubtitleLanguage | PickerKind::AudioFallback(_)) {
+            return (options, None);
+        }
+        narrowed(options, current, &crate::catalog::session::peek().ui_prefs.favorite_languages, self.state.show_all)
     }
     fn view(&self) -> TableScreen<'_> {
         TableScreen::new(Header::new(RouteLayout::panel(), Some(self.state.field.crumb()),
@@ -153,13 +174,13 @@ impl PickerPage {
         self.state.confirming = self.alert.is_open(); self.state.affirmative = self.alert.choice();
         self.state.alert_scroll = self.alert.scroll_target_bits();
         let current = self.current();
-        let options = field_options(self.state.field, self.state.quality, self.state.direct_play, self.txn.prefs());
+        let (options, show_all) = self.options(&current);
         self.state.checked = options.iter().position(|(_, v)| *v == current).map_or(u32::MAX, |i| i as u32);
         let keep = if seat_current { OptionId::Choice(current.clone()) } else {
             self.form.selected_id().cloned().unwrap_or_else(|| OptionId::Choice(current.clone())) };
         let show_retry = self.account() && !self.state.io.busy && !self.state.io.status.is_empty();
         super::super::family::style_page_table(&mut self.form.table); self.form.table.list_focused = true;
-        self.form.set(option_form(options, &current, self.state.io.busy, show_retry), Some(&keep));
+        self.form.set(option_form(options, &current, self.state.io.busy, show_retry, show_all), Some(&keep));
         self.state.selected = self.form.key_at(self.form.table.sel.max(0) as usize).map_or(0, |k| k.0);
     }
     fn pop(&self, fx: &mut Effects<'_, InnerHost>) {
@@ -170,6 +191,13 @@ impl PickerPage {
         if self.state.io.busy { return; }
         match form_activate(&self.form, key, fx) {
             Some(PickAction::Pick(value)) => self.pick(value, fx),
+            // subtitle-features slice: every language, or the favourites again; the cursor stays
+            Some(PickAction::ShowAll) => {
+                self.state.show_all = !self.state.show_all;
+                form_focus(&mut self.form, key);
+                self.rebuild(false);
+                fx.invalidate(nj_machine::present::Provenance::Input);
+            }
             Some(PickAction::Retry) => {
                 if let Some(update) = self.txn.retry.clone() { self.txn.start_account(&mut self.state.io, Some(update), fx); }
                 else if let Some(value) = self.then.clone() { self.txn.save_local(&mut self.state.io, value, fx); }
@@ -406,7 +434,45 @@ impl Screen<InnerHost> for PickerPage {
 pub(super) fn option_fit_failures_for_test(options: Vec<(String, Value)>, current: &Value, tag: &str) -> Vec<String> {
     let mut form: FormTable<OptionId, PickAction, SettingsPage> = FormTable::new(BAND);
     super::super::family::style_page_table(&mut form.table);
-    form.set(option_form(options, current, false, true), None);
+    form.set(option_form(options, current, false, true, None), None);
+    form.table.app_fit_failures(RouteLayout::panel().sectioned_table().w, tag)
+}
+
+/// subtitle-features slice: Litefin's favourites view of a language picker's `options`
+/// (`SelectionModal` opens on it): No preference, the favourite languages and the checked
+/// `current`, unless `show_all`; with the Show all row's `(how many in all, show_all)` while
+/// Favorite Languages leaves some language out.
+fn narrowed(options: Vec<(String, Value)>, current: &Value, favorites: &[String], show_all: bool)
+    -> (Vec<(String, Value)>, Option<(usize, bool)>) {
+    let langs = options.iter().map(|(_, v)| match v {
+        Value::Language(code) if !code.is_empty() && v != current => Some(code.as_str()),
+        _ => None,
+    });
+    match crate::metadata::favorites_view(favorites, langs) {
+        Some(shown) if !show_all => {
+            let all = options.len();
+            let mut options: Vec<Option<(String, Value)>> = options.into_iter().map(Some).collect();
+            (shown.into_iter().filter_map(|i| options[i].take()).collect(), Some((all, false)))
+        }
+        Some(_) => { let all = options.len(); (options, Some((all, true))) }
+        None => (options, None),
+    }
+}
+
+/// The rows a language picker lists under `favorites`, narrowed or all, with its Show all row.
+#[cfg(test)]
+pub(super) fn narrowed_for_test(options: Vec<(String, Value)>, current: &Value, favorites: &[String], show_all: bool)
+    -> (Vec<(String, Value)>, Option<(usize, bool)>) {
+    narrowed(options, current, favorites, show_all)
+}
+
+/// The app-owned fit findings of a narrowed language picker with its Show all row, for a sibling's
+/// fit test.
+#[cfg(test)]
+pub(super) fn show_all_fit_failures_for_test(options: Vec<(String, Value)>, current: &Value, show_all: (usize, bool), tag: &str) -> Vec<String> {
+    let mut form: FormTable<OptionId, PickAction, SettingsPage> = FormTable::new(BAND);
+    super::super::family::style_page_table(&mut form.table);
+    form.set(option_form(options, current, false, true, Some(show_all)), None);
     form.table.app_fit_failures(RouteLayout::panel().sectioned_table().w, tag)
 }
 

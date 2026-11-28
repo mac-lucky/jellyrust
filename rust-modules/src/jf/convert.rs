@@ -293,6 +293,15 @@ pub fn media_source_id(part_key: &str) -> Option<&str> {
     })
 }
 
+/// subtitle-features slice: the server path of subtitle stream `index` of the media source a
+/// [`part_key`] names, as SubRip: an external track's key's shape, where the server extracts and
+/// converts an embedded text track too (Litefin's secondary subtitle fetch).
+pub fn subtitle_key(part_key: &str, index: i64) -> Option<String> {
+    let item = part_key.strip_prefix("/Videos/")?.split(['/', '?']).next().filter(|s| !s.is_empty())?;
+    let source = media_source_id(part_key)?;
+    Some(format!("/Videos/{item}/{source}/Subtitles/{index}/0/Stream.srt"))
+}
+
 /// The file extension a static stream is requested under. Jellyfin reports a source's container
 /// as ffprobe's demuxer list — an MP4 is `mov,mp4,m4a,3gp,3g2,mj2` and a Matroska file
 /// `matroska,webm` on some versions — so the first entry is not the file's own extension, and the

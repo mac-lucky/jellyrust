@@ -1199,3 +1199,28 @@ fn every_kind_is_listed_once() {
     assert_eq!(slots, (0..OverlayKind::ALL.len() as u8).collect::<Vec<_>>());
     assert!(OverlayKind::ALL.into_iter().all(listed));
 }
+
+/// subtitle-features slice: Favorite Languages join "your languages" after the play's own, so a
+/// favourite's subtitles are rows on the Subtitles root and the rest stay behind Other languages.
+#[test]
+fn favorite_languages_lead_the_subtitles_menu() {
+    let _g = nj_base::testlock::serial();
+    let _session = crate::catalog::session::TempSession::new("favorite-languages-subtitles");
+    let ps = crate::route::PlaybackSession::IDLE;
+    let sub = |id, lang: &str, code: &str| crate::metadata::Stream {
+        id, lang: lang.into(), lang_code: code.into(), codec: "srt".into(), ..Default::default()
+    };
+    let mut store = crate::stores::metadata::MetadataStore::default();
+    assert!(store.run(crate::stores::metadata::MetadataCmd::InstallPlaying(Some(english_audio_with_subs(&ps,
+        vec![sub(1, "German", "ger"), sub(2, "Polish", "pol"), sub(3, "Japanese", "jpn")])))));
+    assert_eq!(super::overlay::subtitle_yours_langs(&ps, store.view()), ["eng"], "none picked: the audio's language alone");
+    assert!(crate::catalog::session::ui_prefs::save(|p| p.favorite_languages = vec!["pol".into(), "jpn".into()]));
+    assert_eq!(super::overlay::subtitle_yours_langs(&ps, store.view()), ["eng", "pol", "jpn"]);
+    let menu = crate::appkit::track_menu::TrackMenuState::new(&ps, store.view(), 1, super::overlay::subtitle_yours_langs(&ps, store.view()));
+    let ids = menu.ids();
+    use crate::appkit::track_menu::TrackRow;
+    let at = |row| ids.iter().position(|r| *r == row);
+    assert!(at(TrackRow::Sub(1)) < at(TrackRow::Sub(2)) && at(TrackRow::Sub(2)) < at(TrackRow::OpenOther),
+        "Polish, then Japanese, then the rest behind Other languages: {ids:?}");
+    assert!(at(TrackRow::Sub(0)).is_none(), "German is behind Other languages");
+}

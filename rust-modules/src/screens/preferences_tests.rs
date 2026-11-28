@@ -398,10 +398,11 @@ fn the_subtitles_page_lists_dodging_and_weight_under_the_position() {
         prefs: None, busy: false, show_retry: false, ui_rows: UI_PREF_ROWS, ui_values: &[] };
     let mut form: FormTable<RowId, Action, SettingsPage> = FormTable::new(BAND);
     form.set(field_form(&inputs), None);
-    let shown: Vec<RowId> = (0..form.table.n_rows() as usize).filter_map(|i| form.id_at(i).copied()).take(7).collect();
+    let shown: Vec<RowId> = (0..form.table.n_rows() as usize).filter_map(|i| form.id_at(i).copied()).take(8).collect();
     assert_eq!(shown, [RowId::Field(PickerKind::SubtitleSize), RowId::Field(PickerKind::Ui("subtitle_custom_size")),
         RowId::Field(PickerKind::SubtitlePosition), RowId::Field(PickerKind::Ui("subtitle_custom_position")),
-        RowId::UiToggle("subtitle_osd_dodging"), RowId::Field(PickerKind::Ui("subtitle_weight")),
+        // subtitle-features slice: Overlapping Subtitles & Signs between them, as in Litefin's tab
+        RowId::UiToggle("subtitle_osd_dodging"), RowId::UiToggle("subtitle_overlapping"), RowId::Field(PickerKind::Ui("subtitle_weight")),
         // playback-look slice: Subtitle delivery leads the rows after them, as in Litefin's tab
         RowId::Field(PickerKind::Ui("subtitle_delivery"))]);
 }

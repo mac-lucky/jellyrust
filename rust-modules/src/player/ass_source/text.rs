@@ -115,6 +115,8 @@ struct ViewInput {
     raw: Vec<(u32, Align, Arc<str>)>,
     budget: usize,
     now: i64,
+    /// subtitle-features slice: Overlapping Subtitles & Signs.
+    rules: text_ass::CueRules,
 }
 
 fn push_text_with(
@@ -157,9 +159,12 @@ fn push_text_with(
     let Some(mut converted) = text_ass::convert(decoded.trim_matches('\0'), dialect) else {
         return;
     };
-    if !crate::catalog::session::peek().ui_prefs.subtitle_keep_colors {
+    let session = crate::catalog::session::peek();
+    if !session.ui_prefs.subtitle_keep_colors {
         converted.body = text_ass::without_colors(&converted.body);
     }
+    let rules = text_ass::CueRules::of(&session.ui_prefs);
+    drop(session);
     if converted.body.len() + 128 > MAX_PACKET_BYTES || converted.body.len() > budget {
         return;
     }
@@ -209,6 +214,7 @@ fn push_text_with(
         raw,
         budget,
         now,
+        rules,
     });
     let mut st = store();
     if generation != st.generation {
@@ -241,8 +247,9 @@ fn build_view(input: ViewInput) -> Arc<[Event]> {
         raw,
         budget,
         now,
+        rules,
     } = input;
-    let mut spans = text_ass::newest_wins_spans(&cues);
+    let mut spans = rules.spans(&cues);
     // An interrupted long cue can repeat its body in several ASS events. Bound
     // the expanded view too, favouring the subtitle clock before distant cues.
     spans.sort_by_key(|&(_, start, end)| {
@@ -269,7 +276,7 @@ fn build_view(input: ViewInput) -> Arc<[Event]> {
         .map(|(readorder, (i, start, end))| Event {
             start_ms: start,
             duration_ms: end - start,
-            payload: text_ass::event_payload(readorder as u32, raw[i].1, &raw[i].2)
+            payload: text_ass::event_payload(readorder as u32, rules.align(raw[i].1), &raw[i].2)
                 .into_bytes()
                 .into(),
         })
@@ -549,6 +556,36 @@ mod tests {
         let g = begin_with_text("srt-kept", vec![], vec![(0, TextDialect::Srt)], vec![]);
         push_text(g, 0, S, 2 * S, srt.as_bytes(), srt);
         assert!(std::str::from_utf8(&events(&source())[0].payload).unwrap().ends_with(",,{\\c&H0000FF&}red"));
+        super::super::reset();
+    }
+
+    // ---- subtitle-features slice
+
+    /// Overlapping Subtitles & Signs off reaches an embedded text track's feed: one cue at a time
+    /// (the one on screen stays until it ends, then the next still running), a sign at the bottom;
+    /// on, both at once with the sign in its own place.
+    #[test]
+    fn overlapping_off_shapes_the_embedded_text_feed() {
+        let _g = nj_base::testlock::serial();
+        let _restore = Restore::new();
+        let _session = crate::catalog::session::TempSession::new("overlapping-off-feed");
+        let view = |key| {
+            let g = begin_with_text(key, vec![], vec![(0, TextDialect::Srt)], vec![]);
+            push_text(g, 0, S, 4 * S, b"First", "First");
+            push_text(g, 0, 2 * S, 6 * S, b"{\\an8}Sign", "{\\an8}Sign");
+            events(&source()).iter()
+                .map(|e| (e.start_ms, e.duration_ms, std::str::from_utf8(&e.payload).unwrap().to_string()))
+                .collect::<Vec<_>>()
+        };
+        let on = view("overlap-on");
+        assert_eq!(on.iter().map(|e| (e.0, e.1)).collect::<Vec<_>>(), [(1000, 3000), (2000, 4000)], "on: both at once");
+        assert!(on[1].2.contains(",An8,") && on[1].2.ends_with(",,Sign"), "on: the sign keeps its place, {on:?}");
+        assert!(crate::catalog::session::ui_prefs::save(|p| p.subtitle_overlapping_off = true));
+        let off = view("overlap-off");
+        assert_eq!(off.iter().map(|e| (e.0, e.1)).collect::<Vec<_>>(), [(1000, 3000), (4000, 2000)],
+            "off: the sign after the first cue ends");
+        assert!(off.iter().all(|e| e.2.contains(",Default,")), "off: every cue at the bottom, {off:?}");
+        assert!(off[1].2.ends_with(",,Sign"), "{off:?}");
         super::super::reset();
     }
 }

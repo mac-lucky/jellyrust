@@ -142,6 +142,8 @@ pub(crate) struct Scenarios {
     /// `menupick_arm`'s doc): the panel opens and is picked on separate frames, so the pick is
     /// carried here until the surface it names exists.
     pub(crate) menupick_target: Option<String>,
+    /// subtitle-features slice: `/tmp/nativejelly-secondarysub` was read (see [`secondarysub_arm`]).
+    pub(crate) secondarysub_tried: bool,
     /// `/tmp/nativejelly-subtiming` — see [`subtiming_arm`] and [`Subtiming`].
     pub(crate) subtiming: Subtiming,
     /// `/tmp/nativejelly-submenuosc` — see [`submenuosc_arm`] and [`SubmenuOsc`].
@@ -448,6 +450,20 @@ pub(crate) fn arm_home_collections() {
     #[cfg(feature = "devtriggers")]
     nj_base::eventlog::log(&format!("homecollections: {_count} landed={_landed}"));
 }
+
+// ---- subtitle-features slice
+/// `/tmp/nativejelly-favlangs=<code>[,<code>...]` - set Settings > Display's Favorite Languages
+/// (server culture codes, in that order) through the real write, as `uiprefs` does for the rows an
+/// option index can name.
+pub(crate) fn arm_favorite_languages() {
+    let Some(v) = nj_base::devtrig::read("favlangs") else { return };
+    let codes: Vec<String> = v.trim().split(',').map(str::trim).filter(|c| !c.is_empty()).map(str::to_string).collect();
+    let _count = codes.len();
+    let _landed = crate::catalog::session::ui_prefs::save(|p| p.favorite_languages = codes);
+    #[cfg(feature = "devtriggers")]
+    nj_base::eventlog::log(&format!("favlangs: {_count} landed={_landed}"));
+}
+// ---- end subtitle-features slice
 
 // ---- connection-features slice
 /// `/tmp/nativejelly-wolmac=<mac>` - set Settings > Display's Server MAC Address through the real
@@ -1720,6 +1736,27 @@ fn menupick_arm(app: &mut App, fr: &mut Frame) {
     }
 }
 
+// ---- subtitle-features slice
+/// `/tmp/nativejelly-secondarysub=<n>`: once playback runs (the same 7 s as `menupick`), the
+/// playing item's subtitle `n` (its place in the item's list) becomes the secondary subtitle, the
+/// commit the track menu's Secondary subtitles page makes for it.
+fn secondarysub_arm(app: &mut App, fr: &mut Frame) {
+    if app.scenarios.secondarysub_tried || !matches!(app.route(), AppArg::Player) || fr.now.wrapping_sub(app.t0) <= 7000 {
+        return;
+    }
+    app.scenarios.secondarysub_tried = true;
+    let Some(n) = nj_base::devtrig::read("secondarysub").and_then(|s| s.trim().parse::<usize>().ok()) else { return };
+    let Some(s) = app.bridge.metadata_view().playing().and_then(|p| p.subs.get(n)).cloned() else {
+        nj_base::eventlog::log(&format!("secondarysub: the playing item has no subtitle {n}"));
+        return;
+    };
+    let commit = crate::appkit::track_menu::TrackCommit::SecondarySubtitle {
+        stream_id: s.id, index: s.index, key: if s.external { s.key } else { String::new() },
+    };
+    crate::app::playback::commit_track(&mut app.player.session, commit);
+}
+// ---- end subtitle-features slice
+
 /// `/tmp/nativejelly-submenuosc=<period_ms>`'s own state — see [`submenuosc_arm`].
 #[derive(Debug, Default)]
 pub(crate) struct SubmenuOsc {
@@ -2204,6 +2241,7 @@ pub(crate) unsafe fn each_frame(app: &mut App, fr: &mut Frame) -> bool {
     autopause_arm(app, fr);
     menu_arm(app, fr);
     menupick_arm(app, fr);
+    secondarysub_arm(app, fr); // subtitle-features slice
     subtiming_arm(app, fr);
     submenuosc_arm(app, fr);
     moreosc_arm(app, fr);

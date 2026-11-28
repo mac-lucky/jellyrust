@@ -61,13 +61,15 @@ state, not panel state).
 
 Each page declares rows with semantic ids, one alphabet for every page: `appkit::track_menu::TrackRow`
 (`Audio(i)`, `Boost`, `Loudness`, `SubOff`, `Sub(i)`, `Timing`, `Style`, `OpenField(field)`,
-`Choice(field, rung)`, `OpenOther`, `OpenLang(lang)`). Selection and saved openers
+`Choice(field, rung)`, `OpenOther`, `OpenLang(lang)`, `OpenSecondary`, `SecondaryOff`, `Secondary(i)`, `ShowAll`). Selection and saved openers
 are stored by id. `RowKey` is a hand-assigned family base plus a STABLE ordinal (the track's index
 in the item's list, never a list position): `0x0001_0000` Audio, `0x0002_0000` the DSP pair,
 `0x0003_0000` Off, `0x0004_0000` tracks, `0x0005_0000` Timing/Style, `0x0006_0000` the Style
 page's drill-ins, `0x0007_0000` picker rungs (one 256-wide block per field), `0x0008_0000` the Other languages
 drill-in and `0x0009_0000 +` a language's drill-in, which uses its slot on the Other page instead of
-a track index. `OpenLang` carries the language's `LangId`, the stream id of its first track in the
+a track index; `0x0005_0002` the Secondary subtitles drill-in, `0x000A_0000` its page's Off and
+`0x000B_0000 +` its tracks (by track index), `0x000C_0000` the Show all row Favorite Languages
+adds to the Audio tab and the Secondary subtitles page while it narrows them. `OpenLang` carries the language's `LangId`, the stream id of its first track in the
 FULL item list, not the currently offered members. Initial focus
 per page is an explicit id (root: active track, the Other languages row when the active track is
 behind it, or Off; language page: active variant else first;

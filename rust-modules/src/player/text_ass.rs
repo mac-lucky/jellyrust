@@ -10,13 +10,15 @@
 //! - [`header`]: the synthesized `[Script Info]`/`[V4+ Styles]` for the viewer's size and position
 //!   ([`TextStyle`](super::text_style::TextStyle)), one style per numpad alignment so the position
 //!   of a cue is a property of its Style field.
-//! - [`script_from_srt`] / [`script_from_vtt`]: a whole sidecar file to ASS event lines, with the
-//!   newest-active-cue view applied ([`newest_wins_spans`]) and times written as `H:MM:SS.cc`.
+//! - [`script_from_text`]: a whole sidecar file to ASS event lines, with the newest-active-cue
+//!   view applied ([`newest_wins_spans`], or Overlapping Subtitles & Signs' single-cue view,
+//!   [`CueRules`]) and times written as `H:MM:SS.cc`.
 //! - [`event_payload`]: the Matroska packet an embedded cue becomes (what `ass_source::push`
 //!   takes).
 //!
 //! Both switches are wired: `ass_source::push_text` converts every embedded text cue here, and
-//! `sidecar::decode` converts a sidecar file with [`script_from_srt`] / [`script_from_vtt`].
+//! `sidecar::decode` converts a sidecar file with [`script_from_text`]. Litefin's shadows add tags
+//! to the events as the renderer loads them ([`decorate_packet`], [`decorate_script`]).
 
 use super::text_style::{self, TextStyle};
 
@@ -754,16 +756,25 @@ pub(crate) fn header(style: &TextStyle) -> String {
     // The border (Shadow Style, Border Width and Opacity, Shadow Color; by default 2 px of black at
     // 85 %), none, or Litefin's Background Color: an opaque box (BorderStyle 3) drawn in the
     // outline colour, `BOX_PAD` past the text.
-    let (outline_colour, border_style, outline) = match (style.background, style.border) {
-        (None, Some((width, rgb, opacity))) => (colour(opacity, rgb), 1, u32::from(width)),
-        (None, None) => (colour(0, 0), 1, 0),
-        (Some(rgb), _) => (colour(style.background_opacity, rgb), 3, BOX_PAD),
+    let (mut outline_colour, border_style, mut outline) = match (style.background, style.border) {
+        (None, Some((width, rgb, opacity))) => (colour(opacity, rgb), 1, u32::from(width).to_string()),
+        (None, None) => (colour(0, 0), 1, "0".to_string()),
+        (Some(rgb), _) => (colour(style.background_opacity, rgb), 3, BOX_PAD.to_string()),
     };
+    // subtitle-features slice: a blurred or two-tone shadow's half of the style (`ShadowLook`);
+    // Uniform + borders keeps the border and draws its shadow on an under-layer.
+    let (mut back_colour, mut depth) = ("&HFF000000".to_string(), 0);
+    if let Some(look) = ShadowLook::of(style) {
+        if style.border.is_none() {
+            (outline_colour, outline) = (look.outline_colour, number(look.outline));
+        }
+        (back_colour, depth) = (look.back_colour, look.depth);
+    }
     let bold = if style.bold { -1 } else { 0 };
     for (align, margin_v) in style_margins(style) {
         h.push_str(&format!(
-            "Style: {name},{STYLE_FONT},{fs},{primary},&H00FFFFFF,{outline_colour},&HFF000000,\
-             {bold},0,0,0,100,100,0,0,{border_style},{outline},0,{align},{margin},{margin},{margin_v},-1\n",
+            "Style: {name},{STYLE_FONT},{fs},{primary},&H00FFFFFF,{outline_colour},{back_colour},\
+             {bold},0,0,0,100,100,0,0,{border_style},{outline},{depth},{align},{margin},{margin},{margin_v},-1\n",
             name = style_name(align),
         ));
     }
@@ -999,19 +1010,33 @@ impl TextScript {
 }
 
 /// A SubRip file as ASS events (already decoded to UTF-8).
+#[cfg(test)]
 pub(crate) fn script_from_srt(text: &str) -> TextScript {
     script_from(text, TextDialect::Srt)
 }
 
 /// A WebVTT file as ASS events (already decoded to UTF-8). `line:0` places a cue at the top.
+#[cfg(test)]
 pub(crate) fn script_from_vtt(text: &str) -> TextScript {
     script_from(text, TextDialect::WebVtt)
 }
 
 /// An ASS/SSA script as plain-text ASS events (Disable ASS Styling): each `Dialogue:` line's Text
 /// in the viewer's caption style, its own styles, positions and drawings dropped.
+#[cfg(test)]
 pub(crate) fn script_from_ass(text: &str) -> TextScript {
-    let cues = text.lines().filter_map(|line| {
+    script_from_cues(ass_cues(text), TextDialect::Ass, CueRules::default())
+}
+
+/// subtitle-features slice: a whole text file in `dialect` (`Ass` for an ASS/SSA script read as
+/// text) as ASS events under `rules`.
+pub(crate) fn script_from_text(text: &str, dialect: TextDialect, rules: CueRules) -> TextScript {
+    let cues = if dialect == TextDialect::Ass { ass_cues(text) } else { file_cues(text) };
+    script_from_cues(cues, dialect, rules)
+}
+
+fn ass_cues(text: &str) -> Vec<FileCue> {
+    text.lines().filter_map(|line| {
         let rest = line.trim_start().strip_prefix("Dialogue:")?;
         let fields: Vec<&str> = rest.splitn(10, ',').collect();
         let [_, start, end, .., text] = fields.as_slice() else { return None };
@@ -1022,15 +1047,15 @@ pub(crate) fn script_from_ass(text: &str) -> TextScript {
             settings: String::new(),
             text: text.trim_end_matches('\r').to_string(),
         })
-    }).collect();
-    script_from_cues(cues, TextDialect::Ass)
+    }).collect()
 }
 
+#[cfg(test)]
 fn script_from(text: &str, dialect: TextDialect) -> TextScript {
-    script_from_cues(file_cues(text), dialect)
+    script_from_cues(file_cues(text), dialect, CueRules::default())
 }
 
-fn script_from_cues(file: Vec<FileCue>, dialect: TextDialect) -> TextScript {
+fn script_from_cues(file: Vec<FileCue>, dialect: TextDialect, rules: CueRules) -> TextScript {
     let mut cues = Vec::new();
     let mut converted = Vec::new();
     for cue in file.into_iter().take(20_000) {
@@ -1041,7 +1066,7 @@ fn script_from_cues(file: Vec<FileCue>, dialect: TextDialect) -> TextScript {
             continue;
         }
         let top = dialect == TextDialect::WebVtt && vtt_line_is_top(&cue.settings);
-        let Some(c) = convert_aligned(&cue.text, dialect, top.then_some(8)) else {
+        let Some(mut c) = convert_aligned(&cue.text, dialect, top.then_some(8)) else {
             continue;
         };
         cues.push(ClipCue {
@@ -1050,9 +1075,10 @@ fn script_from_cues(file: Vec<FileCue>, dialect: TextDialect) -> TextScript {
             class: c.class(),
             seq: cues.len() as u32,
         });
+        c.align = rules.align(c.align);
         converted.push(c);
     }
-    let spans = newest_wins_spans(&cues);
+    let spans = rules.spans(&cues);
     let mut lines: Vec<(i64, usize, i64, String)> = Vec::new();
     for (i, start, end) in spans {
         // Floor to the centisecond (under a frame), then drop what rounding emptied.
@@ -1106,6 +1132,14 @@ fn centis(cs: i64) -> String {
         cs % 100
     )
 }
+
+// ---- subtitle-features slice: single-cue view, secondary placement, Litefin's shadows
+#[path = "text_ass/features.rs"]
+mod features;
+pub(crate) use features::*;
+#[cfg(test)]
+#[path = "text_ass/features_tests.rs"]
+mod features_tests;
 
 #[cfg(test)]
 #[path = "text_ass/tests.rs"]

@@ -565,6 +565,24 @@ pub(crate) struct UiPrefs {
     #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
     pub(crate) hud_position: HudPosition,
     // ---- end controls-debug slice
+    // ---- subtitle-features slice: Litefin's secondary subtitles, Overlapping Subtitles & Signs, Shadow
+    // Opacity and Favorite Languages (`docs/litefin-settings.md` 1 and 8). Each default is Litefin's; a
+    // switch whose default is on is stored as its opposite.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) secondary_subtitle_size: SecondarySubtitleSize,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) secondary_subtitle_position: SecondarySubtitlePosition,
+    /// Overlapping Subtitles & Signs, switched off: a text track shows one cue at a time, its signs
+    /// at the bottom.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) subtitle_overlapping_off: bool,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) subtitle_shadow_opacity: SubtitleShadowOpacity,
+    /// Favorite Languages: the server culture codes the language pickers and track menus list first,
+    /// in the order they were picked; empty is every language.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) favorite_languages: Vec<String>,
+    // ---- end subtitle-features slice
     #[serde(flatten)]
     pub(crate) extensions: BTreeMap<String, Value>,
 }
@@ -1513,6 +1531,9 @@ pub(crate) use osd_features::*;
 // controls-debug slice
 mod controls_debug;
 pub(crate) use controls_debug::*;
+// subtitle-features slice
+mod subtitle_features;
+pub(crate) use subtitle_features::*;
 
 #[cfg(test)]
 mod tests {

@@ -3192,6 +3192,22 @@ pub(crate) fn lang_key(tag: &str) -> Option<std::borrow::Cow<'static, str>> {
     })
 }
 
+/// subtitle-features slice: Litefin's favourites view of a language list (its track menu's filter
+/// and `LanguageManager.filterOptions`): the positions of `langs` to show while Favorite Languages
+/// (`favorites`, the server's culture codes) is not empty - each favourite language, and every
+/// entry that is `None` (Off, No preference, the checked one), in list order. `None` when there are
+/// no favourites or the view would leave nothing out: then there is nothing to narrow.
+pub(crate) fn favorites_view<'a>(favorites: &[String], langs: impl IntoIterator<Item = Option<&'a str>>) -> Option<Vec<usize>> {
+    if favorites.is_empty() {
+        return None;
+    }
+    let langs: Vec<Option<&str>> = langs.into_iter().collect();
+    let shown: Vec<usize> = langs.iter().enumerate()
+        .filter(|(_, lang)| lang.is_none_or(|l| favorites.iter().any(|f| lang_matches(f, l))))
+        .map(|(i, _)| i).collect();
+    (shown.len() < langs.len()).then_some(shown)
+}
+
 /// Do two language tags name the same language? Either side may be a Plex preference
 /// (`"hu-HU"`, `"pt-BR"`) or a stream's ISO-639-2 `languageCode` (`"hun"`, `"ger"`/`"deu"`), so the
 /// same test serves a preference against a stream AND a picked stream against its siblings (a

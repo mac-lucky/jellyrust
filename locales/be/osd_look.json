@@ -61,7 +61,7 @@
   "settings.subtitles.border_opacity": "Border opacity",
   "settings.subtitles.border_opacity.detail": "How solid the border around text subtitles is.",
   "settings.subtitles.shadow_color": "Shadow color",
-  "settings.subtitles.shadow_color.detail": "The color of the border around text subtitles.",
+  "settings.subtitles.shadow_color.detail": "The color of the border or shadow around text subtitles.",
   "settings.subtitles.color.red": "Red",
   "settings.subtitles.color.green": "Green",
   "settings.subtitles.color.magenta": "Magenta",

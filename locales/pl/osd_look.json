@@ -61,7 +61,7 @@
   "settings.subtitles.border_opacity": "Krycie ramki",
   "settings.subtitles.border_opacity.detail": "Jak pełna jest ramka wokół napisów tekstowych.",
   "settings.subtitles.shadow_color": "Kolor cienia",
-  "settings.subtitles.shadow_color.detail": "Kolor ramki wokół napisów tekstowych.",
+  "settings.subtitles.shadow_color.detail": "Kolor ramki lub cienia wokół napisów tekstowych.",
   "settings.subtitles.color.red": "Czerwony",
   "settings.subtitles.color.green": "Zielony",
   "settings.subtitles.color.magenta": "Karmazynowy",

@@ -1635,6 +1635,13 @@ pub(crate) fn reset_subtitle() {
     sidecar::reset(); // …and the previous item's external subtitle file with it
     SUBTITLE_OFFSET_MS.store(0, Relaxed); // …and the timing offset tuned against that file
 }
+/// subtitle-features slice: [`reset_subtitle`] for a retry of the SAME item, which carries its
+/// subtitle back (`route::RetryContext`); its secondary subtitle stays as picked, file and all.
+pub(crate) fn reset_subtitle_keeping_secondary() {
+    SHARED.desired_sub_idx.store(-1, Relaxed);
+    sidecar::reset_in(ass::Slot::Primary);
+    SUBTITLE_OFFSET_MS.store(0, Relaxed);
+}
 /// select the audio stream index the demuxer feeds at the FIRST Load (before start_bufferfeed) —
 /// used by the decision to direct-play a non-default direct-playable track (e.g. an AC3 track on
 /// a TrueHD-default item). -1 = default/best.

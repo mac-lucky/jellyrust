@@ -486,6 +486,8 @@ fn mount_page(
         SettingsPage::SignInHeaders => Box::new(super::connection::ProxyHeadersPage::alone(entry)),
         // controls-debug slice
         SettingsPage::DeviceInfo => Box::new(super::device_info::DeviceInfoPage::new(entry)),
+        // subtitle-features slice
+        SettingsPage::FavoriteLanguages => Box::new(super::preferences::FavoriteLanguagesPage::new(entry)),
     }
 }
 
@@ -1375,6 +1377,8 @@ fn opener_key(page: SettingsPage) -> Option<u32> {
         // the sign-in page's door is no row of Settings
         SettingsPage::SignInHeaders => return None,
         SettingsPage::DeviceInfo => RowId::DeviceInfo.key().0, // controls-debug slice
+        // subtitle-features slice: its door is its UI preference row
+        SettingsPage::FavoriteLanguages => UI_KEY_BASE + UI_PREF_ROWS.iter().position(|r| r.key == "favorite_languages")? as u32,
     })
 }
 

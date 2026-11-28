@@ -89,6 +89,20 @@ screen still. `MOCK_JF_ARGS=--chapter-segments` serves that episode with no Medi
 chapters named "Opening" (4 s) and "Credits" (150 s) instead, for Segment data source's chapter
 rules (`jf/convert.rs` `chapter_segments`).
 
+Two subtitles at once: `MOCK_JF_ARGS=--two-subs` gives every film that plays a file (Sintel, 102)
+two external SubRip tracks, English and Polski, each with a cue every 4 s, an overlapping second
+line every 8 s and a top sign every 12 s (`TWO_SUB_TRACKS` in `tests/mock_jf.py`).
+`menupick=1,track:N` picks the subtitle and `secondarysub=<n>` makes the item's subtitle `n` (its
+place in the item's list) the secondary one, as the Subtitles menu's Secondary subtitles page does:
+
+```sh
+MOCK_JF_ARGS=--two-subs tools/litefin-shot.sh /tmp/shots/two-subs.png play=102 simvideo clocksink autopause=at=446020 menupick=1,track:0 secondarysub=1
+```
+
+`MOCK_JF_ARGS="--two-subs --two-subs-missing"` lists the Polski track but answers its file with a
+404, so picking it as the secondary subtitle shows the secondary's failure notice (6 s) in its own
+place beside the English subtitle.
+
 It builds `make sim-macos` in the worktree it lives in (so every lane uses its own build tree),
 starts the mock on a free port, makes a fresh instance root, arms `jf`, `token` (the mock's
 placeholder `mock-jf-token`), `jfaccount`, `pms-origin`, `plextv` (loopback) and

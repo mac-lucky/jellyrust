@@ -201,17 +201,27 @@ impl SubtitleWeight {
 }
 
 /// Shadow Style: the caption's edge. JellyRust has always drawn a border (Litefin's default is a
-/// uniform shadow); Litefin's blurred and two-tone shadows are not offered (`subtitle-shadows`).
+/// uniform shadow). The subtitle-features slice adds Litefin's blurred and two-tone shadows, stored
+/// under Litefin's own values.
 #[derive(Serialize, Deserialize, Default, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum SubtitleEdge {
     None,
+    Uniform,
     #[default]
     Border,
+    #[serde(rename = "uniform_border")]
+    UniformBorder,
+    #[serde(rename = "dropshadow")]
+    DropShadow,
+    Raised,
+    Depressed,
 }
 
 impl SubtitleEdge {
-    pub(crate) const LADDER: [Self; 2] = [Self::None, Self::Border];
+    /// Litefin's dropdown order.
+    pub(crate) const LADDER: [Self; 7] =
+        [Self::None, Self::Uniform, Self::Border, Self::UniformBorder, Self::DropShadow, Self::Raised, Self::Depressed];
 }
 
 ladder!(

@@ -921,6 +921,8 @@ pub(crate) unsafe fn construct(
     if !controlled { crate::dev::scenarios::arm_home_collections(); }
     // connection-features slice - dev: /tmp/nativejelly-wolmac=<mac> - preset the Server MAC Address
     if !controlled { crate::dev::scenarios::arm_wol_mac(); }
+    // subtitle-features slice - dev: /tmp/nativejelly-favlangs=<code>,... - preset Favorite Languages
+    if !controlled { crate::dev::scenarios::arm_favorite_languages(); }
     // The Seerr connection Settings keeps (`seerr::store`), read once; nothing is dialled here.
     // dev: /tmp/nativejelly-seerr=<url> + seerrkey=<key> - a connection for this run only
     if !controlled {
@@ -1492,6 +1494,7 @@ pub(crate) unsafe fn construct(
             play_await: None,
             menu_tried,
             menupick_tried,
+            secondarysub_tried: false, // subtitle-features slice
             menupick_target,
             subtiming: Default::default(),
             submenu_osc: Default::default(),

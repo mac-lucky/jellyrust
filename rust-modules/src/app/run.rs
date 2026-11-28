@@ -3418,6 +3418,7 @@ mod lifecycle_regression_tests {
                 play_await: Default::default(),
                 menu_tried: Default::default(),
                 menupick_tried: Default::default(),
+                secondarysub_tried: false, // subtitle-features slice
                 menupick_target: Default::default(),
                 subtiming: Default::default(),
                 submenu_osc: Default::default(),

@@ -12,7 +12,9 @@
 //! language, `accessory("N tracks")`), ranked full < SDH < forced < commentary; everything else is
 //! ONE "Other languages" row (a drill-in to [`TrackPage::OtherLanguages`], one row per language
 //! A-Z; a multi-track language there drills in again to [`TrackPage::Language`], its tracks
-//! ranked); and a headerless section holds Timing and Style. That
+//! ranked); a headerless section holds Timing and Style; and, wherever there is a text track, a
+//! last one holds the Secondary subtitles drill-in ([`TrackPage::Secondary`], subtitle-features
+//! slice: Off and every text track, the second subtitle drawn at once by `player::sidecar`). That
 //! grouping is a pure DATA model, `metadata::sub_layout` (host-tested without a
 //! `PlaybackSession`/`MetadataView` fixture); this module only turns it into `TableView` sections
 //! ([`table_form`]) and answers focus/OK by the focused row's [`TrackRow`] identity. "Yours" is
@@ -133,6 +135,16 @@ pub(crate) enum TrackRow {
     OpenField(StyleField),
     /// A picker page's choice: the field and the rung's index on that field's ladder.
     Choice(StyleField, usize),
+    // ---- subtitle-features slice
+    /// The Secondary subtitles drill-in on the Subtitles root ([`TrackPage::Secondary`]).
+    OpenSecondary,
+    /// The Secondary subtitles page's Off.
+    SecondaryOff,
+    /// A Secondary subtitles page's track: the index into the playing item's subs list.
+    Secondary(usize),
+    /// The Audio tab's or the Secondary subtitles page's Show all row, while Favorite Languages
+    /// narrows the list (Litefin's Show All Tracks / Show Favorites Only).
+    ShowAll,
 }
 
 impl From<RowTarget> for TrackRow {
@@ -205,6 +217,8 @@ pub(crate) enum TrackPage {
     /// One multi-track language's tracks (ranked), a pick row each; the payload is the language's
     /// [`LangId::stream`].
     Language(i64),
+    /// subtitle-features slice: Off and every text track, the second subtitle drawn at once.
+    Secondary,
 }
 
 impl TrackPage {
@@ -218,6 +232,7 @@ impl TrackPage {
             Self::Language(stream) => {
                 other.iter().find(|o| o.id.stream == stream).map(|o| o.name.clone()).unwrap_or_default()
             }
+            Self::Secondary => nj_platform::i18n::msg::settings_subtitle_features_secondary_tracks().to_string(),
         }
     }
 
@@ -228,6 +243,7 @@ impl TrackPage {
             Self::Picker(field) => 0x10 + field.ordinal(),
             Self::OtherLanguages => 0x20,
             Self::Language(stream) => 0x2000_0000 | (stream as u32 & 0x00FF_FFFF),
+            Self::Secondary => 0x30,
         }
     }
 }
@@ -253,6 +269,11 @@ impl FormId for TrackRow {
             TrackRow::Choice(f, i) => rung(f, i),
             TrackRow::OpenOther => 0x0008_0000,
             TrackRow::OpenLang(lang) => 0x0009_0000 + (lang.slot as u32).min(0xFFFF),
+            // subtitle-features slice
+            TrackRow::OpenSecondary => 0x0005_0002,
+            TrackRow::SecondaryOff => 0x000A_0000,
+            TrackRow::Secondary(i) => 0x000B_0000 + (i as u32).min(0xFFFF),
+            TrackRow::ShowAll => 0x000C_0000,
         })
     }
 }
@@ -347,6 +368,8 @@ struct SubSig {
     own_burn: bool,
     enhancement: Option<crate::route::EnhancementRoute>,
     effect: crate::route::SubtitleEffect,
+    /// subtitle-features slice: the secondary subtitle's stream, which the root reads out.
+    secondary: Option<i64>,
 }
 
 impl SubSig {
@@ -447,6 +470,14 @@ pub(crate) struct TrackMenuState {
     /// through its fade-out (`ModalStack`'s `Closing`), and a Tracks menu reopened inside that
     /// fade has parked its own queue by the time the old one drops.
     background_owner: Option<u64>,
+    // ---- subtitle-features slice
+    /// The Secondary subtitles page's tracks ([`secondary_tracks`]), as of the last root build, each
+    /// with its stream's language code (what Favorite Languages matches).
+    secondary: Vec<(SubTrack, String)>,
+    /// The index into the playing item's subs list of the secondary subtitle, while one is on.
+    active_secondary: Option<usize>,
+    /// Every track listed though Favorite Languages narrows the list (the Show all row's state).
+    show_all: bool,
 }
 
 /// **What the track menu DECIDED**, for the loop to perform (spec §2.2).
@@ -482,6 +513,11 @@ pub(crate) enum TrackCommit {
     /// The caption's vertical position, picked on the Style > Position page
     /// (`route::select_subtitle_position`).
     SubtitlePosition(SubtitlePosition),
+    /// subtitle-features slice: the secondary subtitle, `stream_id` 0 for Off. `index` is the
+    /// stream's server index and `key` an external track's own path (empty for an embedded one,
+    /// which the loop asks the server for by the playing part), fetched as text beside the route,
+    /// which is not asked for anything.
+    SecondarySubtitle { stream_id: i64, index: i64, key: String },
     /// The caption's timing offset in ms (`player::set_subtitle_offset`) — produced by the Timing
     /// capsule overlay (plan §4), not by this panel: the Timing ROW here only opens that capsule
     /// ([`TrackOk::OpenTiming`]). The variant stays here because `TrackCommit` is the one
@@ -555,6 +591,9 @@ impl TrackMenuState {
             sticky_audio_target: None,
             motion: PanelMotion::new(),
             background_owner: None,
+            secondary: Vec::new(),
+            active_secondary: None,
+            show_all: false,
         };
         s.sync_item(ps, meta);
         s.rebuild(ps, meta, tab, false);
@@ -578,6 +617,7 @@ impl TrackMenuState {
         c.u32(self.tab as u32);
         self.pages.canon(c, TrackPage::code, |r| r.key().0);
         c.u32(self.form.key_at(self.form.table.sel.max(0) as usize).map_or(u32::MAX, |k| k.0));
+        c.bool(self.show_all); // subtitle-features slice
     }
 
     /// What the `submenuosc` trigger needs to choose its next key: the tab (0 Audio, 1 Subtitles),
@@ -788,6 +828,7 @@ impl TrackMenuState {
             TrackPage::OtherLanguages => !self.other.is_empty(),
             TrackPage::Language(stream) => self.other_lang(stream).is_some(),
             TrackPage::Style | TrackPage::Picker(_) => true,
+            TrackPage::Secondary => !self.secondary.is_empty(), // subtitle-features slice
         })
     }
 
@@ -813,6 +854,7 @@ impl TrackMenuState {
             own_burn: crate::route::live_is_own_burn(ps),
             enhancement,
             effect,
+            secondary: crate::player::sidecar::secondary_stream(),
         }
     }
 
@@ -949,6 +991,13 @@ impl TrackMenuState {
                     }
                     TrackOk::Commit { commit: TrackCommit::AudioEnhancement(a), keep_open: true }
                 }
+                // subtitle-features slice: every track, or the favourites again; the cursor stays
+                Some(TrackRow::ShowAll) => {
+                    self.show_all = !self.show_all;
+                    let form = self.audio_form(meta);
+                    self.form.set(form, Some(&TrackRow::ShowAll));
+                    TrackOk::Navigated
+                }
                 Some(TrackRow::Audio(i)) => {
                     let pick = i as c_int;
                     let changed = self.active_audio != pick;
@@ -994,7 +1043,54 @@ impl TrackMenuState {
             TrackRow::Timing => TrackOk::Inert, // dim and inert while subtitles are Off
             TrackRow::SubOff => self.commit_sub(-1, meta),
             TrackRow::Sub(i) => self.commit_sub(i as c_int, meta),
+            // subtitle-features slice
+            TrackRow::SecondaryOff => self.commit_secondary(None, meta),
+            TrackRow::Secondary(i) => self.commit_secondary(Some(i), meta),
+            TrackRow::ShowAll => {
+                self.show_all = !self.show_all;
+                let form = self.secondary_form();
+                self.form.set(form, Some(&TrackRow::ShowAll));
+                TrackOk::Navigated
+            }
             _ => TrackOk::Inert,
+        }
+    }
+
+    /// subtitle-features slice: the secondary subtitle commit behind OK on the Secondary page's Off
+    /// (`None`) or a track: records the pick and closes the panel, as a track pick does.
+    fn commit_secondary(&mut self, pick: Option<usize>, meta: metadata::MetadataView<'_>) -> TrackOk {
+        self.active_secondary = pick;
+        let stream = pick.and_then(|i| tracks(meta)?.subs.get(i));
+        let commit = TrackCommit::SecondarySubtitle {
+            stream_id: stream.map_or(0, |s| s.id),
+            index: stream.map_or(0, |s| s.index),
+            key: stream.filter(|s| s.external).map(|s| s.key.clone()).unwrap_or_default(),
+        };
+        TrackOk::Commit { commit, keep_open: false }
+    }
+
+    /// subtitle-features slice: the Secondary subtitles page: Off, then every text track, the
+    /// secondary one checked.
+    fn secondary_form(&self) -> TrackForm {
+        let active = self.active_secondary.map_or(-1, |i| i as c_int);
+        let off = Row::new(nj_platform::i18n::msg::widgets_tracks_off()).checked(active < 0);
+        let langs = self.secondary.iter().map(|(t, code)| (Some(t.i) != self.active_secondary).then_some(code.as_str()));
+        let (shown, show_all) = self.favorites_view(langs, self.secondary.len() + 1);
+        let sec = self.secondary.iter().enumerate().filter(|(n, _)| shown.as_ref().is_none_or(|s| s.contains(n)))
+            .fold(FormSection::new("").item(TrackRow::SecondaryOff, RowKind::Choice, (), off),
+                |sec, (_, (t, _))| sec.item(TrackRow::Secondary(t.i), RowKind::Choice, (), flat_row(t, active)));
+        Form::new().section(show_all_row(sec, show_all))
+    }
+
+    /// subtitle-features slice: Litefin's favourites view of a track list (`langs`, `None` for the
+    /// checked track, which stays): the positions it shows (`None`: all of them), and the Show all
+    /// row's `(how many in all, all listed)` while Favorite Languages leaves a track out. `all`
+    /// counts the list's Off too, as Litefin's does.
+    fn favorites_view<'a>(&self, langs: impl IntoIterator<Item = Option<&'a str>>, all: usize) -> (Option<Vec<usize>>, Option<(usize, bool)>) {
+        match metadata::favorites_view(&crate::catalog::session::peek().ui_prefs.favorite_languages, langs) {
+            Some(_) if self.show_all => (None, Some((all, true))),
+            Some(shown) => (Some(shown), Some((all, false))),
+            None => (None, None),
         }
     }
 
@@ -1086,6 +1182,7 @@ impl TrackMenuState {
             TrackPage::Picker(field) => self.picker_form(field),
             TrackPage::OtherLanguages => self.other_form(),
             TrackPage::Language(stream) => self.language_form(stream),
+            TrackPage::Secondary => self.secondary_form(),
         }
     }
 
@@ -1187,6 +1284,7 @@ impl TrackMenuState {
                 let t = tracks.iter().find(|t| active == Some(t.i)).or(tracks.first())?;
                 Some(TrackRow::Sub(t.i))
             }
+            TrackPage::Secondary => Some(self.active_secondary.map_or(TrackRow::SecondaryOff, TrackRow::Secondary)),
         }
     }
 
@@ -1307,8 +1405,11 @@ impl TrackMenuState {
             Some(t) => t,
             None => return Form::new().section(sec),
         };
+        // subtitle-features slice: Litefin's favourites view, the playing track kept
+        let langs = d.audio.iter().enumerate().map(|(i, s)| (i as c_int != self.active_audio()).then_some(s.lang_code.as_str()));
+        let (shown, show_all) = self.favorites_view(langs, d.audio.len());
         let names = crate::player::SHARED.track_names.lock().unwrap();
-        for (i, s) in d.audio.iter().enumerate() {
+        for (i, s) in d.audio.iter().enumerate().filter(|(i, _)| shown.as_ref().is_none_or(|s| s.contains(i))) {
             let lang = if s.lang.is_empty() {
                 nj_platform::i18n::msg::widgets_tracks_unknown()
             } else {
@@ -1341,7 +1442,7 @@ impl TrackMenuState {
             }
             sec = sec.item(TrackRow::Audio(i), RowKind::Choice, (), row);
         }
-        let mut form = Form::new().section(sec);
+        let mut form = Form::new().section(show_all_row(sec, show_all));
         if let Some(shown) = enhance_shown {
             let mut enh = FormSection::new("")
                 .item(
@@ -1407,6 +1508,11 @@ impl TrackMenuState {
                 _ => None,
             })
             .collect();
+        // subtitle-features slice: what the Secondary subtitles page lists
+        let subs = tracks(meta).map(|t| t.subs.as_slice()).unwrap_or(&[]);
+        self.secondary = secondary_tracks(&model, meta).into_iter()
+            .map(|t| { let code = subs.get(t.i).map(|s| s.lang_code.clone()).unwrap_or_default(); (t, code) }).collect();
+        self.active_secondary = active_secondary(meta);
         self.other = model.other;
         form
     }
@@ -1417,7 +1523,17 @@ impl TrackMenuState {
         let locked = crate::route::live_is_own_burn(ps);
         let show_timing = crate::route::client_renders_subtitle(ps) || locked;
         let model = self.sub_model(ps, meta, show_timing);
-        (table_form(&model, self.active_sub, self.offset_ms, locked), model)
+        let mut form = table_form(&model, self.active_sub, self.offset_ms, locked);
+        // subtitle-features slice: the Secondary subtitles drill-in, reading out the secondary
+        // subtitle, wherever there is a text track to pick
+        let offered = secondary_tracks(&model, meta);
+        if !offered.is_empty() {
+            let value = active_secondary(meta).and_then(|i| offered.iter().find(|t| t.i == i))
+                .map_or_else(|| nj_platform::i18n::msg::widgets_tracks_off().to_string(), |t| t.lang.clone());
+            let row = Row::new(nj_platform::i18n::msg::settings_subtitle_features_secondary_tracks()).value(value);
+            form = form.section(FormSection::new("").item(TrackRow::OpenSecondary, RowKind::Nav(TrackPage::Secondary), (), row));
+        }
+        (form, model)
     }
 
     /// The Subtitles model for the current item and route — the one place the root and the pages
@@ -1776,6 +1892,38 @@ fn visible_subs(ps: &crate::route::PlaybackSession, meta: metadata::MetadataView
         })
         .unwrap_or_default()
 }
+
+// ---- subtitle-features slice
+/// The tracks the Secondary subtitles page lists: every text track the root offers, in its order
+/// (Litefin's secondary slot takes text formats only, the server converting ASS/SSA to text).
+fn secondary_tracks(model: &SubModel, meta: metadata::MetadataView<'_>) -> Vec<SubTrack> {
+    let subs = tracks(meta).map(|t| t.subs.as_slice()).unwrap_or(&[]);
+    let text = |codec: &str| matches!(codec.to_ascii_lowercase().as_str(),
+        "srt" | "subrip" | "vtt" | "webvtt" | "ttml" | "dfxp" | "smi" | "sami" | "mov_text" | "tx3g" | "scc" | "sbv"
+            | "ttxt" | "ass" | "ssa");
+    model.sections.iter().flat_map(|sec| &sec.rows)
+        .filter_map(|row| match row { SubRow::Flat(t) | SubRow::InLanguage(t) => Some(t), _ => None })
+        .chain(model.other.iter().flat_map(|o| &o.tracks))
+        .filter(|t| subs.get(t.i).is_some_and(|s| text(&s.codec)))
+        .cloned()
+        .collect()
+}
+
+/// `sec` with its Show all row last, as Litefin's track menu has it, while `show_all` (how many
+/// tracks in all, whether all are listed) says Favorite Languages narrows the list.
+fn show_all_row(sec: FormSection<TrackRow, (), TrackPage>, show_all: Option<(usize, bool)>) -> FormSection<TrackRow, (), TrackPage> {
+    let Some((all, shown)) = show_all else { return sec };
+    let label = if shown { nj_platform::i18n::msg::settings_subtitle_features_favorites_only().to_string() }
+        else { nj_platform::i18n::msg::settings_subtitle_features_show_all(all as i64) };
+    sec.item(TrackRow::ShowAll, RowKind::Button, (), Row::new(label))
+}
+
+/// The index into the playing item's subs list of the secondary subtitle (`player::sidecar`).
+fn active_secondary(meta: metadata::MetadataView<'_>) -> Option<usize> {
+    let id = crate::player::sidecar::secondary_stream()?;
+    tracks(meta)?.subs.iter().position(|s| s.id == id)
+}
+// ---- end subtitle-features slice
 
 /// Resolve the typed tone at the UI boundary; persisted values and technical logs stay stable.
 fn tone_label(tone: SubtitleTone) -> &'static str {
@@ -2344,7 +2492,8 @@ mod tests {
         let menu = TrackMenuState::new(&ps, store.view(), 1, vec!["eng".into()]);
         assert_eq!(
             menu.ids(),
-            vec![TrackRow::SubOff, TrackRow::Sub(0), TrackRow::Timing, TrackRow::Style]
+            // subtitle-features slice: the Secondary subtitles drill-in, for a text track
+            vec![TrackRow::SubOff, TrackRow::Sub(0), TrackRow::Timing, TrackRow::Style, TrackRow::OpenSecondary]
         );
     }
 
@@ -2434,7 +2583,8 @@ mod tests {
             },
         ]);
         let mut menu = TrackMenuState::new(&ps, store.view(), 1, vec!["eng".into(), "fre".into()]);
-        // Off(0), English(1), French sidecar(2), then the headerless Timing(3) / Style(4) section
+        // Off(0), English(1), French sidecar(2), then the headerless Timing(3) / Style(4) section,
+        // and the Secondary subtitles drill-in (subtitle-features slice)
         assert_eq!(
             menu.ids(),
             vec![
@@ -2443,6 +2593,7 @@ mod tests {
                 TrackRow::Sub(1),
                 TrackRow::Timing,
                 TrackRow::Style,
+                TrackRow::OpenSecondary,
             ]
         );
 
@@ -2480,6 +2631,174 @@ mod tests {
             menu.on_ok(store.view()),
             TrackOk::Commit { commit: TrackCommit::SubtitleTone(SubtitleTone::LADDER[1]), keep_open: true }
         );
+    }
+
+    // ---- subtitle-features slice: the Secondary subtitles page --------------------------------
+
+    /// Secondary subtitles lists Off and every text track in the root's order (an image track is
+    /// none), checks the secondary one, and OK commits the pick and closes the panel; the root
+    /// reads the secondary subtitle out.
+    #[test]
+    fn the_secondary_page_lists_text_tracks_and_commits_the_pick() {
+        let _g = nj_base::testlock::serial();
+        crate::player::sidecar::reset();
+        let ps = crate::route::PlaybackSession::IDLE;
+        let sub = |id, index, lang: &str, code: &str, codec: &str| crate::metadata::Stream {
+            id, index, lang: lang.into(), lang_code: code.into(), codec: codec.into(), ..Default::default()
+        };
+        let mut french = sub(42, 3, "French", "fre", "srt");
+        french.external = true;
+        french.key = "/Videos/a/b/Subtitles/3/0/Stream.srt".into();
+        let store = store_with(vec![sub(41, 2, "English", "eng", "srt"), french, sub(43, 4, "German", "ger", "pgs")]);
+        let mut menu = TrackMenuState::new(&ps, store.view(), 1, vec!["eng".into()]);
+        assert!(menu.focus_id(TrackRow::OpenSecondary));
+        assert_eq!(menu.on_ok(store.view()), TrackOk::Navigated);
+        assert_eq!(menu.page_path(), [TrackPage::Secondary]);
+        assert_eq!(menu.ids(), [TrackRow::SecondaryOff, TrackRow::Secondary(0), TrackRow::Secondary(1)], "no image track");
+        assert_eq!(menu.selected_id(), Some(TrackRow::SecondaryOff), "opened on Off, the secondary subtitle's state");
+        menu.focus_key(TrackRow::Secondary(0).key().0);
+        assert_eq!(menu.on_ok(store.view()), TrackOk::Commit {
+            commit: TrackCommit::SecondarySubtitle { stream_id: 41, index: 2, key: String::new() }, keep_open: false });
+        menu.focus_key(TrackRow::Secondary(1).key().0);
+        assert_eq!(menu.on_ok(store.view()), TrackOk::Commit {
+            commit: TrackCommit::SecondarySubtitle { stream_id: 42, index: 3, key: "/Videos/a/b/Subtitles/3/0/Stream.srt".into() },
+            keep_open: false });
+        // with French drawn as the secondary subtitle, a new menu reads it out and checks it
+        crate::player::sidecar::select_secondary_without_fetch_for_test(42);
+        let mut menu = TrackMenuState::new(&ps, store.view(), 1, vec!["eng".into()]);
+        let root = menu.form.table.sections.iter().flat_map(|s| s.rows.iter()).last().unwrap();
+        assert_eq!(root.value.as_deref(), Some("French"));
+        assert!(menu.focus_id(TrackRow::OpenSecondary));
+        menu.on_ok(store.view());
+        assert_eq!(menu.selected_id(), Some(TrackRow::Secondary(1)));
+        menu.focus_key(TrackRow::SecondaryOff.key().0);
+        assert_eq!(menu.on_ok(store.view()), TrackOk::Commit {
+            commit: TrackCommit::SecondarySubtitle { stream_id: 0, index: 0, key: String::new() }, keep_open: false });
+        crate::player::sidecar::reset();
+    }
+
+    /// subtitle-features slice: the root's Secondary subtitles row, reading out Off or a track, and
+    /// its page fit the panel in every shipped language.
+    #[test]
+    fn the_secondary_row_and_page_fit_the_panel_in_every_language() {
+        use nj_platform::i18n::{language_on_this_thread_for_test, SHIPPED};
+        let _g = nj_base::testlock::serial();
+        crate::player::sidecar::reset();
+        let ps = crate::route::PlaybackSession::IDLE;
+        let sub = |id, index, lang: &str, code: &str| crate::metadata::Stream {
+            id, index, lang: lang.into(), lang_code: code.into(), codec: "srt".into(), ..Default::default()
+        };
+        let store = store_with(vec![sub(1, 0, "English", "eng"), sub(2, 1, "Portuguese", "por"), sub(3, 2, "Russian", "rus")]);
+        let mut out = Vec::new();
+        for secondary in [None, Some(2)] {
+            match secondary {
+                Some(id) => crate::player::sidecar::select_secondary_without_fetch_for_test(id),
+                None => crate::player::sidecar::deselect_secondary(),
+            }
+            for language in SHIPPED {
+                let _guard = language_on_this_thread_for_test(language);
+                let tag = format!("{} secondary={secondary:?}", language.tag());
+                let mut menu = TrackMenuState::new(&ps, store.view(), 1, vec!["eng".into()]);
+                out.extend(menu.form.table.app_fit_failures(crate::ui::table::MENU_MAX_W, &tag));
+                out.extend(menu.form.table.app_fit_failures_hugged(&tag));
+                assert!(menu.focus_id(TrackRow::OpenSecondary));
+                menu.on_ok(store.view());
+                out.extend(menu.form.table.app_fit_failures(crate::ui::table::MENU_MAX_W, &format!("{tag} page")));
+                out.extend(menu.form.table.app_fit_failures_hugged(&format!("{tag} page")));
+            }
+        }
+        crate::player::sidecar::reset();
+        crate::ui::table::assert_no_fit_failures(&out);
+    }
+
+    /// subtitle-features slice: Favorite Languages narrows the Audio tab as Litefin's track menu
+    /// does: the favourites' tracks and the playing one, in the file's order, then the Show all row
+    /// (how many in all), whose OK lists every track and keeps the cursor on it; OK again narrows it
+    /// back. With no favourites, or none left out, every track and no such row.
+    #[test]
+    fn favorite_languages_narrow_the_audio_tab_behind_show_all() {
+        let _g = nj_base::testlock::serial();
+        let _session = crate::catalog::session::TempSession::new("favorite-languages-audio");
+        let _language = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
+        let audio = |lang: &str, code: &str| crate::metadata::Stream { lang: lang.into(), lang_code: code.into(), ..Default::default() };
+        let store = store_with_audio(vec![audio("English", "eng"), audio("German", "ger"), audio("Japanese", "jpn"), audio("Polish", "pol")]);
+        let ps = crate::route::PlaybackSession::IDLE;
+        let all = [TrackRow::Audio(0), TrackRow::Audio(1), TrackRow::Audio(2), TrackRow::Audio(3)];
+        assert_eq!(TrackMenuState::new(&ps, store.view(), 0, Vec::new()).ids(), all, "no favourites: every track");
+        assert!(crate::catalog::session::ui_prefs::save(|p| p.favorite_languages = vec!["pol".into(), "ja".into()]));
+        let mut menu = TrackMenuState::new(&ps, store.view(), 0, Vec::new());
+        assert_eq!(menu.active_audio(), 0);
+        assert_eq!(menu.ids(), [TrackRow::Audio(0), TrackRow::Audio(2), TrackRow::Audio(3), TrackRow::ShowAll],
+            "the playing English, Japanese (ja is jpn) and Polish, in the file's order");
+        let label = |menu: &TrackMenuState| menu.form.table.sections[0].rows.last().unwrap().label.clone();
+        assert_eq!(label(&menu), "Show all (4)");
+        assert!(menu.focus_id(TrackRow::ShowAll));
+        assert_eq!(menu.on_ok(store.view()), TrackOk::Navigated, "the panel stays");
+        assert_eq!(menu.ids(), [all.as_slice(), &[TrackRow::ShowAll]].concat());
+        assert_eq!(label(&menu), "Favorite languages only");
+        assert_eq!(menu.selected_id(), Some(TrackRow::ShowAll), "the cursor stays on the row");
+        assert_eq!(menu.on_ok(store.view()), TrackOk::Navigated);
+        assert_eq!(menu.ids().len(), 4, "the favourites again");
+        assert!(crate::catalog::session::ui_prefs::save(|p| p.favorite_languages = vec!["eng".into(), "ger".into(), "jpn".into(), "pol".into()]));
+        assert_eq!(TrackMenuState::new(&ps, store.view(), 0, Vec::new()).ids(), all, "none left out: no Show all row");
+    }
+
+    /// subtitle-features slice: Favorite Languages narrows the Secondary subtitles page the same
+    /// way: Off, the favourites' text tracks and the secondary one, then Show all.
+    #[test]
+    fn favorite_languages_narrow_the_secondary_page_behind_show_all() {
+        let _g = nj_base::testlock::serial();
+        let _session = crate::catalog::session::TempSession::new("favorite-languages-secondary");
+        crate::player::sidecar::reset();
+        let ps = crate::route::PlaybackSession::IDLE;
+        let sub = |id, index, lang: &str, code: &str| crate::metadata::Stream {
+            id, index, lang: lang.into(), lang_code: code.into(), codec: "srt".into(), ..Default::default()
+        };
+        let store = store_with(vec![sub(41, 0, "English", "eng"), sub(42, 1, "French", "fre"), sub(43, 2, "German", "ger")]);
+        assert!(crate::catalog::session::ui_prefs::save(|p| p.favorite_languages = vec!["fra".into()]));
+        let open = || {
+            let mut menu = TrackMenuState::new(&ps, store.view(), 1, vec!["eng".into()]);
+            assert!(menu.focus_id(TrackRow::OpenSecondary));
+            assert_eq!(menu.on_ok(store.view()), TrackOk::Navigated);
+            menu
+        };
+        let mut menu = open();
+        assert_eq!(menu.ids(), [TrackRow::SecondaryOff, TrackRow::Secondary(1), TrackRow::ShowAll], "French (fra is fre)");
+        assert!(menu.focus_id(TrackRow::ShowAll));
+        assert_eq!(menu.on_ok(store.view()), TrackOk::Navigated);
+        assert_eq!(menu.ids(), [TrackRow::SecondaryOff, TrackRow::Secondary(0), TrackRow::Secondary(1), TrackRow::Secondary(2),
+            TrackRow::ShowAll]);
+        assert_eq!(menu.page_path(), [TrackPage::Secondary], "still the page");
+        crate::player::sidecar::select_secondary_without_fetch_for_test(43);
+        assert_eq!(open().ids(), [TrackRow::SecondaryOff, TrackRow::Secondary(1), TrackRow::Secondary(2), TrackRow::ShowAll],
+            "the secondary German stays");
+        crate::player::sidecar::reset();
+    }
+
+    /// subtitle-features slice: the Show all row, either way round, fits the panel in every shipped
+    /// language.
+    #[test]
+    fn the_show_all_row_fits_the_panel_in_every_language() {
+        use nj_platform::i18n::{language_on_this_thread_for_test, SHIPPED};
+        let _g = nj_base::testlock::serial();
+        let _session = crate::catalog::session::TempSession::new("favorite-languages-fit");
+        let audio = |lang: &str, code: &str| crate::metadata::Stream { lang: lang.into(), lang_code: code.into(), ..Default::default() };
+        let store = store_with_audio((0..30).map(|i| audio(if i == 1 { "Polish" } else { "English" }, if i == 1 { "pol" } else { "eng" })).collect());
+        assert!(crate::catalog::session::ui_prefs::save(|p| p.favorite_languages = vec!["pol".into()]));
+        let ps = crate::route::PlaybackSession::IDLE;
+        let mut out = Vec::new();
+        for language in SHIPPED {
+            let _guard = language_on_this_thread_for_test(language);
+            let mut menu = TrackMenuState::new(&ps, store.view(), 0, Vec::new());
+            for shown in [false, true] {
+                let tag = format!("{} show all={shown}", language.tag());
+                out.extend(menu.form.table.app_fit_failures(crate::ui::table::MENU_MAX_W, &tag));
+                out.extend(menu.form.table.app_fit_failures_hugged(&tag));
+                assert!(menu.focus_id(TrackRow::ShowAll), "{tag}");
+                menu.on_ok(store.view());
+            }
+        }
+        crate::ui::table::assert_no_fit_failures(&out);
     }
 
     // ---- track_menu: Timing returns OpenTiming, and is inert while Off ------------------------
@@ -3835,6 +4154,9 @@ mod focus_tests {
             sticky_audio_target: None,
             motion: PanelMotion::new(),
             background_owner: None,
+            secondary: Vec::new(),
+            active_secondary: None,
+            show_all: false,
         }
     }
 

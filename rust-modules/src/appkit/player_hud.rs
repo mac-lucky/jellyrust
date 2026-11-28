@@ -124,21 +124,40 @@ fn wrap(s: &str, max: usize) -> Vec<String> {
 ///
 /// Subtitle download notices use the HUD's ordinary text layout. Media captions
 /// themselves are rendered by the shared libass worker (or the image decoder).
-pub(crate) fn draw_subtitles(hud_up: bool, suppressed: bool) {
+pub(crate) fn draw_subtitles(hud_up: bool, suppressed: bool) -> Option<Rect> {
     let cue = crate::player::sidecar::active(0, suppressed);
     let text = match cue {
         Some(t) if !t.trim().is_empty() => t,
-        _ => return,
+        _ => return None,
     };
-    draw_subtitle_message(&text, hud_up);
+    draw_subtitle_message(&text, hud_up)
 }
 
 /// Caption placement for a download or native-renderer failure message. Text size and
 /// vertical placement follow the viewer's Settings > Playback picks (`route::subtitle_size`,
 /// `route::subtitle_position`) — native ASS/SSA keeps its authored style instead
-/// (`docs/ass-subtitles.md`).
-pub(crate) fn draw_subtitle_message(text: &str, hud_up: bool) {
-    let scale = subtitle_size_scale(crate::route::subtitle_size());
+/// (`docs/ass-subtitles.md`). Answers the band the lines took (subtitle-features slice: what the
+/// secondary subtitle keeps clear of), the screen's width since the lines are centred.
+pub(crate) fn draw_subtitle_message(text: &str, hud_up: bool) -> Option<Rect> {
+    // sit near the bottom normally; lift above the scrubber/tabs while the HUD is up; the viewer's
+    // Position pick lifts it further still, same direction, on top of that
+    let baseline = (if hud_up { sub_ceil_y() } else { SUB_BASE_Y })
+        - subtitle_position_lift(crate::route::subtitle_position());
+    draw_message_at(text, subtitle_size_scale(crate::route::subtitle_size()), baseline, |_| 0.0)
+}
+
+/// subtitle-features slice: the secondary subtitle's failure notice, in its own size and place
+/// (`prefs`' Secondary Text Size and Position), kept above the transport when `hud_up`, then moved
+/// by `shift` of the band it would take (clear of the subtitle). Answers the band it took.
+pub(crate) fn draw_secondary_message(text: &str, prefs: &crate::catalog::session::UiPrefs, hud_up: bool,
+    shift: impl FnOnce(Rect) -> f32) -> Option<Rect> {
+    let style = crate::player::text_style::TextStyle::secondary_of(prefs);
+    let foot = if hud_up { style.bottom_anchor_y().min(sub_ceil_y()) } else { style.bottom_anchor_y() };
+    draw_message_at(text, style.scale(), foot, shift)
+}
+
+/// A notice's lines at `scale`, the block's foot on `baseline`, moved by `shift` of its band.
+fn draw_message_at(text: &str, scale: f32, baseline: f32, shift: impl FnOnce(Rect) -> f32) -> Option<Rect> {
     let max_chars = ((42.0 / scale).round() as usize).max(20);
     let mut lines: Vec<String> = Vec::new();
     for seg in text.split('\n') {
@@ -153,18 +172,15 @@ pub(crate) fn draw_subtitle_message(text: &str, hud_up: bool) {
         }
     }
     if lines.is_empty() {
-        return;
+        return None;
     }
     // subtitle caption: media chrome, a documented carve-out from theme::size (see HUD_TITLE_SZ)
     let sz = (36.0 * scale).round() as i32;
     let lh = CAPTION_LINE_PITCH * scale;
     let n = lines.len() as f32;
     let cx = SCR_W * 0.5;
-    // sit near the bottom normally; lift above the scrubber/tabs while the HUD is up; the viewer's
-    // Position pick lifts it further still, same direction, on top of that
-    let baseline = (if hud_up { sub_ceil_y() } else { SUB_BASE_Y })
-        - subtitle_position_lift(crate::route::subtitle_position());
     let block_top = baseline - n * lh;
+    let block_top = block_top + shift(Rect::new(0.0, block_top, SCR_W, n * lh + 4.0));
     let ink = subtitle_ink(); // white unless the viewer picked a dimmer tone (track menu)
     let outline = theme::scrim_black(0.85);
     let p = Painter::root();
@@ -178,6 +194,7 @@ pub(crate) fn draw_subtitle_message(text: &str, hud_up: bool) {
             p.text(cs.as_ptr(), cx, top + 4.0, sz, ink, 1, 1);
         }
     }
+    Some(Rect::new(0.0, block_top, SCR_W, n * lh + 4.0))
 }
 
 /// The ink both subtitle draws use this frame: the viewer's tone ([`crate::player::subtitle_tone`])
@@ -289,6 +306,7 @@ fn overhangs(r: Rect) -> bool {
 /// draw_subtitles — a selected track is either text or image, so at most one of the two draws a
 /// cue at a time.
 pub(crate) fn draw_subtitle_bitmap(cache: &mut SubtitleBitmaps, hud_up: bool) {
+    cache.drawn.clear();
     let set = &mut cache.set;
     let sel = crate::player::desired_sub_idx();
     if sel < 0 {
@@ -336,6 +354,7 @@ pub(crate) fn draw_subtitle_bitmap(cache: &mut SubtitleBitmaps, hud_up: bool) {
             }
             let lift = hud_lift(set.iter().map(|(_, r)| *r), hud_up);
             paint_bitmaps(set, lift, &crate::catalog::session::peek().ui_prefs);
+            cache.drawn.extend(set.iter().map(|(_, r)| lifted(*r, lift)));
         }
     }
 }
@@ -348,9 +367,14 @@ fn paint_bitmaps(set: &[(c_uint, Rect)], lift: f32, prefs: &crate::catalog::sess
     let tint = subtitle_ink();
     let p = Painter::root().alpha(prefs.subtitle_pgs_opacity.fraction());
     for (tex, r) in set {
-        let dy = if overhangs(*r) { lift } else { 0.0 };
-        p.tex(*tex, Rect::new(r.x, r.y - dy, r.w, r.h), 0.0, tint);
+        p.tex(*tex, lifted(*r, lift), 0.0, tint);
     }
+}
+
+/// Where a display set's rect is drawn: `lift` up when it overhangs the transport.
+fn lifted(r: Rect, lift: f32) -> Rect {
+    let dy = if overhangs(r) { lift } else { 0.0 };
+    Rect::new(r.x, r.y - dy, r.w, r.h)
 }
 
 /// **The image-subtitle display set on screen, and the two halves of its cache key** — a RENDER
@@ -375,6 +399,9 @@ pub(crate) struct SubtitleBitmaps {
     bytes: usize,
     key: i64,
     sel: i32,
+    /// subtitle-features slice: where the last draw put each rect, lifted, for the secondary
+    /// subtitle to keep clear of.
+    drawn: Vec<Rect>,
 }
 
 impl SubtitleBitmaps {
@@ -384,7 +411,12 @@ impl SubtitleBitmaps {
             bytes: 0,
             key: i64::MIN,
             sel: i32::MIN,
+            drawn: Vec::new(),
         }
+    }
+    /// subtitle-features slice: where the last draw put each rect of the display set.
+    pub(crate) fn drawn(&self) -> &[Rect] {
+        &self.drawn
     }
     /// What this display set holds of the frame's render residency: one texture per rect of the
     /// set, and the pixels behind them.
@@ -409,7 +441,13 @@ impl SubtitleBitmaps {
             bytes: sizes.iter().map(|(w, h)| *w as usize * *h as usize * 4).sum(),
             key: 1,
             sel: 0,
+            drawn: Vec::new(),
         }
+    }
+    /// subtitle-features slice: a display set drawn at `rects`, without GL.
+    #[cfg(test)]
+    pub(crate) fn stub_drawn(rects: &[Rect]) -> Self {
+        Self { drawn: rects.to_vec(), ..Self::stub(&[]) }
     }
     /// Retire every uploaded texture. Main thread only (GL), like every other call in this module.
     pub(crate) fn release(&mut self) {
@@ -419,6 +457,7 @@ impl SubtitleBitmaps {
         self.bytes = 0;
         self.key = i64::MIN;
         self.sel = i32::MIN;
+        self.drawn.clear();
     }
 }
 
@@ -2198,6 +2237,23 @@ pub(crate) fn overscan_rects(out: &mut Vec<(&'static str, Rect)>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// subtitle-features slice: what the secondary subtitle keeps clear of is where the subtitle's
+    /// image rects and notice lines are actually drawn: a dialogue rect under the transport lifted
+    /// with it, a sign where it is; a notice's lines as one band across the screen, none for an
+    /// empty one.
+    #[test]
+    fn image_rects_and_notices_report_where_they_are_drawn() {
+        let _g = nj_base::testlock::serial();
+        let dialogue = Rect::new(560.0, sub_ceil_y() + 20.0, 800.0, 60.0);
+        let sign = Rect::new(100.0, 80.0, 300.0, 50.0);
+        assert_eq!(lifted(dialogue, 90.0), Rect::new(560.0, sub_ceil_y() - 70.0, 800.0, 60.0));
+        assert_eq!(lifted(sign, 90.0), sign);
+        let band = draw_subtitle_message("Subtitle could not be loaded", false).expect("a notice is drawn");
+        assert_eq!((band.x, band.w), (0.0, SCR_W));
+        assert!(band.h > 0.0 && band.y + band.h <= SUB_BASE_Y + 4.0, "{band:?}");
+        assert_eq!(draw_subtitle_message("  \n ", false), None);
+    }
 
     /// Litefin's read-outs: `MM:SS`, `H:MM:SS` once the item runs an hour, both times in the total's
     /// shape, nothing below zero; the clock and "Ends at" in 24 hours, wrapping past midnight.

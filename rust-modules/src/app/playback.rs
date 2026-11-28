@@ -529,6 +529,13 @@ pub(crate) fn commit_track(
                 None => crate::player::sidecar::deselect(),
             }
         }
+        // subtitle-features slice: a second sidecar beside the route, which changes nothing
+        TrackCommit::SecondarySubtitle { stream_id, index, key } => {
+            match crate::route::secondary_subtitle_key(ps, index, key).filter(|_| stream_id > 0) {
+                Some(key) => crate::player::sidecar::select_secondary(crate::route::cur_sid(ps), stream_id, key),
+                None => crate::player::sidecar::deselect_secondary(),
+            }
+        }
         TrackCommit::SubtitleTone(tone) => crate::player::set_subtitle_tone(tone),
         // live first, persisted after, nothing republished on completion (`route::select_subtitle_size`)
         TrackCommit::SubtitleSize(size) => crate::route::select_subtitle_size(size, None),
@@ -1263,6 +1270,43 @@ mod missing_episode_tests {
         crate::metadata::set_current_for_test(bridge.metadata_mut().state_mut(), None);
         assert!(!played, "a missing episode must not start playback");
         assert!(!now_playing, "nor be published as now playing");
+    }
+}
+
+#[cfg(test)]
+mod secondary_subtitle_tests {
+    /// subtitle-features slice: picking a secondary subtitle during a playback selects the second
+    /// sidecar and asks the route for nothing: the play request, the subtitle, the audio, the
+    /// transcode session and the stream URL stay as they were. An embedded track's key is the
+    /// playing part's, an external track keeps its own; Off drops it.
+    #[test]
+    fn a_secondary_pick_selects_a_sidecar_and_leaves_the_stream_alone() {
+        use crate::appkit::track_menu::TrackCommit;
+        let _g = nj_base::testlock::serial();
+        crate::player::sidecar::reset();
+        let mut ps = crate::route::PlaybackSession::default();
+        crate::route::install_request_for_test(&mut ps, "/Videos/abc/stream.mkv?static=true&MediaSourceId=def");
+        let route = |ps: &crate::route::PlaybackSession| (crate::route::stream_request_for_test(ps),
+            crate::route::is_transcoding(ps), crate::route::client_renders_subtitle(ps));
+        let before = route(&ps);
+        let pick = |ps: &mut crate::route::PlaybackSession, stream_id, index, key: &str| {
+            super::commit_track(ps, TrackCommit::SecondarySubtitle { stream_id, index, key: key.into() });
+            crate::player::sidecar::finish_secondary_for_test();
+            crate::player::sidecar::secondary_want_for_test()
+        };
+        assert_eq!(pick(&mut ps, 43, 4, ""), Some((43, "/Videos/abc/def/Subtitles/4/0/Stream.srt".into())),
+            "an embedded track is the playing part's, as the server extracts it");
+        assert!(!crate::player::sidecar::selected(), "the subtitle's own sidecar is untouched");
+        assert_eq!(route(&ps), before, "the route is asked for nothing");
+        assert_eq!(pick(&mut ps, 42, 3, "/Videos/a/b/Subtitles/3/0/Stream.srt"),
+            Some((42, "/Videos/a/b/Subtitles/3/0/Stream.srt".into())), "an external track keeps its own key");
+        assert_eq!(route(&ps), before, "the route is asked for nothing");
+        assert_eq!(pick(&mut ps, 0, 0, ""), None, "Off");
+        assert_eq!(route(&ps), before);
+        // with no playing part an embedded track has no key: nothing to fetch, so it is Off
+        assert_eq!(pick(&mut crate::route::PlaybackSession::default(), 43, 4, ""), None);
+        assert_eq!(crate::jf::convert::subtitle_key("/library/parts/5/1/f.mkv", 4), None);
+        crate::player::sidecar::reset();
     }
 }
 

@@ -4428,6 +4428,27 @@ fn adopt_subtitle_delivery(ps: &mut PlaybackSession) {
 pub(crate) fn cur_sub_pref_lang(ps: &PlaybackSession) -> Option<&str> {
     ps.cur_sub_pref_lang.as_deref()
 }
+/// subtitle-features slice: where the secondary subtitle at stream `index` is fetched: an external
+/// track's own `key`, else the playing part's embedded track as the server extracts it. The route
+/// asks the server for nothing new: the stream request stays as it is.
+pub(crate) fn secondary_subtitle_key(ps: &PlaybackSession, index: i64, key: String) -> Option<String> {
+    if !key.is_empty() {
+        return Some(key);
+    }
+    crate::jf::convert::subtitle_key(&ps.request.as_ref()?.part, index)
+}
+/// subtitle-features slice, test-only: a playback of `part`, as [`request_play`] records it.
+#[cfg(test)]
+pub(crate) fn install_request_for_test(ps: &mut PlaybackSession, part: &str) {
+    ps.request = Some(PlaybackRequest { sid: ps.cur_sid, rk: "rk".into(), part: part.into(), vcodec: "h264".into(),
+        acodec: "aac".into(), title: String::new(), ctx: String::new(), preview: false, tracks: None });
+}
+/// subtitle-features slice, test-only: what a re-request or a re-plan of the stream would change.
+#[cfg(test)]
+pub(crate) fn stream_request_for_test(ps: &PlaybackSession) -> String {
+    format!("{:?} resume={} sub={} sidecar={} off={} audio={} transcode={:?} session={:?} url={:?}", ps.request,
+        ps.requested_resume_ns, ps.cur_sub_sid, ps.cur_sub_sidecar, ps.cur_sub_off, cur_audio_sid(ps), ps.tsession, ps.sess, ps.url)
+}
 /// Render-resource identity for optional seek thumbnails. No query or image work here.
 pub(crate) fn scrub_preview_owner(ps: &PlaybackSession) -> Option<(ServerId, crate::jf::trickplay::Owner)> {
     let key = if ps.tsession.is_empty() { &ps.sess } else { &ps.tsession };
@@ -6701,7 +6722,8 @@ pub(crate) fn prewarm_clear(sid: ServerId, rk: &str) {
 /// since the reset has just deselected the sidecar whose range allows an advance.
 fn reset_track_selection(sid: ServerId, rk: &str, retry: Option<RetryContext>) {
     crate::player::reset_audio_track();
-    crate::player::reset_subtitle();
+    // subtitle-features slice: a retry is the same item, its secondary subtitle stays as picked
+    if retry.is_some() { crate::player::reset_subtitle_keeping_secondary() } else { crate::player::reset_subtitle() }
     match retry {
         Some(retry) => crate::player::restore_subtitle_offset(retry.sub_offset_ms),
         None => {

@@ -227,7 +227,15 @@ something.
   retains the whole bounded script for backward seeks and Off/On. A burned server selection
   suppresses client rendering. Size/position changes replace text-origin headers; authored ASS
   keeps its layout. The HUD lifts bottom text regions conservatively; merged top/bottom regions
-  stay still. See `docs/text-subtitles.md` and `docs/ass-subtitles.md`.
+  stay still. A text-origin source's shadow style (Litefin's blurred and two-tone shadows) is half
+  header and half per-event tags the worker adds as it hands events to libass
+  (`text_ass::features`), so a source keeps its events and a style change reopens the renderer
+  through `Origin::Text`. The secondary subtitle is a second sidecar (`sidecar` `Slot::Secondary`,
+  always fetched as SubRip from the server, never a route change) drawn by a second libass worker
+  and native renderer of its own (`ass::Slot::Secondary`, started at its first request: one more
+  set of fonts in memory while it is on). A retry of the same item resets the subtitle alone
+  (`reset_subtitle_keeping_secondary`); `reset_subtitle` (a new item) resets both. See
+  `docs/text-subtitles.md` and `docs/ass-subtitles.md`.
   Image subtitles (PGS/VobSub) retain their decoder and their own authoring canvas. `ff::sub_canvas`
   reads that canvas via `avcodec_parameters_from_context` (no guessed struct offset), and
   `appkit::player_hud::sub_screen_rect` scales it into the video rectangle.

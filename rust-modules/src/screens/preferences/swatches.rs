@@ -45,7 +45,7 @@ impl LogicalState for SwatchState {
     fn write(&self, c: &mut Canon) {
         // the shared picker's record (`picker::SHAPE`): no quality, Direct Play or question here
         c.u8(FIELD.code()).u32(self.selected).bool(self.io.busy).str(&self.io.status).u8(0).u8(0).u32(self.checked)
-            .bool(false).bool(false).u32(0).str(THEME_COLOR);
+            .bool(false).bool(false).u32(0).bool(false).str(THEME_COLOR);
     }
     fn probe(&self, out: &mut String) {
         out.push_str(&format!("swatches sel={} checked={} busy={}", self.selected, self.checked, self.io.busy));

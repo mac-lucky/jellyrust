@@ -249,6 +249,9 @@ pub(crate) enum SettingsPage {
     /// About > Device Specifications (`screens::device_info`): what this television is and what it
     /// plays.
     DeviceInfo,
+    // subtitle-features slice
+    /// Settings > Display > Favorite Languages (`screens::preferences`' `FavoriteLanguagesPage`).
+    FavoriteLanguages,
 }
 
 /// home-rows slice: which list a [`SettingsPage::HomeRows`] page edits. The number is hashed:
@@ -349,6 +352,7 @@ impl SettingsPage {
             SettingsPage::ProxyHeaders => SettingsPage::Category(C::Account),
             SettingsPage::SignInHeaders => return None,
             SettingsPage::DeviceInfo => SettingsPage::Category(C::About),
+            SettingsPage::FavoriteLanguages => SettingsPage::Category(C::Display),
         })
     }
 
@@ -410,6 +414,9 @@ impl SettingsPage {
             "wol-mac" => SettingsPage::WolMac,
             "proxy-headers" => SettingsPage::ProxyHeaders,
             "device-info" => SettingsPage::DeviceInfo,
+            // subtitle-features slice
+            "favorite-languages" => SettingsPage::FavoriteLanguages,
+            "picker-audio-language" => SettingsPage::Picker(PickerKind::AudioLanguage),
             other => {
                 if let Some(word) = other.strip_prefix("cat-") {
                     return C::ALL.into_iter().find(|c| c.word() == word).map(C::page);
@@ -498,6 +505,7 @@ impl ScreenArg for SettingsPage {
             SettingsPage::ProxyHeaders => 127,
             SettingsPage::SignInHeaders => 128,
             SettingsPage::DeviceInfo => 140,
+            SettingsPage::FavoriteLanguages => 140, // subtitle-features slice
         })
     }
     fn title(&self) -> Option<&str> {
@@ -540,6 +548,7 @@ impl LogicalState for SettingsPage {
             | SettingsPage::ProxyHeaders
             | SettingsPage::SignInHeaders
             | SettingsPage::DeviceInfo => 0,
+            | SettingsPage::FavoriteLanguages => 0,
             SettingsPage::Document(i) | SettingsPage::AdminRefresh(i) => *i,
             SettingsPage::Picker(kind) => kind.code(),
             SettingsPage::Category(c) => *c as u8,
@@ -576,6 +585,7 @@ impl LogicalState for SettingsPage {
             SettingsPage::ProxyHeaders => "proxy-headers",
             SettingsPage::SignInHeaders => "sign-in-headers",
             SettingsPage::DeviceInfo => "device-info",
+            SettingsPage::FavoriteLanguages => "favorite-languages",
         });
         if let SettingsPage::Document(i) | SettingsPage::AdminRefresh(i) = self {
             out.push_str(&format!("[{i}]"));

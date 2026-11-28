@@ -653,3 +653,32 @@ fn a_fallback_language_picker_lists_the_cultures_and_writes_its_slot_locally() {
     assert_eq!(saved, [(1, "fre".to_string())]);
     assert!(page.state.io.busy, "it pops on the durable receipt");
 }
+
+// ---- subtitle-features slice
+
+/// Favorite Languages narrows a language picker as Litefin's opens on its favourites: No
+/// preference, the favourites and the checked language, then the Show all row; OK on it lists every
+/// language and keeps the cursor on it, OK again goes back to the favourites.
+#[test]
+fn favorite_languages_narrow_a_language_picker_behind_show_all() {
+    let _serial = nj_base::testlock::serial();
+    let _session = crate::catalog::session::TempSession::new("picker-favorite-languages");
+    let _language = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
+    let culture = |code: &str, name: &str| crate::jf::preferences::Culture { code: code.into(), name: name.into() };
+    let cultures = std::sync::Arc::new(vec![culture("ger", "German"), culture("eng", "English"), culture("jpn", "Japanese"),
+        culture("pol", "Polish")]);
+    assert!(crate::catalog::session::ui_prefs::save(|p| p.favorite_languages = vec!["pol".into(), "eng".into()]));
+    let account = Account::new("picker-favorite-languages", 22, AudioPreferences { audio_language: Some("jpn".into()), cultures, ..Default::default() });
+    let mut page = audio_picker(&account, PickerKind::AudioLanguage);
+    let labels = |page: &PickerPage| page.form.table.sections.iter().flat_map(|s| s.rows.iter()).map(|r| r.label.clone()).collect::<Vec<_>>();
+    let none = nj_platform::i18n::msg::settings_audio_no_preference().to_string();
+    assert_eq!(labels(&page), [none.as_str(), "English", "Japanese", "Polish", "Show all (5)"], "the checked Japanese stays");
+    assert_eq!(page.state.checked, 2);
+    let toggle = page.form.key_at(page.form.index_of(&OptionId::ShowAll).unwrap()).unwrap().0;
+    let emitted = drive(&mut page, ScreenEvent::Activate(toggle), toggle);
+    assert!(!popped(&emitted) && preference_commands(&emitted) == 0, "listing all writes nothing");
+    assert_eq!(labels(&page), [none.as_str(), "German", "English", "Japanese", "Polish", "Favorite languages only"]);
+    assert_eq!(page.form.selected_id(), Some(&OptionId::ShowAll), "the cursor stays on the row");
+    drive(&mut page, ScreenEvent::Activate(toggle), toggle);
+    assert_eq!(labels(&page).len(), 5, "the favourites again");
+}

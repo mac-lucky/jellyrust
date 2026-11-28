@@ -61,15 +61,19 @@ struct State {
     failed: Option<(Selection, Failure, Instant)>,
 }
 
-static STATE: Mutex<State> = Mutex::new(State {
-    want: None,
-    generation: 0,
-    pending: None,
-    running: false,
-    restyling: false,
-    loaded: None,
-    failed: None,
-});
+impl State {
+    const IDLE: State = State {
+        want: None,
+        generation: 0,
+        pending: None,
+        running: false,
+        restyling: false,
+        loaded: None,
+        failed: None,
+    };
+}
+
+static STATE: Mutex<State> = Mutex::new(State::IDLE);
 
 /// How long a [`Failure`] stays on screen.
 const FAILURE_SHOWN: Duration = Duration::from_secs(6);
@@ -78,28 +82,102 @@ const FAILURE_SHOWN: Duration = Duration::from_secs(6);
 const MAX_CUES: usize = 20_000;
 
 fn state() -> std::sync::MutexGuard<'static, State> {
-    STATE.lock().unwrap_or_else(|e| e.into_inner())
+    lock(Slot::Primary)
 }
+
+// ---- subtitle-features slice: the secondary subtitle is a second sidecar of its own, in the
+// renderer slot of the same name (Litefin's, always text, in its own size and place)
+use super::ass::Slot;
+
+static SECONDARY: Mutex<State> = Mutex::new(State::IDLE);
+
+fn lock(slot: Slot) -> std::sync::MutexGuard<'static, State> {
+    match slot { Slot::Primary => &STATE, Slot::Secondary => &SECONDARY }.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn style(slot: Slot) -> super::text_style::TextStyle {
+    match slot {
+        Slot::Primary => super::text_style::TextStyle::current(),
+        Slot::Secondary => super::text_style::TextStyle::secondary(),
+    }
+}
+
+/// Select `stream_id` as the secondary subtitle, fetching `key` from `server` as SubRip text
+/// whatever the track's format (the server extracts and converts it, as Litefin asks). MAIN THREAD.
+pub(crate) fn select_secondary(server: crate::catalog::ServerId, stream_id: i64, key: String) {
+    select_with_fetch(Slot::Secondary, server, stream_id, key, "srt".into(), |server, key, codec| {
+        crate::catalog::client_for(server).and_then(|c| c.sidecar_subtitle(key, codec))
+    });
+}
+
+/// Turn the secondary subtitle off. MAIN THREAD.
+pub(crate) fn deselect_secondary() {
+    deselect_in(Slot::Secondary);
+}
+
+/// The secondary subtitle's stream id, while one is selected.
+pub(crate) fn secondary_stream() -> Option<i64> {
+    lock(Slot::Secondary).want.as_ref().map(|w| w.stream_id)
+}
+
+/// The secondary subtitle's script, once its file has arrived.
+pub(crate) fn secondary_source() -> Option<Arc<super::ass::Source>> {
+    ass_source_in(Slot::Secondary, false)
+}
+
+#[cfg(test)]
+fn select_secondary_with_fetch(stream_id: i64, fetch: impl Fn(crate::catalog::ServerId, &str, &str) -> Option<Vec<u8>> + Send + 'static) {
+    select_with_fetch(Slot::Secondary, crate::catalog::ServerId::from_raw(0), stream_id, format!("/Videos/a/b/Subtitles/{stream_id}/0/Stream.srt"),
+        "srt".into(), fetch);
+}
+
+/// Mark `stream_id` as the secondary subtitle without fetching anything, for tests of what reads
+/// the pick (the track menu), which must leave no worker behind to take a later test's request.
+#[cfg(test)]
+pub(crate) fn select_secondary_without_fetch_for_test(stream_id: i64) {
+    let mut st = lock(Slot::Secondary);
+    st.generation = st.generation.wrapping_add(1);
+    st.pending = None;
+    st.want = Some(Selection { server: crate::catalog::ServerId::UNSET, stream_id, key: String::new(), codec: String::new() });
+    st.failed = None;
+}
+
+/// The secondary subtitle's selected stream and the key it is fetched from.
+#[cfg(test)]
+pub(crate) fn secondary_want_for_test() -> Option<(i64, String)> {
+    lock(Slot::Secondary).want.as_ref().map(|w| (w.stream_id, w.key.clone()))
+}
+
+/// Wait for the secondary subtitle's fetch worker to finish, failing the test if it does not.
+#[cfg(test)]
+pub(crate) fn finish_secondary_for_test() {
+    let until = Instant::now() + Duration::from_secs(20);
+    while lock(Slot::Secondary).running && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(!lock(Slot::Secondary).running, "secondary sidecar worker finished");
+}
+// ---- end subtitle-features slice
 
 /// Select the sidecar `stream_id`, fetching `key` from `server` unless that file is already
 /// loaded. MAIN THREAD.
 pub(crate) fn select(server: crate::catalog::ServerId, stream_id: i64, key: String, codec: String) {
-    select_with_fetch(server, stream_id, key, codec, |server, key, codec| {
+    select_with_fetch(Slot::Primary, server, stream_id, key, codec, |server, key, codec| {
         crate::catalog::client_for(server).and_then(|c| c.sidecar_subtitle(key, codec))
     });
 }
 
 fn select_with_fetch(
-    server: crate::catalog::ServerId, stream_id: i64, key: String, codec: String,
+    slot: Slot, server: crate::catalog::ServerId, stream_id: i64, key: String, codec: String,
     fetch: impl Fn(crate::catalog::ServerId, &str, &str) -> Option<Vec<u8>> + Send + 'static,
 ) {
     if stream_id <= 0 || key.is_empty() {
-        deselect();
+        deselect_in(slot);
         return;
     }
     let selection = Selection { server, stream_id, key, codec: codec.to_ascii_lowercase() };
     {
-        let mut st = state();
+        let mut st = lock(slot);
         st.generation = st.generation.wrapping_add(1);
         st.want = Some(selection.clone());
         st.failed = None;
@@ -114,7 +192,7 @@ fn select_with_fetch(
     }
     let spawned = nj_base::task::spawn_small("sidecar", move || loop {
         let (gen, selection) = {
-            let mut st = state();
+            let mut st = lock(slot);
             let Some(request) = st.pending.take() else {
                 st.running = false;
                 return;
@@ -122,13 +200,13 @@ fn select_with_fetch(
             request
         };
         let stream_id = selection.stream_id;
-        super::log(&format!("sidecar: fetching stream {stream_id}"));
+        super::log(&format!("sidecar: fetching stream {stream_id}{}", if slot == Slot::Secondary { " (secondary)" } else { "" }));
         let body = fetch(selection.server, &selection.key, &selection.codec);
         let outcome = match body {
             None => Err(Failure::Fetch),
-            Some(bytes) => decode(bytes, &selection.codec),
+            Some(bytes) => decode(bytes, &selection.codec, slot),
         };
-        let mut st = state();
+        let mut st = lock(slot);
         if st.generation != gen {
             continue; // check and publication share the selection/reset lock
         }
@@ -145,7 +223,7 @@ fn select_with_fetch(
         nj_machine::present::wake_from_worker();
     });
     if !spawned {
-        let mut st = state();
+        let mut st = lock(slot);
         st.running = false;
         st.pending = None;
         st.failed = Some((selection, Failure::Fetch, Instant::now()));
@@ -155,7 +233,11 @@ fn select_with_fetch(
 /// Stop drawing a sidecar (Off, or an embedded track was picked). The loaded file is KEPT, so
 /// turning the same one back on is instant. MAIN THREAD.
 pub(crate) fn deselect() {
-    let mut st = state();
+    deselect_in(Slot::Primary);
+}
+
+fn deselect_in(slot: Slot) {
+    let mut st = lock(slot);
     st.generation = st.generation.wrapping_add(1);
     st.pending = None;
     st.want = None;
@@ -182,9 +264,17 @@ pub(crate) fn select_without_fetch_for_test(stream_id: i64) {
     st.failed = None;
 }
 
-/// A new item is starting: nothing of the previous one's may survive. MAIN THREAD.
+/// A new item is starting: nothing of the previous one's may survive, the secondary subtitle's
+/// included. MAIN THREAD.
 pub(crate) fn reset() {
-    let mut st = state();
+    reset_in(Slot::Primary);
+    reset_in(Slot::Secondary);
+}
+
+/// subtitle-features slice: [`reset`] of one slot; a retry of the same item resets the subtitle's
+/// alone (`player::reset_subtitle_keeping_secondary`). MAIN THREAD.
+pub(crate) fn reset_in(slot: Slot) {
+    let mut st = lock(slot);
     st.generation = st.generation.wrapping_add(1);
     st.pending = None;
     st.want = None;
@@ -210,26 +300,36 @@ pub(crate) fn restore_server_selection(server: crate::catalog::ServerId, meta: c
 /// A temporary failure notice if a sidecar is selected and the playing route has not burned
 /// the selection into the picture (`suppressed`).
 pub(crate) fn active(_now_ns: i64, suppressed: bool) -> Option<String> {
-    let st = state();
-    if suppressed {
-        return None; // the conversion BURNS the selection; drawing it too would double the line
-    }
+    // the conversion BURNS the selection; drawing it too would double the line
+    if suppressed { None } else { failure_in(Slot::Primary) }
+}
+
+/// subtitle-features slice: the secondary subtitle's failure notice, which no route burns; it is
+/// said in the secondary subtitle's own place (`player_hud::draw_secondary_message`).
+pub(crate) fn secondary_failure() -> Option<String> {
+    failure_in(Slot::Secondary)
+}
+
+fn failure_in(slot: Slot) -> Option<String> {
+    let st = lock(slot);
     let want = st.want.as_ref()?;
-    if let Some((source, why, at)) = &st.failed {
-        if source == want && at.elapsed() < FAILURE_SHOWN {
-            return Some(why.message().to_string());
-        }
+    match &st.failed {
+        Some((source, why, at)) if source == want && at.elapsed() < FAILURE_SHOWN => Some(why.message().to_string()),
+        _ => None,
     }
-    None
 }
 
 /// The selected styled script, unless the playing route burned it (`suppressed`). It is the same
 /// immutable source through seeks and Off→On; render requests carry the current clock, so no cue
 /// is lost on a backward seek.
 pub(crate) fn ass_source(suppressed: bool) -> Option<Arc<super::ass::Source>> {
+    ass_source_in(Slot::Primary, suppressed)
+}
+
+fn ass_source_in(slot: Slot, suppressed: bool) -> Option<Arc<super::ass::Source>> {
     if suppressed { return None; }
-    restyle_if_needed();
-    let mut st = state();
+    restyle_if_needed(slot);
+    let mut st = lock(slot);
     let State { want, loaded, .. } = &mut *st;
     let want = want.as_ref()?;
     match loaded {
@@ -255,9 +355,9 @@ pub(crate) fn ass_source(suppressed: bool) -> Option<Arc<super::ass::Source>> {
 
 /// Joining a multi-megabyte sidecar is worker work. Keep the previous look until
 /// publication; a generation and selection check fence Off, repicks and new items.
-fn restyle_if_needed() {
-    let style = super::text_style::TextStyle::current();
-    let mut st = state();
+fn restyle_if_needed(slot: Slot) {
+    let style = style(slot);
+    let mut st = lock(slot);
     if st.restyling { return; }
     let Some((selection, Content::Ass {source, text_header: Some(header_len), ..})) = &st.loaded else { return };
     if st.want.as_ref() != Some(selection) || source.origin == super::ass::Origin::Text(style) { return; }
@@ -271,7 +371,7 @@ fn restyle_if_needed() {
         let header_len = next.len();
         next.extend_from_slice(&bytes[old_header..]);
         let next: Arc<[u8]> = next.into();
-        let mut st = state();
+        let mut st = lock(slot);
         st.restyling = false;
         if st.generation != generation || st.want.as_ref() != Some(&selection) { return; }
         let Some((loaded, Content::Ass {source, text_header, ..})) = &mut st.loaded else { return };
@@ -282,7 +382,7 @@ fn restyle_if_needed() {
         *text_header = Some(header_len);
         drop(st);
         nj_machine::present::wake_from_worker();
-    }).is_none() { state().restyling = false; }
+    }).is_none() { lock(slot).restyling = false; }
 }
 
 fn is_ass_script(text: &str) -> bool {
@@ -291,13 +391,16 @@ fn is_ass_script(text: &str) -> bool {
             .is_some_and(|prefix| prefix.eq_ignore_ascii_case("Dialogue:")))
 }
 
-fn decode(bytes: Vec<u8>, codec: &str) -> Result<Content, Failure> {
+fn decode(bytes: Vec<u8>, codec: &str, slot: Slot) -> Result<Content, Failure> {
     if bytes.len() > crate::catalog::SIDECAR_MAX_BYTES { return Err(Failure::Empty); }
     let text = super::sub_charset::subtitle_text_whole(&bytes, &super::sub_charset::TrackCharset::unknown());
     let session = crate::catalog::session::peek();
     let prefs = &session.ui_prefs;
     let ass = is_ass_script(&text);
-    let plain_ass = prefs.disable_ass_styling && ass;
+    // subtitle-features slice: the secondary subtitle is always text, at the bottom of its place
+    let secondary = slot == Slot::Secondary;
+    let plain_ass = (prefs.disable_ass_styling || secondary) && ass;
+    let rules = super::text_ass::CueRules { bottom: secondary, ..super::text_ass::CueRules::of(prefs) };
     if ass && !plain_ass {
         // Validate only the presence of events. libass owns the script grammar, including
         // style/format declarations, overlapping dialogue and vector drawing events.
@@ -315,18 +418,20 @@ fn decode(bytes: Vec<u8>, codec: &str) -> Result<Content, Failure> {
     }
     let clean = if text.contains('\0') { std::borrow::Cow::Owned(text.replace('\0', "")) }
         else { std::borrow::Cow::Borrowed(text.as_ref()) };
-    let mut converted = if plain_ass {
-        super::text_ass::script_from_ass(&clean)
+    use super::text_ass::TextDialect;
+    let dialect = if plain_ass {
+        TextDialect::Ass
     } else if codec.eq_ignore_ascii_case("webvtt") || codec.eq_ignore_ascii_case("vtt")
         || clean.trim_start_matches('\u{feff}').starts_with("WEBVTT") {
-        super::text_ass::script_from_vtt(&clean)
-    } else { super::text_ass::script_from_srt(&clean) };
+        TextDialect::WebVtt
+    } else { TextDialect::Srt };
+    let mut converted = super::text_ass::script_from_text(&clean, dialect, rules);
     if converted.cues == 0 { return Err(Failure::Empty); }
     // Override Colors: every `{` of the events is an override block of their Text fields.
     if !prefs.subtitle_keep_colors {
         converted.events = super::text_ass::without_colors(&converted.events);
     }
-    let style = super::text_style::TextStyle::current();
+    let style = style(slot);
     let header = super::text_ass::header(&style);
     let header_len = header.len();
     // Download buffers are no longer needed when allocating the final shared script.
@@ -456,7 +561,7 @@ mod tests {
         let old = crate::route::subtitle_size();
         crate::route::restore_subtitle_size(crate::catalog::session::SubtitleSize::Medium);
         let server = crate::catalog::ServerId::from_raw(0);
-        select_with_fetch(server,42,"fixture.vtt".into(),"webvtt".into(),|_,_,_|
+        select_with_fetch(Slot::Primary, server,42,"fixture.vtt".into(),"webvtt".into(),|_,_,_|
             Some(b"WEBVTT\n\n00:01.000 --> 00:03.000 line:0\nTop &amp; <i>sign</i>\n".to_vec()));
         finish_download();
         let before = ass_source(false).unwrap();
@@ -472,7 +577,7 @@ mod tests {
         };
         assert_eq!(before.id,after.id); assert!(after.revision>before.revision);
         deselect();
-        select_with_fetch(server,42,"fixture.vtt".into(),"webvtt".into(),|_,_,_|panic!("Off/On must reuse"));
+        select_with_fetch(Slot::Primary, server,42,"fixture.vtt".into(),"webvtt".into(),|_,_,_|panic!("Off/On must reuse"));
         assert_eq!(ass_source(false).unwrap().id,before.id);
         crate::route::restore_subtitle_size(old);
         reset();
@@ -501,7 +606,7 @@ mod tests {
         reset();
         finish_download();
         let server = crate::catalog::ServerId::from_raw(0);
-        select_with_fetch(server, 42, "/library/streams/42".into(), "ass".into(),
+        select_with_fetch(Slot::Primary, server, 42, "/library/streams/42".into(), "ass".into(),
             |_, _, _| Some(STYLED_SCRIPT.to_vec()));
         finish_download();
         let first = ass_source(false).expect("native script available");
@@ -513,7 +618,7 @@ mod tests {
         deselect();
         assert!(!selected());
         assert!(ass_source(false).is_none());
-        select_with_fetch(server, 42, "/library/streams/42".into(), "ASS".into(),
+        select_with_fetch(Slot::Primary, server, 42, "/library/streams/42".into(), "ASS".into(),
             |_, _, _| panic!("the same cached script must not be downloaded again"));
         assert!(Arc::ptr_eq(&ass_source(false).unwrap(), &first));
         reset();
@@ -526,7 +631,7 @@ mod tests {
         reset();
         finish_download();
         super::super::ass_source::reset();
-        select_with_fetch(crate::catalog::ServerId::from_raw(0), 42,
+        select_with_fetch(Slot::Primary, crate::catalog::ServerId::from_raw(0), 42,
             "/library/streams/42".into(), "ass".into(), |_, _, _| Some(STYLED_SCRIPT.to_vec()));
         finish_download();
         let before = ass_source(false).unwrap();
@@ -555,7 +660,7 @@ mod tests {
         finish_download();
         let key = "/library/streams/42";
         for server in [0, 1] {
-            select_with_fetch(crate::catalog::ServerId::from_raw(server), 42, key.into(), "srt".into(),
+            select_with_fetch(Slot::Primary, crate::catalog::ServerId::from_raw(server), 42, key.into(), "srt".into(),
                 move |_, _, _| Some(format!("00:00:01 --> 00:00:03\nserver {server}\n").into_bytes()));
             finish_download();
             assert!(script_text().contains(&format!("server {server}")));
@@ -574,7 +679,7 @@ mod tests {
         assert!(!state().running);
         let script = b"[Script Info]\nScriptType: v4.00+\n[Events]\n\
             Dialogue: 0,0:00:01.00,0:00:03.00,Default,,0,0,0,,{\\pos(300,100)\\c&H0000FF&}SIGN\n";
-        select_with_fetch(crate::catalog::ServerId::from_raw(0), 42,
+        select_with_fetch(Slot::Primary, crate::catalog::ServerId::from_raw(0), 42,
             "/library/streams/42.ass".into(), "ass".into(), move |_, _, _| Some(script.to_vec()));
         let until = Instant::now() + Duration::from_secs(2);
         while state().running && Instant::now() < until {
@@ -610,10 +715,10 @@ mod tests {
             }
         };
         let sid = crate::catalog::ServerId::from_raw(0);
-        select_with_fetch(sid, 1, "old".into(), "srt".into(), fetch.clone());
+        select_with_fetch(Slot::Primary, sid, 1, "old".into(), "srt".into(), fetch.clone());
         started_rx.recv_timeout(Duration::from_secs(2)).unwrap();
         reset();
-        select_with_fetch(sid, 1, "new".into(), "srt".into(), fetch);
+        select_with_fetch(Slot::Primary, sid, 1, "new".into(), "srt".into(), fetch);
         let parallel = started_rx.recv_timeout(Duration::from_millis(100)).is_ok();
         release_tx.send(()).unwrap();
         let until = Instant::now() + Duration::from_secs(2);
@@ -630,7 +735,7 @@ mod tests {
         let mut body = b"00:00:01 --> 00:00:03\n".to_vec();
         body.resize(4 * 1024 * 1024 + 1, b'x');
         assert!(parse(&body).is_empty(), "oversized sidecars must not allocate a parsed copy");
-        assert!(decode(body, "ass").is_err(), "native scripts obey the same download bound");
+        assert!(decode(body, "ass", Slot::Primary).is_err(), "native scripts obey the same download bound");
     }
 
     #[test]
@@ -697,12 +802,12 @@ mod tests {
             Dialogue: 0,0:00:01.00,0:00:03.00,Sign,,0,0,0,,{\\pos(300,100)}SIGN\n\
             Dialogue: 1,0:00:01.00,0:00:03.00,Default,,0,0,0,,{\\k20}Dialogue\n";
         for codec in ["ass", "SSA"] {
-            let Content::Ass { source, .. } = decode(script.to_vec(), codec).unwrap();
+            let Content::Ass { source, .. } = decode(script.to_vec(), codec, Slot::Primary).unwrap();
             let super::super::ass::Content::Script { bytes, .. } = &source.content else { panic!() };
             assert_eq!(bytes.as_ref(), script);
         }
         assert!(parse(script).is_empty(), "the plain parser must not flatten a styled script");
-        assert!(decode(b"1\n00:00:01,000 --> 00:00:03,000\nSIGN\n".to_vec(), "ass").is_err(),
+        assert!(decode(b"1\n00:00:01,000 --> 00:00:03,000\nSIGN\n".to_vec(), "ass", Slot::Primary).is_err(),
             "a converted response must not silently discard styling");
     }
 
@@ -792,10 +897,104 @@ mod tests {
         }
     }
 
+    // ---- subtitle-features slice
+
+    fn secondary_text() -> String {
+        finish_secondary_for_test();
+        let Some(source) = secondary_source() else { return String::new() };
+        let super::super::ass::Content::Script { bytes, .. } = &source.content else { panic!() };
+        String::from_utf8(bytes.to_vec()).unwrap()
+    }
+
+    /// The secondary subtitle is a second sidecar beside the first: fetched as SubRip whatever its
+    /// track's format, its cues at the bottom of its own place and size, an ASS reply read as text;
+    /// the first subtitle's selection is untouched, and a new item drops both.
+    #[test]
+    fn the_secondary_subtitle_is_a_sidecar_of_its_own() {
+        let _guard = nj_base::testlock::serial();
+        let _session = crate::catalog::session::TempSession::new("secondary-sidecar");
+        reset();
+        finish_download();
+        let server = crate::catalog::ServerId::from_raw(0);
+        select_with_fetch(Slot::Primary, server, 41, "/Videos/a/b/Subtitles/3/0/Stream.srt".into(), "srt".into(),
+            |_, _, _| Some(b"1\n00:00:01,000 --> 00:00:03,000\nFirst\n".to_vec()));
+        finish_download();
+        let asked = std::sync::Arc::new(Mutex::new(Vec::new()));
+        let log = asked.clone();
+        select_secondary_with_fetch(42, move |_, key, codec| {
+            log.lock().unwrap().push((key.to_string(), codec.to_string()));
+            Some(b"1\n00:00:01,000 --> 00:00:03,000\n{\\an8}Second\n".to_vec())
+        });
+        let secondary = secondary_text();
+        assert_eq!(*asked.lock().unwrap(), [("/Videos/a/b/Subtitles/42/0/Stream.srt".to_string(), "srt".to_string())]);
+        assert_eq!(secondary_stream(), Some(42));
+        assert!(secondary.ends_with(",Default,,0,0,0,,Second\n"), "a sign at the bottom of its place: {secondary}");
+        let style = super::super::text_style::TextStyle::secondary();
+        assert!(secondary.starts_with(&super::super::text_ass::header(&style)), "the secondary style's header");
+        assert_eq!(secondary_source().unwrap().origin, super::super::ass::Origin::Text(style));
+        assert!(script_text().ends_with(",,First\n") && selected(), "the first subtitle is untouched");
+        deselect_secondary();
+        assert!(secondary_source().is_none() && secondary_stream().is_none() && selected(), "Off leaves the first one on");
+        select_secondary_with_fetch(43, |_, _, _| Some(b"[Script Info]\nScriptType: v4.00+\n[Events]\n\
+            Dialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,,{\\pos(10,10)}Styled\n".to_vec()));
+        assert!(secondary_text().ends_with(",Default,,0,0,0,,Styled\n"), "an ASS reply is read as text");
+        reset();
+        assert!(secondary_source().is_none() && ass_source(false).is_none(), "a new item drops both");
+    }
+
+    /// A secondary subtitle that cannot be fetched, or holds nothing, says so as a picked subtitle
+    /// does, whatever the route does with the subtitle; the subtitle's own notice is its own, both
+    /// said at once, and Off ends each.
+    #[test]
+    fn a_failed_secondary_subtitle_says_so() {
+        let _guard = nj_base::testlock::serial();
+        let _session = crate::catalog::session::TempSession::new("secondary-failure");
+        reset();
+        finish_download();
+        select_secondary_with_fetch(44, |_, _, _| None);
+        finish_secondary_for_test();
+        let fetch = Some(Failure::Fetch.message().to_string());
+        assert_eq!(secondary_failure(), fetch, "a failed fetch is said");
+        assert_eq!(active(0, false), None, "not as the subtitle's");
+        select_secondary_with_fetch(45, |_, _, _| Some(b"not a subtitle".to_vec()));
+        finish_secondary_for_test();
+        let empty = Some(Failure::Empty.message().to_string());
+        assert_eq!(secondary_failure(), empty, "an empty file is said");
+        select_with_fetch(Slot::Primary, crate::catalog::ServerId::from_raw(0), 41, "/Videos/a/b/Subtitles/3/0/Stream.srt".into(),
+            "srt".into(), |_, _, _| None);
+        finish_download();
+        assert_eq!((active(0, false), secondary_failure()), (fetch, empty.clone()), "each its own");
+        assert_eq!((active(0, true), secondary_failure()), (None, empty), "no route burns the secondary subtitle");
+        deselect();
+        deselect_secondary();
+        assert_eq!((active(0, false), secondary_failure()), (None, None), "Off ends each");
+        reset();
+    }
+
+    /// Overlapping Subtitles & Signs off reaches a downloaded text sidecar: one cue at a time (the
+    /// one on screen stays until it ends, then the next still running), a sign at the bottom; on,
+    /// today's script.
+    #[test]
+    fn overlapping_off_shapes_a_decoded_sidecar() {
+        let _guard = nj_base::testlock::serial();
+        let _session = crate::catalog::session::TempSession::new("overlapping-off-sidecar");
+        let srt = b"1\n00:00:01,000 --> 00:00:04,000\nFirst\n\n2\n00:00:02,000 --> 00:00:06,000\n{\\an8}Sign\n";
+        let events = |script: String| script.lines().filter(|l| l.starts_with("Dialogue:")).map(str::to_string).collect::<Vec<_>>();
+        let on = events(decoded(srt, "srt").1);
+        assert_eq!(on.len(), 2, "on: both at once, {on:?}");
+        assert!(on.iter().any(|l| l.contains(",An8,") && l.contains("0:00:02.00")), "on: the sign keeps its place, {on:?}");
+        assert!(crate::catalog::session::ui_prefs::save(|p| p.subtitle_overlapping_off = true));
+        let off = events(decoded(srt, "srt").1);
+        assert_eq!(off.len(), 2, "{off:?}");
+        assert!(off[0].contains("0:00:01.00,0:00:04.00,Default,") && off[0].ends_with(",First"), "{off:?}");
+        assert!(off[1].contains("0:00:04.00,0:00:06.00,Default,") && off[1].ends_with(",Sign"),
+            "the sign after the first cue ends, at the bottom: {off:?}");
+    }
+
     // ---- subtitles-osd slice
 
     fn decoded(bytes: &[u8], codec: &str) -> (super::super::ass::Origin, String) {
-        let Ok(Content::Ass { source, .. }) = decode(bytes.to_vec(), codec) else { panic!("decoded") };
+        let Ok(Content::Ass { source, .. }) = decode(bytes.to_vec(), codec, Slot::Primary) else { panic!("decoded") };
         let super::super::ass::Content::Script { bytes, .. } = &source.content else { panic!() };
         (source.origin, String::from_utf8(bytes.to_vec()).unwrap())
     }

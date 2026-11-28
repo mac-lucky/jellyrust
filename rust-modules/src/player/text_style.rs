@@ -63,6 +63,25 @@ pub(crate) struct TextStyle {
     /// The edge around the text: its width in script pixels, its colour `0xRRGGBB` and its opacity
     /// in percent; `None` for none.
     pub border: Option<(u8, u32, u8)>,
+    // ---- subtitle-features slice
+    /// Litefin's blurred or two-tone shadow (Shadow Style), its colour `0xRRGGBB` and Shadow
+    /// Opacity in percent; `None` for the two edges every build before it drew.
+    pub shadow: Option<(TextShadow, u32, u8)>,
+    /// The face against the size pick's, in percent: Secondary Text Size.
+    pub scale_pct: u8,
+}
+
+/// subtitle-features slice: the shadows of Shadow Style past None and Border.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum TextShadow {
+    /// Uniform (and the shadow of Uniform + borders): eight 1 px copies, blurred.
+    Uniform,
+    /// Drop shadow: one copy under the text, blurred.
+    Drop,
+    /// Raised: a light copy up-left, a dark one down-right, both blurred.
+    Raised,
+    /// Depressed: Raised's two copies swapped.
+    Depressed,
 }
 impl Default for TextStyle {
     fn default() -> Self {
@@ -76,6 +95,8 @@ impl Default for TextStyle {
             background_opacity: 100,
             bold: true,
             border: Some((2, 0x00_00_00, 85)),
+            shadow: None,
+            scale_pct: 100,
         }
     }
 }
@@ -85,6 +106,14 @@ impl TextStyle {
     }
     /// The style for the two picks and the local subtitle settings in `prefs`.
     pub(crate) fn of(size: SubtitleSize, position: SubtitlePosition, prefs: &crate::catalog::session::UiPrefs) -> Self {
+        use crate::catalog::session::SubtitleEdge as E;
+        let shadow = match prefs.subtitle_edge {
+            E::Uniform | E::UniformBorder => Some(TextShadow::Uniform),
+            E::DropShadow => Some(TextShadow::Drop),
+            E::Raised => Some(TextShadow::Raised),
+            E::Depressed => Some(TextShadow::Depressed),
+            E::None | E::Border => None,
+        };
         Self {
             size,
             position,
@@ -94,15 +123,32 @@ impl TextStyle {
             background: prefs.subtitle_background.rgb(),
             background_opacity: prefs.subtitle_background_opacity.0,
             bold: prefs.subtitle_weight == crate::catalog::session::SubtitleWeight::Bold,
-            border: (prefs.subtitle_edge == crate::catalog::session::SubtitleEdge::Border)
+            border: matches!(prefs.subtitle_edge, E::Border | E::UniformBorder)
                 .then(|| (prefs.subtitle_border_width.0, prefs.subtitle_shadow_color.rgb(), prefs.subtitle_border_opacity.0)),
+            shadow: shadow.map(|kind| (kind, prefs.subtitle_shadow_color.rgb(), prefs.subtitle_shadow_opacity.0)),
+            scale_pct: 100,
+        }
+    }
+    /// subtitle-features slice: the secondary track's style, the caption's look at Secondary Text
+    /// Size and Secondary Subtitle Position (Litefin's `getSecondaryTextStyles`: every look of the
+    /// caption but its size and place). Its cues all take the bottom styles (`sidecar`).
+    pub(crate) fn secondary() -> Self {
+        Self::secondary_of(&crate::catalog::session::peek().ui_prefs)
+    }
+    pub(crate) fn secondary_of(prefs: &crate::catalog::session::UiPrefs) -> Self {
+        Self {
+            custom_vh: 0,
+            custom_pos: Some(prefs.secondary_subtitle_position.0),
+            scale_pct: prefs.secondary_subtitle_size.percent(),
+            ..Self::of(SubtitleSize::Medium, SubtitlePosition::Low, prefs)
         }
     }
     pub(crate) fn scale(&self) -> f32 {
-        match self.custom_vh {
+        let base = match self.custom_vh {
             0 => size_scale(self.size),
             vh => f32::from(vh) * SCR_H / 100.0 / CAPTION_FACE,
-        }
+        };
+        base * f32::from(self.scale_pct) / 100.0
     }
     /// The bottom styles' `MarginV`: the distance from the screen's bottom edge to the text's foot.
     pub(crate) fn bottom_margin_v(&self) -> u32 {

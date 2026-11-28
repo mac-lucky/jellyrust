@@ -196,6 +196,9 @@ pub(crate) enum PreferenceCmd {
     // playback-features slice
     /// Settings > Playback's audio fallback language `slot` (0 to 2) set to `language` (`""` none).
     AudioFallback { slot: u8, language: String, reply: std::sync::mpsc::Sender<bool> },
+    // subtitle-features slice
+    /// Settings > Display > Favorite Languages: the whole list of culture codes, in pick order.
+    FavoriteLanguages { codes: Vec<String>, reply: std::sync::mpsc::Sender<bool> },
 }
 
 /// **What the item context menu asks of the loop**, once its own `step` has resolved the pressed
@@ -2350,7 +2353,9 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
 // ninth section (the Seerr shelf, `saved_col:[i32;9]`); the Discover (with the card it re-reads
 // on Uncover), Seerr title and season picker (with a failed read) shapes join, and DetailScreen's
 // restore spot says its nine saved columns.
-const SCREEN_SHAPES_PIN: u64 = 0xcd9a_6f20_9916_3ae4;
+// Previous pin: 0xcd9a_6f20_9916_3ae4. Favorite Languages' Show all: the picker (`PickerV4`) and
+// the track menu record whether every language or track is listed.
+const SCREEN_SHAPES_PIN: u64 = 0xc589_4c9d_55d6_6dbd;
 
 #[cfg(test)]
 mod arg_tests {
