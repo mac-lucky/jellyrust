@@ -1258,10 +1258,11 @@ pub(crate) fn rows_in(table: &'static [UiPrefRow], category: SettingsCategory) -
     rows.sort_by_key(|(_, r)| LITEFIN_ORDER.iter().chain(PLAYBACK_ORDER).position(|k| *k == r.key).unwrap_or(usize::MAX));
     let rows = seat_browse_look(seat_browse_look(rows, &BROWSE_LOOK_PLACES), &THEME_ACCENT_PLACES);
     let rows = seat_browse_look(rows, &OSD_FEATURES_PLACES); // osd-features slice
-    let rows = seat_browse_look(seat_browse_look(rows, &THEME_MODES_PLACES), &SUBTITLE_FEATURES_PLACES); // subtitle-features slice
-    let rows = seat_home_rows(rows);
+    let rows = seat_home_rows(seat_browse_look(rows, &THEME_MODES_PLACES));
     let rows = seat_browse_look(rows, &CONTROLS_DEBUG_PLACES); // controls-debug slice
-    seat_display_misc(rows).into_iter() // display-misc slice
+    let rows = seat_display_misc(rows); // display-misc slice
+    // subtitle-features slice: Favorite Languages leads, under App Language, as in Litefin's tab
+    seat_browse_look(rows, &SUBTITLE_FEATURES_PLACES).into_iter()
 }
 
 impl UiPrefRow {
@@ -1975,7 +1976,7 @@ pub(crate) mod tests {
         let _language = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
         let keys = |c| rows_in(UI_PREF_ROWS, c).map(|(_, r)| r.key).collect::<Vec<_>>();
         let display = keys(SettingsCategory::Display);
-        assert_eq!(display[..4], ["fallback_font", "image_quality", "details_image_quality", "theme_mode"]);
+        assert_eq!(display[..5], ["favorite_languages", "fallback_font", "image_quality", "details_image_quality", "theme_mode"]);
         let at = |k: &str| display.iter().position(|x| *x == k).unwrap_or_else(|| panic!("{k} listed"));
         assert_eq!(display[at("time_format") + 1..at("time_format") + 8], ["time_source", "screensaver_delay", "screensaver_style",
             "backdrop_dim", "backdrop_hide_text", "backdrop_use_logo", "screensaver_playback"], "no Timezone Offset on the TV's clock");

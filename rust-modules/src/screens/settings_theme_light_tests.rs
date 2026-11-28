@@ -8,9 +8,9 @@ use super::test_support::*;
 use crate::ui::theme::{self, Mode};
 use crate::ui::draw_census::{declares, contrast};
 
-/// The Display page's recorded primitives and text runs under the worn palette.
-fn display_frame() -> (Vec<crate::ui::draw_census::Prim>, Vec<crate::ui::draw_census::TextRun>) {
-    let mut s = surface_at(SettingsPage::Category(SettingsCategory::Display));
+/// `page`'s recorded primitives and text runs under the worn palette, at rest.
+fn page_frame(page: SettingsPage) -> (Vec<crate::ui::draw_census::Prim>, Vec<crate::ui::draw_census::TextRun>) {
+    let mut s = surface_at(page);
     settle(&mut s);
     let c = cx(None);
     let mut runs = Vec::new();
@@ -21,6 +21,11 @@ fn display_frame() -> (Vec<crate::ui::draw_census::Prim>, Vec<crate::ui::draw_ce
         });
     });
     (prims, runs)
+}
+
+/// The Display page's recorded primitives and text runs under the worn palette.
+fn display_frame() -> (Vec<crate::ui::draw_census::Prim>, Vec<crate::ui::draw_census::TextRun>) {
+    page_frame(SettingsPage::Category(SettingsCategory::Display))
 }
 
 /// **Frost and Paper ink the Display page dark on their light page**: the page, the dividers and
@@ -37,7 +42,10 @@ fn the_display_page_reads_dark_on_frost_and_paper() {
         let g = theme::Ground::of(mode, theme::DEFAULT_ACCENT, false);
         let (prims, runs) = display_frame();
         assert!(declares(&prims, g.page), "{mode:?}: the page is the mode's");
-        assert!(declares(&prims, g.divider) && declares(&prims, g.action), "{mode:?}: its dividers and films");
+        assert!(declares(&prims, g.divider), "{mode:?}: its dividers");
+        // the Display page's switches sit below its first screen; Performance leads with one
+        let (switches, _) = page_frame(SettingsPage::Category(SettingsCategory::Performance));
+        assert!(declares(&switches, g.action), "{mode:?}: its control films");
         assert!(!declares(&prims, theme::Ground::BLACK.page), "{mode:?}: nothing of Black's page");
         let title = nj_platform::i18n::msg::settings_theme_modes_mode();
         assert!(runs.iter().any(|r| r.text == title && r.ink[..3] == g.text[..3]), "{mode:?}: the Theme mode row in its ink");
