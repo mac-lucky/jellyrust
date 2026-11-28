@@ -137,8 +137,12 @@ pub fn jf_image_path(src: &str, w: i64, h: i64, png: bool) -> Option<String> {
     Some(q)
 }
 
-/// The four ambient-wash corners from the backdrop's BlurHash, else the poster's.
+/// The four ambient-wash corners from the backdrop's BlurHash, else the poster's; none while
+/// Disable BlurHash is on (performance-fixed slice).
 pub fn ultra_blur(it: &BaseItemDto) -> Option<UltraBlurColors> {
+    if crate::catalog::session::peek().ui_prefs.blurhash_off {
+        return None;
+    }
     let pick = |slot: &str, tag: Option<&str>| {
         let m = it.image_blur_hashes.get(slot)?;
         tag.and_then(|t| m.get(t)).or_else(|| m.values().next()).cloned()
@@ -152,4 +156,20 @@ pub fn ultra_blur(it: &BaseItemDto) -> Option<UltraBlurColors> {
         bottom_right: HexColor(c[2]),
         bottom_left: HexColor(c[3]),
     })
+}
+
+#[cfg(test)]
+mod blur_hash_tests {
+    /// performance-fixed slice: Disable BlurHash takes no colours from an item's BlurHash; with it
+    /// off (the default) the backdrop's BlurHash gives the four corners as before.
+    #[test]
+    fn disable_blurhash_takes_no_colours() {
+        let _serial = nj_base::testlock::serial();
+        let _session = crate::catalog::session::TempSession::new("performance-fixed-blurhash-off");
+        let it: super::BaseItemDto = serde_json::from_str(r#"{"Id":"a","BackdropImageTags":["bbbb"],
+            "ImageBlurHashes":{"Backdrop":{"bbbb":"LEHV6nWB2yk8pyo0adR*.7kCMdnj"}}}"#).unwrap();
+        assert!(super::ultra_blur(&it).and_then(|u| u.corners()).is_some());
+        assert!(crate::catalog::session::ui_prefs::save(|p| p.blurhash_off = true));
+        assert!(super::ultra_blur(&it).is_none());
+    }
 }

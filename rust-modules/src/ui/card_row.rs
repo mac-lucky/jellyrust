@@ -227,8 +227,10 @@ impl CardRow {
         if !focused.is_some_and(|f| f >= MAX_ROW_ITEMS) { self.overflow.land(1.0, dt); }
         if let Some(fc) = focused {
             if n > 0 && !self.free {
-                self.scroll_x
-                    .step(self.scroll_target(fc, n, sty), sty.k_scroll, dt);
+                // performance-fixed slice: the shelf scrolls with the viewer's scroll settings
+                let target = self.scroll_target(fc, n, sty);
+                crate::ui::scroll_motion::step(crate::ui::scroll_motion::Axis::Horizontal, &mut self.scroll_x, target,
+                    sty.k_scroll, dt);
             }
         }
         self.lift.step(
@@ -2386,5 +2388,49 @@ mod theme_accent_tests {
         let ring = |prims: &[Prim]| prims.iter().find(|p| p.tag == 3).map(|p| floats(p)[0]).expect("the ring");
         assert_eq!((ring(&default), ring(&square)), (theme::card_focus_ring_rad(), 0.0),
             "the ring's outer corner: 12 rounded, square around a square picture");
+    }
+}
+
+// ---- performance-fixed slice
+#[cfg(test)]
+mod performance_fixed_tests {
+    use super::*;
+
+    /// **Every scroll setting moves a shelf to its far card and lets it rest** (the animator
+    /// obligation, `ui/CLAUDE.md`): Instant arrives in the first frame, every curve arrives within
+    /// its budget's reach, reports while it glides, and is quiet once there; the default is today's
+    /// glide frame for frame.
+    #[test]
+    fn every_scroll_setting_moves_a_shelf_and_lets_it_rest() {
+        use crate::ui::scroll_motion::{tests::{jumps, variants, wear}, Axis, ScrollMotion};
+        const DT: f32 = 1.0 / 60.0;
+        let _g = nj_base::testlock::serial();
+        nj_machine::idle::reset_for_test();
+        let sty = RowStyle::HOME;
+        let target = CardRow::new().scroll_target(15, 24, &sty);
+        assert!(target > 0.0, "the far card is off the row's right edge");
+        let default_glide: Vec<f32> = {
+            let mut row = CardRow::new();
+            (0..30).map(|_| { row.update(24, Some(15), &sty, DT); row.scroll_x() }).collect()
+        };
+        for (name, m) in [("default", ScrollMotion::default())].into_iter().chain(variants()) {
+            let _m = wear(m);
+            let mut row = CardRow::new();
+            let (_, moved) = nj_machine::idle::scoped_motion(|| row.update(24, Some(15), &sty, DT));
+            if jumps(m, Axis::Horizontal) {
+                assert_eq!(row.scroll_x(), target, "{name}: one frame");
+            } else {
+                assert!(moved && row.scroll_x() > 0.0 && row.scroll_x() < target, "{name}: glides ({})", row.scroll_x());
+            }
+            for _ in 0..600 { row.update(24, Some(15), &sty, DT); }
+            assert!((row.scroll_x() - target).abs() < 0.25, "{name}: arrives ({} of {target})", row.scroll_x());
+            let (_, still) = nj_machine::idle::scoped_motion(|| row.update(24, Some(15), &sty, DT));
+            assert!(!still, "{name}: a shelf at rest keeps the panel asleep");
+            if m == ScrollMotion::default() {
+                let mut row = CardRow::new();
+                let glide: Vec<f32> = (0..30).map(|_| { row.update(24, Some(15), &sty, DT); row.scroll_x() }).collect();
+                assert_eq!(glide, default_glide, "the default glide is the spring every build drew");
+            }
+        }
     }
 }

@@ -2176,3 +2176,72 @@ fn incremental_republication_without_a_reader_skips_the_state_hash() {
     assert!(report.presented);
     assert_eq!(report.state_hash, None, "a frame with no hash reader must skip the catalog walk");
 }
+
+// ---- performance-fixed slice
+
+/// While held, Disable Focus Restoration is on for this thread's dispatcher.
+struct NoFocusRestore;
+impl NoFocusRestore {
+    fn on() -> Self {
+        crate::ui::dispatch::publish_focus_restore(false);
+        Self
+    }
+}
+impl Drop for NoFocusRestore {
+    fn drop(&mut self) {
+        crate::ui::dispatch::publish_focus_restore(true);
+    }
+}
+
+/// **Disable Focus Restoration: a page a BACK returns to opens at its first control**, as a fresh
+/// visit does, with none of its cursors remembered; with restoration on (the default) it opens on
+/// the spot it was left at.
+#[test]
+fn with_focus_restoration_off_a_page_shown_again_opens_at_its_first_control() {
+    for restore in [true, false] {
+        let _off = (!restore).then(NoFocusRestore::on);
+        let (mut d, mut rig, _) = booted();
+        let home = d.nav.top_page().unwrap().id;
+        let (first, fresh) = (d.focus(), d.return_state().remembered);
+        let spot = FocusKey { entry: home, elem: 2 };
+        assert_ne!(first, Some(spot), "the spot is not where the page opens");
+        d.set_focus(Some(spot));
+        d.frame(&mut rig, tick(16), vec![key(Key::Ok, tick(16))], vec![], &mut NoTap);
+        assert_ne!(d.nav.top_page().unwrap().id, home, "OK opened a page over it");
+        assert_eq!(d.nav.entry(home).unwrap().ret.focus, restore.then_some(spot),
+            "the spot is kept only with restoration on");
+        d.frame(&mut rig, tick(32), vec![key(Key::Back, tick(32))], vec![], &mut NoTap);
+        assert_eq!(d.nav.top_page().unwrap().id, home);
+        if restore {
+            assert_eq!(d.focus(), Some(spot), "restored where it was left");
+        } else {
+            assert_eq!(d.focus(), first, "opened at its first control");
+            assert_eq!(d.return_state().remembered, fresh, "and it remembers what a fresh visit does");
+        }
+    }
+}
+
+/// **Disable Focus Restoration leaves a modal alone**: closing a surface hands focus back to the
+/// control that opened it, with the page's cursors as they were (Litefin's `popTrap`), whether the
+/// setting is on or off. Only a page the viewer navigates off forgets where it stood.
+#[test]
+fn with_focus_restoration_off_closing_a_modal_still_returns_to_its_opener() {
+    use nj_machine::machine::GroupId;
+    for restore in [true, false] {
+        let _off = (!restore).then(NoFocusRestore::on);
+        let (mut d, mut rig, _) = booted();
+        let home = d.nav.top_page().unwrap().id;
+        let spot = FocusKey { entry: home, elem: 2 };
+        d.set_focus_in(Some(spot), Some(GroupId(1)));
+        let before = d.return_state().remembered;
+        let modal = open_modal(&mut d, &mut rig, Style::Opaque { snapshot: true }, 16);
+        assert_eq!(d.nav.input_owner(), Some(InputOwner::Entry(modal)));
+        d.request(MachineId::Nav, NavOp::Dismiss(modal));
+        for ms in (32..=320).step_by(16) {
+            d.frame(&mut rig, tick(ms), vec![], vec![], &mut NoTap);
+        }
+        assert_eq!(d.nav.input_owner(), Some(InputOwner::Entry(home)), "restore {restore}");
+        assert_eq!(d.focus(), Some(spot), "restore {restore}: the opener has focus again");
+        assert_eq!(d.return_state().remembered, before, "restore {restore}: and the page's cursors are kept");
+    }
+}

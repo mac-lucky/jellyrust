@@ -374,7 +374,8 @@ padding back. Rows therefore start at x=100 like every other page.
   28 between rows.
 - Scrolling: horizontally the focused card is centred in the row, clamped at both ends (no scroll
   if the row fits); vertically the focused row snaps to 40 below the top of the screen
-  (`ui/ScrollController.js`).
+  (`ui/ScrollController.js`). That is Scroll Focus Alignment's Top, JellyRust's default; Litefin's
+  own default is Bottom, the row's foot 18 above the screen's (`docs/litefin-settings.md` 9).
 - **Household row order** (`HomePage.js` descriptors, no `pref:homeLayout` saved, no Litefin server
   plugin so resume and next-up stay separate, trending and recommendation rows off by default):
   1. My Media (`HeaderMyMedia`), landscape, Live TV excluded.

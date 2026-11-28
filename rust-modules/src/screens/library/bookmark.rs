@@ -79,7 +79,8 @@ impl LibraryScreen {
         if self.wanted.is_some() || cx.focus.remembered(group).is_some() {
             return true;
         }
-        let Some(cursor) = H::listing(cx).cursor() else {
+        // performance-fixed slice: Disable Focus Restoration opens the grid as if never left
+        let Some(cursor) = H::listing(cx).cursor().filter(|_| !focus_restore_off()) else {
             return true;
         };
         if self.pair.detail.elems.is_empty() {

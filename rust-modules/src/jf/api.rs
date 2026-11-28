@@ -41,6 +41,56 @@ pub struct JfPage {
     pub meta: Option<Meta>,
 }
 
+// ---- performance-fixed slice: the `/Search/Hints` answer (`Jf::search_hints`)
+#[derive(Debug, Default, serde::Deserialize)]
+#[serde(default, rename_all = "PascalCase")]
+struct SearchHints {
+    search_hints: Vec<SearchHint>,
+}
+
+#[derive(Debug, Default, serde::Deserialize)]
+#[serde(default, rename_all = "PascalCase")]
+struct SearchHint {
+    /// The title's id; `Id` on 10.9 and later, `ItemId` on every version.
+    item_id: String,
+    id: String,
+    name: String,
+    #[serde(rename = "Type")]
+    kind: String,
+    production_year: Option<i64>,
+    index_number: Option<i64>,
+    parent_index_number: Option<i64>,
+    run_time_ticks: Option<i64>,
+    is_folder: bool,
+    series: Option<String>,
+    primary_image_tag: Option<String>,
+    primary_image_aspect_ratio: Option<f64>,
+    backdrop_image_tag: Option<String>,
+    backdrop_image_item_id: Option<String>,
+}
+
+impl SearchHint {
+    /// The hint as the item row every list reads: what it carries, and nothing it lacks.
+    fn into_item(self) -> BaseItemDto {
+        let id = if self.id.is_empty() { self.item_id } else { self.id };
+        let mut it = BaseItemDto { name: self.name, kind: self.kind, is_folder: self.is_folder,
+            production_year: self.production_year, index_number: self.index_number,
+            parent_index_number: self.parent_index_number, run_time_ticks: self.run_time_ticks,
+            series_name: self.series, primary_image_aspect_ratio: self.primary_image_aspect_ratio, ..Default::default() };
+        if let Some(tag) = self.primary_image_tag {
+            it.image_tags.insert("Primary".into(), tag);
+        }
+        match (self.backdrop_image_tag, self.backdrop_image_item_id) {
+            (Some(tag), Some(owner)) if owner != id => { it.parent_backdrop_item_id = Some(owner); it.parent_backdrop_image_tags = vec![tag]; }
+            (Some(tag), _) => it.backdrop_image_tags = vec![tag],
+            _ => {}
+        }
+        it.id = id;
+        it
+    }
+}
+// ---- end performance-fixed slice
+
 /// A search answer: title hits per [`SEARCH_GROUPS`] type, in that order, and person hits.
 #[derive(Debug, Default, Clone)]
 pub struct JfSearch {
@@ -891,19 +941,33 @@ impl<'a> Jf<'a> {
     /// Titles matching `query`, grouped Movies / Shows / Episodes / Collections, and the people
     /// whose name matches it. Each group is its own `/Items` read of `limit` rows, asked together
     /// (as Litefin asks per type), so one type's many matches cannot fill the others' window. A
-    /// group that fails fails the search; the people are optional.
+    /// group that fails fails the search; the people are optional. With Use Items API for Search
+    /// off each group is a `/Search/Hints` read instead ([`Self::search_hints`]).
     pub fn search_results(&self, query: &str, limit: i64) -> Option<JfSearch> {
         let limit = if limit > 0 { limit } else { 10 };
+        let hints = crate::catalog::session::peek().ui_prefs.search_hints;
         let (groups, people) = std::thread::scope(|s| {
             let asks: Vec<_> = SEARCH_GROUPS.iter().map(|&(t, _, _)| {
-                (t, nj_base::task::beside(s, "search-group", move || self.items(Q::new("/Items").s("searchTerm", query)
-                    .b("Recursive", true).s("IncludeItemTypes", t).i("Limit", limit).s("Fields", LIST_FIELDS))))
+                (t, nj_base::task::beside(s, "search-group", move || if hints { self.search_hints(query, t, limit) } else {
+                    Some(self.items(Q::new("/Items").s("searchTerm", query).b("Recursive", true).s("IncludeItemTypes", t)
+                        .i("Limit", limit).s("Fields", LIST_FIELDS))?.items)
+                }))
             }).collect();
             let people: Option<QueryResult<BaseItemDto>> = self.get(&Q::new("/Persons").s("searchTerm", query)
                 .i("Limit", limit).s("userId", &self.user_id().unwrap_or_default()).build());
-            (asks.into_iter().map(|(t, ask)| Some((t, ask.finish()?.items))).collect::<Option<Vec<_>>>(), people)
+            (asks.into_iter().map(|(t, ask)| Some((t, ask.finish()?))).collect::<Option<Vec<_>>>(), people)
         });
         Some(JfSearch { groups: groups?, people: people.map(|p| p.items).unwrap_or_default() })
+    }
+
+    /// performance-fixed slice: one type's titles from `/Search/Hints`, Litefin's search unless its
+    /// Use Items API for Search is on. A hint carries a title's id, name, year, numbers and art
+    /// tags but no user data, so its card shows no watched state.
+    fn search_hints(&self, query: &str, kind: &str, limit: i64) -> Option<Vec<BaseItemDto>> {
+        let q = Q::new("/Search/Hints").s("searchTerm", query).s("IncludeItemTypes", kind).i("Limit", limit);
+        let q = match self.user_id() { Some(uid) => q.s("UserId", &uid), None => q };
+        let found: SearchHints = self.get(&q.build())?;
+        Some(found.search_hints.into_iter().map(SearchHint::into_item).collect())
     }
 
     /// [`Self::search_results`] in the hub shape the person page's identity resolution reads.
@@ -1503,6 +1567,40 @@ mod tests {
         let reads: Vec<_> = fake.paths().into_iter().filter(|p| p.starts_with("/Items?")).collect();
         assert_eq!(reads.len(), 4, "{reads:?}");
         assert!(reads.iter().all(|p| param(p, "Limit") == Some("12") && param(p, "searchTerm") == Some("love")), "{reads:?}");
+    }
+
+    /// performance-fixed slice: **Use Items API for Search off asks `/Search/Hints`**, one read per
+    /// type as the `/Items` search does, and each hint becomes the row its card reads (its id, name,
+    /// year and art); on (the default) no hint is asked.
+    #[test]
+    fn use_items_api_for_search_off_asks_search_hints() {
+        let _g = nj_base::testlock::serial();
+        let _session = crate::catalog::session::TempSession::new("performance-fixed-search-hints");
+        let fake = Fake::new("search-hints", |path| {
+            if !path.starts_with("/Search/Hints?") {
+                return page(Vec::new());
+            }
+            let kind = param(path, "IncludeItemTypes").unwrap_or("").to_string();
+            (200, serde_json::json!({"SearchHints": [{"ItemId": genre_guid(7), "Name": "Love", "Type": kind,
+                "ProductionYear": 2001, "PrimaryImageTag": "ptag", "BackdropImageTag": "btag",
+                "BackdropImageItemId": genre_guid(8)}], "TotalRecordCount": 1}))
+        });
+        let hint_reads = |fake: &Fake| fake.paths().into_iter().filter(|p| p.starts_with("/Search/Hints?")).count();
+        fake.jf().search_results("love", 12).expect("an answer");
+        assert_eq!(hint_reads(&fake), 0, "the Items API search by default");
+        assert!(crate::catalog::session::ui_prefs::save(|p| p.search_hints = true));
+        let found = fake.jf().search_results("love", 12).expect("an answer");
+        let reads: Vec<_> = fake.paths().into_iter().filter(|p| p.starts_with("/Search/Hints?")).collect();
+        assert_eq!(reads.len(), 4, "{reads:?}");
+        assert!(reads.iter().all(|p| param(p, "Limit") == Some("12") && param(p, "searchTerm") == Some("love")
+            && param(p, "UserId") == Some(genre_guid(99).as_str())), "{reads:?}");
+        assert_eq!(found.groups.iter().map(|(t, rows)| (*t, rows.len())).collect::<Vec<_>>(),
+            [("Movie", 1), ("Series", 1), ("Episode", 1), ("BoxSet", 1)]);
+        let it = &found.groups[0].1[0];
+        assert_eq!((it.id.as_str(), it.name.as_str(), it.kind.as_str(), it.production_year), (genre_guid(7).as_str(), "Love", "Movie", Some(2001)));
+        assert_eq!((it.image_tags.get("Primary").map(String::as_str), it.parent_backdrop_item_id.as_deref()),
+            (Some("ptag"), Some(genre_guid(8).as_str())));
+        assert_eq!(it.parent_backdrop_image_tags, ["btag"]);
     }
 
     /// The Collections tab and its A-Z rail read the same set: both scoped to the library. 12.x

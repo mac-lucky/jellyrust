@@ -603,6 +603,10 @@ impl SecItems {
             *cell = Some(m);
         }
     }
+    /// performance-fixed slice: the first title from `from` (a chunk's first) not yet filled.
+    fn first_missing(&self, from: usize) -> usize {
+        (from..self.len.min(from + PAGE)).find(|&i| self.get(i).is_none()).unwrap_or(from)
+    }
     /// Does page `p` (items `p*PAGE ..`) have a slot not yet filled?
     fn page_missing(&self, p: usize) -> bool {
         match self.pages.get(p) {
@@ -984,6 +988,20 @@ impl BrowseState {
             if i == current && library_on_stack {
                 state.listing_stale = true;
             } else {
+                state.forget_listing();
+                hit = true;
+            }
+        }
+        if hit {
+            self.bump_gen();
+        }
+        hit
+    }
+    /// See [`BrowseCmd::ForgetListings`]. True when a section let go of anything.
+    fn forget_listings(&mut self) -> bool {
+        let mut hit = false;
+        for state in &mut self.states {
+            if state.total >= 0 || state.fetch != SecFetch::Loading {
                 state.forget_listing();
                 hit = true;
             }
@@ -2204,6 +2222,7 @@ impl BrowseState {
                 let hubs = self.hubs_edit_local(sid, &rk, edit);
                 listing || hubs
             }
+            BrowseCmd::ForgetListings => self.forget_listings(),
         }
     }
     fn maybe_discover_owned(
@@ -2314,23 +2333,9 @@ impl BrowseState {
         let current = self.cur();
         let Some(state) = self.states.get(current) else { return };
         let Some(section) = self.sections.get(current) else { return };
-        let start = if state.total < 0 {
-            0
-        } else {
-            let (lo, hi) = self.want;
-            let hi = hi.min(state.total as usize);
-            let mut page = (lo / PAGE) * PAGE;
-            let mut found = None;
-            while page < hi {
-                if state.items.page_missing(page / PAGE) {
-                    found = Some(page);
-                    break;
-                }
-                page += PAGE;
-            }
-            let Some(found) = found else { return };
-            found
-        };
+        // performance-fixed slice: Items per page (Library) is the request's size
+        let size = usize::from(crate::catalog::session::peek().ui_prefs.library_page_size.0);
+        let Some(start) = next_page_start(&state.items, state.total, self.want, size) else { return };
         let include_meta = state.sorts.is_empty();
         let sort = state.sorts.get(state.sort_idx)
             .map(|sort| sort.query(state.sort_desc))
@@ -2351,7 +2356,7 @@ impl BrowseState {
             let page = catch_unwind(|| {
                 let query = SectionQuery {
                     section_key: key, sort: &sort, filters: &filters,
-                    start: start as i64, size: PAGE as i64, include_meta,
+                    start: start as i64, size: size as i64, include_meta,
                 };
                 fetch_listing_page(client, sid, &query, confirm_sort, restore.as_ref())
             }).unwrap_or_else(|_| ListingPage::failed());
@@ -2567,6 +2572,26 @@ impl Listing {
             Self::Jf(p) => p.items.iter().map(|it| crate::catalog_fetch::jf_row::row(it, sid, section)).collect(),
         }
     }
+}
+
+/// Where the next grid request of `size` titles starts: 0 before the listing's size is known, else
+/// the first title the `want` window lacks, `None` when it lacks none. The table is kept in chunks
+/// of [`PAGE`]; at that size (the default) a request is always one whole chunk, and at another it
+/// starts at the chunk's first missing title, so a short request never asks for what it has.
+fn next_page_start(items: &SecItems, total: i64, want: (usize, usize), size: usize) -> Option<usize> {
+    if total < 0 {
+        return Some(0);
+    }
+    let (lo, hi) = want;
+    let hi = hi.min(total as usize);
+    let mut page = (lo / PAGE) * PAGE;
+    while page < hi {
+        if items.page_missing(page / PAGE) {
+            return Some(if size == PAGE { page } else { items.first_missing(page) });
+        }
+        page += PAGE;
+    }
+    None
 }
 
 fn fetch_listing_page(

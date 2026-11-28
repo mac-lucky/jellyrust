@@ -43,6 +43,22 @@ use super::{Painter, Rect};
 /// A removed destination therefore cannot renumber another or collide with a page's tile.
 pub const STRIP_BASE: u32 = 0xFFFF_0000;
 
+// ---- performance-fixed slice: Litefin's Disable Focus Restoration, published once a frame
+thread_local! {
+    static RESTORE_FOCUS: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
+}
+
+/// Restore (`true`, the default) or not the focus and cursors of every page this thread's viewer
+/// navigates off and back to (a modal closing always hands focus back); `true` when that changed.
+pub(crate) fn publish_focus_restore(on: bool) -> bool {
+    RESTORE_FOCUS.with(|c| c.replace(on)) != on
+}
+
+fn restores_focus() -> bool {
+    RESTORE_FOCUS.with(std::cell::Cell::get)
+}
+// ---- end performance-fixed slice
+
 /// **The entry the rail belongs to**: the top-most open surface that wears it (Settings, which
 /// Litefin shows as a page beside its sidebar), else the top page when it wears it. The rail is
 /// drawn above that entry, takes focus while it owns input, and marks its item active.
@@ -2468,6 +2484,15 @@ where
     }
 
     fn push_lifecycle(&mut self, eid: EntryId, ev: ScreenEvent<H>, post: &mut Vec<Stamped<H>>) {
+        // performance-fixed slice: Disable Focus Restoration. A page the viewer navigates off keeps
+        // no focus or cursors to come back to, so it reopens at its first control, as Litefin's
+        // `captureState` captures none; a modal over it (no `WillLeave`) still hands focus back.
+        if matches!(ev, ScreenEvent::WillLeave(nj_machine::machine::Leave::Deeper)) && !restores_focus() {
+            if let Some(entry) = self.nav.entry_mut(eid) {
+                entry.ret.focus = None;
+                entry.ret.remembered.clear();
+            }
+        }
         if let Some(id) = self.nav.instance_of(eid) {
             if matches!(ev, ScreenEvent::Enter(Enter::Restored)) {
                 let memory = self.nav.entry(eid).expect("live entry").ret.memory.clone();

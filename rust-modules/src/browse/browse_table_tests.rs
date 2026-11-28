@@ -182,3 +182,58 @@ fn sparse_page_shrink_does_not_resurrect_removed_items() {
     assert!(items.get(1).is_none());
     assert!(items.page_missing(0));
 }
+
+// ---- performance-fixed slice
+
+/// **Items per page (Library) is the size of the grid's request, and each request starts at the
+/// first title the window lacks.** At the default (one table chunk) the requests are the chunks
+/// they always were; at 25 each request starts where the last one stopped, at 150 one request
+/// fills two and a half chunks; a filled window asks for nothing.
+#[test]
+fn the_page_size_sets_each_request_and_its_start() {
+    let fill = |items: &mut super::SecItems, start: usize, size: usize| {
+        for i in start..(start + size).min(items.len()) {
+            items.set(i, super::PmsMovie::default());
+        }
+    };
+    let mut items = super::SecItems::default();
+    assert_eq!(super::next_page_start(&items, -1, (0, 200), 25), Some(0), "the first request learns the listing's size");
+    items.resize(500);
+    for (size, starts) in [(60, vec![0, 60, 120, 180]), (25, vec![0, 25, 50, 75, 100, 125, 150, 175, 200, 225]),
+        (150, vec![0, 150]), (100, vec![0, 100, 200])] {
+        let mut items = items.clone();
+        let mut asked = Vec::new();
+        while let Some(start) = super::next_page_start(&items, 500, (0, 200), size) {
+            assert!(asked.len() < 20, "{size}: {asked:?}");
+            asked.push(start);
+            // the server answers a request with `size` titles from `start`
+            fill(&mut items, start, size);
+        }
+        assert_eq!(asked, starts, "{size}");
+    }
+    assert_eq!(super::next_page_start(&items, 500, (300, 320), 25), Some(300), "a window deep in the grid starts at its chunk");
+}
+
+/// **Disable Library Cache: a closed Library lets go of every section's pages** (the listing,
+/// its size and its saved place), so its next visit fetches afresh; a table with nothing loaded
+/// reports no change.
+#[test]
+fn forgetting_the_listings_drops_every_loaded_page() {
+    let mut state = super::BrowseState::default();
+    assert!(!state.forget_listings(), "nothing loaded, nothing to forget");
+    for total in [120usize, 7] {
+        let mut sec = super::SecState::default();
+        sec.fetch = super::SecFetch::Ready;
+        sec.total = total as i64;
+        sec.items.resize(total);
+        sec.items.set(0, super::PmsMovie::default());
+        state.states.push(sec);
+    }
+    let gen = state.query_gen();
+    assert!(state.forget_listings());
+    for sec in &state.states {
+        assert_eq!((sec.fetch, sec.total, sec.items.len(), sec.cursor.is_none()), (super::SecFetch::Loading, -1, 0, true));
+    }
+    assert_ne!(state.query_gen(), gen, "a page still in flight lands on a superseded query");
+    assert!(!state.forget_listings());
+}

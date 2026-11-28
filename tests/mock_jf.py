@@ -718,6 +718,16 @@ class DemoJf:
             return j(self.page(self.dtos([it for it in self.lib.continue_watching() if self.in_view(it, q)]), q))
         if segs == ["Shows", "NextUp"]:
             return j(self.next_up(q))
+        if segs == ["Search", "Hints"]:
+            # performance-fixed slice: Jellyfin's search hints, the `/Items` search's titles as
+            # SearchHint records (id, name, year, art tags; no user data)
+            found = self.query(q)
+            hints = [{"ItemId": d["Id"], "Id": d["Id"], "Name": d["Name"], "Type": d["Type"],
+                      "ProductionYear": d.get("ProductionYear"), "IndexNumber": d.get("IndexNumber"),
+                      "ParentIndexNumber": d.get("ParentIndexNumber"), "RunTimeTicks": d.get("RunTimeTicks"),
+                      "Series": d.get("SeriesName"), "PrimaryImageTag": d.get("ImageTags", {}).get("Primary")}
+                     for d in found["Items"]]
+            return j({"SearchHints": hints, "TotalRecordCount": found["TotalRecordCount"]})
         if segs == ["Persons"]:
             term = q.get("searchTerm", "").lower()
             people = [p for p in self.persons.values() if term in p["Name"].lower()]

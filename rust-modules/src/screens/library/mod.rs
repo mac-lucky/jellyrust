@@ -88,6 +88,12 @@ fn focus_first_item() -> bool {
     !crate::catalog::session::peek().ui_prefs.focus_first_item_off
 }
 
+/// performance-fixed slice: Disable Focus Restoration. A Library the viewer navigates off and back
+/// to opens at its top, with no saved place: no bookmark, no scroll from its memory.
+fn focus_restore_off() -> bool {
+    crate::catalog::session::peek().ui_prefs.focus_restore_off
+}
+
 /// Which of Litefin's library views is up: a listing type's grid, the Genres tab's rows, or one
 /// genre's grid (its interned Jellyfin genre id), entered from its row's heading. The page's
 /// memory keeps it, so a remount from memory reopens the view the reader left.
@@ -304,9 +310,13 @@ impl LibraryScreen {
         if self.grid_reset_pending { self.grid_fade.mount(); }
         self.genres = memory.genres.clone();
         self.viewports = memory.viewports.clone();
-        self.restore_scroll = Some(memory.scroll);
-        self.scroll.jump(memory.scroll);
-        self.scroll_target = memory.scroll;
+        // performance-fixed slice: with Disable Focus Restoration the page keeps the scroll it has
+        // (its top after a page visit, `WillLeave`; where it stood under a closing modal)
+        if !focus_restore_off() {
+            self.restore_scroll = Some(memory.scroll);
+            self.scroll.jump(memory.scroll);
+            self.scroll_target = memory.scroll;
+        }
         self.initial = false;
         self.provisional = None;
     }
@@ -388,7 +398,7 @@ impl LibraryScreen {
             let saved = self.viewports.iter().find(|view| Some(view.epoch) == epoch && Some(&view.section) == identity.as_ref());
             self.restore_scroll = saved.map(|view| view.scroll).or_else(||
                 cx.focus.remembered(self.pair.groups_config().detail).is_none()
-                    .then(|| listing.cursor().map(|cursor| cursor.scroll)).flatten());
+                    .then(|| listing.cursor().filter(|_| !focus_restore_off()).map(|cursor| cursor.scroll)).flatten());
             self.scroll.jump(self.restore_scroll.unwrap_or(0.0));
             self.scroll_target = self.scroll.pos;
         }
@@ -951,7 +961,20 @@ impl<H: LibraryLike> Machine<H> for LibraryScreen {
             ScreenEvent::Enter(_) => { self.live = true; self.sync(cx); }
             ScreenEvent::Cover => { self.live = false; }
             ScreenEvent::Uncover => { self.live = true; self.sync(cx); }
-            ScreenEvent::WillLeave(_) => { self.save_cursor(cx, fx); self.flush(fx); }
+            ScreenEvent::WillLeave(leave) => {
+                self.save_cursor(cx, fx);
+                self.flush(fx);
+                // performance-fixed slice: Disable Library Cache lets go of the loaded pages on close
+                if matches!(leave, nj_machine::machine::Leave::ForGood) && crate::catalog::session::peek().ui_prefs.library_cache_off {
+                    fx.push(Fx::App(AppFx::Store(StoreId::Browse, StoreCmd::Browse(BrowseCmd::ForgetListings))));
+                }
+                // performance-fixed slice: Disable Focus Restoration; the page above already covers it
+                if matches!(leave, nj_machine::machine::Leave::Deeper) && focus_restore_off() {
+                    self.restore_scroll = None;
+                    self.scroll.jump(0.0);
+                    self.scroll_target = 0.0;
+                }
+            }
             ScreenEvent::App(AppMsg::Library(command)) => return self.command(command.clone(), cx, fx),
             ScreenEvent::App(AppMsg::LibraryEdit { target, edit }) => {
                 use crate::stores::browse::QueryEdit;
@@ -1059,7 +1082,9 @@ impl<H: LibraryLike> Machine<H> for LibraryScreen {
                         let col = focused.and_then(|key| row.elems.iter().position(|elem| *elem == key.elem));
                         row.motion.update(row.elems.len(), col, shelf_style(row.landscape), dt);
                     }
-                    self.scroll.step(self.scroll_target, K_SCROLL, dt);
+                    // performance-fixed slice: the grid scrolls with the viewer's scroll settings
+                    crate::ui::scroll_motion::step(crate::ui::scroll_motion::Axis::Vertical, &mut self.scroll,
+                        self.scroll_target, K_SCROLL, dt);
                     let grid_focus = focused.filter(|key| key.entry == self.entry)
                         .and_then(|key| self.pair.detail.index_of(key.elem));
                     self.pair.detail.tick(grid_focus, dt);

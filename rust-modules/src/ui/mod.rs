@@ -75,6 +75,7 @@ pub mod popover; // shared modal open/appear choreography (track menu / info / c
 pub mod press; // tvOS-style click: OK-down dips the focused card, OK-up springs it back + activates
 pub(crate) use nj_gfx::gfx::profile; // the draw-phase profiler lives in `gfx` now (module-layers step L5)
 pub(crate) mod route_screen;
+pub(crate) mod scroll_motion; // performance-fixed slice: Litefin's scroll animation, smoothing and physics as scroll motion
 pub(crate) mod rec; // RESTRUCTURE (spec §5.3): the recorder — format, bounded writer, loader, TableMeasure
 pub(crate) mod replay; // RESTRUCTURE (spec §5.5): `--targets` replay of a recording over the dispatcher
 pub(crate) mod screen; // RESTRUCTURE spike (spec §6.1, §7.1): Screen, Focusable, Composed/Part, DrawFrame

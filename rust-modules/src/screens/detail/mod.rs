@@ -2541,8 +2541,19 @@ impl DetailScreen {
     ) {
         let (sid, _, path) = self.art_identity(d);
         if let Some(art_alpha) = self.backdrop_still_alpha() {
-            let (texture, width, height) =
-                crate::ui::widgets::resolve_tex_wh_on(sid.raw(), &path, 1920, 1080, 0);
+            if self.prefs.only_blurhash_backdrop {
+                // performance-fixed slice: the BlurHash's four colours, and no picture is fetched.
+                // shortcut: the wash is opaque, so a trailer cuts in instead of dissolving over it;
+                // draw it as blended quads if a dissolve is wanted.
+                if let Some(d) = d.filter(|d| d.has_blur && art_alpha > 0.99) {
+                    p.ambient(Rect::FULL, 1.0, d.blur);
+                }
+            }
+            let (texture, width, height) = if self.prefs.only_blurhash_backdrop {
+                (0, 0.0, 0.0)
+            } else {
+                crate::ui::widgets::resolve_tex_wh_on(sid.raw(), &path, 1920, 1080, 0)
+            };
             if texture != 0 {
                 p.tex_uv(
                     texture,

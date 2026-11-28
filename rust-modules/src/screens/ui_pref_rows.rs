@@ -35,6 +35,8 @@ use crate::catalog::session::ui_prefs::{RecoRowCount, TrendingCollection};
 use crate::catalog::session::SegmentSource;
 // theme-modes slice
 use crate::catalog::session::ui_prefs::ThemeMode;
+// performance-fixed slice
+use crate::catalog::session::ui_prefs::{LibraryPageSize, ScrollAlignment, ScrollAnimation, ScrollPhysics, ScrollSmoothing};
 use super::family::HomeRowsList;
 use crate::ui::form::RowKind;
 use crate::ui::table::Row;
@@ -673,6 +675,36 @@ UiPrefRow { key: "proxy_headers", category: SettingsCategory::Account,
     kind: UiPrefKind::Page { page: SettingsPage::ProxyHeaders, value: |_| (proxy_headers_readout(), false) },
     title: msg::connection_headers_title, detail: msg::connection_headers_detail, get: |_| 0, set: |_, _| {} },
 // ---- end connection-features slice
+// ---- performance-fixed slice: Litefin's Performance rows JellyRust drew as fixed behaviour, in
+// Litefin's order; each "Disable ..." switch is on = disabled, Use Items API for Search on = today's
+switch!("use_items_search", Performance, msg::settings_performance_fixed_items_search,
+    msg::settings_performance_fixed_items_search_detail, !search_hints),
+choice!("vertical_scroll", Performance, msg::settings_performance_fixed_vertical, msg::settings_performance_fixed_vertical_detail,
+    vertical_scroll: ScrollAnimation, [msg::settings_performance_fixed_animation_smooth, msg::settings_performance_fixed_animation_instant]),
+choice!("horizontal_scroll", Performance, msg::settings_performance_fixed_horizontal, msg::settings_performance_fixed_horizontal_detail,
+    horizontal_scroll: ScrollAnimation, [msg::settings_performance_fixed_animation_smooth, msg::settings_performance_fixed_animation_instant]),
+choice!("scroll_smoothing", Performance, msg::settings_performance_fixed_smoothing, msg::settings_performance_fixed_smoothing_detail,
+    scroll_smoothing: ScrollSmoothing, [msg::settings_performance_fixed_smoothing_instant, msg::settings_performance_fixed_smoothing_fast,
+    msg::settings_performance_fixed_smoothing_smooth, msg::settings_performance_fixed_smoothing_slower]),
+choice!("scroll_physics", Performance, msg::settings_performance_fixed_physics, msg::settings_performance_fixed_physics_detail,
+    scroll_physics: ScrollPhysics, [msg::settings_performance_fixed_physics_easing, msg::settings_performance_fixed_physics_spring,
+    msg::settings_performance_fixed_physics_chase, msg::settings_performance_fixed_physics_rail, msg::settings_performance_fixed_physics_fling]),
+choice!("scroll_alignment", Performance, msg::settings_performance_fixed_alignment, msg::settings_performance_fixed_alignment_detail,
+    scroll_alignment: ScrollAlignment, [msg::settings_performance_fixed_alignment_bottom, msg::settings_performance_fixed_alignment_middle,
+    msg::settings_performance_fixed_alignment_top]),
+number!("library_page_size", Performance, msg::settings_performance_fixed_page_size, msg::settings_performance_fixed_page_size_detail,
+    library_page_size: LibraryPageSize, [|| "25", || "50", || "60", || "75", || "100", || "150"]),
+switch!("only_blurhash_backdrop", Performance, msg::settings_performance_fixed_blurhash_backdrop,
+    msg::settings_performance_fixed_blurhash_backdrop_detail, only_blurhash_backdrop),
+switch!("disable_blurhash", Performance, msg::settings_performance_fixed_blurhash_off, msg::settings_performance_fixed_blurhash_off_detail,
+    blurhash_off),
+switch!("disable_focus_restore", Performance, msg::settings_performance_fixed_focus_restore,
+    msg::settings_performance_fixed_focus_restore_detail, focus_restore_off),
+switch!("disable_home_cache", Performance, msg::settings_performance_fixed_home_cache, msg::settings_performance_fixed_home_cache_detail,
+    home_cache_off),
+switch!("disable_library_cache", Performance, msg::settings_performance_fixed_library_cache,
+    msg::settings_performance_fixed_library_cache_detail, library_cache_off),
+// ---- end performance-fixed slice
 ];
 
 // ---- connection-features slice
@@ -682,6 +714,30 @@ fn proxy_headers_readout() -> String {
     if count == 0 { msg::connection_headers_none().to_owned() } else { msg::connection_headers_count(count as i64) }
 }
 // ---- end connection-features slice
+
+// ---- performance-fixed slice
+/// The scroll settings as `ui::scroll_motion` wears them.
+pub(crate) fn scroll_motion(p: &UiPrefs) -> crate::ui::scroll_motion::ScrollMotion {
+    use crate::ui::scroll_motion::{Curve, Pace, ScrollMotion};
+    ScrollMotion {
+        vertical_instant: p.vertical_scroll == ScrollAnimation::Instant,
+        horizontal_instant: p.horizontal_scroll == ScrollAnimation::Instant,
+        pace: match p.scroll_smoothing {
+            ScrollSmoothing::Instant => Pace::Instant,
+            ScrollSmoothing::Current => Pace::Fast,
+            ScrollSmoothing::Smooth => Pace::Smooth,
+            ScrollSmoothing::Slower => Pace::Slower,
+        },
+        curve: match p.scroll_physics {
+            ScrollPhysics::Easing => Curve::Easing,
+            ScrollPhysics::Spring => Curve::Spring,
+            ScrollPhysics::Chase => Curve::Chase,
+            ScrollPhysics::Rail => Curve::Rail,
+            ScrollPhysics::Fling => Curve::Fling,
+        },
+    }
+}
+// ---- end performance-fixed slice
 
 // ---- osd-look slice: the Player OSD and Subtitles pages in Litefin's order. A page lists its
 // rows by their place here; a row not named here follows, in table order. The Subtitles page's
@@ -1514,5 +1570,48 @@ pub(crate) mod tests {
         (row("segment_source").unwrap().set)(&mut p, 2);
         assert!(p.prewarm_off && p.prefer_dp_audio_off);
         assert_eq!(p.segment_source, SegmentSource::Chapters);
+    }
+
+    // ---- performance-fixed slice
+
+    /// Every Performance row reads out today's behaviour at its default, and each of its values
+    /// writes its own field and nothing else; the scroll rows reach `ui::scroll_motion` as the
+    /// default motion until one moves.
+    #[test]
+    fn the_performance_rows_read_out_todays_behaviour_and_write_their_own_fields() {
+        use crate::ui::scroll_motion::{Curve, Pace, ScrollMotion};
+        let _language = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
+        let p = UiPrefs::default();
+        let shown = |key| row(key).unwrap().table_row(&p);
+        let value = |key| shown(key).value.unwrap_or_default();
+        assert_eq!([value("vertical_scroll"), value("horizontal_scroll"), value("scroll_smoothing"), value("scroll_physics"),
+            value("scroll_alignment"), value("library_page_size")],
+            ["Smooth (native)", "Smooth (native)", "Smooth (default)", "Spring (Apple TV, default)", "Top (classic)", "60"]);
+        for key in ["only_blurhash_backdrop", "disable_blurhash", "disable_focus_restore", "disable_home_cache", "disable_library_cache"] {
+            assert_eq!(shown(key).toggle, Some(false), "{key}: off is today's behaviour");
+        }
+        assert_eq!(shown("use_items_search").toggle, Some(true), "the Items API search is today's");
+        let mut hints = UiPrefs::default();
+        (row("use_items_search").unwrap().set)(&mut hints, 0);
+        assert!(hints.search_hints, "off asks Search Hints");
+        assert_eq!(scroll_motion(&p), ScrollMotion::default());
+        let performance: Vec<_> = rows_in(UI_PREF_ROWS, SettingsCategory::Performance).collect();
+        assert_eq!(performance.len(), 12);
+        for (_, r) in &performance {
+            for v in 0..r.choice().map_or(2, |o| o.len()) as u8 {
+                let mut p = UiPrefs::default();
+                (r.set)(&mut p, v);
+                assert_eq!((r.get)(&p), v, "{}={v} round-trips", r.key);
+                let touched = performance.iter().filter(|(_, o)| (o.get)(&p) != (o.get)(&UiPrefs::default())).count();
+                assert!(touched <= 1, "{}={v} writes only its own field", r.key);
+            }
+        }
+        let mut p = UiPrefs::default();
+        for (key, v) in [("vertical_scroll", 1), ("scroll_smoothing", 3), ("scroll_physics", 4), ("library_page_size", 0)] {
+            (row(key).unwrap().set)(&mut p, v);
+        }
+        assert_eq!(scroll_motion(&p), ScrollMotion { vertical_instant: true, horizontal_instant: false, pace: Pace::Slower,
+            curve: Curve::Fling });
+        assert_eq!(p.library_page_size.0, 25);
     }
 }

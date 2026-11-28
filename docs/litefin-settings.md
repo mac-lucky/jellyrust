@@ -43,7 +43,8 @@ How to read the columns:
     one feature share the name (see Feature groups). A setting whose other values need new
     drawing is a feature even when JellyRust already draws the household's value.
   - `out: owner` excluded by the owner: Backup & restore, the Litefin server plugin's merged
-    rows, anime markers (filler/canon and subbed/dubbed badges), the Home Screen Sections plugin.
+    rows and its batch Home endpoint, anime markers (filler/canon and subbed/dubbed badges), the
+    Home Screen Sections plugin.
     Litefin at this commit renders no Trakt setting.
   - `none: <reason>` the setting has no meaning in JellyRust.
 
@@ -391,26 +392,26 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 |---|---|---|---|---|---|
 | AVPlay Boot Warmup (Tizen) | `pref:avplayBootWarmup` | on, off | off | - | none: Tizen only |
 | Reload Page on Resume | `pref:reloadOnResume` | on, off | on (TV) | - | none: a web-app recovery; JellyRust resumes in place (`player/lifecycle.rs`) |
-| Use Plugin for Home Libraries | `pref:useBatchLatestPlugin` | on, off | on | - | fixed: one `/Items/Latest` per library, asked together (`jf/api.rs` `home_shelves`) |
-| Use Items API for Search | `pref:useItemsForSearch` | on, off | off | - | fixed: on, one `/Items` read per type (`jf/api.rs` `search_results`) |
-| Vertical Scroll Animation | `pref:verticalScrollMode` | current, native, gpu, instant | native | `native` | fixed: a spring (`screens/home/mod.rs`, `ui/consts.rs` `K_SCROLL`) |
-| Horizontal Scroll Animation | `pref:horizontalScrollMode` | native, gpu, instant | native | - | fixed: a spring (`ui/card_row.rs`) |
-| Scroll Smoothing (Duration) | `pref:scrollSmoothingDuration` | instant, current, smooth, slower | smooth | - | fixed: one spring constant (`ui/consts.rs` `K_SCROLL`) |
-| Scroll Physics Engine | `pref:scrollPhysics` | easing, spring, chase, rail, fling | spring | - | fixed: spring (`ui/consts.rs` `K_SCROLL`) |
-| Scroll Focus Alignment | `pref:verticalScrollAlignment` | bottom, middle, top | bottom | - | fixed: the focused Home row rests 40 px below the top (`screens/home/mod.rs` `ROW_FOCUS_TOP`) |
-| Items per page (Library) | `pref:libraryPageSize` | 25, 50, 75, 100, 150, unlimited | 50 | - | fixed: 60 a page, loaded ahead (`browse/mod.rs` `PAGE`) |
+| Use Plugin for Home Libraries | `pref:useBatchLatestPlugin` | on, off | on | - | out: owner, it needs the Litefin server plugin's batch endpoint; JellyRust asks one `/Items/Latest` per library, together (`jf/api.rs` `home_shelves`) |
+| Use Items API for Search | `pref:useItemsForSearch` | on, off | off | - | exists: Performance > Use Items API for search (`jf/api.rs` `search_results`). On by default, not Litefin's off: `/Items`, one read per type, is the search every build before it asked. Off asks `/Search/Hints` per type, as Litefin does by default; a hint carries no user data, so its card shows no watched state |
+| Vertical Scroll Animation | `pref:verticalScrollMode` | current, native, gpu, instant | native | `native` | exists: Performance > Vertical scroll animation (`ui/scroll_motion.rs`: Home's rows, the Library grid). Smooth and Instant only: current, native and gpu are three ways a browser animates one scroll and one animation in a GL app, so a stored current or gpu reads as Smooth |
+| Horizontal Scroll Animation | `pref:horizontalScrollMode` | native, gpu, instant | native | - | exists: Performance > Horizontal scroll animation (`ui/scroll_motion.rs`: every shelf, `ui/card_row.rs`). Smooth and Instant only, as for the vertical row |
+| Scroll Smoothing (Duration) | `pref:scrollSmoothingDuration` | instant, current, smooth, slower | smooth | - | exists: Performance > Scroll smoothing (`ui/scroll_motion.rs`): Smooth is today's `K_SCROLL`; Fast and Slower scale its time by Litefin's TV durations; Instant jumps on both axes |
+| Scroll Physics Engine | `pref:scrollPhysics` | easing, spring, chase, rail, fling | spring | - | exists: Performance > Scroll physics engine (`ui/scroll_motion.rs`): Spring is today's; easing, chase, rail and fling follow Litefin's curves in the same time |
+| Scroll Focus Alignment | `pref:verticalScrollAlignment` | bottom, middle, top | bottom | - | exists: Performance > Scroll focus alignment (`screens/home/mod.rs` `row_scroll`). Default Top (Litefin's Classic: the row 40 px below the top), not Litefin's Bottom, because it is the Home every build before it drew |
+| Items per page (Library) | `pref:libraryPageSize` | 25, 50, 75, 100, 150, unlimited | 50 | - | exists: Performance > Items per page (Library) (`browse/mod.rs` `next_page_start`): 60, today's, besides Litefin's 25 to 150. Unlimited is Litefin's infinite scroll at 100 a request, which is how this grid always loads, so it is not offered apart from 100 |
 | Episode Queue Window Size | `player:playQueueEpisodeLimit` | 25, 50, 75, 100, 150 | 50 | - | none: the player queue is the episodes before and after the playing one (`jf/playback.rs` `create_play_queue`) and nothing lists a longer window |
-| Alphabet Quick-Jump Action (unlimited pages only) | `pref:alphaPickerScrollMode` | on, off | on | - | fixed: OK on a letter jumps the grid to its first title (`screens/library/rail.rs`) |
-| Only Use BlurHash for Details Backdrop | `litefin:onlyBlurHashBackdrop` | on, off | off | - | fixed: off, the backdrop draws and the BlurHash only tints the ambient (`jf/blurhash.rs`) |
+| Alphabet Quick-Jump Action (unlimited pages only) | `pref:alphaPickerScrollMode` | on, off | on | - | feature: alpha-filter |
+| Only Use BlurHash for Details Backdrop | `litefin:onlyBlurHashBackdrop` | on, off | off | - | exists: Performance > Only use BlurHash for details backdrop (`screens/detail/mod.rs` `draw_backdrop`: the BlurHash's four colours; the picture is not fetched) |
 | Light Music Player | `pref:lightMusicPlayer` | on, off | off | - | none: JellyRust plays no music |
 | Low VRAM Mode | `litefin:lowVramMode` | on, off | off | - | none: a CSS GPU-layer switch |
 | Disable Card Scaling | `litefin:disableCardScaling` | on, off | off | - | feature: card-scaling |
 | Reduce Motion (Large Scrolls) | `pref:snapLargeScrolls` | on, off | off | - | feature: scroll-snap |
-| Disable BlurHash | `litefin:disableBlurhash` | on, off | off | - | fixed: BlurHash in use for the ambient colours (`jf/blurhash.rs`) |
-| Disable BlurHash in Library | `pref:disableLibraryBlurhash` | on, off | on | - | fixed: no BlurHash placeholders on cards (`jf/blurhash.rs`) |
-| Disable Focus Restoration | `pref:disableFocusRestore` | on, off | off | - | fixed: focus is restored (`ui/input.rs`, the input engine's remembered cursors) |
-| Disable Home Screen Caching | `pref:homeScreenCache` (`false` disables) | on, off | caching on | - | fixed: cached, the cold-open Home cache (`jf/images.rs`) |
-| Disable Library Cache | `pref:disableLibraryCache` | on, off | off | - | fixed: loaded pages are kept (`browse/mod.rs`) |
+| Disable BlurHash | `litefin:disableBlurhash` | on, off | off | - | exists: Performance > Disable BlurHash (`jf/images.rs` `ultra_blur`): no colours from BlurHashes, from the next fetch of each page, nor from the hero recorded for the screens before Home (`screens/family.rs` `stored_hero`) |
+| Disable BlurHash in Library | `pref:disableLibraryBlurhash` | on, off | on | - | feature: card-blurhash |
+| Disable Focus Restoration | `pref:disableFocusRestore` | on, off | off | - | exists: Performance > Disable focus restoration (`ui/dispatch.rs` `push_lifecycle` on `WillLeave(Deeper)`; the Library's bookmark and scroll in `screens/library`): a page the viewer navigates off and back to opens at its first control and its top. Closing a modal still hands focus back to the control that opened it, as Litefin's `popTrap` does |
+| Disable Home Screen Caching | `pref:homeScreenCache` (`false` disables) | on, off | caching on | - | exists: Performance > Disable Home screen caching (`screens/home/mod.rs` `shown_again`): Home asks for its rows again, once, each time the viewer comes back to it from a page; a modal closing over it asks nothing |
+| Disable Library Cache | `pref:disableLibraryCache` | on, off | off | - | exists: Performance > Disable Library cache (`screens/library/mod.rs`, `BrowseCmd::ForgetListings`): a Library closed for good forgets its loaded pages |
 
 ## 10. Controls
 
@@ -598,8 +599,17 @@ have (My Media lists only the libraries it opens, `jf/convert.rs` `view_item_typ
 - `card-scaling`: Disable Card Scaling. Needs a focus-scale input through every card surface:
   Home, Library, Details, Person and Collection read `RowStyle::focus_scale` for both the pop and
   focus placement (`ui/card_row.rs`).
-- `scroll-snap`: Reduce Motion (Large Scrolls). Needs a distance rule on the page scroll springs,
-  which Home, Library and Details each step themselves (`ui/consts.rs` `K_SCROLL`).
+- `scroll-snap`: Reduce Motion (Large Scrolls). Needs a distance rule on the page scrolls: Home's
+  rows, the shelves and the Library grid step through `ui/scroll_motion.rs`, and Details steps its
+  own spring (`screens/detail/mod.rs`).
+- `alpha-filter`: Alphabet Quick-Jump Action. Its off value filters the grid to one letter's titles
+  (`NameStartsWith`, toggled off on the same letter) instead of jumping to the letter: needs a
+  letter filter in the Library's query and an active letter on the bar. On is what JellyRust does
+  (`screens/library/rail.rs`), and its grid always loads as Litefin's unlimited one, so the row
+  would apply at every page size.
+- `card-blurhash`: Disable BlurHash in Library. Its off value paints each loading Library card
+  with its BlurHash; JellyRust decodes a BlurHash only to the four ambient colours
+  (`jf/blurhash.rs`), and on, no placeholder, is what it draws.
 - `exit-confirm`: Confirm on Exit. Needs a decision alert before BACK leaves a root
   (`screens/root_back.rs` picks what BACK does; nothing asks).
 - `wheel-navigation`: Scroll Navigation (wheel). Needs the wheel mapped to focus steps; every page
@@ -766,11 +776,11 @@ Rows per status, across all sixteen tables (361 rows):
 
 | Status | Rows |
 |---|---|
-| `exists` | 186 |
-| `fixed` | 34 |
+| `exists` | 198 |
+| `fixed` | 19 |
 | `new: S1` | 1 |
-| `feature` | 81 |
-| `out` | 15 |
+| `feature` | 83 |
+| `out` | 16 |
 | `none` | 44 |
 
 Per category:
@@ -785,7 +795,7 @@ Per category:
 | 6. Player OSD | 30 | 21 | 0 | 0 | 9 | 0 | 0 |
 | 7. Playback | 62 | 39 | 0 | 0 | 7 | 0 | 16 |
 | 8. Subtitles | 44 | 32 | 0 | 0 | 9 | 0 | 3 |
-| 9. Performance | 22 | 0 | 15 | 0 | 2 | 0 | 5 |
+| 9. Performance | 22 | 12 | 0 | 0 | 4 | 1 | 5 |
 | 10. Controls | 8 | 1 | 1 | 0 | 6 | 0 | 0 |
 | 11. Plugins | 7 | 2 | 1 | 0 | 1 | 1 | 2 |
 | 12. Account | 6 | 4 | 0 | 0 | 2 | 0 | 0 |
@@ -799,8 +809,10 @@ Rows per feature group:
 | Feature | Rows |
 |---|---|
 | `action-tooltips` | 1 |
+| `alpha-filter` | 1 |
 | `alpha-picker-right` | 1 |
 | `card-badges` | 1 |
+| `card-blurhash` | 1 |
 | `card-scaling` | 1 |
 | `debug-overlay` | 4 |
 | `details-layouts` | 3 |

@@ -106,20 +106,21 @@ fn listed() -> Vec<SettingsCategory> {
 /// **The root lists exactly the categories whose page has a row, in Litefin's order**: signed
 /// out, the account-backed one (Account) is absent, Home and Details keep their local rows; signed
 /// in to a multi-user account, Account joins them. Plugins is listed either way: its Seerr row
-/// needs no sign-in. The categories no slice has given a row yet are never listed.
+/// needs no sign-in, and so is Performance, whose rows are local (performance-fixed slice). The
+/// categories no slice has given a row yet are never listed.
 #[test]
 fn the_root_lists_exactly_the_visible_categories_in_litefins_order() {
     use SettingsCategory as C;
     let _g = nj_base::testlock::serial();
     {
         let _sess = scratch_session("nav-structure-categories-out");
-        assert_eq!(listed(), [C::Display, C::Layout, C::Home, C::Details, C::Sidebar, C::Osd, C::Player, C::Subtitles, C::Controls,
-            C::Plugins, C::About]);
+        assert_eq!(listed(), [C::Display, C::Layout, C::Home, C::Details, C::Sidebar, C::Osd, C::Player, C::Subtitles,
+            C::Performance, C::Controls, C::Plugins, C::About]);
     }
     let _sess = multi_user_session("nav-structure-categories-in");
-    assert_eq!(listed(), [C::Display, C::Layout, C::Home, C::Details, C::Sidebar, C::Osd, C::Player, C::Subtitles, C::Controls,
-        C::Plugins, C::Account, C::About]);
-    for hidden in [C::Performance, C::Libraries] {
+    assert_eq!(listed(), [C::Display, C::Layout, C::Home, C::Details, C::Sidebar, C::Osd, C::Player, C::Subtitles,
+        C::Performance, C::Controls, C::Plugins, C::Account, C::About]);
+    for hidden in [C::Libraries] {
         assert!(!listed().contains(&hidden), "{hidden:?} has no row for this user and must not be listed");
     }
     // every listed row carries its category's icon pair
@@ -166,9 +167,11 @@ fn every_moved_row_is_reachable_under_its_category() {
     assert_eq!(rows_of(C::Layout), ui(C::Layout).collect::<Vec<_>>());
     assert_eq!(rows_of(C::Sidebar), ui(C::Sidebar).collect::<Vec<_>>());
     assert!(!rows_of(C::Layout).is_empty() && !rows_of(C::Sidebar).is_empty());
-    for c in [C::Performance, C::Libraries] {
-        assert!(rows_of(c).is_empty(), "{c:?}");
-    }
+    assert!(rows_of(C::Libraries).is_empty());
+    // performance-fixed slice: the Performance page is its local rows alone, in Litefin's order
+    assert_eq!(rows_of(C::Performance), ["use_items_search", "vertical_scroll", "horizontal_scroll", "scroll_smoothing", "scroll_physics",
+        "scroll_alignment", "library_page_size", "only_blurhash_backdrop", "disable_blurhash", "disable_focus_restore",
+        "disable_home_cache", "disable_library_cache"].map(RowId::Ui));
     // subtitles-osd slice: the Player OSD page is its local rows alone
     assert_eq!(rows_of(C::Osd), ui(C::Osd).collect::<Vec<_>>());
     assert_eq!(rows_of(C::Osd).len(), 21);
@@ -489,7 +492,7 @@ fn libraries_is_listed_for_an_administrator_alone_before_about() {
     }
     let _admin = AdministratorForTest::new(ADMIN_SERVER, ADMIN_USER, true);
     assert_eq!(listed(), [C::Display, C::Layout, C::Home, C::Details, C::Sidebar, C::Osd, C::Player, C::Subtitles,
-        C::Controls, C::Plugins, C::Account, C::Libraries, C::About]);
+        C::Performance, C::Controls, C::Plugins, C::Account, C::Libraries, C::About]);
     assert!(root_items().contains(&(cat_key(C::Libraries), SettingsPage::AdminLibraries)),
         "the row opens the administrator's page, not a category page and not the Home library lists");
     let mut root = RootPage::new(EntryId(0), crate::stores::browse::DirectoryView::empty_for_test());

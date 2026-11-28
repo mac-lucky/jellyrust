@@ -786,6 +786,10 @@ impl Bridge {
         if crate::ui::theme::publish_themed(accent, !prefs.rounded_corners_off, mode, prefs.lighter_background, prefs.signature_accent) {
             nj_machine::idle::invalidate();
         }
+        // performance-fixed slice: the scroll settings every scroll steps with, and whether a page
+        // shown again gets its focus back; neither changes a still frame
+        crate::ui::scroll_motion::publish(crate::screens::ui_pref_rows::scroll_motion(prefs));
+        crate::ui::dispatch::publish_focus_restore(!prefs.focus_restore_off);
         let rail = crate::ui::dispatch::rail_entry(&d.nav).and_then(|id| d.nav.entry(id)).map(|e| e.arg.clone());
         let Some(route) = rail.filter(Self::draws_chrome_for) else {
             d.nav.tabs.strip.clear();

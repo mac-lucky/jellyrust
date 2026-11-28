@@ -95,6 +95,9 @@ pub(crate) enum BrowseCmd {
     },
     /// browse-look slice: the optimistic half of a favourite write, on the grid and the shelves.
     SetFavoriteLocal { sid: ServerId, rk: String, on: bool },
+    /// performance-fixed slice: a Library closed with Disable Library Cache on. Every section
+    /// forgets its pages and fetches afresh on its next visit.
+    ForgetListings,
 }
 
 /// The production owner of Browse's main-thread state, worker transport and notice generation.

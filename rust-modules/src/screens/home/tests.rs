@@ -3748,3 +3748,134 @@ fn a_recommendation_row_keeps_its_identity_across_reloads() {
     assert_eq!((&s.rows[3].identity, s.rows[3].group), (&identity, group));
     assert_eq!(s.grid.shelves[3].scroll_x(), 900.0);
 }
+
+// ---- performance-fixed slice
+
+/// **Every scroll setting moves Home's rows to the row taking focus and that row's shelf to its far
+/// card, and then Home rests** (the animator obligation, `ui/CLAUDE.md`): Instant arrives in the
+/// first frame on its axis, every curve glides there, and once arrived Home presents nothing. The
+/// default is today's glide, frame for frame.
+#[test]
+fn every_scroll_setting_moves_homes_rows_and_a_shelf_and_rests() {
+    use crate::ui::scroll_motion::{tests::{jumps, variants, wear}, Axis, ScrollMotion};
+    let _guard = nj_base::testlock::serial();
+    nj_machine::idle::reset_for_test();
+    let mut state = crate::catalog_fetch::PmsState::default();
+    let adapter = std::sync::Arc::new(crate::catalog_fetch::PmsAdapter::default());
+    crate::catalog_fetch::seed_grid_for_test(&mut state, &adapter, 6, 20);
+    let snapshot = crate::catalog_fetch::hubs_snapshot(&state);
+    let view = snapshot.view();
+    let open = || {
+        let mut s = screen(view);
+        s.snap.jump(1.0);
+        s.snap_target = 1.0;
+        s.layout_grid();
+        let focus = Some(FocusKey { entry: s.entry, elem: s.rows[3].elems[15] });
+        (s, focus)
+    };
+    let glide = |frames: u32| {
+        let (mut s, focus) = open();
+        (0..frames).map(|_| { presents(&mut s, view, focus, 1); s.grid.scroll_y.pos }).collect::<Vec<_>>()
+    };
+    let today = glide(30);
+    for (name, m) in [("default", ScrollMotion::default())].into_iter().chain(variants()) {
+        let _m = wear(m);
+        let (mut s, focus) = open();
+        presents(&mut s, view, focus, 1);
+        let (rows, row_to) = (s.grid.scroll_y.pos, s.row_scroll(3));
+        let n = s.rows[3].elems.len();
+        let (shelf, shelf_to) = (s.grid.shelves[3].scroll_x(), s.grid.shelves[3].scroll_target(15, n, s.style(3)));
+        assert!(row_to > 0.0 && shelf_to > 0.0, "the row and the card are both off where Home opens");
+        if jumps(m, Axis::Vertical) {
+            assert_eq!(rows, row_to, "{name}: the rows arrive in one frame");
+        } else {
+            assert!(rows > 0.0 && rows < row_to, "{name}: the rows glide ({rows} of {row_to})");
+        }
+        if jumps(m, Axis::Horizontal) {
+            assert_eq!(shelf, shelf_to, "{name}: the shelf arrives in one frame");
+        } else {
+            assert!(shelf > 0.0 && shelf < shelf_to, "{name}: the shelf glides ({shelf} of {shelf_to})");
+        }
+        presents(&mut s, view, focus, 600);
+        assert!((s.grid.scroll_y.pos - row_to).abs() < 0.25, "{name}: the rows arrive");
+        assert!((s.grid.shelves[3].scroll_x() - shelf_to).abs() < 0.25, "{name}: the shelf arrives");
+        assert_eq!(presents(&mut s, view, focus, 120), 0, "{name}: Home rests once its scrolls have");
+        if m == ScrollMotion::default() {
+            assert_eq!(glide(30), today, "the default is the glide every build drew");
+        }
+    }
+}
+
+/// **Scroll Focus Alignment** rests the focused row's top 40 below the screen's (Top, the default
+/// and every build before it), its middle on the screen's (Middle) or its foot 18 above the
+/// screen's (Bottom), as far as the rows go; Middle and Bottom scroll less than Top.
+#[test]
+fn scroll_focus_alignment_rests_the_focused_row_at_its_place() {
+    use crate::catalog::session::ui_prefs::ScrollAlignment as A;
+    let _guard = nj_base::testlock::serial();
+    for rows in [3, 8] {
+        for focus_row in 0..rows {
+            let mut scrolls = Vec::new();
+            for align in [A::Top, A::Middle, A::Bottom] {
+                let mut s = settled_on(rows, focus_row);
+                let top_scroll = s.grid.scroll_target;
+                s.prefs.scroll_alignment = align;
+                s.grid.scroll_target = s.row_scroll(focus_row);
+                s.grid.scroll_y.jump(s.grid.scroll_target);
+                s.layout_grid();
+                if align == A::Top {
+                    assert_eq!(s.grid.scroll_target, top_scroll, "Top is today's place");
+                }
+                let top = s.grid.shelves[focus_row].base_y;
+                let foot = top + s.pitch(focus_row) - ROW_GAP;
+                let free = s.grid.scroll_target > 0.0 && s.grid.scroll_target < s.grid_max_scroll();
+                let (want, at) = match align {
+                    A::Top => (ROW_FOCUS_TOP, top),
+                    A::Middle => (SCR_H * 0.5, (top + foot) * 0.5),
+                    A::Bottom => (SCR_H - ROW_FOCUS_FOOT, foot),
+                };
+                if free {
+                    assert!((at - want).abs() < 1e-3, "rows {rows} focus {focus_row} {align:?}: {at}, not {want}");
+                }
+                scrolls.push(s.grid.scroll_target);
+            }
+            assert!(scrolls[0] >= scrolls[1] && scrolls[1] >= scrolls[2], "rows {rows} focus {focus_row}: {scrolls:?}");
+        }
+    }
+    let mut s = settled_on(8, 4);
+    let top = s.row_scroll(4);
+    s.prefs.scroll_alignment = A::Bottom;
+    assert!(s.row_scroll(4) < top, "a deep row really rests lower under Bottom");
+}
+
+/// **Disable Home Screen Caching**: Home asks for its rows again, once, each time the viewer comes
+/// back to it from a page (BACK delivers `Uncover` and `Enter(Restored)` together), and never when
+/// a modal over it closes; with caching on (the default) it reuses what it has.
+#[test]
+fn disabling_home_caching_refetches_every_time_home_is_shown_again() {
+    use crate::catalog::session::{ui_prefs, TempSession};
+    use nj_machine::machine::Leave;
+    let _guard = nj_base::testlock::serial();
+    let _session = TempSession::new("performance-fixed-home-cache");
+    let mut state = crate::catalog_fetch::PmsState::default();
+    let adapter = std::sync::Arc::new(crate::catalog_fetch::PmsAdapter::default());
+    crate::catalog_fetch::seed_for_test(&mut state, &adapter, 3, crate::catalog_fetch::HubState::Ready);
+    let snapshot = crate::catalog_fetch::hubs_snapshot(&state);
+    let view = snapshot.view();
+    let refetches = |s: &mut HomeScreen, events: &[ScreenEvent<TestHost>]| events.iter().map(|event| step(s, view, None, event).1
+        .iter().filter(|st| matches!(&st.fx, Fx::App(AppFx::Store(StoreId::Hubs, StoreCmd::Hubs(HubsCmd::RefetchHubs))))).count())
+        .sum::<usize>();
+    let page_visit = [ScreenEvent::WillLeave(Leave::Deeper), ScreenEvent::Cover, ScreenEvent::Uncover, ScreenEvent::Enter(Enter::Restored)];
+    let modal = [ScreenEvent::Cover, ScreenEvent::Uncover, ScreenEvent::Enter(Enter::Restored)];
+    let mut s = screen(view);
+    assert_eq!(refetches(&mut s, &page_visit), 0, "cached: a page visit");
+    assert_eq!(refetches(&mut s, &modal), 0, "cached: a modal");
+    assert!(ui_prefs::save(|p| p.home_cache_off = true));
+    for _ in 0..2 {
+        assert_eq!(refetches(&mut s, &page_visit), 1, "uncached: one fetch for each return from a page");
+        assert_eq!(refetches(&mut s, &modal), 0, "uncached: a modal closing is no revisit");
+    }
+    let mut fresh = screen(view);
+    assert_eq!(refetches(&mut fresh, &[ScreenEvent::Enter(Enter::Fresh { focus: FocusTarget::ContainerGroup(GroupId(0)) })]), 0,
+        "a first visit fetches through the boot path, not twice");
+}

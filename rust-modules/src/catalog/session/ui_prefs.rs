@@ -449,6 +449,45 @@ pub(crate) struct UiPrefs {
     #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
     pub(crate) wol_mac: String,
     // ---- end connection-features slice
+    // ---- performance-fixed slice: Litefin's Performance rows JellyRust drew as fixed behaviour
+    // (`docs/litefin-settings.md` 9), each defaulting to what every build before it did. A switch
+    // is stored as Litefin's "Disable ..." wording, so `false` is today's behaviour.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) vertical_scroll: ScrollAnimation,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) horizontal_scroll: ScrollAnimation,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) scroll_smoothing: ScrollSmoothing,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) scroll_physics: ScrollPhysics,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) scroll_alignment: ScrollAlignment,
+    /// Items per page (Library): how many titles one Library grid request asks for.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) library_page_size: LibraryPageSize,
+    /// Only Use BlurHash for Details Backdrop: the detail page paints the backdrop's BlurHash
+    /// colours in place of its picture.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) only_blurhash_backdrop: bool,
+    /// Disable BlurHash: no item's colours are taken from its BlurHash (`jf::images::ultra_blur`).
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) blurhash_off: bool,
+    /// Disable Focus Restoration: a page the viewer navigates off and back to opens at its first
+    /// control (a closing modal still hands focus back).
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) focus_restore_off: bool,
+    /// Disable Home Screen Caching: Home reads its rows again each time the viewer comes back to it
+    /// from a page.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) home_cache_off: bool,
+    /// Disable Library Cache: closing the Library lets go of its loaded pages.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) library_cache_off: bool,
+    /// Use Items API for Search, inverted: search asks `/Search/Hints` (Litefin's default) in place
+    /// of `/Items`, which every build before the row asked (`jf::Jf::search_results`).
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) search_hints: bool,
+    // ---- end performance-fixed slice
     #[serde(flatten)]
     pub(crate) extensions: BTreeMap<String, Value>,
 }
@@ -1390,6 +1429,9 @@ pub(crate) use home_rows::*;
 // playback-features slice
 mod playback_features;
 pub(crate) use playback_features::*;
+// performance-fixed slice
+mod performance_fixed;
+pub(crate) use performance_fixed::*;
 
 #[cfg(test)]
 mod tests {

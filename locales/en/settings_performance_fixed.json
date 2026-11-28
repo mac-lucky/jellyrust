@@ -1,0 +1,154 @@
+{
+  "settings.performance_fixed.items_search": {
+    "value": "Use Items API for search",
+    "description": "Settings row title on the Performance page (Litefin's Use Items API for Search): a switch, on by default."
+  },
+  "settings.performance_fixed.items_search.detail": {
+    "value": "Off searches through Search Hints instead.",
+    "description": "Settings row description under its title; at most two lines. Items API and Search Hints are the names of two Jellyfin search endpoints."
+  },
+  "settings.performance_fixed.vertical": {
+    "value": "Vertical scroll animation",
+    "description": "Settings row title on the Performance page (Litefin's Vertical Scroll Animation): a picker."
+  },
+  "settings.performance_fixed.vertical.detail": {
+    "value": "How Home's rows and the Library grid scroll.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.performance_fixed.horizontal": {
+    "value": "Horizontal scroll animation",
+    "description": "Settings row title on the Performance page (Litefin's Horizontal Scroll Animation): a picker."
+  },
+  "settings.performance_fixed.horizontal.detail": {
+    "value": "How a row of cards scrolls sideways.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.performance_fixed.animation.smooth": {
+    "value": "Smooth (native)",
+    "description": "One option of the scroll animation picker, also the row's read-out: the scroll glides (Litefin's Smooth (Native))."
+  },
+  "settings.performance_fixed.animation.instant": {
+    "value": "Instant (no animation)",
+    "description": "One option of the scroll animation picker, also the row's read-out: the scroll jumps."
+  },
+  "settings.performance_fixed.smoothing": {
+    "value": "Scroll smoothing",
+    "description": "Settings row title on the Performance page (Litefin's Scroll Smoothing (Duration)): how long a scroll takes."
+  },
+  "settings.performance_fixed.smoothing.detail": {
+    "value": "How long a scroll takes, up and down and sideways.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.performance_fixed.smoothing.instant": {
+    "value": "Instant (no animation)",
+    "description": "One option of the Scroll smoothing picker, also the row's read-out: every scroll jumps."
+  },
+  "settings.performance_fixed.smoothing.fast": {
+    "value": "Fast",
+    "description": "One option of the Scroll smoothing picker, also the row's read-out: shorter scrolls."
+  },
+  "settings.performance_fixed.smoothing.smooth": {
+    "value": "Smooth (default)",
+    "description": "One option of the Scroll smoothing picker, also the row's read-out: the default length."
+  },
+  "settings.performance_fixed.smoothing.slower": {
+    "value": "Slower (ultra smooth)",
+    "description": "One option of the Scroll smoothing picker, also the row's read-out: longer scrolls."
+  },
+  "settings.performance_fixed.physics": {
+    "value": "Scroll physics engine",
+    "description": "Settings row title on the Performance page (Litefin's Scroll Physics Engine): the curve a scroll follows."
+  },
+  "settings.performance_fixed.physics.detail": {
+    "value": "The curve a scroll follows on the way to its place.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.performance_fixed.physics.easing": {
+    "value": "Classic easing",
+    "description": "One option of the Scroll physics engine picker, also the row's read-out: an ease-out over a fixed time."
+  },
+  "settings.performance_fixed.physics.spring": {
+    "value": "Spring (Apple TV, default)",
+    "description": "One option of the Scroll physics engine picker, also the row's read-out: a spring that settles without bouncing."
+  },
+  "settings.performance_fixed.physics.chase": {
+    "value": "Chase (continuous follow)",
+    "description": "One option of the Scroll physics engine picker, also the row's read-out: the scroll keeps closing a share of the distance left."
+  },
+  "settings.performance_fixed.physics.rail": {
+    "value": "Rail (constant velocity)",
+    "description": "One option of the Scroll physics engine picker, also the row's read-out: a steady speed that slows at the end."
+  },
+  "settings.performance_fixed.physics.fling": {
+    "value": "Fling (momentum sweep)",
+    "description": "One option of the Scroll physics engine picker, also the row's read-out: the scroll builds up speed and brakes into place."
+  },
+  "settings.performance_fixed.alignment": {
+    "value": "Scroll focus alignment",
+    "description": "Settings row title on the Performance page (Litefin's Scroll Focus Alignment): where the focused Home row rests."
+  },
+  "settings.performance_fixed.alignment.detail": {
+    "value": "Where the focused row on Home rests on the screen.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.performance_fixed.alignment.bottom": {
+    "value": "Bottom (minimal scrolling)",
+    "description": "One option of the Scroll focus alignment picker, also the row's read-out: the row's foot near the screen's foot."
+  },
+  "settings.performance_fixed.alignment.middle": {
+    "value": "Middle (centered)",
+    "description": "One option of the Scroll focus alignment picker, also the row's read-out: the row in the middle of the screen."
+  },
+  "settings.performance_fixed.alignment.top": {
+    "value": "Top (classic)",
+    "description": "One option of the Scroll focus alignment picker, also the row's read-out: the row near the top of the screen, the default."
+  },
+  "settings.performance_fixed.page_size": {
+    "value": "Items per page (Library)",
+    "description": "Settings row title on the Performance page (Litefin's Items per page (Library)): a picker of numbers."
+  },
+  "settings.performance_fixed.page_size.detail": {
+    "value": "How many titles the Library grid loads at once.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.performance_fixed.blurhash_backdrop": {
+    "value": "Only use BlurHash for details backdrop",
+    "description": "Settings row title on the Performance page (Litefin's Only Use BlurHash for Details Backdrop): a switch."
+  },
+  "settings.performance_fixed.blurhash_backdrop.detail": {
+    "value": "Details pages show blurred colours, not the picture.",
+    "description": "Settings row description under its title; at most two lines."
+  },
+  "settings.performance_fixed.blurhash_off": {
+    "value": "Disable BlurHash",
+    "description": "Settings row title on the Performance page (Litefin's Disable BlurHash): a switch; BlurHash is a name, not translated."
+  },
+  "settings.performance_fixed.blurhash_off.detail": {
+    "value": "No background colours are taken from BlurHashes.",
+    "description": "Settings row description under its title; at most two lines."
+  },
+  "settings.performance_fixed.focus_restore": {
+    "value": "Disable focus restoration",
+    "description": "Settings row title on the Performance page (Litefin's Disable Focus Restoration): a switch."
+  },
+  "settings.performance_fixed.focus_restore.detail": {
+    "value": "A page you return to opens at its first control.",
+    "description": "Settings row description under its title; at most two lines."
+  },
+  "settings.performance_fixed.home_cache": {
+    "value": "Disable Home screen caching",
+    "description": "Settings row title on the Performance page (Litefin's Disable Home Screen Caching): a switch."
+  },
+  "settings.performance_fixed.home_cache.detail": {
+    "value": "Home reloads its rows each time you return.",
+    "description": "Settings row description under its title; at most two lines."
+  },
+  "settings.performance_fixed.library_cache": {
+    "value": "Disable Library cache",
+    "description": "Settings row title on the Performance page (Litefin's Disable Library Cache): a switch."
+  },
+  "settings.performance_fixed.library_cache.detail": {
+    "value": "Closing the Library forgets the titles it loaded.",
+    "description": "Settings row description under its title; at most two lines."
+  }
+}

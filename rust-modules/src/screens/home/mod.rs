@@ -129,7 +129,12 @@ const ROW_TITLE_LH: f32 = 48.0;
 /// box's own border and ring ([`CARD_INSET`]); under their labels the box's bottom border, 38 and
 /// then 28 to the next row. A picture's x is its style's `margin_x` ([`card_x`]).
 const ROW_CARDS_DY: f32 = ROW_TITLE_LH + 14.0 + 24.0 + CARD_INSET;
-const ROW_FOOT: f32 = (CARD_INSET - theme::FOCUS_RING_W) + 38.0 + 28.0;
+const ROW_FOOT: f32 = (CARD_INSET - theme::FOCUS_RING_W) + 38.0 + ROW_GAP;
+/// The 28 from a row's foot to the next row's title, outside the row as Litefin's margin is.
+const ROW_GAP: f32 = 28.0;
+/// Scroll Focus Alignment's Bottom: the focused row's foot rests 18 above the screen's (Litefin's
+/// `DEFAULT_SCROLL_OFFSET_BOTTOM`; performance-fixed slice).
+const ROW_FOCUS_FOOT: f32 = 18.0;
 
 /// [`ROW_FOOT`] at Card Label Scale `pct`: the 38 under the labels grows with them, as Litefin's
 /// row padding does (`calc(38px * var(--card-title-font-scale))`). 100% is [`ROW_FOOT`] itself.
@@ -137,7 +142,7 @@ fn row_foot(pct: u16) -> f32 {
     if pct == 100 {
         return ROW_FOOT;
     }
-    (CARD_INSET - theme::FOCUS_RING_W) + 38.0 * f32::from(pct) / 100.0 + 28.0
+    (CARD_INSET - theme::FOCUS_RING_W) + 38.0 * f32::from(pct) / 100.0 + ROW_GAP
 }
 /// The rows' bottom padding: how far above the screen's foot the last row may rest.
 const ROWS_PAD_BOTTOM: f32 = 60.0;
@@ -382,6 +387,9 @@ pub(crate) struct HomeScreen {
     /// first presentation and `Uncover` only when the last surface is dismissed, independent of
     /// whether that surface's host-update policy is Live or Frozen.
     covered: bool,
+    /// performance-fixed slice: a page was opened over Home (`WillLeave(Deeper)`) since it was last
+    /// uncovered. Only that return is a revisit for Disable Home Screen Caching; a modal is not.
+    left_for_page: bool,
 
     snap_target: f32,
     /// **The page is where the pointer put it, not where focus would rest it.** Set by a wheel (the
@@ -445,6 +453,7 @@ impl HomeScreen {
             hero_auto: f32::from(prefs.hero_interval.0),
             hero_pinned: false,
             covered: false,
+            left_for_page: false,
             snap_target: 0.0,
             free: false,
             reveal_press: None,
@@ -481,16 +490,30 @@ impl HomeScreen {
 
     /// Re-read the settings: a change to what Home's fetch asks with refetches the rows, the same
     /// store command a finished playback sends, so a Settings change shows when Settings closes.
-    fn refresh_prefs<H: HomeLike>(&mut self, fx: &mut Effects<'_, H>) {
+    fn refresh_prefs<H: HomeLike>(&mut self, fx: &mut Effects<'_, H>) -> bool {
         let now = crate::catalog::session::peek().ui_prefs.clone();
         if now == self.prefs {
-            return;
+            return false;
         }
-        if crate::catalog_fetch::HomeFetch::of(&now) != crate::catalog_fetch::HomeFetch::of(&self.prefs) {
+        let refetch = crate::catalog_fetch::HomeFetch::of(&now) != crate::catalog_fetch::HomeFetch::of(&self.prefs);
+        if refetch {
             fx.push(Fx::App(AppFx::Store(StoreId::Hubs, StoreCmd::Hubs(HubsCmd::RefetchHubs))));
         }
         self.prefs = now;
         self.hero_auto = self.hero_auto.min(self.auto_s());
+        refetch
+    }
+
+    /// performance-fixed slice: Home uncovered re-reads its settings, and on a return from a page
+    /// with Disable Home Screen Caching also its rows, once, so it never shows what it fetched on an
+    /// earlier visit. shortcut: an evicted Home remounted on that return reads the store as it is,
+    /// as a remount cannot tell a return from its first visit; carry the flag in its memory if
+    /// eviction ever reaches the root.
+    fn shown_again<H: HomeLike>(&mut self, fx: &mut Effects<'_, H>) {
+        let left = std::mem::take(&mut self.left_for_page);
+        if !self.refresh_prefs(fx) && left && self.prefs.home_cache_off {
+            fx.push(Fx::App(AppFx::Store(StoreId::Hubs, StoreCmd::Hubs(HubsCmd::RefetchHubs))));
+        }
     }
 
     /// The hero group's stops: a status read-out's action, else the hero itself while the
@@ -1115,9 +1138,19 @@ impl HomeScreen {
         (ROW_FOCUS_TOP + self.flow(self.rows.len()) + ROWS_PAD_BOTTOM - SCR_H).max(0.0)
     }
 
-    /// The scroll that rests row `row` [`ROW_FOCUS_TOP`] below the top, as far as the rows go.
+    /// The scroll that rests row `row` where Scroll Focus Alignment puts it, as far as the rows go:
+    /// its top [`ROW_FOCUS_TOP`] below the screen's (Top, the default), its middle on the screen's,
+    /// or its foot [`ROW_FOCUS_FOOT`] above the screen's (performance-fixed slice).
     fn row_scroll(&self, row: usize) -> f32 {
-        self.flow(row).min(self.grid_max_scroll())
+        use crate::catalog::session::ui_prefs::ScrollAlignment;
+        let top = self.flow(row);
+        let h = self.pitch(row) - ROW_GAP;
+        let scroll = match self.prefs.scroll_alignment {
+            ScrollAlignment::Top => return top.min(self.grid_max_scroll()),
+            ScrollAlignment::Middle => ROW_FOCUS_TOP + top + h * 0.5 - SCR_H * 0.5,
+            ScrollAlignment::Bottom => ROW_FOCUS_TOP + top + h + ROW_FOCUS_FOOT - SCR_H,
+        };
+        scroll.min(self.grid_max_scroll()).max(0.0)
     }
 
     fn layout_grid(&mut self) {
@@ -1152,9 +1185,9 @@ impl HomeScreen {
         if let Some(row) = revealed.filter(|r| *r < self.rows.len() && !self.free) {
             self.grid.scroll_target = self.row_scroll(row);
         }
-        self.grid
-            .scroll_y
-            .step(self.grid.scroll_target, K_SCROLL, dt);
+        // performance-fixed slice: the rows scroll with the viewer's scroll settings
+        crate::ui::scroll_motion::step(crate::ui::scroll_motion::Axis::Vertical, &mut self.grid.scroll_y,
+            self.grid.scroll_target, K_SCROLL, dt);
         self.layout_grid();
     }
 
@@ -1901,6 +1934,8 @@ impl LogicalState for HomeScreen {
             // `item_index` / `group_index` are caches of `items` / `groups`, which are covered.
             rows: _, elem_at: _, item_index: _, group_index: _, projected_generation: _, projection_stale: _, volatile_keys: _, restored_scroll: _, restore_reveal: _, carousel: _,
             outgoing: _, hero_flip_cd: _, hero_slide: _, hero_auto: _, hero_pinned: _, covered: _,
+            // A hand-off from a page's `WillLeave` to the `Uncover` that returns, like `free`.
+            left_for_page: _,
             hero_zoom: _, hero_band: _,
             // Where the outgoing slide's zoom stopped: it only paints while that slide fades.
             outgoing_zoom: _,
@@ -2338,9 +2373,13 @@ impl<H: HomeLike> Machine<H> for HomeScreen {
                 self.covered = true;
                 Handled::Yes
             }
+            ScreenEvent::WillLeave(nj_machine::machine::Leave::Deeper) => {
+                self.left_for_page = true;
+                Handled::No
+            }
             ScreenEvent::Uncover => {
                 self.covered = false;
-                self.refresh_prefs(fx);
+                self.shown_again(fx);
                 self.hero_auto = self.auto_s();
                 self.sync_catalog(cx);
                 fx.invalidate(Provenance::Nav);

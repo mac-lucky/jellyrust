@@ -258,3 +258,28 @@ fn the_remembered_sorts_are_capped_most_recent_first() {
     sorts.set("m", 99, Some((&"k".repeat(200), true)));
     assert!(sorts.get("m", 99).is_none());
 }
+
+// ---- performance-fixed slice
+
+/// **Items per page (Library) is the size the Library asks the server for**: the grid's request
+/// carries the setting's count, 60 (every build before it) by default.
+#[cfg(feature = "devtriggers")]
+#[test]
+fn the_items_per_page_setting_is_the_size_of_each_library_request() {
+    let _g = nj_base::testlock::serial();
+    let _session = TempPins::new("performance-fixed-page-size");
+    let _cleanup = RegisteredCleanup;
+    for size in [None, Some(25u16), Some(150)] {
+        crate::catalog::reset_servers_for_test();
+        if let Some(size) = size {
+            assert!(crate::catalog::session::ui_prefs::save(|p| p.library_page_size.0 = size));
+        }
+        let pms = loopback_pms("page-size-machine", vec![MENU_PAGE]);
+        let mut browse = movies_on(&pms, "page-size-machine");
+        pump_until_landed(&mut browse);
+        let request = pms.requests.recv().unwrap();
+        let param = |key: &str| request.split(['?', '&', ' ']).find_map(|kv| kv.strip_prefix(key)?.strip_prefix('='));
+        assert_eq!((param("X-Plex-Container-Start"), param("X-Plex-Container-Size")),
+            (Some("0"), Some(size.unwrap_or(60).to_string().as_str())), "{size:?}: {request}");
+    }
+}

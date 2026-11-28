@@ -34,8 +34,8 @@ impl SessionGround {
     pub(crate) fn refresh(&mut self) -> bool {
         if !self.from_session || !self.watch.changed() { return false; }
         let Some(session) = crate::catalog::session::peek_settled() else { return false; };
-        if self.seed == session.last_hero_blur { return false; }
-        self.seed = session.last_hero_blur;
+        if self.seed == stored_hero(&session) { return false; }
+        self.seed = stored_hero(&session);
         self.ground = crate::ui::route_screen::RouteGround::for_home(self.seed);
         true
     }
@@ -48,13 +48,19 @@ impl std::ops::DerefMut for SessionGround {
     fn deref_mut(&mut self) -> &mut Self::Target { &mut self.ground }
 }
 
+/// performance-fixed slice: the persisted hero's colours come from a BlurHash, so Disable BlurHash
+/// takes none of them.
+fn stored_hero(session: &crate::catalog::session::Session) -> Option<[[f32; 3]; 4]> {
+    session.last_hero_blur.filter(|_| !session.ui_prefs.blurhash_off)
+}
+
 /// Prefer the already-published Home hero; otherwise observe the persisted seed as it lands.
 pub(crate) fn pre_home_ground(hubs: crate::catalog_fetch::HubsView<'_>) -> SessionGround {
     let live = hubs.hero(0).filter(|hero| hero.item.has_blur).map(|hero| hero.item.blur);
     if let Some(blur) = live {
         let _ = nj_base::storage_worker::submit_retained(move || crate::catalog::session::record_last_hero(blur));
     }
-    let seed = live.or_else(crate::catalog::session::last_hero);
+    let seed = live.or_else(|| stored_hero(&crate::catalog::session::peek()));
     SessionGround { ground: crate::ui::route_screen::RouteGround::for_home(seed),
         watch: Default::default(), from_session: live.is_none(), seed }
 }
@@ -876,5 +882,20 @@ mod session_tests {
         assert!(ground.refresh());
         assert_eq!(ground.seed, saved.last_hero_blur);
         assert!(!ground.refresh());
+    }
+
+    /// performance-fixed slice: with Disable BlurHash the screens before Home take no colours from
+    /// the hero recorded on an earlier run.
+    #[test]
+    fn disable_blurhash_takes_no_colours_from_the_stored_hero() {
+        let _serial = nj_base::testlock::serial();
+        let _session = crate::catalog::session::TempSession::new("performance-fixed-stored-hero");
+        let mut saved = (*crate::catalog::session::peek()).clone();
+        saved.last_hero_blur = Some([[0.2, 0.3, 0.4]; 4]);
+        crate::catalog::session::save(&saved);
+        let seed = || super::pre_home_ground(crate::catalog_fetch::HubsSnapshot::empty_for_test().view()).seed;
+        assert_eq!(seed(), saved.last_hero_blur);
+        assert!(crate::catalog::session::ui_prefs::save(|p| p.blurhash_off = true));
+        assert_eq!(seed(), None);
     }
 }

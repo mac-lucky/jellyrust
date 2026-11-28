@@ -607,3 +607,94 @@ fn rapid_filter_activations_invert_the_pending_desired_value() {
         "returning to committed filter must not requery"
     );
 }
+
+// ---- performance-fixed slice
+
+/// **Disable Focus Restoration: a bookmarked grid opens as if never left**: neither its saved card
+/// nor its saved scroll is taken, so the page opens at its top and the engine seats its first
+/// control; with restoration on it opens on the saved card, scrolled where it was left.
+#[test]
+fn with_focus_restoration_off_a_bookmark_seats_nothing() {
+    let _guard = nj_base::testlock::serial();
+    let _session = crate::catalog::session::TempSession::new("performance-fixed-library-bookmark");
+    for restore in [true, false] {
+        assert!(crate::catalog::session::ui_prefs::save(|p| p.focus_restore_off = !restore));
+        let mut fixture = Fixture::new();
+        let saved = fixture.screen().layout.with_grid_focus(Some(5)).max_scroll();
+        assert!(saved > 0.0, "the bookmark is scrolled");
+        fixture.listing = fixture.listing.clone().with_cursor(crate::stores::browse::Cursor {
+            at: crate::stores::browse::CursorAt::SlotIndex(35), scroll: saved,
+        });
+        let mut page = fixture.screen();
+        assert_eq!(page.restore_scroll, restore.then_some(saved), "restore {restore}: the bookmark's scroll");
+        let mut output = Vec::new();
+        let mut present = nj_machine::present::Present::new();
+        assert!(page.seed_cursor(&fixture.cx(None),
+            &mut Effects::new(&mut output, MachineId::Instance(InstanceId(19)), &mut present)));
+        let remembered: Vec<u32> = output.iter().filter_map(|e| match e.fx { Fx::Remember { elem, .. } => Some(elem), _ => None }).collect();
+        if restore {
+            assert_eq!(remembered, [page.pair.detail.elems[35]], "the saved card is remembered");
+            assert_eq!((page.scroll.pos, page.restore_scroll), (saved, Some(saved)), "and the page scrolled to it");
+        } else {
+            assert!(remembered.is_empty(), "nothing is remembered: {remembered:?}");
+            assert_eq!((page.scroll.pos, page.scroll_target, page.restore_scroll), (0.0, 0.0, None), "the page opens at its top");
+        }
+    }
+}
+
+/// **Disable Focus Restoration: a Library the viewer comes BACK to opens at its top**, whatever its
+/// memory says; one a modal closed over keeps the scroll it stood at. With restoration on (the
+/// default) a page visit's memory scrolls it back where it was left.
+#[test]
+fn with_focus_restoration_off_a_library_shown_again_opens_at_its_top() {
+    use nj_machine::machine::Leave;
+    let _guard = nj_base::testlock::serial();
+    let _session = crate::catalog::session::TempSession::new("performance-fixed-library-return");
+    let fixture = Fixture::new();
+    let deliver = |page: &mut LibraryScreen, ev: ScreenEvent<HostFixture>| {
+        let mut output = Vec::new();
+        let mut present = nj_machine::present::Present::new();
+        page.step(&ev, &fixture.cx(None), &mut Effects::new(&mut output, MachineId::Instance(InstanceId(19)), &mut present));
+    };
+    for restore in [true, false] {
+        assert!(crate::catalog::session::ui_prefs::save(|p| p.focus_restore_off = !restore));
+        for page_visit in [true, false] {
+            let mut page = fixture.screen();
+            page.initial = false;
+            let saved = page.layout.with_grid_focus(Some(5)).max_scroll();
+            page.scroll_target = saved;
+            page.scroll.jump(saved);
+            let PageMemory::Library(memory) = <LibraryScreen as Screen<HostFixture>>::memory(&page) else { panic!() };
+            if page_visit { deliver(&mut page, ScreenEvent::WillLeave(Leave::Deeper)); }
+            deliver(&mut page, ScreenEvent::Cover);
+            deliver(&mut page, ScreenEvent::Uncover);
+            deliver(&mut page, ScreenEvent::RestoreMemory(PageMemory::Library(memory)));
+            deliver(&mut page, ScreenEvent::Enter(Enter::Restored));
+            let at_top = !restore && page_visit;
+            assert_eq!(page.scroll.pos, if at_top { 0.0 } else { saved }, "restore {restore}, page visit {page_visit}");
+            assert_eq!(page.restore_scroll, (restore).then_some(saved), "restore {restore}, page visit {page_visit}");
+        }
+    }
+}
+
+/// **Disable Library Cache: a Library closed for good lets go of the loaded pages**; one left for a
+/// page above it keeps them, and with the cache on (the default) closing keeps them too.
+#[test]
+fn with_the_library_cache_off_closing_the_library_forgets_its_pages() {
+    let _guard = nj_base::testlock::serial();
+    let _session = crate::catalog::session::TempSession::new("performance-fixed-library-cache");
+    let fixture = Fixture::new();
+    let forgets = |page: &mut LibraryScreen, leave| {
+        let mut output = Vec::new();
+        let mut present = nj_machine::present::Present::new();
+        page.step(&ScreenEvent::WillLeave(leave), &fixture.cx(None),
+            &mut Effects::new(&mut output, MachineId::Instance(InstanceId(19)), &mut present));
+        output.iter().filter(|e| matches!(&e.fx,
+            Fx::App(AppFx::Store(StoreId::Browse, StoreCmd::Browse(BrowseCmd::ForgetListings))))).count()
+    };
+    use nj_machine::machine::Leave;
+    assert_eq!(forgets(&mut fixture.screen(), Leave::ForGood), 0, "cached by default");
+    assert!(crate::catalog::session::ui_prefs::save(|p| p.library_cache_off = true));
+    assert_eq!(forgets(&mut fixture.screen(), Leave::Deeper), 0, "a page above it keeps the grid under it");
+    assert_eq!(forgets(&mut fixture.screen(), Leave::ForGood), 1, "closed, it forgets");
+}
