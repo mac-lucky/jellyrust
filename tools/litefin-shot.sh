@@ -16,8 +16,9 @@
 # Environment: SHOT_QUIET_S (2, mock and screen both still), SHOT_AFTER_S (4, earliest capture),
 # SHOT_TIMEOUT_S (180) bounds the run, KEEP=1 keeps the instance root, MOCK_JF_ARGS adds arguments to
 # the mock (`--provider-ids` for MDBList shots, `--no-admin` for a plain user), SHOT_KEYS presses remote
-# tokens (`right ok back`, the FIFO's names) once the screen first rests, 0.7 s apart, and waits for
-# it to rest again before the frame. Needs `make demo-library`.
+# FIFO tokens (`right ok back`, `red`, ...) 0.7 s apart once the screen is still, then waits for it to
+# be still again before the shot; SHOT_MAX_FPS (1) is the frame rate that still counts as still (a panel
+# that samples at 2 Hz, Stats for nerds or the debug overlay, needs 3). Needs `make demo-library`.
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -80,10 +81,11 @@ seen=
 still=0
 asked=
 keys=${SHOT_KEYS:-}
+max_fps=${SHOT_MAX_FPS:-1}
 while kill -0 "$run" 2>/dev/null && [ $SECONDS -lt $deadline ]; do
   size=$(grep -c '"GET ' "$sim/mock.log" || true)  # GETs only: a paused player still reports progress
   # still: no more than the 1 fps keepalive, or a paused player (its plane presents at 60)
-  if [ "$size" = "$seen" ] && grep '^loop=' "$log" 2>/dev/null | tail -1 | grep -qE ' fps=[01] | play=0pm '; then
+  if [ "$size" = "$seen" ] && grep '^loop=' "$log" 2>/dev/null | tail -1 | grep -qE " fps=[0-$max_fps] | play=0pm "; then
     still=$((still + 1))
   else
     still=0
@@ -91,16 +93,15 @@ while kill -0 "$run" 2>/dev/null && [ $SECONDS -lt $deadline ]; do
   seen=$size
   if [ -z "$asked" ] && [ $still -ge $quiet ] && [ $((SECONDS - start)) -ge "$after" ] && [ -p "$sim/nativejelly-remote" ]; then
     exec 3<> "$sim/nativejelly-remote"  # read-write: a plain open would block on a FIFO
-    if [ -n "$keys" ]; then  # the presses first, then the screen they leave, once it rests
+    if [ -n "$keys" ]; then  # the presses first, then the screen they leave, once it is still
       for k in $keys; do printf '%s\n' "$k" >&3; sleep 0.7; done
-      exec 3>&-
       keys=
       still=0
-      continue
+    else
+      printf 'shot\n' >&3
+      asked=1
     fi
-    printf 'shot\n' >&3
     exec 3>&-
-    asked=1
   fi
   [ -n "$asked" ] && grep -q '^shot: wrote' "$log" && break
   sleep 0.2

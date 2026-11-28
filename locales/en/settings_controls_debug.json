@@ -1,0 +1,302 @@
+{
+  "settings.controls_debug.category": {
+    "value": "Debug",
+    "description": "Settings category name in the left category list and the title of its page (Litefin's Debug tab)."
+  },
+  "settings.controls_debug.category.detail": {
+    "value": "The event log, its overlay and Stats for nerds.",
+    "description": "Settings category description, shown under the category's title; at most two lines."
+  },
+  "settings.controls_debug.profiles": {
+    "value": "Show profiles when returning to the app",
+    "description": "Settings row title on the Controls page (Litefin's Show profiles when returning to the app): a switch, off by default."
+  },
+  "settings.controls_debug.profiles.detail": {
+    "value": "With several users, Who's watching opens on return.",
+    "description": "Settings row description under its title; at most two lines. Who's watching is the profile picker's name."
+  },
+  "settings.controls_debug.wheel": {
+    "value": "Scroll navigation",
+    "description": "Settings row title on the Controls page (Litefin's Scroll Navigation): a switch, on by default."
+  },
+  "settings.controls_debug.wheel.detail": {
+    "value": "The wheel moves focus. Off, it scrolls the page.",
+    "description": "Settings row description under its title; at most two lines. The wheel is the Magic Remote's or a mouse's scroll wheel."
+  },
+  "settings.controls_debug.red": {
+    "value": "Red button action",
+    "description": "Settings row title on the Controls page (Litefin's Red Button Action): a picker of what the remote's red button does."
+  },
+  "settings.controls_debug.red.detail": {
+    "value": "What the red button on the remote does.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.controls_debug.green": {
+    "value": "Green button action",
+    "description": "Settings row title on the Controls page (Litefin's Green Button Action): a picker."
+  },
+  "settings.controls_debug.green.detail": {
+    "value": "What the green button on the remote does.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.controls_debug.yellow": {
+    "value": "Yellow button action",
+    "description": "Settings row title on the Controls page (Litefin's Yellow Button Action): a picker."
+  },
+  "settings.controls_debug.yellow.detail": {
+    "value": "What the yellow button on the remote does.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.controls_debug.blue": {
+    "value": "Blue button action",
+    "description": "Settings row title on the Controls page (Litefin's Blue Button Action): a picker."
+  },
+  "settings.controls_debug.blue.detail": {
+    "value": "What the blue button on the remote does.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.controls_debug.action.none": {
+    "value": "None",
+    "description": "One option of the colour button pickers, also the row's read-out: the button does nothing."
+  },
+  "settings.controls_debug.action.home": {
+    "value": "Return to Home",
+    "description": "One option of the colour button pickers: the button goes back to Home (not during playback)."
+  },
+  "settings.controls_debug.action.play_pause": {
+    "value": "Play / Pause",
+    "description": "One option of the colour button pickers: the button plays or pauses, as the remote's Play/Pause key does."
+  },
+  "settings.controls_debug.action.subtitles": {
+    "value": "Player: subtitles",
+    "description": "One option of the colour button pickers: during playback the button opens the subtitles menu."
+  },
+  "settings.controls_debug.action.audio": {
+    "value": "Player: audio",
+    "description": "One option of the colour button pickers: during playback the button opens the audio menu."
+  },
+  "settings.controls_debug.action.settings": {
+    "value": "Player: More menu",
+    "description": "One option of the colour button pickers: during playback the button opens the player's More menu."
+  },
+  "settings.controls_debug.action.subtitle_offset": {
+    "value": "Player: subtitle timing",
+    "description": "One option of the colour button pickers: during playback the button opens the subtitle timing (offset) control."
+  },
+  "settings.controls_debug.action.chapters": {
+    "value": "Player: chapters",
+    "description": "One option of the colour button pickers: during playback the button opens the chapters list."
+  },
+  "settings.controls_debug.action.playback_info": {
+    "value": "Player: Stats for nerds",
+    "description": "One option of the colour button pickers: during playback the button shows or hides Stats for nerds (keep that name as the player menu spells it)."
+  },
+  "settings.controls_debug.action.show_osd": {
+    "value": "Player: show controls",
+    "description": "One option of the colour button pickers: during playback the button brings up the on-screen controls."
+  },
+  "settings.controls_debug.action.previous_chapter": {
+    "value": "Player: previous chapter",
+    "description": "One option of the colour button pickers: during playback the button jumps to the previous chapter."
+  },
+  "settings.controls_debug.action.next_chapter": {
+    "value": "Player: next chapter",
+    "description": "One option of the colour button pickers: during playback the button jumps to the next chapter."
+  },
+  "settings.controls_debug.action.send_wol": {
+    "value": "Send Wake-on-LAN",
+    "description": "One option of the colour button pickers: the button wakes the server with a Wake-on-LAN packet. Wake-on-LAN is a technical name."
+  },
+  "settings.controls_debug.action.random_item": {
+    "value": "Open a random item",
+    "description": "One option of the colour button pickers: the button opens a random film or series (not during playback)."
+  },
+  "settings.controls_debug.reveal": {
+    "value": "Colored buttons reveal OSD",
+    "description": "Settings row title on the Player OSD page (Litefin's Colored Buttons Reveal OSD): a switch, on by default. OSD is the player's on-screen controls."
+  },
+  "settings.controls_debug.reveal.detail": {
+    "value": "A colored button's action also shows the controls.",
+    "description": "Settings row description under its title; at most two lines."
+  },
+  "settings.controls_debug.skip": {
+    "value": "Skip Intro & Outro",
+    "description": "Settings row title on the Plugins page (Litefin's Skip Intro & Outro plugin): a switch, on by default."
+  },
+  "settings.controls_debug.skip.detail": {
+    "value": "Skip buttons over intros and credits, and auto-skip.",
+    "description": "Settings row description under its title; at most two lines."
+  },
+  "settings.controls_debug.logs": {
+    "value": "Enable debug logs",
+    "description": "Settings row title on the Debug page (Litefin's Enable Debug Logs): a switch, on by default."
+  },
+  "settings.controls_debug.logs.detail": {
+    "value": "Off stops most new lines. Each launch starts a new log.",
+    "description": "Settings row description under its title; at most two lines. The event log is the app's technical log file."
+  },
+  "settings.controls_debug.overlay": {
+    "value": "Show debug overlay",
+    "description": "Settings row title on the Debug page (Litefin's Show Debug Overlay): a switch, off by default."
+  },
+  "settings.controls_debug.overlay.detail": {
+    "value": "Newest event log lines on screen; needs debug logs.",
+    "description": "Settings row description under its title; at most two lines."
+  },
+  "settings.controls_debug.width": {
+    "value": "Overlay width",
+    "description": "Settings row title on the Debug page (Litefin's Overlay Width): a picker."
+  },
+  "settings.controls_debug.width.detail": {
+    "value": "How wide the debug overlay is.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.controls_debug.height": {
+    "value": "Overlay height",
+    "description": "Settings row title on the Debug page (Litefin's Overlay Height): a picker."
+  },
+  "settings.controls_debug.height.detail": {
+    "value": "How tall the debug overlay is.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.controls_debug.size.small": {
+    "value": "Small",
+    "description": "One option of the overlay width and height pickers."
+  },
+  "settings.controls_debug.size.medium": {
+    "value": "Medium",
+    "description": "One option of the overlay width and height pickers."
+  },
+  "settings.controls_debug.size.large": {
+    "value": "Large",
+    "description": "One option of the overlay width and height pickers."
+  },
+  "settings.controls_debug.size.full": {
+    "value": "Full screen",
+    "description": "One option of the overlay width and height pickers: the whole width or height of the screen."
+  },
+  "settings.controls_debug.position": {
+    "value": "Overlay position",
+    "description": "Settings row title on the Debug page (Litefin's Overlay Position): a picker of a screen corner."
+  },
+  "settings.controls_debug.position.detail": {
+    "value": "Which corner the debug overlay sits in.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.controls_debug.corner.top_left": {
+    "value": "Top left",
+    "description": "One option of the overlay and HUD position pickers: the screen's top left corner."
+  },
+  "settings.controls_debug.corner.top_right": {
+    "value": "Top right",
+    "description": "One option of the overlay and HUD position pickers: the screen's top right corner."
+  },
+  "settings.controls_debug.corner.bottom_left": {
+    "value": "Bottom left",
+    "description": "One option of the overlay and HUD position pickers: the screen's bottom left corner."
+  },
+  "settings.controls_debug.corner.bottom_right": {
+    "value": "Bottom right",
+    "description": "One option of the overlay and HUD position pickers: the screen's bottom right corner."
+  },
+  "settings.controls_debug.hud_mode": {
+    "value": "HUD display mode",
+    "description": "Settings row title on the Debug page (Litefin's HUD Display Mode): a picker for Stats for nerds. HUD is the diagnostics panel."
+  },
+  "settings.controls_debug.hud_mode.detail": {
+    "value": "Stats for nerds in full, or its heading alone.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.controls_debug.hud_full": {
+    "value": "Full",
+    "description": "One option of the HUD display mode picker: the whole Stats for nerds panel."
+  },
+  "settings.controls_debug.hud_compact": {
+    "value": "Compact",
+    "description": "One option of the HUD display mode picker: only the panel's heading."
+  },
+  "settings.controls_debug.hud_position": {
+    "value": "HUD screen position",
+    "description": "Settings row title on the Debug page (Litefin's HUD Screen Position): a picker of a screen corner."
+  },
+  "settings.controls_debug.hud_position.detail": {
+    "value": "Which corner Stats for nerds sits in.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.controls_debug.overlay_title": {
+    "value": "Debug log",
+    "description": "The title at the top of the on-screen debug overlay, above the event log's lines."
+  },
+  "settings.controls_debug.device_title": {
+    "value": "Device specifications",
+    "description": "Settings > About row title, and the title of its page (Litefin's Device Specifications)."
+  },
+  "settings.controls_debug.device_detail": {
+    "value": "This TV's model, software and what it plays.",
+    "description": "Settings > About row description under its title; at most two lines."
+  },
+  "settings.controls_debug.device_copy": {
+    "value": "What this TV reports about itself.",
+    "description": "The subtitle of the Device specifications page; at most two lines."
+  },
+  "settings.controls_debug.device_model": {
+    "value": "Model",
+    "description": "Device specifications page: the row of the TV's model name."
+  },
+  "settings.controls_debug.device_webos": {
+    "value": "webOS",
+    "description": "Device specifications page: the row of the TV's webOS version. webOS is LG's product name; keep it."
+  },
+  "settings.controls_debug.device_platform": {
+    "value": "Platform",
+    "description": "Device specifications page: the row of the TV's chip platform (board)."
+  },
+  "settings.controls_debug.device_panel": {
+    "value": "Panel",
+    "description": "Device specifications page: the row of the screen panel's resolution."
+  },
+  "settings.controls_debug.device_hdr": {
+    "value": "HDR",
+    "description": "Device specifications page: the row of the HDR formats the TV shows."
+  },
+  "settings.controls_debug.device_video": {
+    "value": "Video",
+    "description": "Device specifications page: the row of the video codecs the TV plays directly."
+  },
+  "settings.controls_debug.device_audio": {
+    "value": "Audio",
+    "description": "Device specifications page: the row of the audio codecs the TV plays directly."
+  },
+  "settings.controls_debug.device_source": {
+    "value": "Codec table",
+    "description": "Device specifications page: the row saying where the codec lists come from."
+  },
+  "settings.controls_debug.device_unknown": {
+    "value": "Unknown",
+    "description": "Device specifications page: the value of a row the TV did not report."
+  },
+  "settings.controls_debug.device_sdr": {
+    "value": "SDR only",
+    "description": "Device specifications page: the HDR row's value on a TV without HDR."
+  },
+  "settings.controls_debug.device_table": {
+    "value": "This TV's table",
+    "description": "Device specifications page: the Codec table row's value when the lists come from the TV's own codec table."
+  },
+  "settings.controls_debug.device_assumed": {
+    "value": "Assumed profile",
+    "description": "Device specifications page: the Codec table row's value when the TV's table could not be read and a built-in profile stands in."
+  },
+  "settings.controls_debug.wol_sent": {
+    "value": "Wake-on-LAN packet sent",
+    "description": "A TV notification after a colour button sent a Wake-on-LAN packet to the server."
+  },
+  "settings.controls_debug.wol_no_mac": {
+    "value": "Wake-on-LAN: no MAC address set in Settings",
+    "description": "A TV notification when a colour button should send Wake-on-LAN but Settings > Display has no server MAC address."
+  },
+  "settings.controls_debug.wol_failed": {
+    "value": "Wake-on-LAN packet could not be sent",
+    "description": "A TV notification when sending the Wake-on-LAN packet failed."
+  }
+}

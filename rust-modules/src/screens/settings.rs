@@ -484,6 +484,8 @@ fn mount_page(
         SettingsPage::WolMac => Box::new(super::connection::WolMacPage::new(entry)),
         SettingsPage::ProxyHeaders => Box::new(super::connection::ProxyHeadersPage::new(entry)),
         SettingsPage::SignInHeaders => Box::new(super::connection::ProxyHeadersPage::alone(entry)),
+        // controls-debug slice
+        SettingsPage::DeviceInfo => Box::new(super::device_info::DeviceInfoPage::new(entry)),
     }
 }
 
@@ -1289,6 +1291,8 @@ enum RowId {
     Seerr,
     /// mdblist slice - Plugins: the MDBList connection's door and status.
     MdbList,
+    /// controls-debug slice - About: Device Specifications.
+    DeviceInfo,
 }
 
 /// The first key of the per-server switches: past every fixed [`RowId`] key.
@@ -1312,6 +1316,7 @@ impl FormId for RowId {
             RowId::AccountRetry => 11,
             RowId::Seerr => 12,
             RowId::MdbList => 13,
+            RowId::DeviceInfo => 40,
             // the bases; `category_form` adds the position (`item_keyed`)
             RowId::Plaintext(_) => PLAINTEXT_KEY_BASE,
             RowId::Ui(_) => UI_KEY_BASE,
@@ -1369,6 +1374,7 @@ fn opener_key(page: SettingsPage) -> Option<u32> {
         SettingsPage::ProxyHeaders => UI_KEY_BASE + UI_PREF_ROWS.iter().position(|r| r.key == "proxy_headers")? as u32,
         // the sign-in page's door is no row of Settings
         SettingsPage::SignInHeaders => return None,
+        SettingsPage::DeviceInfo => RowId::DeviceInfo.key().0, // controls-debug slice
     })
 }
 
@@ -1586,7 +1592,10 @@ fn category_form(category: SettingsCategory, inputs: &CategoryInputs) -> Form<Ro
                 .item(RowId::Legal, RowKind::Nav(SettingsPage::Legal), Action::Door,
                     door(msg::settings_legal_title(), msg::settings_legal_detail()))
                 .item(RowId::About, RowKind::Nav(SettingsPage::About), Action::Door,
-                    door(msg::settings_about_title(), msg::settings_about_detail()));
+                    door(msg::settings_about_title(), msg::settings_about_detail()))
+                // controls-debug slice: Litefin's Device Specifications, after its About
+                .item(RowId::DeviceInfo, RowKind::Nav(SettingsPage::DeviceInfo), Action::Door,
+                    door(msg::settings_controls_debug_device_title(), msg::settings_controls_debug_device_detail()));
         }
         // Litefin's plugin status card: Seerr on or off and how its last check went
         C::Plugins => {
@@ -1596,7 +1605,7 @@ fn category_form(category: SettingsCategory, inputs: &CategoryInputs) -> Form<Ro
             main = main.item(RowId::MdbList, RowKind::Nav(SettingsPage::MdbList), Action::Door,
                 door(msg::settings_mdblist_title(), &inputs.mdblist.line).toggle(inputs.mdblist.on));
         }
-        C::Layout | C::Sidebar | C::Osd | C::Player | C::Subtitles | C::Performance | C::Libraries => {}
+        C::Layout | C::Sidebar | C::Osd | C::Player | C::Subtitles | C::Performance | C::Libraries | C::Debug => {}
     }
     for (i, row) in super::ui_pref_rows::rows_in(inputs.ui_rows, category) {
         let action = if row.toggles() { Action::UiToggle(row.key) } else { Action::Door };

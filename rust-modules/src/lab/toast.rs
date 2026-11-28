@@ -12,7 +12,8 @@
 //! # Where it sits, and why not where the other read-out sits
 //!
 //! Top RIGHT normally; immediately BELOW the diagnostics read-out when both are shown — its frame
-//! arrives as a parameter (`app::diagnostics`, phase 10). The diagnostics panel is
+//! arrives as a parameter (`app::diagnostics`, phase 10), and ABOVE it when HUD Screen Position puts
+//! it in a bottom corner. The diagnostics panel is
 //! the state, the toast is whether the state got out, and neither may cover the other. Both stay
 //! inside the overscan frame (`consts::MARGIN_X`) because a lab set is one nobody here can measure,
 //! so nothing may rely on the panel showing every pixel.
@@ -21,7 +22,7 @@
 //! it did, which matters when the upload is triggered from the playback failure read-out — the
 //! screen a tester most wants a snapshot of, and one whose own key arm swallows everything.
 use super::upload;
-use crate::ui::consts::{MARGIN_X, SCR_W};
+use crate::ui::consts::{MARGIN_X, SCR_H, SCR_W};
 use crate::ui::label::Label;
 use crate::ui::{theme, Painter, Rect};
 use std::ffi::CString;
@@ -37,6 +38,8 @@ const TOP: f32 = 60.0;
 /// field (`app.diagnostics`, phase 10) and the loop hands this module the frame it needs.
 fn frame_for(stats: Option<Rect>) -> Rect {
     let y = match stats {
+        // HUD Screen Position put the read-out in a bottom corner: the toast stands above it
+        Some(stats) if stats.y + stats.h / 2.0 > SCR_H / 2.0 => stats.y - theme::space::SM - H,
         Some(stats) => stats.y + stats.h + theme::space::SM,
         None => TOP,
     };
@@ -96,6 +99,20 @@ mod tests {
             assert!(r.x + r.w <= SAFE.x + SAFE.w, "right edge, {name}");
             assert!(r.y >= SAFE.y, "top edge, {name}");
             assert!(r.y + r.h <= SAFE.y + SAFE.h, "bottom edge, {name}");
+        }
+    }
+
+    /// In whichever corner HUD Screen Position puts the read-out, the toast stays on the canvas,
+    /// inside the safe area and clear of the panel: below it at the top, above it at the bottom.
+    #[test]
+    fn the_toast_clears_the_read_out_in_every_corner() {
+        let top = crate::app::diagnostics::Diagnostics::default().panel_rect();
+        // a bottom corner stands the panel as far from the foot as a top one from the head
+        let bottom = Rect::new(top.x, SCR_H - top.y - top.h, top.w, top.h);
+        for (name, panel) in [("top", top), ("bottom", bottom)] {
+            let r = frame_for(Some(panel));
+            assert!(r.y >= SAFE.y && r.y + r.h <= SAFE.y + SAFE.h, "{name}: {r:?} leaves the safe area");
+            assert!(r.y >= panel.y + panel.h || panel.y >= r.y + r.h, "{name}: {r:?} overlaps {panel:?}");
         }
     }
 

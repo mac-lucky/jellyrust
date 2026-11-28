@@ -790,6 +790,8 @@ impl Bridge {
         // shown again gets its focus back; neither changes a still frame
         crate::ui::scroll_motion::publish(crate::screens::ui_pref_rows::scroll_motion(prefs));
         crate::ui::dispatch::publish_focus_restore(!prefs.focus_restore_off);
+        // controls-debug slice: Enable Debug Logs, read by the event log's one sink on any thread
+        nj_base::eventlog::set_enabled(!prefs.debug_logs_off);
         let rail = crate::ui::dispatch::rail_entry(&d.nav).and_then(|id| d.nav.entry(id)).map(|e| e.arg.clone());
         let Some(route) = rail.filter(Self::draws_chrome_for) else {
             d.nav.tabs.strip.clear();
@@ -3554,6 +3556,26 @@ pub(crate) fn wheel_input(dy: i32, now: Tick) -> Vec<InputEvent<u32>> {
     ]
 }
 
+// ---- controls-debug slice
+/// A wheel notch on a tree-owned page: the focus step it stands for (Settings > Controls > Scroll
+/// navigation, on by default, as every build stepped), or, switched off, the page under it
+/// scrolling itself a row, focus staying, where the page scrolls itself (`Screen::glides`).
+pub(crate) fn wheel_tick(d: &Dispatcher<AppHost>, dy: i32, now: Tick, navigation: bool) -> Vec<InputEvent<u32>> {
+    if navigation || !page_glides(d) {
+        return wheel_input(dy, now);
+    }
+    // one notch, one row, whatever magnitude the platform reports for it (`wheel_input` reads the sign too)
+    vec![InputEvent { at: now, source: Source::Sdl, kind: InputKind::Wheel { dy: dy.signum() as f32 } }]
+}
+
+/// Show profiles when returning to the app (Settings > Controls): with several Jellyfin users kept
+/// on this television, the app back from the background opens Who's watching, as the account
+/// menu's Switch user does; never over the sign-in, who's-watching or first-run pages.
+pub(crate) fn profiles_on_resume(d: &Dispatcher<AppHost>, on: bool, users: usize) -> bool {
+    on && users > 1 && d.top_arg().is_some_and(|top| !matches!(top, AppArg::Login | AppArg::Profiles | AppArg::Onboard))
+}
+// ---- end controls-debug slice
+
 /// **A pointer button-UP as the press machine's release.** The dispatcher's `InputKind` has no
 /// release of its own: `InputMachine::release` is reached from ONE place, an `Ok` key on the `Up`
 /// edge (`dispatch`'s ingest), whatever armed the press. So a click that armed a control face is
@@ -3595,6 +3617,11 @@ fn _measure_is_object_safe(m: &dyn Measure, s: &CStr) -> f32 {
 #[cfg(test)]
 #[path = "plex_session_app_tests.rs"]
 mod plex_session_app_tests;
+
+// controls-debug slice
+#[cfg(test)]
+#[path = "controls_debug_tests.rs"]
+mod controls_debug_tests;
 
 #[cfg(test)]
 #[path = "session_protocol_tests.rs"]

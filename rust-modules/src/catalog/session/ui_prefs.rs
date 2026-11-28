@@ -522,6 +522,49 @@ pub(crate) struct UiPrefs {
     #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
     pub(crate) confirm_exit: bool,
     // ---- end osd-features slice
+    // ---- controls-debug slice: Litefin's remaining Controls, Plugins and Debug rows
+    // (`docs/litefin-settings.md` 6, 10, 11 and 16), each defaulting to what every build before it
+    // did. A switch whose default is on is stored as its opposite.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) remote_red: ColourAction,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) remote_green: ColourAction,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) remote_yellow: ColourAction,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) remote_blue: ColourAction,
+    /// Colored Buttons Reveal OSD, switched off: a colour button's action in the player leaves the
+    /// transport as it was.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) colour_reveal_off: bool,
+    /// Scroll Navigation (wheel), switched off: a wheel notch scrolls the page under it rather
+    /// than stepping focus.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) wheel_navigation_off: bool,
+    /// Show profiles when returning to the app: Who's watching comes up after the background.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) profiles_on_resume: bool,
+    /// Skip Intro & Outro (the plugin), switched off: no Skip pill and no auto-skip.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) skip_segments_off: bool,
+    /// Enable Debug Logs, switched off: the app's own lines stop reaching the event log (the C
+    /// writers' lines do not, `nj_base::eventlog::set_enabled`).
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) debug_logs_off: bool,
+    /// Show Debug Overlay: the event log's latest lines on screen.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) debug_overlay: bool,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) debug_overlay_width: OverlaySize,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) debug_overlay_height: OverlaySize,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) debug_overlay_position: OverlayPosition,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) hud_mode: HudMode,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) hud_position: HudPosition,
+    // ---- end controls-debug slice
     #[serde(flatten)]
     pub(crate) extensions: BTreeMap<String, Value>,
 }
@@ -1467,6 +1510,9 @@ pub(crate) use performance_fixed::*;
 // osd-features slice
 mod osd_features;
 pub(crate) use osd_features::*;
+// controls-debug slice
+mod controls_debug;
+pub(crate) use controls_debug::*;
 
 #[cfg(test)]
 mod tests {

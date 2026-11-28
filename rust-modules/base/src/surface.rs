@@ -58,6 +58,19 @@ static VW: AtomicI32 = AtomicI32::new(LOGICAL_W as i32);
 static VH: AtomicI32 = AtomicI32::new(LOGICAL_H as i32);
 /// `scale()` as f32 bits — `AtomicF32` does not exist.
 static SCALE_BITS: AtomicU32 = AtomicU32::new(1.0f32.to_bits());
+// ---- controls-debug slice: what the platform reports, for Settings > About > Device Specifications
+/// The panel `SDL_webOSGetPanelResolution` reported at [`probe`]; 0 while unknown.
+static PANEL_W: AtomicI32 = AtomicI32::new(0);
+static PANEL_H: AtomicI32 = AtomicI32::new(0);
+
+/// The panel's resolution as the platform reported it, `None` where it says nothing (the
+/// simulator, a webOS before 4.4.2). For display only, never a layout input (the module doc).
+pub fn panel() -> Option<(i32, i32)> {
+    let (w, h) = (PANEL_W.load(Ordering::Relaxed), PANEL_H.load(Ordering::Relaxed));
+    (w > 0 && h > 0).then_some((w, h))
+}
+
+// ---- end controls-debug slice
 
 /// The GL drawable size in pixels. Private: outside this module the interesting things are
 /// [`viewport`], [`scale`] and the two pointer transforms.
@@ -412,6 +425,10 @@ pub fn probe(win: *mut c_void) {
         // The panel, for the log only. See the module doc: this is the number it is tempting and
         // wrong to build on. Resolved through dlsym because webOS releases below 4.4.2 lack it.
         let panel = panel_resolution();
+        if let Some((w, h)) = panel {
+            PANEL_W.store(w, Ordering::Relaxed);
+            PANEL_H.store(h, Ordering::Relaxed);
+        }
         let p = panel.map_or("unknown".to_string(), |(w, h)| format!("{w}x{h}"));
         log(&format!(
             "surface: window={ww}x{wh} drawable={dw}x{dh} panel={p} logical={}x{} scale={:.3}",

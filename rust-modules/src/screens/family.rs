@@ -84,14 +84,16 @@ pub(crate) enum SettingsCategory {
     Account = 11,
     Libraries = 12,
     About = 13,
+    /// controls-debug slice: Litefin's Debug tab, after About.
+    Debug = 14,
 }
 
 impl SettingsCategory {
     /// Every category, in the order the root lists them.
-    pub(crate) const ALL: [Self; 14] = [
+    pub(crate) const ALL: [Self; 15] = [
         Self::Display, Self::Layout, Self::Home, Self::Details, Self::Sidebar, Self::Osd,
         Self::Player, Self::Subtitles, Self::Performance, Self::Controls, Self::Plugins,
-        Self::Account, Self::Libraries, Self::About,
+        Self::Account, Self::Libraries, Self::About, Self::Debug,
     ];
 
     /// The word a boot target names it by (`nativejelly-settings=cat-<word>`) and its probe says.
@@ -111,6 +113,7 @@ impl SettingsCategory {
             Self::Account => "account",
             Self::Libraries => "libraries",
             Self::About => "about",
+            Self::Debug => "debug",
         }
     }
 
@@ -131,6 +134,7 @@ impl SettingsCategory {
             Self::Account => msg::settings_category_account(),
             Self::Libraries => msg::settings_category_libraries(),
             Self::About => msg::settings_category_about(),
+            Self::Debug => msg::settings_controls_debug_category(),
         }
     }
 
@@ -152,6 +156,7 @@ impl SettingsCategory {
             Self::Account => msg::settings_category_account_detail(),
             Self::Libraries => msg::settings_category_libraries_detail(),
             Self::About => msg::settings_category_about_detail(),
+            Self::Debug => msg::settings_controls_debug_category_detail(),
         }
     }
 
@@ -183,6 +188,7 @@ impl SettingsCategory {
             Self::Account => (Icon::AccountCircle, Icon::AccountCircleFill),
             Self::Libraries => (Icon::Libraries, Icon::LibrariesFill),
             Self::About => (Icon::About, Icon::AboutFill),
+            Self::Debug => (Icon::Debug, Icon::DebugFill),
         }
     }
 }
@@ -239,6 +245,10 @@ pub(crate) enum SettingsPage {
     /// (`AppArg::chrome`): with nobody signed in, BACK returns to the sign-in page and nothing
     /// on the way reaches Home, Favorites, Search or the account menu.
     SignInHeaders,
+    // controls-debug slice
+    /// About > Device Specifications (`screens::device_info`): what this television is and what it
+    /// plays.
+    DeviceInfo,
 }
 
 /// home-rows slice: which list a [`SettingsPage::HomeRows`] page edits. The number is hashed:
@@ -338,6 +348,7 @@ impl SettingsPage {
             SettingsPage::WolMac => SettingsPage::Category(C::Display),
             SettingsPage::ProxyHeaders => SettingsPage::Category(C::Account),
             SettingsPage::SignInHeaders => return None,
+            SettingsPage::DeviceInfo => SettingsPage::Category(C::About),
         })
     }
 
@@ -398,6 +409,7 @@ impl SettingsPage {
             "picker-audio-fallback" => SettingsPage::Picker(PickerKind::AudioFallback(0)),
             "wol-mac" => SettingsPage::WolMac,
             "proxy-headers" => SettingsPage::ProxyHeaders,
+            "device-info" => SettingsPage::DeviceInfo,
             other => {
                 if let Some(word) = other.strip_prefix("cat-") {
                     return C::ALL.into_iter().find(|c| c.word() == word).map(C::page);
@@ -485,6 +497,7 @@ impl ScreenArg for SettingsPage {
             SettingsPage::WolMac => 126,
             SettingsPage::ProxyHeaders => 127,
             SettingsPage::SignInHeaders => 128,
+            SettingsPage::DeviceInfo => 140,
         })
     }
     fn title(&self) -> Option<&str> {
@@ -525,7 +538,8 @@ impl LogicalState for SettingsPage {
             | SettingsPage::AdminLibraries
             | SettingsPage::WolMac
             | SettingsPage::ProxyHeaders
-            | SettingsPage::SignInHeaders => 0,
+            | SettingsPage::SignInHeaders
+            | SettingsPage::DeviceInfo => 0,
             SettingsPage::Document(i) | SettingsPage::AdminRefresh(i) => *i,
             SettingsPage::Picker(kind) => kind.code(),
             SettingsPage::Category(c) => *c as u8,
@@ -561,6 +575,7 @@ impl LogicalState for SettingsPage {
             SettingsPage::WolMac => "wol-mac",
             SettingsPage::ProxyHeaders => "proxy-headers",
             SettingsPage::SignInHeaders => "sign-in-headers",
+            SettingsPage::DeviceInfo => "device-info",
         });
         if let SettingsPage::Document(i) | SettingsPage::AdminRefresh(i) = self {
             out.push_str(&format!("[{i}]"));
@@ -738,6 +753,10 @@ mod tests {
             SettingsPage::AdminLibraries,
             SettingsPage::AdminRefresh(0),
             SettingsPage::HomeRows(HomeRowsList::Collections),
+            SettingsPage::WolMac,
+            SettingsPage::ProxyHeaders,
+            SettingsPage::SignInHeaders,
+            SettingsPage::DeviceInfo,
         ];
         let mut ids: Vec<u32> = pages.iter().map(|p| crate::ui::screen::ScreenArg::id(p).0).collect();
         ids.sort_unstable();
@@ -782,7 +801,7 @@ mod category_tests {
     fn the_categories_are_litefins_in_order() {
         let words: Vec<&str> = SettingsCategory::ALL.iter().map(|c| c.word()).collect();
         assert_eq!(words, ["display", "layout", "home", "details", "sidebar", "osd", "player", "subtitles",
-            "performance", "controls", "plugins", "account", "libraries", "about"]);
+            "performance", "controls", "plugins", "account", "libraries", "about", "debug"]);
         for (i, c) in SettingsCategory::ALL.into_iter().enumerate() {
             assert_eq!(c as usize, i, "{c:?}: the code is the list position");
         }

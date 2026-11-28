@@ -46,7 +46,9 @@ filled by rank) give way where Litefin's look says otherwise.
 - No telemetry: this fork deleted upstream's crash reporting (Sentry, including the Sentry Native
   `sentry-crash` handler), product analytics (PostHog), the report queue and the consent screens.
   Never bring any of it back in a merge. The local crash log (`src/crashtrace.c`,
-  `nativejelly-crash.log`, `tools/crash-report.sh`) and the event log stay. plex.tv and Plex's
+  `nativejelly-crash.log`, `tools/crash-report.sh`) and the event log stay (Settings > Debug > Enable
+  debug logs, on by default, stops the app's own lines; the C writers and the boot lines before the
+  session is read still write, and every launch starts the file afresh). plex.tv and Plex's
   metadata provider are never dialled (`catalog/account.rs` loopback guard, `catalog/discover.rs`).
   The network peers are the household's Jellyfin server and, once someone sets it up in Settings >
   Plugins > Seerr, their Seerr server, plus TMDB's image host when that server does not proxy

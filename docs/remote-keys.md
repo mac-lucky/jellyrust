@@ -400,6 +400,8 @@ reproduce rather than a rule to obey by quitting.
   above confirmed that: four presses, four `key type=0x300` lines, nothing moved. `crate::lab`
   binds ONE of them in a lab build — `docs/lab-diagnostics.md` §7 — and it is configuration, not a
   constant, because this measurement is one remote on one firmware.
+  `ui::consts::colour` names the four codes, and Settings > Controls can give each button an
+  action (`app/colour_keys.rs`); all four are None by default, so they stay unbound and inert.
 
 * **`SDLK_SELECT` is misnamed: `77 | 1<<30` is `SDLK_END`.** `SDL_SCANCODE_SELECT` is 119; 77 sits
   in the `INSERT`/`HOME`/`PAGEUP`/`DELETE`/`END`/`PAGEDOWN` run at 73–78, and the television's table

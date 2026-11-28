@@ -163,6 +163,10 @@ pub(crate) struct Diagnostics {
     /// — both [`panel_rect`](Self::panel_rect) and [`draw`](Self::draw) read it, and the card is
     /// shorter and chartless in this state.
     idle: bool,
+    /// controls-debug slice: Settings > Debug's HUD Display Mode and HUD Screen Position, taken with
+    /// each sample so the panel is measured and drawn in one shape.
+    mode: crate::catalog::session::ui_prefs::HudMode,
+    position: crate::catalog::session::ui_prefs::HudPosition,
 }
 
 impl Default for Diagnostics {
@@ -179,6 +183,8 @@ impl Default for Diagnostics {
             head: [String::new(), String::new()],
             head_lines: [Vec::new(), Vec::new()],
             idle: false,
+            mode: Default::default(),
+            position: Default::default(),
         }
     }
 }
@@ -430,6 +436,8 @@ impl Diagnostics {
         // would let the panel measure one list and paint another on the frame the first Load lands.
         let idle = never_played(&d, crate::player::state(ps));
         self.idle = idle;
+        let prefs = &crate::catalog::session::peek().ui_prefs;
+        (self.mode, self.position) = (prefs.hud_mode, prefs.hud_position); // controls-debug slice
         self.head_lines = wrap_header(&self.head, self.panel_width() - 2.0 * PAD);
         self.rows = if idle { device_rows() } else { Vec::new() };
         self.columns = if idle {
@@ -1591,7 +1599,13 @@ impl HeaderLayout {
 /// needed a close-on-click arm at all.
 impl Diagnostics {
 fn panel_width(&self) -> f32 {
-    if self.idle { FIELD_COL_W + 2.0 * PAD } else { PANEL_W }
+    if self.idle || self.compact() { FIELD_COL_W + 2.0 * PAD } else { PANEL_W }
+}
+
+/// controls-debug slice: HUD Display Mode's Compact, the panel's head alone (title, identity,
+/// verdict), Litefin's status pill.
+fn compact(&self) -> bool {
+    self.mode == crate::catalog::session::ui_prefs::HudMode::Compact
 }
 
 fn header_layout(&self) -> HeaderLayout {
@@ -1600,7 +1614,10 @@ fn header_layout(&self) -> HeaderLayout {
 
 pub(crate) fn panel_rect(&self) -> Rect {
     let head_h = self.header_layout().fields_y;
-    let h = if self.idle {
+    let h = if self.compact() {
+        // the verdict's foot (`sections_y` is 4 below it), then the panel's padding
+        self.header_layout().sections_y - 4.0 + PAD
+    } else if self.idle {
         // Before playback there is no delivery history to chart. Keep the support card compact and
         // price exactly the device rows sampled for this frame.
         let lines = FieldList::wrapped_line_count(&self.rows);
@@ -1616,12 +1633,18 @@ pub(crate) fn panel_rect(&self) -> Rect {
     // x on the app's own side margin, not [`MARGIN`]: the panel's whole output format is a
     // PHOTOGRAPH of a television, so it is the one overlay that must sit inside the overscan frame
     // even though nothing on it is pressable. 60 cleared it vertically and missed it by 36 across.
-    Rect::new(crate::ui::consts::MARGIN_X, MARGIN, self.panel_width(), h)
+    // controls-debug slice: HUD Screen Position's corner, inside the same margins (the top left is
+    // where it has always stood; at a bottom corner it stands over the transport, as asked)
+    let (w, corner) = (self.panel_width(), self.position.corner());
+    let x = if corner.left { crate::ui::consts::MARGIN_X } else { crate::ui::consts::SCR_W - crate::ui::consts::MARGIN_X - w };
+    let y = if corner.top { MARGIN } else { crate::ui::consts::SCR_H - MARGIN - h };
+    Rect::new(x, y, w, h)
 }
 
 /// The panel's frame WHEN IT IS ON SCREEN — the only question another module asks of this one
-/// (`lab::toast` sits immediately below it, and neither may cover the other). `None` when the
-/// read-out is off, so the caller cannot forget to ask [`enabled`] first.
+/// (`lab::toast` sits immediately below it, or above it in a bottom corner, and neither may cover
+/// the other). `None` when the read-out is off, so the caller cannot forget to ask [`enabled`]
+/// first.
 pub(crate) fn frame_if_shown(&self) -> Option<Rect> {
     enabled().then(|| self.panel_rect())
 }
@@ -1666,6 +1689,9 @@ pub(crate) fn draw(&self) {
     }
 
     let top = frame.y + layout.fields_y;
+    if self.compact() {
+        return; // controls-debug slice: the head alone
+    }
     if self.idle {
         if let Ok(cs) = CString::new("DEVICE / SERVER") {
             Label::new(cs.as_ptr(), theme::size::DIAGNOSTIC, theme::text_secondary())
@@ -3303,5 +3329,38 @@ mod tests {
             head[1]
         );
         assert_eq!(head[1], "Idle", "a default Diag with no session is Idle");
+    }
+
+    // ---- controls-debug slice
+    /// HUD Display Mode and HUD Screen Position: the default is the panel every build drew (full,
+    /// top left); each corner keeps it inside the overscan frame at that corner, and Compact is
+    /// the head alone, narrower and shorter, in the same corner.
+    #[test]
+    fn the_hud_mode_and_position_place_the_panel() {
+        use crate::catalog::session::ui_prefs::{HudMode, HudPosition};
+        use crate::ui::consts::{inside_safe, MARGIN_X};
+        let head = || ["PlxNative 0.7.0-dev \u{b7} dev \u{b7} webOS 6.5.3".to_string(), "Idle".to_string()];
+        for idle in [true, false] {
+            let today = header_fixture(idle, head()).panel_rect();
+            assert_eq!((today.x, today.y), (MARGIN_X, MARGIN), "the default is where the panel has always stood");
+            for mode in HudMode::LADDER {
+                for position in HudPosition::LADDER {
+                    let mut panel = Diagnostics { idle, head: head(), mode, position, ..Diagnostics::default() };
+                    panel.head_lines = wrap_header(&panel.head, panel.panel_width() - 2.0 * PAD);
+                    let r = panel.panel_rect();
+                    let c = position.corner();
+                    assert!(inside_safe(r), "{mode:?} {position:?} idle={idle}: {r:?} leaves the safe frame");
+                    // (the playback panel spans the safe width, so its left and right corners agree)
+                    if c.left { assert_eq!(r.x, MARGIN_X, "{position:?}"); } else { assert_eq!(r.x + r.w, SCR_W - MARGIN_X, "{position:?}"); }
+                    if c.top { assert_eq!(r.y, MARGIN, "{position:?}"); } else { assert_eq!(r.y + r.h, SCR_H - MARGIN, "{position:?}"); }
+                    if mode == HudMode::Compact {
+                        assert!(r.h < today.h && r.w <= today.w, "compact is the head alone: {r:?} against {today:?}");
+                        assert!(r.h >= panel.header_layout().sections_y, "the verdict still fits");
+                    } else {
+                        assert_eq!((r.w, r.h), (today.w, today.h), "Full is today's shape wherever it stands");
+                    }
+                }
+            }
+        }
     }
 }

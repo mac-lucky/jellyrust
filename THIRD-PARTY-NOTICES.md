@@ -189,6 +189,8 @@ draw (`src/utils/Icons.js`, which carries the Remix glyphs unchanged).
 *Modified*: each path wrapped in its own SVG with an explicit white fill.
 The rail's Discover mark, `discover-line.svg` and `discover-fill.svg`, is Remix `compass-3`, under the
 same notice and the same modification.
+The Settings Debug category's mark, `debug-line.svg` and `debug-fill.svg`, is Remix `bug`, under
+the same notice and the same modification.
 The upstream repository contains no `NOTICE` file, so no NOTICE content is propagated.
 
 **Material Symbols** - the Settings Subtitles category's mark, `subtitles-line.svg` and

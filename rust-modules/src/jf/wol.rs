@@ -698,3 +698,24 @@ mod tests {
         assert_eq!(buf[..n], MAC.packet());
     }
 }
+
+// ---- controls-debug slice
+/// A colour button's Send Wake-on-LAN (Litefin's `sendWol`): one packet to the Server MAC Address
+/// now, whichever switches are on, from a worker (the socket and the subnet lookup stay off the
+/// frame), and the television's toast says how it went, as Litefin's does.
+pub fn send_now() {
+    let mac = Prefs::current().mac;
+    let _ = nj_base::task::spawn_small("wol-send", move || {
+        use nj_platform::i18n::msg;
+        let message = match mac {
+            None => msg::settings_controls_debug_wol_no_mac(),
+            Some(mac) if Real.send(&mac) => {
+                nj_base::eventlog::log("wol: magic packet sent from a colour button");
+                msg::settings_controls_debug_wol_sent()
+            }
+            Some(_) => msg::settings_controls_debug_wol_failed(),
+        };
+        let _ = nj_platform::tv::toast::toast(message);
+    });
+}
+// ---- end controls-debug slice

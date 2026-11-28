@@ -112,6 +112,10 @@ pub(crate) use bootstrap::HomeIo;
 /// than in `ui/` because it is written from `player::Diag`, `route`, `plex::identity`, `tv`
 /// and `devcaps` — application facts — and because its state is now an `App` field.
 pub(crate) mod diagnostics;
+/// controls-debug slice: Settings > Debug's on-screen event log.
+pub(crate) mod debug_overlay;
+/// controls-debug slice: what a colour button does (Settings > Controls).
+mod colour_keys;
 pub(crate) mod words;
 pub(crate) mod clock;
 mod clock_notice;
@@ -262,6 +266,12 @@ pub(crate) struct App {
     /// nine `static mut`s in `ui/stats.rs`. Not a `ModalStack` surface, and `diagnostics.rs`'s
     /// `Diagnostics` doc says why — the panel takes no keys and draws at two different z-positions.
     pub(crate) diagnostics: diagnostics::Diagnostics,
+    /// controls-debug slice: the debug overlay's copy of the event log's tail.
+    pub(crate) debug_overlay: debug_overlay::DebugOverlay,
+    /// controls-debug slice: a background edge came since the last DID foreground. webOS sends a
+    /// foreground pair at every cold launch with no background before it, and Show profiles when
+    /// returning to the app answers only a real return.
+    pub(crate) backgrounded: bool,
     /// **The Player machine** (restructure spec §2.2, phase 9): the playback session that was
     /// `route::decision::SESSION`, the app-switch lifecycle that was `App.foreground`, and this
     /// frame's tick. Reached as a parameter from here down — `crate::player::machine`'s doc says

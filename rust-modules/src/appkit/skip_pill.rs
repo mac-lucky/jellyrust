@@ -74,7 +74,12 @@ pub(crate) fn prompt_for(m: metadata::Marker) -> Prompt {
 }
 
 /// What Settings says to do with a segment of `kind` (Intro, Credits, Recap and Preview Segment).
+/// controls-debug slice: with Settings > Plugins > Skip Intro & Outro off, nothing: no segment is
+/// offered and none is skipped on its own.
 pub(crate) fn action(prefs: &crate::catalog::session::UiPrefs, kind: MarkerKind) -> crate::catalog::session::SegmentAction {
+    if prefs.skip_segments_off {
+        return crate::catalog::session::SegmentAction::None;
+    }
     match kind {
         MarkerKind::Intro => prefs.intro_segment,
         MarkerKind::Credits => prefs.credits_segment,

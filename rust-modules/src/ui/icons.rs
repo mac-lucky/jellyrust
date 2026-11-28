@@ -321,6 +321,9 @@ pub enum Icon {
     Discover,
     DiscoverFill,
     Clock,
+    // ---- controls-debug slice: the Settings Debug category's mark
+    Debug,
+    DebugFill,
 }
 
 /// **Where a mark's INK sits inside its 24-unit viewBox**, as `(left, right)` fractions.
@@ -464,6 +467,8 @@ fn src(id: Icon) -> &'static str {
         Icon::Discover => include_str!("../../../assets/icons/discover-line.svg"),
         Icon::DiscoverFill => include_str!("../../../assets/icons/discover-fill.svg"),
         Icon::Clock => include_str!("../../../assets/icons/clock-fill.svg"),
+        Icon::Debug => include_str!("../../../assets/icons/debug-line.svg"),
+        Icon::DebugFill => include_str!("../../../assets/icons/debug-fill.svg"),
     }
 }
 
@@ -730,7 +735,7 @@ mod ink_tests {
             Icon::PlayCircle, Icon::PlayCircleFill, Icon::Subtitles, Icon::SubtitlesFill,
             Icon::Performance, Icon::PerformanceFill, Icon::Controls, Icon::ControlsFill,
             Icon::Plugins, Icon::PluginsFill, Icon::AccountCircle, Icon::AccountCircleFill,
-            Icon::About, Icon::AboutFill, Icon::Libraries, Icon::LibrariesFill,
+            Icon::About, Icon::AboutFill, Icon::Libraries, Icon::LibrariesFill, Icon::Debug, Icon::DebugFill,
         ] {
             let rgba = nj_gfx::svg::rasterize(src(id), px, px).unwrap_or_else(|| panic!("{id:?} failed at {px}px"));
             let max = (0..px * px).map(|i| rgba[(i * 4 + 3) as usize]).max();

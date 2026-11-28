@@ -244,6 +244,11 @@ pub(crate) fn remote_token_key(tok: &str) -> Option<(c_uint, c_uint)> {
         // without these the only grader for backspace and Clear all is somebody's thumb.
         "backspace" | "del" => (crate::ui::consts::SDLK_BACKSPACE, 42),
         "clear" => (crate::ui::consts::SDLK_CLEAR, 156),
+        // controls-debug slice: the colour buttons, as the remote sends them (`ui::consts`)
+        "red" => (0, crate::ui::consts::WCODE_RED),
+        "green" => (0, crate::ui::consts::WCODE_GREEN),
+        "yellow" => (0, crate::ui::consts::WCODE_YELLOW),
+        "blue" => (0, crate::ui::consts::WCODE_BLUE),
         _ => return None,
     })
 }

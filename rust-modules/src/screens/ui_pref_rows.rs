@@ -39,6 +39,8 @@ use crate::catalog::session::ui_prefs::ThemeMode;
 use crate::catalog::session::ui_prefs::{LibraryPageSize, ScrollAlignment, ScrollAnimation, ScrollPhysics, ScrollSmoothing};
 // osd-features slice
 use crate::catalog::session::OsdButtonsLocation;
+// controls-debug slice
+use crate::catalog::session::ui_prefs::{ColourAction, HudMode, HudPosition, OverlayPosition, OverlaySize};
 use super::family::HomeRowsList;
 use crate::ui::form::RowKind;
 use crate::ui::table::Row;
@@ -115,6 +117,14 @@ macro_rules! numbers {
         UiPrefRow { key: $key, category: SettingsCategory::$cat, kind: UiPrefKind::Choice($labels), title: $title,
             detail: $detail, get: |p| $ty::LADDER.iter().position(|x| *x == p.$field.0).unwrap_or(0) as u8,
             set: |p, v| p.$field = $ty::LADDER.get(v as usize).map_or_else($ty::default, |&n| $ty(n)) }
+    };
+}
+
+// controls-debug slice: a colour button's action picker over the shared action list.
+macro_rules! colour_row {
+    ($key:literal, $title:path, $detail:path, $field:ident) => {
+        UiPrefRow { key: $key, category: SettingsCategory::Controls, kind: UiPrefKind::Choice(COLOUR_ACTIONS), title: $title,
+            detail: $detail, get: |p| pick(&ColourAction::LADDER, p.$field), set: |p, v| p.$field = at(&ColourAction::LADDER, v) }
     };
 }
 
@@ -732,6 +742,37 @@ switch!("reset_seek_speed", Player, msg::settings_osd_features_reset_seek_speed,
 switch!("confirm_exit", Controls, msg::settings_osd_features_confirm_exit, msg::settings_osd_features_confirm_exit_detail,
     confirm_exit),
 // ---- end osd-features slice
+// ---- controls-debug slice: Litefin's remaining Controls rows and the Player OSD's Colored Buttons
+// Reveal OSD (`CONTROLS_DEBUG_PLACES` seats them), its Skip Intro & Outro plugin, then its Debug tab
+switch!("profiles_on_resume", Controls, msg::settings_controls_debug_profiles, msg::settings_controls_debug_profiles_detail,
+    profiles_on_resume),
+switch!("scroll_navigation", Controls, msg::settings_controls_debug_wheel, msg::settings_controls_debug_wheel_detail,
+    !wheel_navigation_off),
+colour_row!("remote_red", msg::settings_controls_debug_red, msg::settings_controls_debug_red_detail, remote_red),
+colour_row!("remote_green", msg::settings_controls_debug_green, msg::settings_controls_debug_green_detail, remote_green),
+colour_row!("remote_yellow", msg::settings_controls_debug_yellow, msg::settings_controls_debug_yellow_detail, remote_yellow),
+colour_row!("remote_blue", msg::settings_controls_debug_blue, msg::settings_controls_debug_blue_detail, remote_blue),
+switch!("colour_buttons_reveal", Osd, msg::settings_controls_debug_reveal, msg::settings_controls_debug_reveal_detail,
+    !colour_reveal_off),
+switch!("skip_intro_outro", Plugins, msg::settings_controls_debug_skip, msg::settings_controls_debug_skip_detail, !skip_segments_off),
+switch!("debug_logs", Debug, msg::settings_controls_debug_logs, msg::settings_controls_debug_logs_detail, !debug_logs_off),
+switch!("debug_overlay", Debug, msg::settings_controls_debug_overlay, msg::settings_controls_debug_overlay_detail, debug_overlay),
+choice!("debug_overlay_width", Debug, msg::settings_controls_debug_width, msg::settings_controls_debug_width_detail,
+    debug_overlay_width: OverlaySize, [msg::settings_controls_debug_size_small, msg::settings_controls_debug_size_medium,
+    msg::settings_controls_debug_size_large, msg::settings_controls_debug_size_full]),
+choice!("debug_overlay_height", Debug, msg::settings_controls_debug_height, msg::settings_controls_debug_height_detail,
+    debug_overlay_height: OverlaySize, [msg::settings_controls_debug_size_small, msg::settings_controls_debug_size_medium,
+    msg::settings_controls_debug_size_large, msg::settings_controls_debug_size_full]),
+choice!("debug_overlay_position", Debug, msg::settings_controls_debug_position, msg::settings_controls_debug_position_detail,
+    debug_overlay_position: OverlayPosition, [msg::settings_controls_debug_corner_top_left,
+    msg::settings_controls_debug_corner_top_right, msg::settings_controls_debug_corner_bottom_left,
+    msg::settings_controls_debug_corner_bottom_right]),
+choice!("hud_mode", Debug, msg::settings_controls_debug_hud_mode, msg::settings_controls_debug_hud_mode_detail, hud_mode: HudMode,
+    [msg::settings_controls_debug_hud_full, msg::settings_controls_debug_hud_compact]),
+choice!("hud_position", Debug, msg::settings_controls_debug_hud_position, msg::settings_controls_debug_hud_position_detail,
+    hud_position: HudPosition, [msg::settings_controls_debug_corner_top_right, msg::settings_controls_debug_corner_top_left,
+    msg::settings_controls_debug_corner_bottom_right, msg::settings_controls_debug_corner_bottom_left]),
+// ---- end controls-debug slice
 ];
 
 // ---- connection-features slice
@@ -765,6 +806,22 @@ pub(crate) fn scroll_motion(p: &UiPrefs) -> crate::ui::scroll_motion::ScrollMoti
     }
 }
 // ---- end performance-fixed slice
+
+// ---- controls-debug slice
+/// `ColourAction::LADDER`'s labels.
+const COLOUR_ACTIONS: &[fn() -> &'static str] = &[msg::settings_controls_debug_action_none,
+    msg::settings_controls_debug_action_home, msg::settings_controls_debug_action_play_pause,
+    msg::settings_controls_debug_action_subtitles, msg::settings_controls_debug_action_audio,
+    msg::settings_controls_debug_action_settings, msg::settings_controls_debug_action_subtitle_offset,
+    msg::settings_controls_debug_action_chapters, msg::settings_controls_debug_action_playback_info,
+    msg::settings_controls_debug_action_show_osd, msg::settings_controls_debug_action_previous_chapter,
+    msg::settings_controls_debug_action_next_chapter, msg::settings_controls_debug_action_send_wol,
+    msg::settings_controls_debug_action_random_item];
+/// Litefin's Controls tab lists Show profiles and Scroll Navigation ahead of Focus first item in
+/// Library, and its Player OSD tab Colored Buttons Reveal OSD after OK Shows OSD Only.
+const CONTROLS_DEBUG_PLACES: [(&str, Option<&str>); 3] = [("profiles_on_resume", None),
+    ("scroll_navigation", Some("profiles_on_resume")), ("colour_buttons_reveal", Some("ok_shows_osd_only"))];
+// ---- end controls-debug slice
 
 // ---- osd-look slice: the Player OSD and Subtitles pages in Litefin's order. A page lists its
 // rows by their place here; a row not named here follows, in table order. The Subtitles page's
@@ -1042,7 +1099,8 @@ pub(crate) fn rows_in(table: &'static [UiPrefRow], category: SettingsCategory) -
     rows.sort_by_key(|(_, r)| LITEFIN_ORDER.iter().chain(PLAYBACK_ORDER).position(|k| *k == r.key).unwrap_or(usize::MAX));
     let rows = seat_browse_look(seat_browse_look(rows, &BROWSE_LOOK_PLACES), &THEME_ACCENT_PLACES);
     let rows = seat_browse_look(rows, &OSD_FEATURES_PLACES); // osd-features slice
-    seat_home_rows(seat_browse_look(rows, &THEME_MODES_PLACES)).into_iter()
+    let rows = seat_home_rows(seat_browse_look(rows, &THEME_MODES_PLACES));
+    seat_browse_look(rows, &CONTROLS_DEBUG_PLACES).into_iter() // controls-debug slice
 }
 
 impl UiPrefRow {
@@ -1354,8 +1412,9 @@ pub(crate) mod tests {
         let _language = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
         let keys = |c| rows_in(UI_PREF_ROWS, c).map(|(_, r)| r.key).collect::<Vec<_>>();
         // osd-look slice: its look rows among them, in Litefin's places
+        // controls-debug slice: Colored buttons reveal OSD after OK shows OSD only, as in Litefin's tab
         assert_eq!(keys(SettingsCategory::Osd), ["osd_layout", "osd_buttons_location", "osd_gradient_opacity", "osd_hide_favorite",
-            "osd_hide_info", "osd_hide_back", "osd_combine_skip", "osd_focus_restore", "ok_shows_osd_only",
+            "osd_hide_info", "osd_hide_back", "osd_combine_skip", "osd_focus_restore", "ok_shows_osd_only", "colour_buttons_reveal",
             "osd_hide_unfocused_progress", "osd_hide_ends_at", "player_cursor", "hover_trickplay", "osd_show_logo", "osd_logo_size", "osd_hide_year",
             "osd_hide_show_name", "osd_time_display", "osd_track_menu_opacity", "osd_button_style", "osd_focus_border",
             "osd_button_shape", "osd_unfocused_style", "osd_thumb_color", "osd_progress_color", "up_next_style", "up_next_scale"]);
@@ -1687,5 +1746,53 @@ pub(crate) mod tests {
         assert!(only(flip("pause_on_scrub"), |p| p.scrub_pause_off = true));
         assert!(only(flip("reset_seek_speed"), |p| p.reset_seek_speed = true));
         assert!(only(flip("confirm_exit"), |p| p.confirm_exit = true));
+    }
+
+    // ---- controls-debug slice
+
+    /// The slice's rows read out what every build did at their defaults (no colour button action,
+    /// the wheel stepping focus, the app resuming where it was, Skip Intro on, the event log on,
+    /// no overlay, Stats for nerds full at the top left), with one label per option, and each
+    /// value writes its own field and nothing else.
+    #[test]
+    fn the_controls_debug_rows_read_out_todays_behaviour_and_write_their_own_fields() {
+        let _language = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
+        let p = UiPrefs::default();
+        let shown = |key| row(key).unwrap().table_row(&p);
+        for key in ["remote_red", "remote_green", "remote_yellow", "remote_blue"] {
+            assert_eq!(shown(key).value.as_deref(), Some("None"), "{key}");
+            assert_eq!(row(key).unwrap().choice().unwrap().len(), ColourAction::LADDER.len(), "{key}: one label per action");
+        }
+        for (key, on) in [("profiles_on_resume", false), ("scroll_navigation", true), ("colour_buttons_reveal", true),
+            ("skip_intro_outro", true), ("debug_logs", true), ("debug_overlay", false)] {
+            assert_eq!(shown(key).toggle, Some(on), "{key}");
+        }
+        for (key, want) in [("debug_overlay_width", "Small"), ("debug_overlay_height", "Small"),
+            ("debug_overlay_position", "Bottom right"), ("hud_mode", "Full"), ("hud_position", "Top left")] {
+            assert_eq!(shown(key).value.as_deref(), Some(want), "{key}");
+        }
+        for (key, n) in [("debug_overlay_width", OverlaySize::LADDER.len()), ("debug_overlay_height", OverlaySize::LADDER.len()),
+            ("debug_overlay_position", OverlayPosition::LADDER.len()), ("hud_mode", HudMode::LADDER.len()),
+            ("hud_position", HudPosition::LADDER.len())] {
+            assert_eq!(row(key).unwrap().choice().unwrap().len(), n, "{key}: one label per option");
+        }
+        // the slice's own block, first row to last: a block appended after it is not this test's
+        let at = |key: &str| UI_PREF_ROWS.iter().position(|r| r.key == key).unwrap();
+        let mine: Vec<_> = UI_PREF_ROWS[at("profiles_on_resume")..=at("hud_position")].iter().collect();
+        assert_eq!(mine.len(), 15);
+        for r in &mine {
+            for v in 0..r.choice().map_or(2, |o| o.len()) as u8 {
+                let mut p = UiPrefs::default();
+                (r.set)(&mut p, v);
+                assert_eq!((r.get)(&p), v, "{}={v} round-trips", r.key);
+                let touched = mine.iter().filter(|o| (o.get)(&p) != (o.get)(&UiPrefs::default())).count();
+                assert!(touched <= 1, "{}={v} writes only its own field", r.key);
+            }
+        }
+        let mut q = UiPrefs::default();
+        (row("remote_blue").unwrap().set)(&mut q, 12);
+        (row("scroll_navigation").unwrap().set)(&mut q, 0);
+        (row("hud_position").unwrap().set)(&mut q, 2);
+        assert_eq!((q.remote_blue, q.wheel_navigation_off, q.hud_position), (ColourAction::SendWol, true, HudPosition::BottomRight));
     }
 }

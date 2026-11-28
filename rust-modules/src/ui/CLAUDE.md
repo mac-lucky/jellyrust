@@ -67,7 +67,8 @@ kill. Full design + migration status: `docs/ui-system-migration.md`.
    `CAPTION` (24) is the **couch legibility floor for ordinary product content**; `MICRO` exists
    solely for one-line de-emphasized labels — an episode's air date, a rating row's provider
    caption, a track's file path in the tracks panel — never for content. `DIAGNOSTIC` belongs only to the
-   deliberately opened `app::diagnostics` engineering instrument: its fixed schema and complete values
+   deliberately opened engineering instruments, `app::diagnostics` and the debug overlay
+   (`app::debug_overlay`): its fixed schema and complete values
    matter more than couch-copy scale, and it must never migrate into chrome or prose. The hero
    SYNOPSIS is the case that proves
    the rule and it is no longer here: a blurb is the longest run of prose on its page, so it is

@@ -249,7 +249,7 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 | Combine Navigation Buttons | `player:osdCombineSkipButtons` | on, off | off | - | exists: Player OSD > Combine navigation buttons (off; on drops the chapter and item buttons, rewind and forward wear the chapter marks and count their presses inside Litefin's 350 ms window: one skips, two jump a chapter, three an item, `player_hud::combined_target`, `screens/player/input.rs` `PressCount`; only the row's buttons count: the remote's FF and REW keys and the seek bar's LEFT/RIGHT, which Litefin also counts, stay the scrub and its skips) |
 | OSD Focus Restore | `player:osdFocusRestoreMode` | always, timeout, remember, seekbar | always | - | exists: Player OSD > OSD focus restore (the ring a hidden transport comes back with; Left/Right still seek from the seek bar) |
 | OK Shows OSD Only | `player:okShowOsdOnly` | on, off | off | - | exists: Player OSD > OK shows OSD only |
-| Colored Buttons Reveal OSD | `player:osdColorButtonsReveal` | on, off | on | - | feature: remote-colour-buttons |
+| Colored Buttons Reveal OSD | `player:osdColorButtonsReveal` | on, off | on | - | exists: Player OSD > Colored buttons reveal OSD (`app/colour_keys.rs`); JellyRust has no stealth layout to reveal from, so on, a colour button's action in the player also brings the transport up, and a button set to None stays inert there (LG checklist item 40) |
 | Hide Progress and Time on Seekbar | `player:osdHideUnfocusedProgress` | on, off | off | - | exists: Player OSD > Hide progress and time on seek bar |
 | Hide Ends At | `player:osdHideEndsAt` | on, off | off | - | exists: Player OSD > Hide Ends at |
 | Enable Player Cursor | `player:enableMagicCursor` | on, off | on | - | exists: Player OSD > Enable player cursor (pointer motion; a click always acts) |
@@ -419,13 +419,13 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 | Setting (Litefin label) | Key | Values | Litefin default | Household | JellyRust |
 |---|---|---|---|---|---|
 | Confirm on Exit | `pref:confirmExit` | on, off | off | - | exists: Controls > Confirm on exit (off; on, BACK at Home's root asks Exit JellyRust? with its focus on Cancel before BACK at a root does what Controls > BACK at a root says, `screens/home/mod.rs` `exit_prompt`; the sign-in, profile and first-run roots do not ask: the sign-in and profile roots leave the app only while nobody is signed in, where the settings read their defaults (`catalog/session/ui_prefs.rs` module doc), and first-run Onboard's BACK goes to the profiles) |
-| Show profiles when returning to the app | `pref:showProfilesOnResume` | on, off | off | - | fixed: off, the app resumes where it was (`player/lifecycle.rs`) |
-| Scroll Navigation (wheel) | `pref:hoverScrollNavigation` | on, off | off | `true` | feature: wheel-navigation |
+| Show profiles when returning to the app | `pref:showProfilesOnResume` | on, off | off | - | exists: Controls > Show profiles when returning to the app (`app/run.rs` foreground, `bridge::profiles_on_resume`; Who's watching over the page, with several Jellyfin users kept); a film parked in the background is stopped at the parked position, as closing the app from there stops it, rather than reloaded behind an in-player picker |
+| Scroll Navigation (wheel) | `pref:hoverScrollNavigation` | on, off | off | `true` | exists: Controls > Scroll navigation (`bridge::wheel_tick`); on, the household value, is what every build did: a notch is one focus step; off, a page that scrolls itself (`Screen::glides`: Home, Library, Detail) takes the notch as a row of scroll |
 | Focus first item in Library | `pref:focusFirstItemLibrary` | on, off | on | - | exists: Controls > Focus first item in Library (`screens/library/mod.rs` `focus_first_item`) |
-| Red Button Action | `pref:remoteRedAction` | none, home, playPause, screensaver, sleepTimer, playerSubtitles, playerAudio, playerSettings, playerSubtitleOffset, playerQueue, playerChapters, playerPlaybackInfo, playerShowOsd, playerToggleOsdLayout, playerPreviousChapter, playerNextChapter, sendWol, randomItem | none | - | feature: remote-colour-buttons |
-| Green Button Action | `pref:remoteGreenAction` | same list | none | - | feature: remote-colour-buttons |
-| Yellow Button Action | `pref:remoteYellowAction` | same list | none | - | feature: remote-colour-buttons |
-| Blue Button Action | `pref:remoteBlueAction` | same list | none | - | feature: remote-colour-buttons |
+| Red Button Action | `pref:remoteRedAction` | none, home, playPause, screensaver, sleepTimer, playerSubtitles, playerAudio, playerSettings, playerSubtitleOffset, playerQueue, playerChapters, playerPlaybackInfo, playerShowOsd, playerToggleOsdLayout, playerPreviousChapter, playerNextChapter, sendWol, randomItem | none | - | exists: Controls > Red button action (`app/colour_keys.rs`, `wcode` 486); Toggle Screensaver (JellyRust has no screensaver, `feature: screensaver`), Sleep Timer (no sleep timer), Player: Open Queue Menu (no queue panel) and Player: Toggle Stealth Mode (OSD Layout has no stealth mode) are left out of the picker |
+| Green Button Action | `pref:remoteGreenAction` | same list | none | - | exists: Controls > Green button action (`wcode` 487), the Red row's list |
+| Yellow Button Action | `pref:remoteYellowAction` | same list | none | - | exists: Controls > Yellow button action (`wcode` 488), the Red row's list |
+| Blue Button Action | `pref:remoteBlueAction` | same list | none | - | exists: Controls > Blue button action (`wcode` 489), the Red row's list |
 
 ## 11. Plugins
 
@@ -436,7 +436,7 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 | Home Screen Sections | `plugin:enabled:home-screen-sections` | on, off | off | - | out: owner |
 | Local Intros | `plugin:enabled:local-intros` | on, off | off | - | feature: local-intros |
 | MDBList Ratings | `plugin:enabled:mdblist-ratings` | on, off | off | - | exists: Settings > Plugins > MDBList (`screens/mdblist.rs`; MDBList's API with the person's own key, `docs/mdblist.md`) |
-| Skip Intro & Outro | `plugin:enabled:skip-intro` | on, off | on | - | fixed: on (`appkit/skip_pill.rs`) |
+| Skip Intro & Outro | `plugin:enabled:skip-intro` | on, off | on | - | exists: Plugins > Skip Intro & Outro (`appkit/skip_pill.rs` `action`: off, no Skip pill and no auto-skip; Up Next stays the Next episode setting's) |
 | SyncPlay | `plugin:enabled:syncplay` | on, off | off | - | none: needs the server WebSocket; the TVs' libcurl 7.61 has none (`stores/library_poll.rs`) |
 
 ## 12. Account
@@ -479,7 +479,7 @@ the signed-in user's `/Users/Me` says `Policy.IsAdministrator` (`jf/seat.rs` `ad
 | Setting (Litefin label) | Key | Values | Litefin default | Household | JellyRust |
 |---|---|---|---|---|---|
 | About Litefin (version) | - | - | - | - | exists: Settings > About |
-| Device Specifications | - (action) | - | - | - | feature: device-info |
+| Device Specifications | - (action) | - | - | - | exists: About > Device specifications (`screens/device_info.rs`: model, webOS, platform, panel, HDR, the video and audio codecs the route planner reads, and whether they come from the TV's table) |
 | GitHub Repository, Quick Issue Reporter, Companion Plugins, Discord Community, Support & Donations | - (links) | - | - | - | none: web links; JellyRust's Legal page carries its source |
 | Check for updates automatically | `pref:checkForUpdates` | on, off | on | - | none: updates come through the Homebrew Channel; the app dials no update server (its peers are the household's Jellyfin and Seerr servers, `docs/seerr.md`) |
 | Check for updates | - (action) | - | - | - | none: as above |
@@ -488,17 +488,17 @@ the signed-in user's `/Users/Me` says `Policy.IsAdministrator` (`jf/seat.rs` `ad
 
 | Setting (Litefin label) | Key | Values | Litefin default | Household | JellyRust |
 |---|---|---|---|---|---|
-| Enable Debug Logs | `debug_logs_enabled` | on, off | off | - | fixed: always on, the local event log (`docs/litefin-fork.md`) |
-| Show Debug Overlay (logs on) | `debug_overlay_enabled` | on, off | off | - | feature: debug-overlay |
+| Enable Debug Logs | `debug_logs_enabled` | on, off | off | - | exists: Debug > Enable debug logs (`nj_base::eventlog::set_enabled`: off, the app's own lines stop from the session's first read, the lab ring and the overlay included; the boot lines logged before that read and the C writers' lines (`src/main.c` boot shim, `src/starfish.c` player seam, `src/crashtrace.c`) still reach the file, and `src/main.c` truncates it at every launch whatever the switch says, so off keeps this launch's lines, not an earlier launch's) |
+| Show Debug Overlay (logs on) | `debug_overlay_enabled` | on, off | off | - | exists: Debug > Show debug overlay (`app/debug_overlay.rs`: the event log's newest redacted lines, over the page and the player, while Enable debug logs is on; it steps aside while a surface is up (Settings, a menu, a player panel), so even Full by Full never covers the page that turns it off) |
 | Upload Logs | - (action) | - | - | - | none: JellyRust uploads nothing (telemetry removed) |
 | Enable Movi Engine Logs | `debug_movi_logs` | on, off | off | - | none: the Movi player is desktop and web only |
 | Enable ExoPlayer Debug Logs | `debug_exoplayer_logs` | on, off | off | - | none: Android only |
-| Overlay Width | `debug_width` | small, medium, large, full | small | - | feature: debug-overlay |
-| Overlay Height | `debug_height` | small, medium, large, full | small | - | feature: debug-overlay |
-| Overlay Position | `debug_position` | top-left, top-right, bottom-left, bottom-right | bottom-right | - | feature: debug-overlay |
+| Overlay Width | `debug_width` | small, medium, large, full | small | - | exists: Debug > Overlay width (`app/debug_overlay.rs` `geometry`) |
+| Overlay Height | `debug_height` | small, medium, large, full | small | - | exists: Debug > Overlay height |
+| Overlay Position | `debug_position` | top-left, top-right, bottom-left, bottom-right | bottom-right | - | exists: Debug > Overlay position |
 | Performance Diagnostics HUD | (performance launcher) | on, off | off | - | exists: player More menu > Stats for nerds (`appkit/more_menu.rs`, `app/diagnostics.rs`), player only |
-| HUD Display Mode | `debug_perf_mode` | full, compact | full | - | fixed: one layout (`app/diagnostics.rs`) |
-| HUD Screen Position | `debug_perf_position` | top-right, top-left, bottom-right, bottom-left | top-right | - | fixed: one position (`app/diagnostics.rs`) |
+| HUD Display Mode | `debug_perf_mode` | full, compact | full | - | exists: Debug > HUD display mode (`app/diagnostics.rs`; Compact is the panel's head: title, identity and verdict) |
+| HUD Screen Position | `debug_perf_position` | top-right, top-left, bottom-right, bottom-left | top-right | - | exists: Debug > HUD screen position (`app/diagnostics.rs`; the default is the top left, where the panel always stood, not Litefin's top right) |
 | Performance Profiling Collector | (performance launcher) | on, off | off | - | none: a developer profiler; JellyRust is profiled from the Mac |
 | Upload Performance Report | - (action) | - | - | - | none: JellyRust uploads nothing |
 | localStorage Usage | - (read-out) | - | - | - | exists: Settings > Privacy & data (what is stored on the TV) |
@@ -563,9 +563,6 @@ have (My Media lists only the libraries it opens, `jf/convert.rs` `view_item_typ
   Title. Needs an idle screensaver page; webOS never blanks a foreground native app.
 - `theme-songs`: Play Theme Songs, Play Theme Songs Once, Theme Song Volume. Needs audio playback
   of an item's theme song outside the video player.
-- `remote-colour-buttons`: Colored Buttons Reveal OSD and the four button actions. Needs the
-  colour keys classified (`ui/consts.rs` names none) and an action table; the C5's Magic Remote
-  has no physical colour buttons.
 - `hdr-dimming`: OSD HDR Darker White, HDR Text Color, HDR Text Opacity, PGS HDR Opacity. Needs
   the player to know the picture is HDR and switch inks while it plays.
 - `secondary-subtitles`: Secondary Text Size, Secondary Subtitle Position. Needs a second
@@ -573,10 +570,6 @@ have (My Media lists only the libraries it opens, `jf/convert.rs` `view_item_typ
 - `profile-pin`: Require PIN for this profile, Change PIN. Needs a local PIN gate on Jellyfin
   profiles.
 - `local-intros`: Local Intros. Needs pre-roll intros before playback.
-- `debug-overlay`: Show Debug Overlay, Overlay Width, Overlay Height, Overlay Position. Needs an
-  on-screen log overlay.
-- `device-info`: Device Specifications. Needs a page with the TV model, platform and codec
-  support.
 - `mp2-audio`: MP2 Audio Force State. Needs an MP2 path: the Starfish Load names no MP2 codec
   (`player/engine.rs` `audio_payload_codec`) and the bundled converter (`ff_audio_convert.rs`) has no
   MP2 decoder, so Enable could only fail; Auto and Disable are both today's, never offered.
@@ -602,8 +595,6 @@ have (My Media lists only the libraries it opens, `jf/convert.rs` `view_item_typ
 - `card-blurhash`: Disable BlurHash in Library. Its off value paints each loading Library card
   with its BlurHash; JellyRust decodes a BlurHash only to the four ambient colours
   (`jf/blurhash.rs`), and on, no placeholder, is what it draws.
-- `wheel-navigation`: Scroll Navigation (wheel). Needs the wheel mapped to focus steps; every page
-  scrolls itself on `InputKind::Wheel` today (`ui/screen.rs` `Screen::glides`).
 - `mdblist-awards`: Show Awards Badges. Needs a source of awards: MDBList's API reports none
   (api.mdblist.com docs); Litefin's badges come from the MDBList Ratings Jellyfin server plugin's
   own award datasets (`/Plugins/MdbListRatings/AwardsByImdb`) and its icons, which JellyRust,
@@ -752,10 +743,10 @@ Rows per status, across all sixteen tables (361 rows):
 
 | Status | Rows |
 |---|---|
-| `exists` | 208 |
-| `fixed` | 19 |
+| `exists` | 224 |
+| `fixed` | 14 |
 | `new: S1` | 1 |
-| `feature` | 73 |
+| `feature` | 62 |
 | `out` | 16 |
 | `none` | 44 |
 
@@ -768,17 +759,17 @@ Per category:
 | 3. Home | 39 | 29 | 0 | 0 | 7 | 2 | 1 |
 | 4. Details Page | 25 | 14 | 0 | 0 | 9 | 2 | 0 |
 | 5. Sidebar | 19 | 9 | 0 | 0 | 9 | 0 | 1 |
-| 6. Player OSD | 30 | 27 | 0 | 0 | 3 | 0 | 0 |
+| 6. Player OSD | 30 | 28 | 0 | 0 | 2 | 0 | 0 |
 | 7. Playback | 62 | 42 | 0 | 0 | 4 | 0 | 16 |
 | 8. Subtitles | 44 | 32 | 0 | 0 | 9 | 0 | 3 |
 | 9. Performance | 22 | 12 | 0 | 0 | 4 | 1 | 5 |
-| 10. Controls | 8 | 2 | 1 | 0 | 5 | 0 | 0 |
-| 11. Plugins | 7 | 2 | 1 | 0 | 1 | 1 | 2 |
+| 10. Controls | 8 | 8 | 0 | 0 | 0 | 0 | 0 |
+| 11. Plugins | 7 | 3 | 0 | 0 | 1 | 1 | 2 |
 | 12. Account | 6 | 4 | 0 | 0 | 2 | 0 | 0 |
 | 13. Libraries (administrators only, placed before Backup) | 2 | 2 | 0 | 0 | 0 | 0 | 0 |
 | 14. Backup & Restore | 8 | 0 | 0 | 0 | 0 | 8 | 0 |
-| 15. About | 5 | 1 | 0 | 0 | 1 | 0 | 3 |
-| 16. Debug | 18 | 4 | 3 | 0 | 4 | 0 | 7 |
+| 15. About | 5 | 2 | 0 | 0 | 0 | 0 | 3 |
+| 16. Debug | 18 | 11 | 0 | 0 | 0 | 0 | 7 |
 
 Rows per feature group:
 
@@ -790,11 +781,9 @@ Rows per feature group:
 | `card-badges` | 1 |
 | `card-blurhash` | 1 |
 | `card-scaling` | 1 |
-| `debug-overlay` | 4 |
 | `details-layouts` | 3 |
 | `details-sections` | 2 |
 | `details-title-style` | 1 |
-| `device-info` | 1 |
 | `favorite-languages` | 1 |
 | `fmp4-hls` | 2 |
 | `ghost-mode` | 1 |
@@ -814,7 +803,6 @@ Rows per feature group:
 | `mp2-audio` | 1 |
 | `profile-pin` | 2 |
 | `rail-library-icons` | 2 |
-| `remote-colour-buttons` | 5 |
 | `rows-modern` | 3 |
 | `screen-lock` | 1 |
 | `screensaver` | 4 |
@@ -827,4 +815,3 @@ Rows per feature group:
 | `subtitle-fonts` | 2 |
 | `subtitle-shadows` | 1 |
 | `theme-songs` | 3 |
-| `wheel-navigation` | 1 |

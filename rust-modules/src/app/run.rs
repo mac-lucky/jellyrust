@@ -810,6 +810,7 @@ unsafe fn ingest_sdl_event_with_window(app: &mut App, fr: &mut Frame,
         // Outside the player guard below on purpose: this is the OS taking the screen from
         // whatever is on it, not a fact about playback.
         super::bridge::background(&mut app.pages);
+        app.backgrounded = true; // controls-debug slice
         // Revoke our borrowed SDL proxies before another frame can use them while backgrounded.
         // SDL owns their lifetime; foreground must query its current window again.
         nj_platform::tv::window::release();
@@ -895,6 +896,25 @@ unsafe fn ingest_sdl_event_with_window(app: &mut App, fr: &mut Frame,
             app.library_poll.foregrounded(fr.now);
             // Playing after an app switch, Paused after the television was switched off.
             app.player.lifecycle.settle_park_clock();
+            // controls-debug slice: Show profiles when returning to the app. A parked film is not
+            // brought back: it is stopped where the park left it, as closing the app from there
+            // stops it (`end_playback_for_exit`), and Who's watching comes up instead. Only after a
+            // background: the cold launch's own foreground pair has none before it.
+            let users = crate::jf::store::roster().users.len();
+            if std::mem::take(&mut app.backgrounded)
+                && super::bridge::profiles_on_resume(&app.pages, crate::catalog::session::peek().ui_prefs.profiles_on_resume, users)
+            {
+                log("LIFECYCLE: foreground shows the profiles (Show profiles when returning to the app)");
+                if let Some(pos_ns) = app.player.lifecycle.parked_ns() {
+                    crate::route::report_parked(&mut app.player.session, crate::catalog::TimelineState::Stopped, pos_ns,
+                        crate::player::duration_ns());
+                }
+                if app.player.lifecycle.replace_with_new_playback() || super::bridge::player(&app.pages).is_some() {
+                    super::playback::exit_player(&mut app.player.session, &mut app.adapters.player, &mut app.refresh_hubs_at,
+                        &mut app.pages);
+                }
+                super::bridge::nav_root(&mut app.pages, AppArg::Profiles);
+            }
             let activation = drive_foreground(
                 &mut app.player.lifecycle,
                 &mut app.player.session,
@@ -944,6 +964,13 @@ unsafe fn ingest_sdl_event_with_window(app: &mut App, fr: &mut Frame,
                 state & 0x100 != 0,
             ));
         }
+        // controls-debug slice: a colour button does what Settings > Controls gives it, or stands for
+        // the remote key it names (`colour_keys`); one with no action goes on, inert as ever
+        let (sym, wcode, key) = match super::colour_keys::ingest(app, sym, wcode, state) {
+            Some(rekeyed) if rekeyed != (sym, wcode) => (rekeyed.0, rekeyed.1, classify(rekeyed.0, rekeyed.1)),
+            Some(_) => (sym, wcode, key),
+            None => return,
+        };
         // **Does the TREE own this key?** (phase 5b, `app/bridge.rs`'s coexistence
         // contract.) Asked once, here, above all three edges — because the dispatcher's
         // press machine wants ALL of them: `Edge::Down` arms, `Edge::Repeat` is the
@@ -1407,9 +1434,14 @@ unsafe fn ingest_sdl_event_with_window(app: &mut App, fr: &mut Frame,
                 // is deliberately NOT applied — a wheel gesture's ticks are the user's own
                 // cadence and the gate is armed against the remote's 50 ms hardware
                 // repeat, so sharing it would let a held key mute a scroll and vice versa.
-                app.inputs.extend(super::bridge::wheel_input(
+                // controls-debug slice: Scroll navigation off hands a page that scrolls itself the
+                // notch as a wheel instead (`bridge::wheel_tick`)
+                let navigation = !crate::catalog::session::peek().ui_prefs.wheel_navigation_off;
+                app.inputs.extend(super::bridge::wheel_tick(
+                    &app.pages,
                     dy,
                     nj_machine::machine::Tick { ms: app.last_input, dt_us: 0 },
+                    navigation,
                 ));
             }
             // `Route::Search` is deliberately absent here: `search_owns_input()` above
@@ -2173,6 +2205,10 @@ pub(crate) unsafe fn update(app: &mut App, fr: &mut Frame) {
         // frame: `PlayerOverlayScreen::step`'s `Tick` arm.)
         // Re-samples on its own 2 Hz hold; a no-op when the panel is off.
         app.diagnostics.update(&app.player.session, fr.now);
+        // controls-debug slice: the debug overlay copies the log's newest lines when there are any
+        if app.debug_overlay.update(&crate::catalog::session::peek().ui_prefs, fr.now) {
+            nj_machine::idle::invalidate();
+        }
         // …and the lab upload's toast, which expires on a clock rather than a spring.
         crate::lab::update(fr.now);
         #[cfg(feature = "threadcheck")]
@@ -2553,6 +2589,9 @@ pub(crate) unsafe fn draw(app: &mut App, fr: &mut Frame) -> (i32, i32, i32, i32)
                         }
                     }
                     crate::ui::anim::draw_overlay(); // dev diagnostic overlay (all routes)
+                    // controls-debug slice: the debug overlay, over the page and the player alike,
+                    // and out of the way of any surface (`DebugOverlay::drawn`)
+                    app.debug_overlay.draw(app.pages.surface_up());
                                                      // The lab upload read-out, over everything, on every route — including the
                                                      // player, where the two branches above diverge and this one must not.
                     crate::lab::draw(app.diagnostics.frame_if_shown());
@@ -3302,6 +3341,8 @@ mod lifecycle_regression_tests {
             down_sym: Default::default(),
             modal_repeat: RepeatGate::IDLE,
             diagnostics: Default::default(),
+            debug_overlay: Default::default(),
+            backgrounded: false,
             player: crate::player::machine::Player::new(),
             adapters: Adapters {
                 player: crate::player::adapter::PlayerAdapter::new(unsafe {
@@ -5118,6 +5159,283 @@ mod lifecycle_regression_tests {
         assert!(rig.app.route().same_instance(&detail_arg(rig.sid)), "end of stream landed on {:?}", rig.app.route().id());
         assert_eq!(rig.app.pages.nav.top_page().map(|e| e.id), Some(origin));
     }
+
+    // ---- controls-debug slice: the colour buttons and Show profiles when returning, through the loop
+
+    /// One colour button as the remote sends it, through the loop's own key ingress: down, a repeat
+    /// of it, up.
+    fn colour_press(app: &mut App, wcode: u32) {
+        use super::super::events::{encode_key, encode_key_repeat};
+        let mut fr = Frame::begin(&app.player.session, app.bridge.metadata_view());
+        for ev in [encode_key(0, wcode, true), encode_key_repeat(0, wcode), encode_key(0, wcode, false)] {
+            app.ev = ev;
+            unsafe { ingest_sdl_event(app, &mut fr); }
+        }
+    }
+
+    /// The key edges handed to the tree since the last call, as (`wcode`, edge).
+    fn tree_keys(app: &mut App) -> Vec<(u32, nj_machine::machine::Edge)> {
+        app.inputs.drain(..).filter_map(|e| match e.kind {
+            nj_machine::machine::InputKind::Key { wcode, edge, .. } => Some((wcode, edge)),
+            _ => None,
+        }).collect()
+    }
+
+    fn settle_frames(app: &mut App, t: &mut u32) {
+        for _ in 0..40 {
+            *t += 16;
+            frame(app, *t);
+        }
+    }
+
+    /// Stats for nerds is a process-wide switch: closed again however the test ends.
+    struct StatsClosed;
+    impl Drop for StatsClosed {
+        fn drop(&mut self) {
+            crate::app::diagnostics::close();
+        }
+    }
+
+    /// **Off the player, each colour button does its action through the loop**: Red set to Return
+    /// to Home leaves Search for Home, Green set to Play / Pause reaches the tree as the remote's
+    /// own key on every edge, Yellow sends the Wake-on-LAN packet, and Blue set to a player action
+    /// goes on as the inert key it is. A taken press keeps its repeat and its key-up.
+    #[test]
+    fn a_colour_button_does_its_action_off_the_player_through_the_loop() {
+        use crate::catalog::session::ui_prefs::{self, ColourAction as A};
+        use crate::ui::consts::{WCODE_BLUE, WCODE_GREEN, WCODE_PLAYPAUSE, WCODE_RED, WCODE_YELLOW};
+        use nj_machine::machine::Edge;
+        let _serial = nj_base::testlock::serial();
+        let _session = crate::catalog::session::TempSession::new("colour-keys-off-the-player");
+        let sent = Arc::new(Mutex::new(0usize));
+        let count = sent.clone();
+        let _packets = crate::jf::wol::record_packets_for_test(move |_| {
+            *count.lock().unwrap() += 1;
+            true
+        });
+        assert!(ui_prefs::save(|p| {
+            (p.remote_red, p.remote_green, p.remote_yellow, p.remote_blue) = (A::Home, A::PlayPause, A::SendWol, A::PlayerChapters);
+            p.wol_mac = "00:11:22:aa:bb:cc".into();
+        }));
+        let mut app = app();
+        let mut t = 0;
+        super::super::bridge::nav_root(&mut app.pages, AppArg::Home);
+        settle_frames(&mut app, &mut t);
+        super::super::bridge::nav_select_tab(&mut app.pages, AppArg::Search);
+        settle_frames(&mut app, &mut t);
+        assert!(matches!(app.route(), AppArg::Search), "premise: a page other than Home");
+        assert!(super::super::bridge::owns_input(&app.pages), "premise: the tree takes the keys here");
+        app.inputs.clear();
+
+        colour_press(&mut app, WCODE_RED);
+        assert!(tree_keys(&mut app).is_empty(), "the press, its repeat and its key-up are the action's");
+        settle_frames(&mut app, &mut t);
+        assert!(matches!(app.route(), AppArg::Home), "Red: Return to Home, got {:?}", app.route().id());
+
+        colour_press(&mut app, WCODE_GREEN);
+        let keys = tree_keys(&mut app);
+        assert!(keys.iter().all(|&(wcode, _)| wcode == WCODE_PLAYPAUSE), "Green stands for Play / Pause: {keys:?}");
+        assert_eq!((keys.first(), keys.last()), (Some(&(WCODE_PLAYPAUSE, Edge::Down)), Some(&(WCODE_PLAYPAUSE, Edge::Up))),
+            "every edge of it: {keys:?}");
+
+        colour_press(&mut app, WCODE_YELLOW);
+        assert!(tree_keys(&mut app).is_empty(), "Yellow's press is the packet's");
+        poll_until("Yellow sent no Wake-on-LAN packet", || *sent.lock().unwrap() == 1);
+
+        colour_press(&mut app, WCODE_BLUE);
+        let keys = tree_keys(&mut app);
+        assert!(keys.contains(&(WCODE_BLUE, Edge::Down)) && keys.contains(&(WCODE_BLUE, Edge::Up)),
+            "a player action off the player leaves the key as it was: {keys:?}");
+        assert!(matches!(app.route(), AppArg::Home));
+        assert_eq!(*sent.lock().unwrap(), 1, "one packet for one press");
+    }
+
+    /// **In the player, a colour button opens the panel its disc opens, and hands one panel over
+    /// to another as the panels' own rows do**: the panel up is dismissed and the next presented,
+    /// never two up at once, even for two presses inside one frame. A panel with nothing to show (Chapters without chapters, Subtitle
+    /// timing with subtitles off) leaves the key inert. Playback Info flips Stats for nerds, and
+    /// Colored Buttons Reveal OSD brings a hand-hidden transport back with it, only while on.
+    #[test]
+    fn a_colour_button_hands_the_players_panels_over_without_stacking_them() {
+        use crate::catalog::session::ui_prefs::{self, ColourAction as A};
+        use crate::screens::player::overlay::OverlayKind;
+        use crate::ui::consts::{WCODE_BLUE, WCODE_GREEN, WCODE_RED, WCODE_YELLOW};
+        use crate::ui::containers::modal::Phase;
+        let _serial = nj_base::testlock::serial();
+        let _session = crate::catalog::session::TempSession::new("colour-keys-in-the-player");
+        let _stats = StatsClosed;
+        crate::app::diagnostics::close();
+        assert!(ui_prefs::save(|p| {
+            (p.remote_red, p.remote_green, p.remote_yellow, p.remote_blue) =
+                (A::PlayerSubtitles, A::PlayerSettings, A::PlayerPlaybackInfo, A::PlayerChapters);
+        }));
+        let mut app = app();
+        let mut t = 0;
+        super::super::bridge::nav_root(&mut app.pages, AppArg::Home);
+        settle_frames(&mut app, &mut t);
+        super::super::bridge::nav_push(&mut app.pages, AppArg::Player);
+        settle_frames(&mut app, &mut t);
+        assert!(super::super::bridge::player(&app.pages).is_some(), "premise: the player is up");
+        // (every player panel on the stack, and the ones not fading out)
+        let panels = |app: &App, live: bool| -> Vec<OverlayKind> {
+            app.pages.nav.modals.surfaces.iter().filter_map(|s| match &s.entry.arg {
+                AppArg::PlayerOverlay(a) if !live || !matches!(s.phase, Phase::Closing | Phase::Hidden) => Some(a.kind),
+                _ => None,
+            }).collect()
+        };
+
+        colour_press(&mut app, WCODE_RED);
+        settle_frames(&mut app, &mut t);
+        assert_eq!(panels(&app, false), [OverlayKind::Tracks { tab: 1 }], "Red: the Subtitles disc's panel");
+
+        colour_press(&mut app, WCODE_GREEN);
+        t += 16;
+        frame(&mut app, t);
+        assert_eq!(panels(&app, true), [OverlayKind::More { quality: false }], "Subtitles hands over to Settings");
+        settle_frames(&mut app, &mut t);
+        assert_eq!(panels(&app, false), [OverlayKind::More { quality: false }], "one panel once the fade is done");
+
+        colour_press(&mut app, WCODE_RED);
+        settle_frames(&mut app, &mut t);
+        assert_eq!(panels(&app, false), [OverlayKind::Tracks { tab: 1 }], "and back");
+
+        colour_press(&mut app, WCODE_BLUE);
+        settle_frames(&mut app, &mut t);
+        assert_eq!(panels(&app, false), [OverlayKind::Tracks { tab: 1 }], "no chapters: Blue is inert");
+        assert!(ui_prefs::save(|p| p.remote_blue = A::PlayerSubtitleOffset));
+        colour_press(&mut app, WCODE_BLUE);
+        settle_frames(&mut app, &mut t);
+        assert_eq!(panels(&app, false), [OverlayKind::Tracks { tab: 1 }], "subtitles off: no timing to open");
+
+        super::super::bridge::dismiss_player_overlays(&mut app.pages);
+        settle_frames(&mut app, &mut t);
+        assert!(panels(&app, false).is_empty());
+        // two presses in one frame (one ingest drains every queued event): the later replaces the
+        // panel the first asked for before it was ever up
+        colour_press(&mut app, WCODE_RED);
+        colour_press(&mut app, WCODE_GREEN);
+        settle_frames(&mut app, &mut t);
+        assert_eq!(panels(&app, false), [OverlayKind::More { quality: false }], "one panel, the last asked for");
+        super::super::bridge::dismiss_player_overlays(&mut app.pages);
+        settle_frames(&mut app, &mut t);
+        assert!(panels(&app, false).is_empty());
+        let hide = |app: &mut App| super::super::bridge::player_mut(&mut app.pages).unwrap().hud.dismissed = true;
+        let hidden = |app: &App| super::super::bridge::player(&app.pages).unwrap().hud.dismissed;
+        hide(&mut app);
+        colour_press(&mut app, WCODE_YELLOW);
+        assert!(crate::app::diagnostics::enabled(), "Yellow: Playback Info turns Stats for nerds on");
+        assert!(!hidden(&app), "Colored Buttons Reveal OSD (on by default) brings the transport back");
+        assert!(ui_prefs::save(|p| p.colour_reveal_off = true));
+        hide(&mut app);
+        colour_press(&mut app, WCODE_YELLOW);
+        assert!(!crate::app::diagnostics::enabled(), "and off again");
+        assert!(hidden(&app), "switched off, the transport stays as the viewer left it");
+    }
+
+    /// The kept users this test adds, forgotten however it ends: a roster left behind changes the
+    /// profile every later test files its state under.
+    struct RosterForgotten;
+    impl Drop for RosterForgotten {
+        fn drop(&mut self) {
+            crate::jf::store::forget_everything();
+        }
+    }
+
+    /// **Show profiles when returning to the app, through the loop's own foreground arm.** On,
+    /// with several users kept, a film parked by an app switch is STOPPED at the parked position
+    /// (the server hears it, as it does when the app is closed from there) and Who's watching comes
+    /// up instead of the film; off, the same foreground loads the film back and stops nothing.
+    #[test]
+    fn show_profiles_on_resume_stops_the_parked_film_and_opens_who_is_watching() {
+        let _serial = nj_base::testlock::serial();
+        for on in [true, false] {
+            let _session = crate::catalog::session::TempSession::new("profiles-on-resume");
+            let Some(mut rig) = Rig::serving(false) else {
+                eprintln!("SKIPPED show_profiles_on_resume_stops_the_parked_film_and_opens_who_is_watching: \
+                    lifecycle fixture worker thread could not be spawned");
+                return;
+            };
+            assert!(crate::catalog::session::ui_prefs::save(|p| p.profiles_on_resume = on));
+            crate::jf::store::forget_everything();
+            let _roster = RosterForgotten;
+            for user in ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"] {
+                crate::jf::store::remember(crate::jf::store::Stored { server: "https://jf.example.org:443".into(),
+                    token: "t".into(), user_id: user.into(), ..Default::default() });
+            }
+            rig.release.send(()).unwrap(); // nothing here needs a request held in flight
+            rig.request();
+            poll_until("fixture plan did not land", || {
+                crate::route::pump_play(&mut rig.app.player.session, rig.app.bridge.metadata_mut()).is_some()
+            });
+            rig.accept_start();
+            frame(&mut rig.app, 16);
+            // A picture is on the panel 42 s into the film, and the app is switched away from.
+            crate::player::SHARED.seen_frame.store(true, Ordering::Relaxed);
+            crate::player::SHARED.duration_ns.store(60_000_000_000, Ordering::Relaxed);
+            crate::player::SHARED.playpos_ns.store(42_000_000_000, Ordering::Relaxed);
+            let mut fr = Frame::begin(&rig.app.player.session, rig.app.bridge.metadata_view());
+            fr.now = 32;
+            event(&mut rig.app, &mut fr, 0x104);
+            crate::route::drain_scrobble();
+            let stops = |rig: &Rig| rig.requests.lock().unwrap().iter()
+                .filter(|r| r.starts_with("POST /Sessions/Playing/Stopped ")).cloned().collect::<Vec<_>>();
+            assert_eq!(stops(&rig), Vec::<String>::new(), "premise: the park paused the film, it stopped nothing");
+
+            rig.app.ev[..4].copy_from_slice(&0x106u32.to_ne_bytes());
+            unsafe { ingest_sdl_event_with_window(&mut rig.app, &mut fr, |_| {}); }
+            crate::route::drain_scrobble();
+            if on {
+                let stopped = stops(&rig);
+                assert!(stopped.last().is_some_and(|s| s.contains(r#""PositionTicks":420000000"#)),
+                    "the parked film is stopped where the park left it: {stopped:?}");
+                assert_eq!(rig.app.player.lifecycle.state, ForegroundState::Idle, "and is not loaded back");
+                let mut t = 32;
+                settle_frames(&mut rig.app, &mut t);
+                assert!(matches!(rig.app.route(), AppArg::Profiles), "Who's watching is up, not {:?}", rig.app.route().id());
+            } else {
+                assert_eq!(stops(&rig), Vec::<String>::new(), "off: nothing is stopped");
+                assert!(matches!(rig.app.player.lifecycle.state, ForegroundState::LoadPending { .. }),
+                    "off: the foreground loads the film back, as every build did: {:?}", rig.app.player.lifecycle.state);
+            }
+        }
+    }
+
+    /// **A cold launch is not a return.** webOS sends WILL and DID foreground at every launch with
+    /// no background before them; with Show profiles when returning on and several users kept,
+    /// that pair leaves Home where Automatically Sign In put it, and only a foreground after a real
+    /// background brings up Who's watching.
+    #[test]
+    fn show_profiles_on_resume_ignores_the_launchs_own_foreground() {
+        let _serial = nj_base::testlock::serial();
+        let _session = crate::catalog::session::TempSession::new("profiles-on-launch");
+        assert!(crate::catalog::session::ui_prefs::save(|p| p.profiles_on_resume = true));
+        crate::jf::store::forget_everything();
+        let _roster = RosterForgotten;
+        for user in ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"] {
+            crate::jf::store::remember(crate::jf::store::Stored { server: "https://jf.example.org:443".into(),
+                token: "t".into(), user_id: user.into(), ..Default::default() });
+        }
+        let mut app = app();
+        let mut t = 0;
+        super::super::bridge::nav_root(&mut app.pages, AppArg::Home);
+        settle_frames(&mut app, &mut t);
+        let mut fr = Frame::begin(&app.player.session, app.bridge.metadata_view());
+        let foreground = |app: &mut App, fr: &mut Frame| {
+            event(app, fr, 0x105);
+            app.ev[..4].copy_from_slice(&0x106u32.to_ne_bytes());
+            unsafe { ingest_sdl_event_with_window(app, fr, |_| {}); }
+        };
+        foreground(&mut app, &mut fr);
+        settle_frames(&mut app, &mut t);
+        assert!(matches!(app.route(), AppArg::Home), "the launch's foreground keeps Home, got {:?}", app.route().id());
+
+        event(&mut app, &mut fr, 0x104);
+        foreground(&mut app, &mut fr);
+        settle_frames(&mut app, &mut t);
+        assert!(matches!(app.route(), AppArg::Profiles), "a return shows Who's watching, got {:?}", app.route().id());
+        assert!(!app.backgrounded, "and the background is spent");
+    }
+    // ---- end controls-debug slice
 }
 
 #[cfg(test)]

@@ -115,11 +115,11 @@ fn the_root_lists_exactly_the_visible_categories_in_litefins_order() {
     {
         let _sess = scratch_session("nav-structure-categories-out");
         assert_eq!(listed(), [C::Display, C::Layout, C::Home, C::Details, C::Sidebar, C::Osd, C::Player, C::Subtitles,
-            C::Performance, C::Controls, C::Plugins, C::About]);
+            C::Performance, C::Controls, C::Plugins, C::About, C::Debug]);
     }
     let _sess = multi_user_session("nav-structure-categories-in");
     assert_eq!(listed(), [C::Display, C::Layout, C::Home, C::Details, C::Sidebar, C::Osd, C::Player, C::Subtitles,
-        C::Performance, C::Controls, C::Plugins, C::Account, C::About]);
+        C::Performance, C::Controls, C::Plugins, C::Account, C::About, C::Debug]);
     for hidden in [C::Libraries] {
         assert!(!listed().contains(&hidden), "{hidden:?} has no row for this user and must not be listed");
     }
@@ -160,9 +160,16 @@ fn every_moved_row_is_reachable_under_its_category() {
     assert_eq!(rows_of(C::Details), [RowId::TrailerAutoplay].into_iter().chain(ui(C::Details)).collect::<Vec<_>>());
     assert_eq!(rows_of(C::Controls), [RowId::RootBack].into_iter().chain(ui(C::Controls)).collect::<Vec<_>>());
     assert_eq!(rows_of(C::Account), [RowId::AutoSignIn]);
-    assert_eq!(rows_of(C::About), [RowId::Privacy, RowId::Legal, RowId::About]);
-    // mdblist slice: MDBList's door beside Seerr's
-    assert_eq!(rows_of(C::Plugins), [RowId::Seerr, RowId::MdbList]);
+    // controls-debug slice: Device specifications after About, as Litefin's About tab lists it
+    assert_eq!(rows_of(C::About), [RowId::Privacy, RowId::Legal, RowId::About, RowId::DeviceInfo]);
+    // mdblist slice: MDBList's door beside Seerr's; controls-debug slice: Skip Intro & Outro after them
+    assert_eq!(rows_of(C::Plugins), [RowId::Seerr, RowId::MdbList, RowId::Ui("skip_intro_outro")]);
+    // controls-debug slice: Litefin's Controls tab in its order, then the Debug tab's rows
+    assert_eq!(rows_of(C::Controls), [RowId::RootBack, RowId::Ui("profiles_on_resume"), RowId::Ui("scroll_navigation"),
+        RowId::Ui("focus_first_item"), RowId::Ui("remote_red"), RowId::Ui("remote_green"), RowId::Ui("remote_yellow"),
+        RowId::Ui("remote_blue")]);
+    assert_eq!(rows_of(C::Debug), ["debug_logs", "debug_overlay", "debug_overlay_width", "debug_overlay_height",
+        "debug_overlay_position", "hud_mode", "hud_position"].map(RowId::Ui));
     // look-settings slice: Layout and Sidebar hold their local rows alone
     assert_eq!(rows_of(C::Layout), ui(C::Layout).collect::<Vec<_>>());
     assert_eq!(rows_of(C::Sidebar), ui(C::Sidebar).collect::<Vec<_>>());
@@ -174,7 +181,10 @@ fn every_moved_row_is_reachable_under_its_category() {
         "disable_home_cache", "disable_library_cache"].map(RowId::Ui));
     // subtitles-osd slice: the Player OSD page is its local rows alone
     assert_eq!(rows_of(C::Osd), ui(C::Osd).collect::<Vec<_>>());
-    assert_eq!(rows_of(C::Osd).len(), 27, "osd-features slice: six more");
+    assert_eq!(rows_of(C::Osd).len(), 28, "osd-features slice: six more; controls-debug slice: Colored buttons reveal OSD");
+    let osd = rows_of(C::Osd);
+    let at = |k: &'static str| osd.iter().position(|r| *r == RowId::Ui(k)).unwrap();
+    assert_eq!(at("ok_shows_osd_only") + 1, at("colour_buttons_reveal"), "after OK shows OSD only, as in Litefin's tab");
     let prefs = AudioPreferences::default();
     let pickers = |kind, prefs| super::super::preferences::nav_items_for_test(kind, prefs).into_iter()
         .map(|(_, d)| d).collect::<Vec<_>>();
@@ -492,7 +502,7 @@ fn libraries_is_listed_for_an_administrator_alone_before_about() {
     }
     let _admin = AdministratorForTest::new(ADMIN_SERVER, ADMIN_USER, true);
     assert_eq!(listed(), [C::Display, C::Layout, C::Home, C::Details, C::Sidebar, C::Osd, C::Player, C::Subtitles,
-        C::Performance, C::Controls, C::Plugins, C::Account, C::Libraries, C::About]);
+        C::Performance, C::Controls, C::Plugins, C::Account, C::Libraries, C::About, C::Debug]);
     assert!(root_items().contains(&(cat_key(C::Libraries), SettingsPage::AdminLibraries)),
         "the row opens the administrator's page, not a category page and not the Home library lists");
     let mut root = RootPage::new(EntryId(0), crate::stores::browse::DirectoryView::empty_for_test());

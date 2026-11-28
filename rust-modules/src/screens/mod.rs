@@ -60,3 +60,5 @@ pub(crate) mod home_rows;
 /// connection-features slice: Settings > Display > Server MAC Address and Settings > Account >
 /// Reverse Proxy Headers.
 pub(crate) mod connection;
+/// controls-debug slice: Settings > About > Device Specifications.
+pub(crate) mod device_info;

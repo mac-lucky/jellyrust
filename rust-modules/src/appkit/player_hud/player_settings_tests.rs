@@ -147,3 +147,21 @@ fn skip_forward_and_back_split_without_migration() {
     assert_eq!((scrub_step_ns(true), scrub_step_ns(false)), (20_000_000_000, 5_000_000_000));
     assert_eq!(crate::catalog::session::peek().ui_prefs.skip_back, Some(SkipInterval::Seconds5));
 }
+
+// ---- controls-debug slice
+/// Skip Intro & Outro (Settings > Plugins) off: no segment takes the row and none skips itself,
+/// whatever its own action says; the final credits still bring Up Next, which is not the plugin's.
+#[test]
+fn skip_intro_and_outro_off_offers_no_skip_and_skips_nothing() {
+    let on = UiPrefs { intro_segment: SegmentAction::Skip, recap_segment: UnofferedSegment(SegmentAction::AskToSkip), ..Default::default() };
+    assert!(matches!(row(&on, 90_000, true, NextEpisodeMode::Countdown), ControlSlot::Skip(_)), "premise: the pill is up");
+    let off = UiPrefs { skip_segments_off: true, ..on };
+    for pos in [30_000, 90_000, 10 * MIN + 1, 28 * MIN] {
+        let slot = row(&off, pos, false, NextEpisodeMode::Countdown);
+        assert!(!matches!(slot, ControlSlot::Skip(_)), "no Skip pill at {pos}");
+        assert!(!auto_skips(slot, &off), "no auto-skip at {pos}");
+    }
+    assert!(matches!(row(&off, 28 * MIN, true, NextEpisodeMode::Countdown), ControlSlot::UpNext(..)));
+    assert!(matches!(row(&UiPrefs::default(), 90_000, true, NextEpisodeMode::Countdown), ControlSlot::Skip(_)),
+        "on by default: today's Skip Intro");
+}

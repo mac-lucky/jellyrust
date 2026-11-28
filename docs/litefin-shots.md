@@ -200,8 +200,23 @@ them arrived (`mock_jf: proxy headers GET /path carried=... missing=...`, names 
 boots the sign-in page, whose Proxy Headers beside Connect opens the same page alone (no category
 list, no rail) for the typed address.
 
+Litefin's Controls and Debug rows (`app/colour_keys.rs`, `app/debug_overlay.rs`) are off or at
+today's behaviour by default. `settings=cat-debug` boots the Debug page and `settings=device-info`
+About > Device specifications. A colour button is a remote FIFO token, `red`, `green`, `yellow` or
+`blue` (`wcode` 486 to 489); `SHOT_KEYS` sends tokens once the screen is still and shoots after it
+is still again, so `uiprefs=remote_red=3 SHOT_KEYS=red` with `play=102 simvideo clocksink
+autopause=at=446020` opens the subtitles menu with the red button (options in Litefin's order: 0
+None, 1 Home, 2 Play / Pause, 3 subtitles, 4 audio, 5 More, 6 subtitle timing, 7 chapters, 8 Stats
+for nerds, 9 show controls, 10 previous chapter, 11 next chapter, 12 Wake-on-LAN, 13 random item).
+`uiprefs=debug_overlay=1,debug_overlay_width=<0-3>,debug_overlay_height=<0-3>,debug_overlay_position=<0-3>`
+shows the debug overlay (positions: top left, top right, bottom left, bottom right), and `stats`
+with `uiprefs=hud_mode=1,hud_position=<0-3>` Stats for nerds compact in a corner (top right, top
+left, bottom right, bottom left).
+
 Knobs: `SHOT_QUIET_S` (2), `SHOT_AFTER_S` (4, earliest capture), `SHOT_TIMEOUT_S` (180),
-`KEEP=1` keeps the instance root (events log, `mock.log`, `sim.out`), `MOCK_JF_ARGS` adds options to
+`KEEP=1` keeps the instance root (events log, `mock.log`, `sim.out`), `SHOT_KEYS` (remote FIFO
+tokens sent before the shot), `SHOT_MAX_FPS` (1; 3 for a shot of Stats for nerds or the debug
+overlay, which repaint at up to 2 Hz), `MOCK_JF_ARGS` adds options to
 the mock (`--no-admin`, `--provider-ids`, `--card-badges`, `--home-rows`, `--expect-header <name>`). `NJ_LOCALE` passes through.
 
 Traps:

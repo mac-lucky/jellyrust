@@ -246,6 +246,38 @@ pub const WCODE_EXIT: c_uint = 505;
 /// retired pair.
 pub const WCODE_CH_UP_KEY: c_uint = 300;
 pub const WCODE_CH_DOWN_KEY: c_uint = 301;
+// ---- controls-debug slice
+/// **The four colour buttons**, device-measured 2026-08-26 (`docs/remote-keys.md` 9): `wcode` 486
+/// RED, 487 GREEN, 488 YELLOW, 489 BLUE with `sym` 0, from LG's private evdev range (289 to 292),
+/// matched in `wcode` alone like every other remote button above 300. The standard evdev colour
+/// codes translate to nothing (or to a 504 the remote never sends) on this firmware. [`classify`]
+/// leaves them [`Key::Other`] and [`is_bound`] unbound, so they stay inert unless Settings >
+/// Controls gives one an action ([`colour`] names which; the C5's Magic Remote has none).
+pub const WCODE_RED: c_uint = 486;
+pub const WCODE_GREEN: c_uint = 487;
+pub const WCODE_YELLOW: c_uint = 488;
+pub const WCODE_BLUE: c_uint = 489;
+
+/// One of the colour buttons.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Colour {
+    Red,
+    Green,
+    Yellow,
+    Blue,
+}
+
+/// Which colour button a press is, if it is one.
+pub fn colour(wcode: c_uint) -> Option<Colour> {
+    match wcode {
+        WCODE_RED => Some(Colour::Red),
+        WCODE_GREEN => Some(Colour::Green),
+        WCODE_YELLOW => Some(Colour::Yellow),
+        WCODE_BLUE => Some(Colour::Blue),
+        _ => None,
+    }
+}
+// ---- end controls-debug slice
 
 /// OK/confirm press — RETURN, keypad ENTER, or the remote's SELECT. The ONE OK predicate
 /// (app.rs + the login/profiles screens all route through it).
@@ -394,6 +426,29 @@ pub fn classify_input(key: nj_machine::machine::Key, sym: c_uint, wcode: c_uint)
         Canonical::Ok => Key::Ok,
         Canonical::Back => Key::Back,
         Canonical::Other => classify(sym, wcode),
+    }
+}
+
+// controls-debug slice
+#[cfg(test)]
+mod colour_tests {
+    use super::*;
+
+    /// The four measured codes are the four colours, and stay unclassified and unbound: what a
+    /// colour button does is Settings', never the ladder's.
+    #[test]
+    fn the_four_colour_keys_are_classified_and_stay_unbound() {
+        for (wcode, want) in [(WCODE_RED, Colour::Red), (WCODE_GREEN, Colour::Green), (WCODE_YELLOW, Colour::Yellow),
+            (WCODE_BLUE, Colour::Blue)] {
+            assert_eq!(colour(wcode), Some(want));
+            assert_eq!(classify(0, wcode), Key::Other, "{want:?}");
+            // (a lab build binds its diagnostics trigger, a colour key, on top: `is_bound`)
+            assert!(cfg!(feature = "lab-diagnostics") || !is_bound(0, wcode), "{want:?} stays inert by itself");
+        }
+        // the standard evdev spellings and their neighbours are not colours on this firmware
+        for wcode in [398, 399, 400, 401, 504, 485, 490, WCODE_BACK, 0] {
+            assert_eq!(colour(wcode), None, "{wcode}");
+        }
     }
 }
 

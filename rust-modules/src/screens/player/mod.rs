@@ -190,6 +190,12 @@ pub(crate) struct PlayerScreen {
 }
 
 impl PlayerScreen {
+    /// controls-debug slice: a question is up (the exit question, the sandbox repair), which keeps
+    /// every key; a colour button's action waits for it (`app::colour_keys`).
+    pub(crate) fn asking(&self) -> bool {
+        self.exit_prompt.visible() || self.repair_alert.visible()
+    }
+
     pub(crate) fn new(entry: EntryId) -> Self {
         Self {
             entry,

@@ -795,6 +795,9 @@ pub(crate) unsafe fn construct(
         Some(initial) => initial.session.persisted.clone(),
         None => crate::catalog::session::load(),
     };
+    // controls-debug slice: Enable Debug Logs holds from the session's first read (and every frame
+    // after, `bridge::capture_chrome`)
+    nj_base::eventlog::set_enabled(!session.ui_prefs.debug_logs_off);
     // The remembered server keys of the session this boot runs on, handed over before any request
     // can leave: a captured session was never READ through the cache that projects them.
     crate::catalog::session::project_server_keys(&session, false);
@@ -1400,6 +1403,8 @@ pub(crate) unsafe fn construct(
         down_sym,
         modal_repeat,
         diagnostics: crate::app::diagnostics::Diagnostics::default(),
+        debug_overlay: Default::default(),
+        backgrounded: false,
         player,
         adapters,
         repause_at,

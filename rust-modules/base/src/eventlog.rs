@@ -152,6 +152,11 @@ pub fn log(m: &str) {
     // On the television the root is `/tmp`, so this is byte-for-byte the path it always was —
     // `make run`, `tests/run.py` and every skill recipe still read the same file.
     let p = events_log();
+    // controls-debug slice: Settings > Debug > Enable Debug Logs, switched off, writes nothing new
+    // (not the file, the lab ring or the overlay's tail) and leaves the file as it is
+    if !ENABLED.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     // The FULL local pass, not just the token backstop: identities, hostnames and bare
     // addresses are rewritten before anything reaches the disk. `scrub_local` never DROPS a line —
     // see its doc for why the network exit may and this one may not.
@@ -161,10 +166,49 @@ pub fn log(m: &str) {
     // Compiled out without the `lab-diagnostics` feature — see `lab`.
     #[cfg(feature = "lab-diagnostics")]
     crate::eventlog::ring::record(&line);
+    remember(&line);
     if let Ok(mut f) = open_private_log_append(&p) {
         let _ = write_log_line(&mut f, &line);
     }
 }
+
+// ---- controls-debug slice: the switch, and the latest lines the debug overlay shows
+static ENABLED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+/// How many of the latest lines [`tail`] keeps: more than the tallest overlay shows.
+pub const TAIL_LINES: usize = 64;
+static TAIL: std::sync::Mutex<std::collections::VecDeque<String>> = std::sync::Mutex::new(std::collections::VecDeque::new());
+/// Bumped once per remembered line, so a reader knows when its copy is stale without the lock.
+static TAIL_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Enable Debug Logs: off, [`log`] writes nothing and remembers nothing; what the file holds stays.
+/// The C writers (`src/main.c`, `src/starfish.c`, `src/crashtrace.c`) are not gated, and
+/// `src/main.c` truncates the file at every launch.
+pub fn set_enabled(on: bool) {
+    ENABLED.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Keep `line` (already redacted) among the latest [`TAIL_LINES`].
+fn remember(line: &str) {
+    let mut tail = TAIL.lock().unwrap_or_else(|e| e.into_inner());
+    if tail.len() == TAIL_LINES {
+        tail.pop_front();
+    }
+    tail.push_back(line.to_owned());
+    TAIL_SEQ.fetch_add(1, std::sync::atomic::Ordering::Release);
+}
+
+/// How many lines have been remembered so far: a copy taken at another count is stale.
+pub fn tail_seq() -> u64 {
+    TAIL_SEQ.load(std::sync::atomic::Ordering::Acquire)
+}
+
+/// The latest redacted lines, oldest first, with the [`tail_seq`] they stand at. Never waits: a
+/// writer holding the list answers `None`, and the frame keeps the copy it has.
+pub fn try_tail() -> Option<(u64, Vec<String>)> {
+    let tail = TAIL.try_lock().ok()?;
+    Some((tail_seq(), tail.iter().cloned().collect()))
+}
+// ---- end controls-debug slice
 
 /// The log's credential backstop. These run on the pure function, so they need no filesystem.
 #[cfg(test)]
@@ -269,6 +313,48 @@ mod redact_tests {
         }
         super::set_secret_values(Vec::new());
         assert_eq!(redact_tokens(line), line);
+    }
+}
+
+// controls-debug slice
+#[cfg(test)]
+mod switch_tests {
+    /// The tail as it stands, waiting for a writer rather than answering `None` as the frame's
+    /// [`super::try_tail`] does.
+    fn tail() -> Vec<String> {
+        super::TAIL.lock().unwrap_or_else(|e| e.into_inner()).iter().cloned().collect()
+    }
+
+    /// Logging back on however the test ends, so a failure here does not silence every later one.
+    struct OnAgain;
+    impl Drop for OnAgain {
+        fn drop(&mut self) {
+            super::set_enabled(true);
+        }
+    }
+
+    /// Switched off, a line reaches neither the file nor the overlay's tail, and what the file
+    /// held stays; switched back on, lines are written again.
+    #[test]
+    fn debug_logs_off_writes_nothing_new_and_keeps_the_file() {
+        let _g = crate::testlock::serial();
+        let path = super::events_log();
+        let marker = "switch-tests-marker";
+        super::log(&format!("{marker}: before"));
+        let before = std::fs::read(&path).unwrap_or_default();
+        let on_again = OnAgain;
+        super::set_enabled(false);
+        super::log(&format!("{marker}: while off"));
+        let after = std::fs::read(&path).unwrap_or_default();
+        let tail_off = tail();
+        drop(on_again);
+        // other tests may log meanwhile; what matters is this line and the bytes already there
+        assert!(after.starts_with(&before), "nothing that was there is removed");
+        assert!(!String::from_utf8_lossy(&after).contains(&format!("{marker}: while off")), "the line was not written");
+        assert!(!tail_off.iter().any(|l| l.contains("while off")), "the overlay saw nothing either");
+        super::log(&format!("{marker}: on again X-Plex-Token=SECRET"));
+        let line = tail().into_iter().rev().find(|l| l.contains(marker)).expect("remembered again");
+        assert!(line.contains("on again") && !line.contains("SECRET"), "the tail holds the redacted line: {line}");
     }
 }
 

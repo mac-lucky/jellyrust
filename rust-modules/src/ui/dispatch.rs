@@ -670,6 +670,13 @@ where
         })
     }
 
+    /// controls-debug slice: drop the parked structural ops `superseded` picks before this frame's
+    /// commit applies them, a request a later one in the same frame replaces and that never took
+    /// effect.
+    pub fn unpark(&mut self, superseded: impl Fn(&NavOp<H::Arg>) -> bool) {
+        self.parked.retain(|(s, _)| !matches!(&s.fx, Fx::Nav(op) if superseded(op)));
+    }
+
     /// The engine's current focus for the input owner (§7.3 step 5).
     pub fn focus(&self) -> Option<FocusKey<H::Elem>> {
         self.owner_entry()
