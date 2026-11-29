@@ -108,8 +108,9 @@ Built by `device_profile(&Capabilities, &ProfileAsk)`:
   (`h264`, `hevc` where measured); audio = pipeline codecs the device table lists (`aac`, `ac3`,
   `eac3`, `dts` where present), then `devcaps::CONVERTED_AUDIO_CODECS` (TrueHD, FLAC, PCM and the
   rest, converted to AC-3 on the television by `ff_audio_convert.rs`) when this attempt's converter
-  loaded, each bounded at 8 channels by a CodecProfile, in both the Auto and the Forced ask. They
-  are never a transcoding target.
+  loaded, and `mp2` after them under Settings > Playback's MP2 audio force state Enable, each
+  bounded at 8 channels by a CodecProfile, in both the Auto and the Forced ask. They are never a
+  transcoding target.
 * `TranscodingProfiles`: progressive `mkv` over `http`, `Context: Streaming`, video target
   `h264,hevc` (or `h264`), audio target the decodable surround codecs then AAC. The server encodes
   to the head of each list after moving to the end what it will not pick
@@ -120,7 +121,9 @@ Built by `device_profile(&Capabilities, &ProfileAsk)`:
   below. The video and audio lanes (`lane_codec`) report the codec that results. The pipeline is
   loaded with them before the first byte arrives. An HLS contract
   (`TranscodeDelivery::FixedHls`, Auto's rungs) sends the same codecs as `ts` over `hls`, with
-  `SegmentLength` = the contract's seconds and `MinSegments: 1`. Its `TranscodingUrl` is
+  `SegmentLength` = the contract's seconds and `MinSegments: 1`; as `mp4` (fMP4 segments under an
+  `#EXT-X-MAP` initialization section) under Prefer fMP4 HLS container on webOS 6 and later or
+  Force fMP4 HLS container (`apply_hls_prefs`). Its `TranscodingUrl` is
   `/videos/{id}/master.m3u8?…`. The ask withdraws video copy (`AllowVideoStreamCopy`,
   `EnableDirectStream`): a copy is cut at the source's keyframes, the playlist follows them only
   when the server could extract them, and the player's timeline is built from the playlist.

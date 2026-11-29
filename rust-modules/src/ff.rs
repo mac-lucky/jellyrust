@@ -1854,6 +1854,26 @@ impl Src {
 struct HlsNet {
     hs: *mut HttpStream,
     curl: Option<Box<crate::curlio::CurlSource>>,
+    /// playback-tech slice: the fMP4 initialization sections fetched, by map, newest last and at
+    /// most [`HlsNet::INITS`], so the active rung and an ABR candidate's trial on this transport
+    /// each keep theirs (`hls_init_section`).
+    init: Vec<(crate::hls::Resource, std::sync::Arc<[u8]>)>,
+}
+
+impl HlsNet {
+    /// The active rung's section and those of the candidates tried beside it.
+    const INITS: usize = 4;
+
+    fn held_init(&self, map: &crate::hls::Resource) -> Option<std::sync::Arc<[u8]>> {
+        self.init.iter().find(|(held, _)| held == map).map(|(_, bytes)| bytes.clone())
+    }
+
+    fn keep_init(&mut self, map: &crate::hls::Resource, bytes: std::sync::Arc<[u8]>) {
+        if self.init.len() >= Self::INITS {
+            self.init.remove(0);
+        }
+        self.init.push((map.clone(), bytes));
+    }
 }
 
 /// **The live-transfer terminal rule.** A partial response is right-censored evidence.  PMS may
@@ -4544,12 +4564,64 @@ fn hls_fetch_text(
     auth: &crate::hls::InheritedAuth,
     aq: *mut AuQueue,
     net: &mut HlsNet,
-    mut reserve: Option<&mut ReserveDeadlineState>,
+    reserve: Option<&mut ReserveDeadlineState>,
 ) -> Result<(String, u128, crate::hls::Resource), HlsExit> {
+    let (body, elapsed, landed) = hls_fetch_body(resource, auth, aq, net, reserve, &PLAYLIST_FETCH)?;
+    String::from_utf8(body)
+        .map(|text| (text, elapsed, landed))
+        .map_err(|_| HlsExit::Failed("playlist is not UTF-8"))
+}
+
+/// What a whole-object HLS fetch says when it fails: a playlist's words, or (playback-tech slice)
+/// an fMP4 initialization section's.
+struct FetchWords {
+    credential: &'static str,
+    cap: &'static str,
+    short: &'static str,
+}
+
+const PLAYLIST_FETCH: FetchWords = FetchWords {
+    credential: "playlist credential rejected",
+    cap: "playlist exceeds size cap",
+    short: "playlist body ended before Content-Length",
+};
+
+const INIT_FETCH: FetchWords = FetchWords {
+    credential: "initialization map credential rejected",
+    cap: "initialization map exceeds size cap",
+    short: "initialization map body ended before Content-Length",
+};
+
+/// playback-tech slice: the initialization section of an fMP4 segment's `map`, fetched once per
+/// map (after its first segment's body, `hls_body_then_section`) and kept on the transport for
+/// the cursor's next segments.
+fn hls_init_section(
+    map: &crate::hls::Resource,
+    auth: &crate::hls::InheritedAuth,
+    aq: *mut AuQueue,
+    net: &mut HlsNet,
+    reserve: Option<&mut ReserveDeadlineState>,
+) -> Result<std::sync::Arc<[u8]>, HlsExit> {
+    let (body, elapsed, _landed) = hls_fetch_body(map, auth, aq, net, reserve, &INIT_FETCH)?;
+    crate::player::log(&format!("hls: fMP4 init bytes={} fetch_ms={elapsed}", body.len()));
+    let bytes: std::sync::Arc<[u8]> = body.into();
+    net.keep_init(map, bytes.clone());
+    Ok(bytes)
+}
+
+/// One whole HLS object under the playlists' size cap (1 MiB), with `words` for its failures.
+fn hls_fetch_body(
+    resource: &crate::hls::Resource,
+    auth: &crate::hls::InheritedAuth,
+    aq: *mut AuQueue,
+    net: &mut HlsNet,
+    mut reserve: Option<&mut ReserveDeadlineState>,
+    words: &FetchWords,
+) -> Result<(Vec<u8>, u128, crate::hls::Resource), HlsExit> {
     const MAX_PLAYLIST_BYTES: usize = 1024 * 1024;
     let request_path = auth
         .request_path(resource)
-        .map_err(|_| HlsExit::Failed("playlist credential rejected"))?;
+        .map_err(|_| HlsExit::Failed(words.credential))?;
     let started = std::time::Instant::now();
     let mut watchdog = TransportWatchdog::for_origin(&resource.origin);
     let (mut src, size, landed) = loop {
@@ -4596,7 +4668,7 @@ fn hls_fetch_text(
         }
     };
     if size > MAX_PLAYLIST_BYTES as i64 {
-        return Err(HlsExit::Failed("playlist exceeds size cap"));
+        return Err(HlsExit::Failed(words.cap));
     }
     let mut body = Vec::with_capacity(if size > 0 { size as usize } else { 4096 });
     let mut chunk = [0u8; 16 * 1024];
@@ -4633,18 +4705,15 @@ fn hls_fetch_text(
         }
         watchdog.reset();
         if body.len().saturating_add(n) > MAX_PLAYLIST_BYTES {
-            return Err(HlsExit::Failed("playlist exceeds size cap"));
+            return Err(HlsExit::Failed(words.cap));
         }
         body.extend_from_slice(&chunk[..n]);
     }
     if !hls_body_complete(size, body.len() as i64) {
-        return Err(HlsExit::Failed("playlist body ended before Content-Length"));
+        return Err(HlsExit::Failed(words.short));
     }
     hls_recycle_src(src, net);
-    let elapsed = started.elapsed().as_millis();
-    String::from_utf8(body)
-        .map(|text| (text, elapsed, landed))
-        .map_err(|_| HlsExit::Failed("playlist is not UTF-8"))
+    Ok((body, started.elapsed().as_millis(), landed))
 }
 
 /// Sleep `duration` (never past `absolute_deadline`) in 50 ms slices, consulting `checkpoint` as
@@ -4697,6 +4766,81 @@ struct HlsInput {
     avio: *mut AVIOContext,
     fmt: *mut AVFormatContext,
     pkt: *mut AVPacket,
+    /// playback-tech slice: an fMP4 segment's AVIO opaque, its initialization section ahead of
+    /// `state`; drops after the AVIO with `state`.
+    prefixed: Option<Box<InitPrefixed>>,
+}
+
+/// playback-tech slice: an fMP4 segment's AVIO source: the initialization section of its map
+/// first, then `drained` (the body, when it was read ahead of a section fetched after it), then
+/// the segment body through [`read_cb`] and `body`'s accounting. Neither is counted here: the
+/// section was fetched once for its map (`hls_init_section`), so it is neither counted in the
+/// segment's bytes nor held to its `Content-Length`, and `drained` was counted as it was read.
+struct InitPrefixed {
+    init: std::sync::Arc<[u8]>,
+    drained: Vec<u8>,
+    pos: usize,
+    body: *mut AvioState,
+}
+
+extern "C" fn init_prefixed_read_cb(op: *mut c_void, dst: *mut u8, n: c_int) -> c_int {
+    unsafe {
+        let s = &mut *(op as *mut InitPrefixed);
+        if s.pos < s.init.len() + s.drained.len() {
+            if crate::aq::aq_is_aborted((*s.body).aq) {
+                return AVERROR_EOF;
+            }
+            let (from, at) = match s.pos.checked_sub(s.init.len()) {
+                None => (&s.init[..], s.pos),
+                Some(at) => (&s.drained[..], at),
+            };
+            let k = (from.len() - at).min(n.max(0) as usize);
+            std::ptr::copy_nonoverlapping(from.as_ptr().add(at), dst, k);
+            s.pos += k;
+            return k as c_int;
+        }
+        read_cb(s.body as *mut c_void, dst, n)
+    }
+}
+
+/// playback-tech slice: the body of an fMP4 segment whose map the transport does not hold yet,
+/// read whole through [`read_cb`] (so its accounting is a streamed body's), then the map's section
+/// on the same connection. Jellyfin writes the section per encode, and a section asked for before
+/// any segment starts an encode at 0:00 that the segment's own request then restarts at its
+/// position; asked for after the segment, it is the one the segment's encode wrote.
+unsafe fn hls_body_then_section(
+    state: &mut AvioState,
+    map: &crate::hls::Resource,
+    auth: &crate::hls::InheritedAuth,
+    net: &mut HlsNet,
+    request_started: std::time::Instant,
+    audio_expected: bool,
+) -> Result<(std::sync::Arc<[u8]>, Vec<u8>), HlsExit> {
+    let mut body = Vec::with_capacity(usize::try_from(state.size).unwrap_or(0).min(32 << 20));
+    let mut chunk = vec![0u8; 64 * 1024];
+    loop {
+        let r = read_cb(state as *mut AvioState as *mut c_void, chunk.as_mut_ptr(), chunk.len() as c_int);
+        if r > 0 {
+            body.extend_from_slice(&chunk[..r as usize]);
+            continue;
+        }
+        if crate::aq::aq_is_aborted(state.aq) {
+            return Err(HlsExit::Aborted);
+        }
+        if let Some(exit) = classify_hls_avio_operation(state, true, request_started, audio_expected) {
+            return Err(exit);
+        }
+        break;
+    }
+    hls_recycle_src(std::mem::replace(&mut state.src, Src::Idle), net);
+    let section = match (hls_init_section(map, auth, state.aq, net, Some(&mut state.reserve_deadline)), &mut state.acquisition) {
+        (Ok(section), _) => section,
+        (Err(error), Some(runtime)) => return Err(runtime.settle(error, audio_expected)),
+        (Err(error), None) => return Err(error),
+    };
+    // The section's open published its own length; the segment's is the one this playback reads.
+    SHARED.file_size.store(state.size, Ordering::Release);
+    Ok((section, body))
 }
 
 impl Drop for HlsInput {
@@ -4710,8 +4854,9 @@ impl Drop for HlsInput {
             }
             free_avio(self.avio);
         }
-        // `state` deliberately drops last: AVIO's opaque pointer names it until `free_avio`.
-        let _ = &self.state;
+        // `state` (and `prefixed`, which points at it) deliberately drop last: AVIO's opaque
+        // pointer names them until `free_avio`.
+        let _ = (&self.state, &self.prefixed);
     }
 }
 
@@ -4763,6 +4908,9 @@ unsafe fn hls_input(
     reserve_deadline: ReserveDeadlineState,
     transport_watchdog: TransportWatchdog,
     mut acquisition: AcquisitionRuntime,
+    map: Option<&crate::hls::Resource>,
+    auth: &crate::hls::InheritedAuth,
+    net: &mut HlsNet,
 ) -> Result<HlsInput, HlsExit> {
     let request_started = acquisition.request_started();
     acquisition.enter(Phase::Body);
@@ -4786,17 +4934,42 @@ unsafe fn hls_input(
         avio: std::ptr::null_mut(),
         fmt: std::ptr::null_mut(),
         pkt: std::ptr::null_mut(),
+        prefixed: None,
+    };
+    // playback-tech slice: an fMP4 segment reads its initialization section first; one the
+    // transport does not hold yet is fetched after the segment's body
+    let init = match map {
+        None => None,
+        Some(map) => Some(match net.held_init(map) {
+            Some(held) => (held, Vec::new()),
+            None => hls_body_then_section(
+                &mut input.state,
+                map,
+                auth,
+                net,
+                request_started,
+                SHARED.hls_audio_expected.load(Ordering::Acquire) && FEED_AUDIO.load(Ordering::Relaxed),
+            )?,
+        }),
     };
     let buf = av_malloc(64 * 1024) as *mut u8;
     if buf.is_null() {
         return Err(HlsExit::Failed("segment AVIO buffer allocation failed"));
     }
+    let body = &mut *input.state as *mut AvioState;
+    let (opaque, read): (*mut c_void, extern "C" fn(*mut c_void, *mut u8, c_int) -> c_int) = match init {
+        Some((init, drained)) => {
+            let prefixed = input.prefixed.insert(Box::new(InitPrefixed { init, drained, pos: 0, body }));
+            (&mut **prefixed as *mut InitPrefixed as *mut c_void, init_prefixed_read_cb)
+        }
+        None => (body as *mut c_void, read_cb),
+    };
     input.avio = avio_alloc_context(
         buf,
         64 * 1024,
         0,
-        &mut *input.state as *mut AvioState as *mut c_void,
-        Some(read_cb),
+        opaque,
+        Some(read),
         None,
         // A segment is a forward-only object. Letting libavformat seek would generate hidden
         // Range requests and could accidentally splice bytes from a different encoder object.
@@ -5085,7 +5258,17 @@ unsafe fn hls_demux_segment(
         }
     };
     let body_started = std::time::Instant::now();
-    let mut input = hls_input(src, size, aq, reserve_deadline, transport_watchdog, runtime)?;
+    let mut input = hls_input(
+        src,
+        size,
+        aq,
+        reserve_deadline,
+        transport_watchdog,
+        runtime,
+        segment.map.as_ref(),
+        auth,
+        net,
+    )?;
     let probe_done = std::time::Instant::now();
     let streams = (*input.fmt).streams;
     let vi = av_find_best_stream(
@@ -5130,6 +5313,21 @@ unsafe fn hls_demux_segment(
         return Err(HlsExit::Failed("HLS segment has invalid video dimensions"));
     }
     let mut params = H264ParamSets::default();
+    // playback-tech slice: an fMP4 segment's H.264 is length-prefixed under its avcC (rewritten to
+    // Annex-B with the parameter sets on each keyframe, as a progressive MP4's is); MPEG-TS's is
+    // Annex-B already
+    let avcc = match &segment.map {
+        Some(_) => {
+            let (blob, nal_len) =
+                parse_extradata((*vcp).extradata, (*vcp).extradata_size.max(0) as usize, false);
+            if blob.is_empty() {
+                return Err(HlsExit::Failed("fMP4 segment has no avcC parameter sets"));
+            }
+            Some((blob, nal_len))
+        }
+        None => None,
+    };
+    let mut dv_none = DvP7Conversion::default();
     let mut aubuf = Vec::with_capacity(4 * 1024 * 1024);
     let mut video_packets = 0usize;
     let mut audio_packets = 0usize;
@@ -5162,12 +5360,31 @@ unsafe fn hls_demux_segment(
                 av_packet_unref(input.pkt);
                 return Err(HlsExit::Failed("HLS video packet has no timestamp"));
             };
-            let is_key = ts_h264_access_unit(
-                std::slice::from_raw_parts((*input.pkt).data, (*input.pkt).size.max(0) as usize),
-                &mut params,
-                &mut aubuf,
-            )
-            .map_err(HlsExit::Failed)?;
+            let is_key = match &avcc {
+                None => ts_h264_access_unit(
+                    std::slice::from_raw_parts((*input.pkt).data, (*input.pkt).size.max(0) as usize),
+                    &mut params,
+                    &mut aubuf,
+                )
+                .map_err(HlsExit::Failed)?,
+                Some((blob, nal_len)) => {
+                    let key = packet_to_annexb(
+                        (*input.pkt).data,
+                        (*input.pkt).size.max(0) as usize,
+                        *nal_len,
+                        false,
+                        &mut dv_none,
+                        (*input.pkt).flags & AV_PKT_FLAG_KEY != 0,
+                        blob,
+                        &mut aubuf,
+                    );
+                    if aubuf.is_empty() {
+                        av_packet_unref(input.pkt);
+                        return Err(HlsExit::Failed("fMP4 H.264 packet is not length-prefixed"));
+                    }
+                    key
+                }
+            };
             if video_packets == 0 && !is_key {
                 av_packet_unref(input.pkt);
                 return Err(HlsExit::Failed("HLS segment does not begin with an IDR"));
@@ -6909,7 +7126,9 @@ fn hls_demux(
         SHARED.dg_abr_target_kbps.store(0, Ordering::Relaxed);
         SHARED.dg_abr_unsafe_deficit_ms.store(0, Ordering::Relaxed);
     }
-    let mut net = HlsNet { hs, curl: None };
+    // playback-tech slice: an HLS rung is an SDR H.264 encode
+    SHARED.picture_hdr.store(false, Ordering::Relaxed);
+    let mut net = HlsNet { hs, curl: None, init: Vec::new() };
     let start_hint_ns = SHARED.disp_base.load(Ordering::Relaxed);
     let mut cursor = hls_cursor_open(origin, path, aq, &mut net, true, start_hint_ns, None)?;
     if abr.is_some() {
@@ -9546,6 +9765,12 @@ pub(crate) fn demux(
                 // the sourceInfo envelope ACB is sent. Always replaced, so a previous stream's colour
                 // cannot outlive it.
                 *SHARED.container_hdr.lock().unwrap() = if is_vp9 { Some(container_hdr(vcp)) } else { None };
+                // playback-tech slice: the HDR subtitle and OSD inks follow what this picture is
+                let hdr = crate::player::vp9_hdr::picture_is_hdr(
+                    &container_hdr(vcp),
+                    file_dv.map(|d| d.dv_bl_signal_compatibility_id),
+                );
+                SHARED.picture_hdr.store(hdr, Ordering::Relaxed);
                 crate::player::log(&format!(
                     "ff: param_sets={} bytes nal_len={} is_hevc={} is_av1={} is_vp9={} av1_cfg={}B",
                     param_blob.len(),
@@ -10222,3 +10447,7 @@ mod body_heal_tests;
 #[cfg(test)]
 #[path = "ff_late_audio_tests.rs"]
 mod late_audio_tests;
+// playback-tech slice: fMP4 HLS segments after their initialization section
+#[cfg(test)]
+#[path = "ff_fmp4_hls_tests.rs"]
+mod fmp4_hls_tests;

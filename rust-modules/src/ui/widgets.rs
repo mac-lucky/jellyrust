@@ -3822,7 +3822,7 @@ impl View for TransportButton {
         } else if self.active {
             look.palette.on
         } else {
-            osd::BUTTON_IDLE_INK
+            osd::ink(osd::BUTTON_IDLE_INK) // playback-tech slice: OSD HDR Darker White
         };
         // display-look slice: the filled cut on focus under Dynamic, one face under the others
         let id = crate::ui::icons::face(self.glyph.0, self.glyph.1, self.focused);

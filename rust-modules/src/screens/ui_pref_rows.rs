@@ -53,6 +53,8 @@ use crate::catalog::session::ui_prefs::{ActionTooltips, LogoSettings, SidebarBac
     SidebarMode};
 // details-features slice
 use crate::catalog::session::ui_prefs::{DetailsLayout, EpisodeLayout, TitleStyle};
+// playback-tech slice
+use crate::catalog::session::ui_prefs::HdrTextColor;
 use super::family::HomeRowsList;
 use crate::ui::form::RowKind;
 use crate::ui::table::Row;
@@ -936,6 +938,31 @@ switch!("version_counts", Layout, msg::settings_details_features_version_counts,
 switch!("disable_card_scaling", Performance, msg::settings_details_features_card_scaling,
     msg::settings_details_features_card_scaling_detail, card_scaling_off),
 // ---- end details-features slice
+// ---- playback-tech slice: Litefin's HDR overrides on the Player OSD and Subtitles pages
+// (`LITEFIN_ORDER`), then the fMP4 HLS switches and MP2 Audio Force State on the Playback page
+// (`PLAYBACK_ORDER`)
+switch!("osd_hdr_darker_white", Osd, msg::settings_playback_tech_osd_hdr, msg::settings_playback_tech_osd_hdr_detail,
+    !osd_hdr_darker_white_off),
+choice!("subtitle_text_color_hdr", Subtitles, msg::settings_playback_tech_hdr_color, msg::settings_playback_tech_hdr_color_detail,
+    subtitle_text_color_hdr: HdrTextColor, [msg::settings_subtitles_color_white, msg::settings_subtitles_color_light_grey,
+    msg::settings_subtitles_color_dark_grey, msg::settings_subtitles_color_black, msg::settings_subtitles_color_yellow,
+    msg::settings_subtitles_color_cyan, msg::settings_subtitles_color_blue]),
+// the two HDR opacities read their SDR row until picked, so picking any value pins it
+UiPrefRow { key: "subtitle_text_opacity_hdr", category: SettingsCategory::Subtitles, kind: UiPrefKind::Choice(PERCENT),
+    title: msg::settings_playback_tech_hdr_opacity, detail: msg::settings_playback_tech_hdr_opacity_detail,
+    get: |p| pick(Percent::LADDER, p.subtitle_text_opacity_hdr_or_sdr().0),
+    set: |p, v| p.subtitle_text_opacity_hdr = Some(Percent(at(Percent::LADDER, v))) },
+UiPrefRow { key: "subtitle_pgs_opacity_hdr", category: SettingsCategory::Subtitles, kind: UiPrefKind::Choice(PERCENT),
+    title: msg::settings_playback_tech_pgs_hdr, detail: msg::settings_playback_tech_pgs_hdr_detail,
+    get: |p| pick(Percent::LADDER, p.subtitle_pgs_opacity_hdr_or_sdr().0),
+    set: |p, v| p.subtitle_pgs_opacity_hdr = Some(Percent(at(Percent::LADDER, v))) },
+choice!("force_mp_two", Player, msg::settings_playback_tech_mp2, msg::settings_playback_tech_mp2_detail, force_mp2: ForceState,
+    [msg::settings_playback_look_force_auto, msg::settings_playback_look_force_enable, msg::settings_playback_look_force_disable]),
+switch!("prefer_fmp_four_hls", Player, msg::settings_playback_tech_prefer_fmp4, msg::settings_playback_tech_prefer_fmp4_detail,
+    prefer_fmp4_hls),
+switch!("force_fmp_four_hls", Player, msg::settings_playback_tech_force_fmp4, msg::settings_playback_tech_force_fmp4_detail,
+    force_fmp4_hls),
+// ---- end playback-tech slice
 ];
 
 // ---- sidebar-features slice
@@ -1127,12 +1154,13 @@ const CONTROLS_DEBUG_PLACES: [(&str, Option<&str>); 3] = [("profiles_on_resume",
 // `preferences::listed_after`, so only its other rows matter here.
 const LITEFIN_ORDER: &[&str] = &["osd_layout", "osd_buttons_location", "osd_gradient_opacity", "osd_hide_favorite",
     "osd_hide_info", "osd_hide_back", "osd_combine_skip", "osd_focus_restore", "ok_shows_osd_only",
-    "osd_hide_unfocused_progress", "osd_hide_ends_at", "player_cursor", "hover_trickplay", "osd_show_logo", "osd_logo_size", "osd_hide_year",
+    "osd_hide_unfocused_progress", "osd_hide_ends_at", "player_cursor", "hover_trickplay", "osd_hdr_darker_white", "osd_show_logo", "osd_logo_size", "osd_hide_year",
     "osd_hide_show_name", "osd_time_display", "osd_track_menu_opacity", "osd_button_style", "osd_focus_border",
     "osd_button_shape", "osd_unfocused_style", "osd_thumb_color", "osd_progress_color", "up_next_style", "up_next_scale",
     "subtitle_delivery", "prefer_external_subtitles", "disable_ass_styling", "pgs_engine", "subtitle_custom_size",
     "subtitle_custom_position",
-    "subtitle_osd_dodging", "subtitle_overlapping", "subtitle_weight", "subtitle_override_colors", "subtitle_text_opacity", "subtitle_pgs_opacity",
+    "subtitle_osd_dodging", "subtitle_overlapping", "subtitle_weight", "subtitle_text_color_hdr", "subtitle_override_colors", "subtitle_text_opacity",
+    "subtitle_text_opacity_hdr", "subtitle_pgs_opacity", "subtitle_pgs_opacity_hdr",
     "subtitle_background", "subtitle_background_opacity", "subtitle_edge", "subtitle_border_width", "subtitle_border_opacity",
     "subtitle_shadow_color", "subtitle_shadow_opacity", "secondary_subtitle_size", "secondary_subtitle_position", "ass_overrides", "ass_override_fonts", "ass_font_scale", "ass_bottom_offset",
     "ass_override_outline_shadow", "ass_outline", "ass_shadow", "ass_line_height", "ass_letter_spacing"];
@@ -1191,7 +1219,9 @@ const PLAYBACK_ORDER: &[&str] = &["prewarm", "prefer_direct_play_audio", "confir
     "pause_on_scrub", "seek_acceleration", "reset_seek_speed", "skip_back", "resume_rewind", "watched_threshold", "next_up_trigger", "trickplay", "pin_subtitle_offset",
     "max_audio_channels", "transcode_audio_channels", "vbr_audio", "segment_source", "intro_segment", "credits_segment", "recap_segment", "preview_segment",
     "force_hevc", "force_hdr", "force_dolby_vision", "force_av_one", "force_vp_nine", "force_dts", "force_truehd",
-    "transcode_audio_codec", "force_eac_three"];
+    "transcode_audio_codec", "force_eac_three",
+    // playback-tech slice
+    "force_mp_two", "prefer_fmp_four_hls", "force_fmp_four_hls"];
 // ---- end playback-look slice
 
 // ---- theme-accent slice
@@ -1561,8 +1591,9 @@ pub(crate) mod tests {
                 assert_eq!((r.get)(&p), v, "{} value {v}", r.key);
             }
             assert!(((r.get)(&UiPrefs::default()) as usize) < n, "{}: the default is one of the options", r.key);
-            // Skip back follows Skip forward until it is picked, so picking any length pins it
-            if r.key != "skip_back" {
+            // Skip back follows Skip forward until it is picked, so picking any length pins it; the
+            // playback-tech slice's two HDR opacities follow their SDR rows the same way
+            if !matches!(r.key, "skip_back" | "subtitle_text_opacity_hdr" | "subtitle_pgs_opacity_hdr") {
                 let mut p = UiPrefs::default();
                 (r.set)(&mut p, (r.get)(&UiPrefs::default()));
                 assert_eq!(p, UiPrefs::default(), "{}: the default reads back as itself", r.key);
@@ -1752,12 +1783,14 @@ pub(crate) mod tests {
         // controls-debug slice: Colored buttons reveal OSD after OK shows OSD only, as in Litefin's tab
         assert_eq!(keys(SettingsCategory::Osd), ["osd_layout", "osd_buttons_location", "osd_gradient_opacity", "osd_hide_favorite",
             "osd_hide_info", "osd_hide_back", "osd_combine_skip", "osd_focus_restore", "ok_shows_osd_only", "colour_buttons_reveal",
-            "osd_hide_unfocused_progress", "osd_hide_ends_at", "player_cursor", "hover_trickplay", "osd_show_logo", "osd_logo_size", "osd_hide_year",
+            "osd_hide_unfocused_progress", "osd_hide_ends_at", "player_cursor", "hover_trickplay", "osd_hdr_darker_white", "osd_show_logo",
+            "osd_logo_size", "osd_hide_year",
             "osd_hide_show_name", "osd_time_display", "osd_track_menu_opacity", "osd_button_style", "osd_focus_border",
             "osd_button_shape", "osd_unfocused_style", "osd_thumb_color", "osd_progress_color", "up_next_style", "up_next_scale"]);
         assert_eq!(keys(SettingsCategory::Subtitles), ["subtitle_delivery", "prefer_external_subtitles", "disable_ass_styling",
             "pgs_engine", "subtitle_custom_size", "subtitle_custom_position", "subtitle_osd_dodging", "subtitle_overlapping", "subtitle_weight",
-            "subtitle_override_colors", "subtitle_text_opacity", "subtitle_pgs_opacity", "subtitle_background", "subtitle_background_opacity",
+            "subtitle_text_color_hdr", "subtitle_override_colors", "subtitle_text_opacity", "subtitle_text_opacity_hdr", "subtitle_pgs_opacity",
+            "subtitle_pgs_opacity_hdr", "subtitle_background", "subtitle_background_opacity",
             "subtitle_edge", "subtitle_border_width", "subtitle_border_opacity", "subtitle_shadow_color", "subtitle_shadow_opacity",
             "secondary_subtitle_size", "secondary_subtitle_position", "ass_overrides", "ass_override_fonts",
             "ass_font_scale", "ass_bottom_offset", "ass_override_outline_shadow", "ass_outline", "ass_shadow", "ass_line_height",
@@ -1793,7 +1826,8 @@ pub(crate) mod tests {
                 "osd_time_display" => OsdTimeDisplay::LADDER.len(),
                 "subtitle_custom_size" => SubtitleCustomSize::LADDER.len(),
                 "subtitle_custom_position" => SubtitleCustomPosition::LADDER.len(),
-                "subtitle_text_opacity" | "subtitle_pgs_opacity" | "subtitle_background_opacity" => Percent::LADDER.len(),
+                "subtitle_text_opacity" | "subtitle_pgs_opacity" | "subtitle_background_opacity" | "subtitle_text_opacity_hdr"
+                | "subtitle_pgs_opacity_hdr" => Percent::LADDER.len(),
                 "subtitle_background" => SubtitleBackground::LADDER.len(),
                 "ass_font_scale" => AssFontScale::LADDER.len(),
                 "ass_bottom_offset" => AssBottomOffset::LADDER.len(),
@@ -1922,7 +1956,9 @@ pub(crate) mod tests {
             "seek_acceleration", "reset_seek_speed", "skip_back", "resume_rewind", "watched_threshold", "next_up_trigger", "trickplay",
             "pin_subtitle_offset", "max_audio_channels", "transcode_audio_channels", "vbr_audio", "segment_source", "intro_segment",
             "credits_segment", "recap_segment", "preview_segment", "force_hevc", "force_hdr", "force_dolby_vision",
-            "force_av_one", "force_vp_nine", "force_dts", "force_truehd", "transcode_audio_codec", "force_eac_three"]);
+            "force_av_one", "force_vp_nine", "force_dts", "force_truehd", "transcode_audio_codec", "force_eac_three",
+            // playback-tech slice
+            "force_mp_two", "prefer_fmp_four_hls", "force_fmp_four_hls"]);
         let read = |p: &UiPrefs, key| {
             let t = row(key).unwrap().table_row(p);
             t.value.map(|v| v.to_string()).or(t.toggle.map(|on| on.to_string())).unwrap()

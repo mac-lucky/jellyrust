@@ -148,7 +148,9 @@ fi
 #   parsers    needed by avformat_find_stream_info to fill AVCodecParameters.
 #   bsf        AVCC -> Annex-B for mp4-family video, which the Starfish pipeline requires.
 #   decoders   subtitles, and the lossless/raw AUDIO formats the TV's decoder refuses (TrueHD,
-#              FLAC, ALAC, Vorbis, LPCM). Video, and audio the pipeline takes as it is, are decoded
+#              FLAC, ALAC, Vorbis, LPCM), plus MP2, which Settings > Playback's MP2 Audio Force
+#              State converts when Enabled (the Load names no MP2 codec); the mpegaudio parser frames
+#              it out of MPEG-TS PES. Video, and audio the pipeline takes as it is, are decoded
 #              by the TV's hardware via Starfish; FFmpeg here never touches a video frame.
 #   encoder    ac3: those refused audio formats are re-encoded to AC3 on the television
 #              (`ff_audio_convert.rs`), so a TrueHD remux direct-plays instead of making the server
@@ -201,10 +203,10 @@ set -- "$@" \
   --disable-autodetect \
   --enable-zlib \
   --enable-demuxer=matroska,mov,mpegts,h264,hevc \
-  --enable-parser=h264,hevc,aac,ac3,dvdsub,dvbsub,mlp,flac \
+  --enable-parser=h264,hevc,aac,ac3,dvdsub,dvbsub,mlp,flac,mpegaudio \
   --enable-bsf=h264_mp4toannexb,hevc_mp4toannexb,extract_extradata \
   --enable-decoder=pgssub,dvdsub,dvbsub,ass,srt,subrip,text,mov_text,webvtt \
-  --enable-decoder=truehd,mlp,flac,alac,vorbis,pcm_s16le,pcm_s16be,pcm_s24le,pcm_s24be,pcm_s32le,pcm_bluray,pcm_dvd \
+  --enable-decoder=truehd,mlp,flac,alac,vorbis,pcm_s16le,pcm_s16be,pcm_s24le,pcm_s24be,pcm_s32le,pcm_bluray,pcm_dvd,mp2 \
   --enable-encoder=ac3 \
   --enable-protocol=file
 

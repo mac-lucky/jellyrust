@@ -5820,6 +5820,17 @@ mod sink_envelope_tests {
         assert_eq!(load_audio_codec("unknown", &on), None);
     }
 
+    /// playback-tech slice: MP2 is declared as converted AC-3 only on an attempt that converts it
+    /// (MP2 Audio Force State's Enable); otherwise the Load cannot name it, as before.
+    #[test]
+    fn mp2_is_declared_as_converted_ac3_only_under_enable() {
+        let on = nj_platform::devcaps::Caps { audio_converter: true, ..nj_platform::devcaps::Caps::assumed() };
+        assert_eq!(audio_payload_codec("mp2"), None, "the Load names no MP2 codec");
+        assert_eq!(load_audio_codec("mp2", &on), None, "Auto and Disable: the server converts it");
+        let enabled = nj_platform::devcaps::Caps { converts_mp2: true, ..on };
+        assert_eq!(load_audio_codec("mp2", &enabled), Some(("AC3", 1, true)));
+    }
+
     #[test]
     fn opus_has_its_own_raw_feed_declaration() {
         assert_eq!(audio_payload_codec("opus"), Some(("OPUS", 6)));

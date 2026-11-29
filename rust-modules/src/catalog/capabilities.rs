@@ -115,6 +115,10 @@ pub(crate) fn with_forces(mut device: Caps, prefs: &crate::catalog::session::UiP
             }
         }
     }
+    // playback-tech slice: MP2 Audio Force State. Enable has the bundled converter take MP2 (its
+    // decoder is in the bundled FFmpeg, `ci/build-ffmpeg.sh`); Auto and Disable leave MP2 to the
+    // server, as every build did: the Load names no MP2 codec (`player::engine::audio_payload_codec`).
+    device.converts_mp2 = prefs.force_mp2 == ForceState::Enable;
     device
 }
 
@@ -219,7 +223,8 @@ impl<'a> Capabilities<'a> {
 
     /// The source formats this attempt converts to AC-3 on the television.
     fn converted_audio_codecs(&self) -> Vec<&'static str> {
-        devcaps::CONVERTED_AUDIO_CODECS.split(',').filter(|c| self.device.converts_audio(c)).collect()
+        // playback-tech slice: MP2 last, on an attempt that converts it (`Caps::converts_mp2`)
+        devcaps::CONVERTED_AUDIO_CODECS.split(',').chain([devcaps::MP2_AUDIO_CODEC]).filter(|c| self.device.converts_audio(c)).collect()
     }
 
     /// The converter's width bound per converted codec, under any narrower refusal.

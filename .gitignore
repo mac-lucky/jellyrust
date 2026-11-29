@@ -167,6 +167,10 @@ tests/fixtures/fixtures.json
 !tests/fixtures/mkv_zlib_subs.mkv
 # 588-byte legacy subtitle packet regression (no audio/video).
 !tests/fixtures/gbk-subrip.mkv
+# playback-tech slice: a 7 KB fMP4 HLS initialization section and its first 1 s segment (64x36
+# H.264 and AAC, ffmpeg's hls muxer), the input of `ff_fmp4_hls_tests.rs` (`make check-ffmpeg`).
+!tests/fixtures/fmp4-hls/init.mp4
+!tests/fixtures/fmp4-hls/0.mp4
 
 # Python bytecode from the host-side test/tooling scripts.
 __pycache__/

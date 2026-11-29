@@ -1,0 +1,58 @@
+{
+  "settings.playback_tech.osd_hdr": {
+    "value": "OSD HDR darker white",
+    "description": "Settings row title on the Player OSD page (Litefin's OSD tab)."
+  },
+  "settings.playback_tech.osd_hdr.detail": {
+    "value": "Over HDR the OSD's whites turn dark grey.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.playback_tech.hdr_color": {
+    "value": "HDR text color",
+    "description": "Settings row title on the Subtitles page (Litefin's Subtitles tab)."
+  },
+  "settings.playback_tech.hdr_color.detail": {
+    "value": "The color of text subtitles while an HDR picture plays.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.playback_tech.hdr_opacity": {
+    "value": "HDR text opacity",
+    "description": "Settings row title on the Subtitles page (Litefin's Subtitles tab)."
+  },
+  "settings.playback_tech.hdr_opacity.detail": {
+    "value": "Text subtitles over an HDR picture. Follows Text opacity until you pick one.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.playback_tech.pgs_hdr": {
+    "value": "PGS HDR opacity",
+    "description": "Settings row title on the Subtitles page (Litefin's Subtitles tab)."
+  },
+  "settings.playback_tech.pgs_hdr.detail": {
+    "value": "Image subtitles over an HDR picture. Follows PGS opacity until you pick one.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.playback_tech.mp2": {
+    "value": "MP2 audio force state",
+    "description": "Settings row title on the Playback page (Litefin's Playback tab)."
+  },
+  "settings.playback_tech.mp2.detail": {
+    "value": "Enable converts MP2 audio on the TV. Auto and Disable leave it to the server.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.playback_tech.prefer_fmp4": {
+    "value": "Prefer fMP4 HLS container",
+    "description": "Settings row title on the Playback page (Litefin's Playback tab)."
+  },
+  "settings.playback_tech.prefer_fmp4.detail": {
+    "value": "On webOS 6 and later, adaptive streams come as fMP4, not MPEG-TS.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.playback_tech.force_fmp4": {
+    "value": "Force fMP4 HLS container",
+    "description": "Settings row title on the Playback page (Litefin's Playback tab)."
+  },
+  "settings.playback_tech.force_fmp4.detail": {
+    "value": "Adaptive streams come as fMP4 segments on every TV.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  }
+}

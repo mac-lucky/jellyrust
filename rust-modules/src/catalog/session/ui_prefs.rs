@@ -687,6 +687,30 @@ pub(crate) struct UiPrefs {
     #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
     pub(crate) card_scaling_off: bool,
     // ---- end details-features slice
+    // ---- playback-tech slice: Litefin's HDR overrides, fMP4 HLS and MP2 Audio Force State
+    // (`docs/litefin-settings.md` 6, 7 and 8). Over HDR the subtitles draw what they drew before
+    // until an HDR row is picked; the playback rows default to the stream every build asked for. A
+    // switch whose Litefin default is on is stored as its opposite.
+    /// OSD HDR Darker White, switched off: the OSD keeps its whites over an HDR picture.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) osd_hdr_darker_white_off: bool,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) subtitle_text_color_hdr: HdrTextColor,
+    /// HDR Text Opacity; `None` follows Text opacity, as every build drew HDR text.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) subtitle_text_opacity_hdr: Option<Percent>,
+    /// PGS HDR Opacity; `None` follows PGS opacity, as every build drew HDR image subtitles.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) subtitle_pgs_opacity_hdr: Option<Percent>,
+    /// Prefer fMP4 HLS Container: the adaptive ladder asks for fMP4 segments on webOS 6 and later.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) prefer_fmp4_hls: bool,
+    /// Force fMP4 HLS Container: the adaptive ladder asks for fMP4 segments on every set.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) force_fmp4_hls: bool,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) force_mp2: ForceState,
+    // ---- end playback-tech slice
     #[serde(flatten)]
     pub(crate) extensions: BTreeMap<String, Value>,
 }
@@ -1650,6 +1674,9 @@ pub(crate) use sidebar_features::*;
 // details-features slice
 mod details_features;
 pub(crate) use details_features::*;
+// playback-tech slice
+mod playback_tech;
+pub(crate) use playback_tech::*;
 
 #[cfg(test)]
 mod tests {

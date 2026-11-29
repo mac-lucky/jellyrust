@@ -9348,3 +9348,8 @@ mod playback_navigation_settings_tests {
 #[cfg(all(test, feature = "devtriggers"))]
 #[path = "prewarm_tests.rs"]
 mod prewarm_tests;
+
+// playback-tech slice: MP2 Audio Force State at the route planner
+#[cfg(test)]
+#[path = "decision_playback_tech_tests.rs"]
+mod playback_tech_tests;

@@ -124,6 +124,7 @@ fn hls_open_plain(
     let mut net = HlsNet {
         hs: &mut *hs,
         curl: None,
+        init: Vec::new(),
     };
     let opened = hls_open_source(
         &hls_resource(port),
@@ -375,6 +376,7 @@ fn a_redirected_master_playlist_resolves_its_children_against_the_redirect_targe
     let mut net = HlsNet {
         hs: &mut *hs,
         curl: None,
+        init: Vec::new(),
     };
     let origin = crate::catalog::Origin::http("127.0.0.1", pms.port as i32);
     let cursor = hls_cursor_open(
@@ -434,7 +436,7 @@ fn jellyfin_hls() -> Scripted {
 fn jellyfin_first_segment(port: u16, publishes_duration: bool, start_hint_ns: i64) -> Result<String, String> {
     let mut hs = nj_net::stream::http_stream_boxed();
     let mut aq = crate::aq::aq_new(1 << 20);
-    let mut net = HlsNet { hs: &mut *hs, curl: None };
+    let mut net = HlsNet { hs: &mut *hs, curl: None, init: Vec::new() };
     let origin = crate::catalog::Origin::http("127.0.0.1", i32::from(port));
     let first = hls_cursor_open(
         &origin,

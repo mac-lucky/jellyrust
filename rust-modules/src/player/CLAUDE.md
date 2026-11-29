@@ -26,8 +26,20 @@ and pinned to majors 63/63/61, and is built `--disable-network` with `file` as i
 so the AVIO is not merely how bytes reach it today, it is the only way they *can*. See the root
 `docs/agent-reference.md` linking section for why. It
 emits Annex-B video AUs (param sets prepended at each keyframe) and, for AV1, Section-5 temporal units (TD OBU first, the av1C sequence header and metadata OBUs in-band on keyframes; `/tmp/nativejelly-av1obu` = notd,noseq,raw tokens varies it on a debug build), for VP9 the demuxed packet unchanged (a frame carries its own headers and libpf's `video/x-vp9` caps have no `codec_data`), and AC3/EAC3, ADTS-framed AAC, or DTS core audio frames — or AC-3 it encoded itself from audio the
-TV cannot decode (TrueHD, FLAC, ALAC, Vorbis, LPCM; `ff_audio_convert.rs`, declared `AC3` in the Load),
-and seeks by time via `av_seek_frame` (libavformat's own Cues index).
+TV cannot decode (TrueHD, FLAC, ALAC, Vorbis, LPCM, and MP2 under Settings > Playback's MP2 audio
+force state Enable; `ff_audio_convert.rs`, declared `AC3` in the Load),
+and seeks by time via `av_seek_frame` (libavformat's own Cues index). Auto's adaptive HLS rungs
+(`hls.rs`, `ff::hls_demux_segment`) are a fresh demux context per segment: MPEG-TS, or fMP4 under
+the fMP4 HLS switches, read after its map's `#EXT-X-MAP` initialization section (fetched once per
+map and kept for the active rung and the candidates tried beside it, `ff::hls_init_section`, and not
+counted as the segment's body) with its avcC H.264 rewritten to Annex-B. The section is asked for
+AFTER the map's first segment, whose body is read whole first (`ff::hls_body_then_section`):
+Jellyfin writes it per encode, and a section asked for first starts an encode at 0:00 that the
+segment's request restarts at its position, two encoder starts per start, seek and rung change.
+Segments are always 2 s,
+which the controller's reserve budgets are written for (`abr/segment_length_tests.rs`). What the
+demuxer reads of the picture's colour also answers `player::picture_hdr`, which the HDR subtitle and
+OSD inks follow.
 
 The C3 native Opus feed (`OPUS` plus `opusInfo`, validated source headers and raw
 packets) and firmware/rank restrictions are staged. Ordinary policy is mono/stereo; wider

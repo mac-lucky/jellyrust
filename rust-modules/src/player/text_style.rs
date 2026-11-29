@@ -55,6 +55,9 @@ pub(crate) struct TextStyle {
     pub custom_pos: Option<u8>,
     /// Text opacity, percent.
     pub text_opacity: u8,
+    /// playback-tech slice: the text's own colour, `0xRRGGBB` (the style's PrimaryColour): white,
+    /// or HDR Text Color over an HDR picture ([`TextStyle::at_hdr`]).
+    pub text_rgb: u32,
     /// The box behind the text, `0xRRGGBB`, and its opacity in percent; `None` for no box.
     pub background: Option<u32>,
     pub background_opacity: u8,
@@ -91,6 +94,7 @@ impl Default for TextStyle {
             custom_vh: 0,
             custom_pos: None,
             text_opacity: 100,
+            text_rgb: 0xFF_FF_FF,
             background: None,
             background_opacity: 100,
             bold: true,
@@ -102,7 +106,16 @@ impl Default for TextStyle {
 }
 impl TextStyle {
     pub(crate) fn current() -> Self {
-        Self::of(crate::route::subtitle_size(), crate::route::subtitle_position(), &crate::catalog::session::peek().ui_prefs)
+        let prefs = &crate::catalog::session::peek().ui_prefs;
+        Self::of(crate::route::subtitle_size(), crate::route::subtitle_position(), prefs).at_hdr(super::picture_hdr(), prefs)
+    }
+    /// playback-tech slice: the style over an HDR picture when `hdr`: HDR Text Color and HDR Text
+    /// Opacity in place of white and the SDR opacity (Litefin's `getTextStyles(isHdr)`), on the
+    /// text alone: the box, edge and shadow keep their own colours. A change of picture restyles
+    /// the track, as any style change does (`sidecar::restyle_if_needed`, `ass_source::text`).
+    pub(crate) fn at_hdr(self, hdr: bool, prefs: &crate::catalog::session::UiPrefs) -> Self {
+        let text_rgb = if hdr { prefs.subtitle_text_color_hdr.rgb() } else { self.text_rgb };
+        Self { text_opacity: prefs.subtitle_text_opacity_at(hdr), text_rgb, ..self }
     }
     /// The style for the two picks and the local subtitle settings in `prefs`.
     pub(crate) fn of(size: SubtitleSize, position: SubtitlePosition, prefs: &crate::catalog::session::UiPrefs) -> Self {
@@ -120,6 +133,7 @@ impl TextStyle {
             custom_vh: prefs.subtitle_custom_size.0,
             custom_pos: prefs.subtitle_custom_position.0,
             text_opacity: prefs.subtitle_text_opacity.0,
+            text_rgb: 0xFF_FF_FF,
             background: prefs.subtitle_background.rgb(),
             background_opacity: prefs.subtitle_background_opacity.0,
             bold: prefs.subtitle_weight == crate::catalog::session::SubtitleWeight::Bold,
@@ -133,7 +147,8 @@ impl TextStyle {
     /// Size and Secondary Subtitle Position (Litefin's `getSecondaryTextStyles`: every look of the
     /// caption but its size and place). Its cues all take the bottom styles (`sidecar`).
     pub(crate) fn secondary() -> Self {
-        Self::secondary_of(&crate::catalog::session::peek().ui_prefs)
+        let prefs = &crate::catalog::session::peek().ui_prefs;
+        Self::secondary_of(prefs).at_hdr(super::picture_hdr(), prefs)
     }
     pub(crate) fn secondary_of(prefs: &crate::catalog::session::UiPrefs) -> Self {
         Self {
@@ -159,5 +174,32 @@ impl TextStyle {
     }
     pub(crate) fn bottom_anchor_y(&self) -> f32 {
         SCR_H - self.bottom_margin_v() as f32
+    }
+}
+
+#[cfg(test)]
+mod playback_tech_tests {
+    use super::*;
+    use crate::catalog::session::{Percent, UiPrefs};
+
+    /// playback-tech slice: HDR Text Color and HDR Text Opacity replace white and the SDR opacity
+    /// only over an HDR picture, and change nothing else about the style (a change restyles the
+    /// track, as any style change does).
+    #[test]
+    fn hdr_text_color_and_opacity_apply_only_over_an_hdr_picture() {
+        use crate::catalog::session::ui_prefs::HdrTextColor;
+        let prefs = UiPrefs { subtitle_text_opacity: Percent(90), subtitle_text_opacity_hdr: Some(Percent(35)),
+            subtitle_text_color_hdr: HdrTextColor::Yellow, ..UiPrefs::default() };
+        let sdr = TextStyle::of(SubtitleSize::Medium, SubtitlePosition::Low, &prefs);
+        assert_eq!(sdr.at_hdr(false, &prefs), sdr);
+        let hdr = sdr.at_hdr(true, &prefs);
+        assert_eq!((hdr.text_opacity, hdr.text_rgb), (35, 0xFF_FF_00));
+        assert_eq!(TextStyle { text_opacity: 90, text_rgb: 0xFF_FF_FF, ..hdr }, sdr, "only the text's colour and opacity move");
+        let secondary = TextStyle::secondary_of(&prefs).at_hdr(true, &prefs);
+        assert_eq!((secondary.text_opacity, secondary.text_rgb), (35, 0xFF_FF_00),
+            "the secondary subtitle too (Litefin's getSecondaryTextStyles(isHdr))");
+        let d = UiPrefs::default();
+        let at_default = TextStyle::of(SubtitleSize::Medium, SubtitlePosition::Low, &d);
+        assert_eq!(at_default.at_hdr(true, &d), at_default, "white, and the SDR opacity until HDR Text Opacity is picked");
     }
 }

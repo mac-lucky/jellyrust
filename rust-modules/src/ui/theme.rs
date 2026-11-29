@@ -1533,6 +1533,42 @@ pub mod osd {
         super::primary_button().focus_fill
     }
     // ---- end osd-look slice
+
+    // ---- playback-tech slice: OSD HDR Darker White (Litefin's `player-osd.css` `.hdr-darker-white`)
+    /// The grey the OSD's whites take over an HDR picture: Litefin's `#a9a9a9`.
+    pub const HDR_DARKER_WHITE: [f32; 4] = rgb8(0xa9, 0xa9, 0xa9);
+
+    thread_local! {
+        /// Whether this thread's OSD draws wear Darker White ([`darker_white`]).
+        static DARKER_WHITE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+
+    /// Wear Darker White (`on`) for this thread's OSD draws while the guard lives; the guard puts
+    /// back what was worn before it.
+    #[must_use]
+    pub fn darker_white(on: bool) -> DarkerWhite {
+        DarkerWhite(DARKER_WHITE.with(|worn| worn.replace(on)))
+    }
+
+    pub struct DarkerWhite(bool);
+
+    impl Drop for DarkerWhite {
+        fn drop(&mut self) {
+            DARKER_WHITE.with(|worn| worn.set(self.0));
+        }
+    }
+
+    /// `c` as the OSD draws it: while Darker White is worn, a white or light grey (every channel at
+    /// least .8, the inks Litefin's rule names) is [`HDR_DARKER_WHITE`] at its own alpha; any other
+    /// colour, such as the accent of a focused control or the seek bar's played part, stays.
+    pub fn ink(c: [f32; 4]) -> [f32; 4] {
+        if DARKER_WHITE.with(std::cell::Cell::get) && c[0] >= 0.8 && c[1] >= 0.8 && c[2] >= 0.8 {
+            with_a(HDR_DARKER_WHITE, c[3])
+        } else {
+            c
+        }
+    }
+    // ---- end playback-tech slice
 }
 
 // ── The UNKEYED ground: a control standing on the VIDEO PLANE ────────────────

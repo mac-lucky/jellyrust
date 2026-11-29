@@ -68,6 +68,11 @@ pub const DP_AUDIO_CODECS: &str = "aac,ac3,eac3,dts";
 pub const CONVERTED_AUDIO_CODECS: &str =
     "truehd,mlp,flac,alac,vorbis,pcm_s16le,pcm_s16be,pcm_s24le,pcm_s24be,pcm_s32le,pcm_bluray,pcm_dvd";
 
+/// playback-tech slice: MP2 (MPEG-1 Layer II), which the converter takes only on an attempt whose
+/// [`Caps::converts_mp2`] is set: the Load names no MP2 codec, and every build before the setting
+/// left it to the server.
+pub const MP2_AUDIO_CODEC: &str = "mp2";
+
 /// The widest source the converter takes: 7.1, folded into AC-3's 5.1.
 pub const CONVERTED_AUDIO_MAX_CHANNELS: u32 = 8;
 
@@ -149,6 +154,10 @@ pub struct Caps {
     /// ([`set_audio_converter`]). False in `assumed()` and in the table read; [`effective_caps`]
     /// sets it for a play attempt.
     pub audio_converter: bool,
+    /// playback-tech slice: the converter also takes MP2 on this attempt (Settings > Playback's
+    /// MP2 Audio Force State, Enable). False in `assumed()` and in the table read, which leaves
+    /// MP2 to the server as every build did; the app's force states set it for a play attempt.
+    pub converts_mp2: bool,
 }
 
 /// The value [`caps`] answers before [`probe`] has run: [`Caps::assumed`].
@@ -178,6 +187,7 @@ impl Caps {
             opus_max_channels: 0,
             native_audio_limits: Default::default(),
             audio_converter: false,
+            converts_mp2: false,
         }
     }
 
@@ -194,7 +204,7 @@ impl Caps {
         let id = audio_codec_id(codec);
         self.audio_converter
             && self.audio_has("ac3")
-            && CONVERTED_AUDIO_CODECS.split(',').any(|c| c == id)
+            && (CONVERTED_AUDIO_CODECS.split(',').any(|c| c == id) || (self.converts_mp2 && id == MP2_AUDIO_CODEC))
             && self.native_audio_limits.get(id.as_ref()) != Some(&0)
     }
 
@@ -522,6 +532,7 @@ fn parse(s: &str) -> Option<Caps> {
         opus_max_channels,
         native_audio_limits: Default::default(),
         audio_converter: false,
+        converts_mp2: false,
     })
 }
 
@@ -1326,6 +1337,21 @@ mod tests {
         assert!(!off.audio_supports("truehd", 6));
         let no_ac3 = Caps { audio_converter: true, audio: "aac".into(), ..Caps::assumed() };
         assert!(!no_ac3.converts_audio("truehd"), "AC-3 is what the pipeline is fed");
+    }
+
+    /// playback-tech slice: MP2 is converted only on an attempt that asks for it (MP2 Audio Force
+    /// State's Enable), with the converter loaded and an AC-3 decoder, like the others; a refusal
+    /// withdraws it as it withdraws them.
+    #[test]
+    fn mp2_is_converted_only_where_the_attempt_asks() {
+        let on = Caps { audio_converter: true, ..Caps::assumed() };
+        assert!(!on.converts_audio("mp2"), "every build left MP2 to the server");
+        let mp2 = Caps { converts_mp2: true, ..on.clone() };
+        assert!(mp2.converts_audio("mp2") && mp2.converts_audio("MP2"));
+        assert!(mp2.audio_supports("mp2", 2));
+        assert!(!Caps { converts_mp2: true, ..Caps::assumed() }.converts_audio("mp2"), "no converter, no MP2");
+        assert!(!mp2.without_audio("mp2", 0).converts_audio("mp2"), "a refusal withdraws it");
+        assert!(!mp2.converts_audio("mp3"), "MP3 is not MP2");
     }
 
     /// A refused conversion narrows exactly like a refused native feed, so the recovery's retry and

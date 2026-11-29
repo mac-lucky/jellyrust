@@ -1,0 +1,16 @@
+{
+  "settings.playback_tech.osd_hdr": "Ciemniejsza biel OSD w HDR",
+  "settings.playback_tech.osd_hdr.detail": "Na obrazie HDR biel OSD staje się ciemnoszara.",
+  "settings.playback_tech.hdr_color": "Kolor tekstu w HDR",
+  "settings.playback_tech.hdr_color.detail": "Kolor napisów tekstowych podczas odtwarzania obrazu HDR.",
+  "settings.playback_tech.hdr_opacity": "Krycie tekstu w HDR",
+  "settings.playback_tech.hdr_opacity.detail": "Napisy tekstowe na obrazie HDR. Dopóki nie wybierzesz wartości, jak Krycie tekstu.",
+  "settings.playback_tech.pgs_hdr": "Krycie PGS w HDR",
+  "settings.playback_tech.pgs_hdr.detail": "Napisy obrazkowe na obrazie HDR. Dopóki nie wybierzesz wartości, jak Krycie PGS.",
+  "settings.playback_tech.mp2": "Wymuszenie dźwięku MP2",
+  "settings.playback_tech.mp2.detail": "Włączone: TV konwertuje dźwięk MP2. Automatycznie i wyłączone: serwer.",
+  "settings.playback_tech.prefer_fmp4": "Preferuj kontener HLS fMP4",
+  "settings.playback_tech.prefer_fmp4.detail": "Na webOS 6 i nowszych strumień adaptacyjny przychodzi jako fMP4, nie MPEG-TS.",
+  "settings.playback_tech.force_fmp4": "Wymuś kontener HLS fMP4",
+  "settings.playback_tech.force_fmp4.detail": "Strumień adaptacyjny przychodzi jako segmenty fMP4 na każdym TV."
+}

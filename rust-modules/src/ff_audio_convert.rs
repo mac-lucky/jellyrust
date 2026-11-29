@@ -292,9 +292,11 @@ pub(super) fn ac3_bitrate(channels: usize) -> i64 {
 
 /// Should the demuxer convert the selected track? `declared` is the codec the route carries, which
 /// the Load declared as AC-3 (`player::engine::load_audio_codec`).
+/// MP2 (playback-tech slice) is carried only on an attempt that converts it: under Auto and Disable
+/// the Load cannot declare it and the start is refused before the demuxer runs.
 pub(super) fn wants_conversion(declared: &str) -> bool {
     let id = nj_platform::devcaps::audio_codec_id(declared);
-    nj_platform::devcaps::CONVERTED_AUDIO_CODECS.split(',').any(|c| c == id)
+    nj_platform::devcaps::CONVERTED_AUDIO_CODECS.split(',').any(|c| c == id) || id == nj_platform::devcaps::MP2_AUDIO_CODEC
 }
 
 #[inline]

@@ -576,6 +576,12 @@ pub(crate) fn frames() -> i32 {
 pub(crate) fn seen_frame() -> bool {
     SHARED.seen_frame.load(Relaxed)
 }
+/// playback-tech slice: is the playing picture HDR, by what the demuxer read of its stream (PQ or
+/// HLG transfer, a mastering display, a Dolby Vision record; `vp9_hdr::picture_is_hdr`)? What the
+/// HDR subtitle and OSD inks follow. An HLS rung is an SDR H.264 encode and reads false.
+pub(crate) fn picture_hdr() -> bool {
+    SHARED.picture_hdr.load(Relaxed)
+}
 /// Ask the playback reporter for a report now (see `threads::report_now`).
 pub(crate) fn report_now() {
     threads::report_now();

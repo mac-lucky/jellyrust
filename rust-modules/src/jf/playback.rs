@@ -304,7 +304,7 @@ pub(crate) fn device_profile(caps: &crate::catalog::capabilities::Capabilities, 
     let dp_audio = if ask.forced { caps.pipeline_audio_codecs() } else { caps.audio_codecs() };
     let target_codecs = caps.transcode_video_codecs();
     let target_video = target_codecs.join(",");
-    // HLS segments are MPEG-TS, which the player demuxes only as H.264 (`ff::hls_demux_segment`)
+    // HLS segments (MPEG-TS, or fMP4 under the fMP4 switches) are demuxed only as H.264 (`ff::hls_demux_segment`)
     // and the ask re-encodes anyway: the VP9/AV1 copy lanes have no place there.
     let hls_target_video =
         target_codecs.iter().copied().filter(|c| !matches!(*c, "vp9" | "av1")).collect::<Vec<_>>().join(",");
@@ -337,7 +337,8 @@ pub(crate) fn device_profile(caps: &crate::catalog::capabilities::Capabilities, 
     let target_audio = if target_audio.is_empty() { "aac".to_string() } else { target_audio.join(",") };
     let transcoding = match (ask.forced, ask.hls) {
         (true, _) => Vec::new(),
-        // MPEG-TS segments: the player's HLS cursor demuxes nothing else.
+        // MPEG-TS segments; `apply_hls_prefs` asks for fMP4 under the fMP4 HLS switches. The
+        // player's HLS cursor demuxes nothing else.
         (false, Some(secs)) => vec![json!({
             "Container": "ts",
             "Type": "Video",
@@ -496,6 +497,7 @@ pub(crate) fn negotiation_profile(caps: &crate::catalog::capabilities::Capabilit
     prefs: &crate::catalog::session::UiPrefs) -> Value {
     let mut profile = device_profile(caps, ask);
     apply_audio_prefs(&mut profile, caps, prefs, ask.forced);
+    apply_hls_prefs(&mut profile, prefs, nj_platform::tv::device::info().major); // playback-tech slice
     // Strict Original has no conversion to burn with: an `Encode`-only format would refuse the file
     if !ask.forced {
         apply_subtitle_prefs(&mut profile, prefs);
@@ -525,6 +527,24 @@ pub(crate) fn apply_subtitle_prefs(profile: &mut Value, prefs: &crate::catalog::
     *rows = kept;
 }
 // ---- end playback-look slice
+
+// ---- playback-tech slice: the HLS segment container over the profile ----
+
+/// Prefer and Force fMP4 HLS Container: the HLS conversion's segments are fMP4 (`Container: mp4`,
+/// which the server turns into `SegmentContainer=mp4` and an `#EXT-X-MAP` playlist) where
+/// `UiPrefs::hls_fmp4` asks for them on a set of webOS release `webos_major`. Off, MPEG-TS, as every
+/// build asked. The player reads whichever the playlist says (`hls::parse_media`).
+pub(crate) fn apply_hls_prefs(profile: &mut Value, prefs: &crate::catalog::session::UiPrefs, webos_major: u32) {
+    if !prefs.hls_fmp4(webos_major) {
+        return;
+    }
+    for row in profile["TranscodingProfiles"].as_array_mut().into_iter().flatten() {
+        if row["Protocol"] == "hls" {
+            row["Container"] = json!("mp4");
+        }
+    }
+}
+// ---- end playback-tech slice
 
 fn cond(condition: &str, property: &str, value: &str) -> Value {
     json!({ "Condition": condition, "Property": property, "Value": value, "IsRequired": false })
@@ -1822,5 +1842,87 @@ mod audio_prefs_tests {
         assert!(rows(false).iter().all(Option::is_none), "off: the server keeps its own default");
         let on = rows(true);
         assert!(!on.is_empty() && on.iter().all(|v| v == &Some(json!(false))), "{on:?}");
+    }
+}
+
+// playback-tech slice: Segment Length, the fMP4 HLS switches and MP2 Audio Force State in what
+// the app asks of the server.
+#[cfg(test)]
+mod playback_tech_tests {
+    use super::*;
+    use crate::catalog::session::{ForceState, UiPrefs};
+    use nj_platform::devcaps::{dv::DvCapability, Caps};
+
+    fn hls_ask(secs: u8) -> ProfileAsk {
+        ProfileAsk { direct: false, forced: false, ceiling: None, burn: false, hls: Some(secs), embed_bitmap: true }
+    }
+
+    fn negotiated(device: &Caps, prefs: &UiPrefs, ask: &ProfileAsk, webos_major: u32) -> Value {
+        let device = crate::catalog::capabilities::with_forces(device.clone(), prefs);
+        let caps = crate::catalog::capabilities::Capabilities::of(&device, DvCapability::Unknown);
+        let mut profile = device_profile(&caps, ask);
+        apply_audio_prefs(&mut profile, &caps, prefs, ask.forced);
+        apply_hls_prefs(&mut profile, prefs, webos_major);
+        profile
+    }
+
+    /// The defaults ask for MPEG-TS at 2 s, exactly what every build asked.
+    #[test]
+    fn the_defaults_ask_what_every_build_asked() {
+        let d = Caps::assumed();
+        let p = negotiated(&d, &UiPrefs::default(), &hls_ask(2), 10);
+        let row = &p["TranscodingProfiles"][0];
+        assert_eq!((row["SegmentLength"].clone(), row["Container"].clone(), row["Protocol"].clone()),
+            (json!(2), json!("ts"), json!("hls")));
+        let plain = device_profile(&crate::catalog::capabilities::Capabilities::of(&d, DvCapability::Unknown), &hls_ask(2));
+        assert_eq!(p, plain);
+    }
+
+    /// The profile the app negotiates with carries the fMP4 switches: Force asks for fMP4 segments
+    /// whatever release the set runs, the defaults for MPEG-TS.
+    #[test]
+    fn the_negotiated_profile_asks_for_fmp4_under_force() {
+        let caps_of = Caps::assumed();
+        let caps = crate::catalog::capabilities::Capabilities::of(&caps_of, DvCapability::Unknown);
+        let container = |prefs: &UiPrefs| negotiation_profile(&caps, &hls_ask(2), prefs)["TranscodingProfiles"][0]["Container"].clone();
+        assert_eq!(container(&UiPrefs::default()), "ts");
+        assert_eq!(container(&UiPrefs { force_fmp4_hls: true, ..UiPrefs::default() }), "mp4");
+    }
+
+    /// Prefer asks for fMP4 segments where Litefin's webOS 6 gate passes, Force on every set; the
+    /// progressive conversion keeps Matroska whatever the switches say.
+    #[test]
+    fn the_segment_container_follows_prefer_force_and_the_device() {
+        let prefer = UiPrefs { prefer_fmp4_hls: true, ..UiPrefs::default() };
+        let force = UiPrefs { force_fmp4_hls: true, ..UiPrefs::default() };
+        let container = |prefs: &UiPrefs, major| negotiated(&Caps::assumed(), prefs, &hls_ask(2), major)["TranscodingProfiles"][0]
+            ["Container"].clone();
+        for major in [0, 4, 5, 6, 10] {
+            assert_eq!(container(&UiPrefs::default(), major), "ts", "off on webOS {major}");
+            assert_eq!(container(&prefer, major), if major >= 6 { "mp4" } else { "ts" }, "prefer on webOS {major}");
+            assert_eq!(container(&force, major), "mp4", "force on webOS {major}");
+        }
+        let mkv = ProfileAsk { hls: None, ..hls_ask(2) };
+        assert_eq!(negotiated(&Caps::assumed(), &force, &mkv, 10)["TranscodingProfiles"][0]["Container"], "mkv");
+    }
+
+    /// MP2 is offered for direct play (the TV converts it) only under Enable with the converter
+    /// loaded, and never as a conversion target; Auto and Disable ask exactly what Auto asked.
+    #[test]
+    fn mp2_is_offered_only_under_enable() {
+        let converter = Caps { audio_converter: true, ..Caps::assumed() };
+        let direct = ProfileAsk { direct: true, ..hls_ask(2) };
+        let dp_audio = |p: &Value| p["DirectPlayProfiles"][0]["AudioCodec"].as_str().unwrap().to_string();
+        let auto = negotiated(&converter, &UiPrefs::default(), &direct, 6);
+        assert!(!dp_audio(&auto).split(',').any(|c| c == "mp2"), "{}", dp_audio(&auto));
+        let off = negotiated(&converter, &UiPrefs { force_mp2: ForceState::Disable, ..UiPrefs::default() }, &direct, 6);
+        assert_eq!(off, auto, "Disable leaves MP2 to the server, as Auto does");
+        let on = negotiated(&converter, &UiPrefs { force_mp2: ForceState::Enable, ..UiPrefs::default() }, &direct, 6);
+        assert!(dp_audio(&on).ends_with(",mp2"), "{}", dp_audio(&on));
+        for row in on["TranscodingProfiles"].as_array().unwrap() {
+            assert!(!row["AudioCodec"].as_str().unwrap().contains("mp2"), "never a target: {row}");
+        }
+        let bare = negotiated(&Caps::assumed(), &UiPrefs { force_mp2: ForceState::Enable, ..UiPrefs::default() }, &direct, 6);
+        assert!(!dp_audio(&bare).contains("mp2"), "no converter, no MP2");
     }
 }

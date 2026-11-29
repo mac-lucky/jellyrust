@@ -276,3 +276,7 @@ mod sim;
 
 #[cfg(test)]
 mod tests;
+
+// playback-tech slice: why no segment length but 2 s is offered.
+#[cfg(test)]
+mod segment_length_tests;

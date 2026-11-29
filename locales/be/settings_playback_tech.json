@@ -1,0 +1,16 @@
+{
+  "settings.playback_tech.osd_hdr": "OSD HDR darker white",
+  "settings.playback_tech.osd_hdr.detail": "Over HDR the OSD's whites turn dark grey.",
+  "settings.playback_tech.hdr_color": "HDR text color",
+  "settings.playback_tech.hdr_color.detail": "The color of text subtitles while an HDR picture plays.",
+  "settings.playback_tech.hdr_opacity": "HDR text opacity",
+  "settings.playback_tech.hdr_opacity.detail": "Text subtitles over an HDR picture. Follows Text opacity until you pick one.",
+  "settings.playback_tech.pgs_hdr": "PGS HDR opacity",
+  "settings.playback_tech.pgs_hdr.detail": "Image subtitles over an HDR picture. Follows PGS opacity until you pick one.",
+  "settings.playback_tech.mp2": "MP2 audio force state",
+  "settings.playback_tech.mp2.detail": "Enable converts MP2 audio on the TV. Auto and Disable leave it to the server.",
+  "settings.playback_tech.prefer_fmp4": "Prefer fMP4 HLS container",
+  "settings.playback_tech.prefer_fmp4.detail": "On webOS 6 and later, adaptive streams come as fMP4, not MPEG-TS.",
+  "settings.playback_tech.force_fmp4": "Force fMP4 HLS container",
+  "settings.playback_tech.force_fmp4.detail": "Adaptive streams come as fMP4 segments on every TV."
+}

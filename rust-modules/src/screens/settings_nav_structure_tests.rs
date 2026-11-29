@@ -188,7 +188,8 @@ fn every_moved_row_is_reachable_under_its_category() {
         "disable_home_cache", "disable_library_cache"].map(RowId::Ui));
     // subtitles-osd slice: the Player OSD page is its local rows alone
     assert_eq!(rows_of(C::Osd), ui(C::Osd).collect::<Vec<_>>());
-    assert_eq!(rows_of(C::Osd).len(), 28, "osd-features slice: six more; controls-debug slice: Colored buttons reveal OSD");
+    assert_eq!(rows_of(C::Osd).len(), 29,
+        "osd-features slice: six more; controls-debug slice: Colored buttons reveal OSD; playback-tech slice: OSD HDR darker white");
     let osd = rows_of(C::Osd);
     let at = |k: &'static str| osd.iter().position(|r| *r == RowId::Ui(k)).unwrap();
     assert_eq!(at("ok_shows_osd_only") + 1, at("colour_buttons_reveal"), "after OK shows OSD only, as in Litefin's tab");
@@ -349,9 +350,10 @@ fn every_playback_field_pushes_its_picker() {
     let _g = nj_base::testlock::serial();
     let _sess = scratch_session("nav-structure-playback");
     let items = super::super::preferences::nav_items_for_test(super::super::preferences::Kind::Player, None);
-    assert_eq!(items.len(), 7 + 11 + 8 + 1,
-        "the seven local rows, the player-settings slice's eleven pickers, the playback-look slice's eight and the \
-        playback-features slice's one (signed out, the fallback languages have no culture list to pick from): {items:?}");
+    assert_eq!(items.len(), 7 + 11 + 8 + 1 + 1,
+        "the seven local rows, the player-settings slice's eleven pickers, the playback-look slice's eight, the \
+        playback-features slice's one (signed out, the fallback languages have no culture list to pick from) and the \
+        playback-tech slice's one: {items:?}");
     assert_every_nav_item_pushes_exactly_its_dest("playback", &items, &|| surface_opened(SettingsPage::Category(SettingsCategory::Player)));
 }
 
@@ -362,8 +364,9 @@ fn every_subtitles_field_pushes_its_picker() {
     let _signed_in = crate::jf::preferences::LiveSignInForTest::new("http://10.0.0.2:8096", "nav-structure-subtitles");
     let (request, snapshot) = PreferenceRequest::fixture_for_test("http://10.0.0.2:8096", "nav-structure-subtitles", AudioPreferences::default());
     let items = super::super::preferences::nav_items_for_test(super::super::preferences::Kind::Subtitles, Some(&AudioPreferences::default()));
-    assert_eq!(items.len(), 5 + 12 + 5 + 2 + 3, "the five local and account pickers, the subtitles-osd slice's twelve, the \
-        osd-look slice's five, the playback-look slice's two and the subtitle-features slice's three: {items:?}");
+    assert_eq!(items.len(), 5 + 12 + 5 + 2 + 3 + 3, "the five local and account pickers, the subtitles-osd slice's twelve, the \
+        osd-look slice's five, the playback-look slice's two, the subtitle-features slice's three and the playback-tech \
+        slice's three: {items:?}");
     assert_every_nav_item_pushes_exactly_its_dest("subtitles", &items, &|| {
         let (mut d, mut rig, id) = surface_opened(SettingsPage::Category(SettingsCategory::Subtitles));
         frame(&mut d, &mut rig, 32, vec![]);

@@ -60,6 +60,22 @@ pub struct ContainerHdr {
 
 /// `AVCOL_TRC_SMPTE2084`: the PQ transfer function, i.e. HDR10 when carried with BT.2020.
 pub const TRC_PQ: i32 = 16;
+/// `AVCOL_TRC_ARIB_STD_B67`: HLG.
+pub const TRC_HLG: i32 = 18;
+
+/// playback-tech slice: is the picture HDR, by what its stream says? A PQ or HLG transfer, a
+/// mastering display with its luminance, or a Dolby Vision record whose base layer is not SDR
+/// (`dovi_bl_compat`, the record's `dv_bl_signal_compatibility_id`: 2 is SDR). Litefin reads the
+/// server's `VideoRange` of the source; this reads the stream the demuxer opened, so a server
+/// tone-map reads SDR.
+/// shortcut: container colour only, so an HEVC file whose HDR is in its VUI/SEI alone reads SDR
+/// (the bundled FFmpeg has no HEVC decoder, and its parser fills no colour); OR in the route's
+/// source `color_trc` for a direct play or a video copy when that case matters.
+pub fn picture_is_hdr(h: &ContainerHdr, dovi_bl_compat: Option<u8>) -> bool {
+    matches!(h.trc, TRC_PQ | TRC_HLG)
+        || h.mastering.is_some_and(|m| m.has_luminance)
+        || dovi_bl_compat.is_some_and(|c| c != 2)
+}
 
 fn le_i32(b: &[u8], at: usize) -> Option<i32> {
     Some(i32::from_le_bytes(b.get(at..at + 4)?.try_into().ok()?))
@@ -346,5 +362,24 @@ mod tests {
             "hdr: vp9 sourceInfo hdrType none -> HDR10 (container trc=16 pri=9 mc=9 sei=true cll=1000/400)"
         );
         assert!(log_line(&pq()).contains("sei=false cll=-"));
+    }
+
+    /// playback-tech slice: HDR is what the stream says: PQ or HLG, a mastering display's
+    /// luminance, or a Dolby Vision record over a base layer that is not SDR; BT.709 and an
+    /// unspecified transfer with no record are SDR.
+    #[test]
+    fn the_picture_is_hdr_by_its_transfer_mastering_or_dolby_vision_record() {
+        let sdr = ContainerHdr { trc: 1, pri: 1, mc: 1, mastering: None, cll: None };
+        assert!(!picture_is_hdr(&sdr, None), "BT.709");
+        assert!(!picture_is_hdr(&ContainerHdr { trc: 2, ..sdr }, None), "unspecified");
+        assert!(picture_is_hdr(&pq(), None), "HDR10");
+        assert!(picture_is_hdr(&ContainerHdr { trc: TRC_HLG, ..sdr }, None), "HLG");
+        let lit = ContainerHdr { trc: 2, mastering: Some(mastering()), ..sdr };
+        assert!(picture_is_hdr(&lit, None), "a mastering display with its luminance");
+        let unlit = Mastering { has_luminance: false, ..mastering() };
+        assert!(!picture_is_hdr(&ContainerHdr { mastering: Some(unlit), ..lit }, None), "primaries alone say nothing");
+        assert!(picture_is_hdr(&ContainerHdr { trc: 2, ..sdr }, Some(0)), "Profile 5's IPT-PQ");
+        assert!(picture_is_hdr(&sdr, Some(1)), "an HDR10 base layer");
+        assert!(!picture_is_hdr(&sdr, Some(2)), "an SDR base layer");
     }
 }

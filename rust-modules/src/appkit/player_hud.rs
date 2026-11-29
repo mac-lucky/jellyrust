@@ -367,7 +367,8 @@ pub(crate) fn draw_subtitle_bitmap(cache: &mut SubtitleBitmaps, hud_up: bool) {
 /// (Settings > Subtitles) fades it, its authored outline included.
 fn paint_bitmaps(set: &[(c_uint, Rect)], lift: f32, prefs: &crate::catalog::session::UiPrefs) {
     let tint = subtitle_ink();
-    let p = Painter::root().alpha(prefs.subtitle_pgs_opacity.fraction());
+    // playback-tech slice: PGS HDR Opacity while an HDR picture plays
+    let p = Painter::root().alpha(prefs.subtitle_pgs_fraction_at(crate::player::picture_hdr()));
     for (tex, r) in set {
         p.tex(*tex, lifted(*r, lift), 0.0, tint);
     }
@@ -1722,14 +1723,14 @@ fn draw_header(p: Painter, from: [f32; 4], main: &str, secondary: &str, clock: O
         cy = r.cy();
     } else if !main.is_empty() {
         let fitted = measure.fit_line(main, (right - x).min(TITLE_MAX_W).max(0.0), TITLE_SZ, true);
-        x += p.text(fitted.as_ptr(), x, nj_gfx::text::text_vcenter_y(TITLE_SZ, 1, HEADER_CY), TITLE_SZ, theme::text_primary(), 0, 1) + TITLE_GAP;
+        x += p.text(fitted.as_ptr(), x, nj_gfx::text::text_vcenter_y(TITLE_SZ, 1, HEADER_CY), TITLE_SZ, osd::ink(theme::text_primary()), 0, 1) + TITLE_GAP;
     }
     if !secondary.is_empty() && right > x {
         let fitted = measure.fit_line(secondary, right - x, TITLE_SZ, false);
-        p.text(fitted.as_ptr(), x, nj_gfx::text::text_vcenter_y(TITLE_SZ, 0, cy), TITLE_SZ, osd::TEXT_SOFT, 0, 0);
+        p.text(fitted.as_ptr(), x, nj_gfx::text::text_vcenter_y(TITLE_SZ, 0, cy), TITLE_SZ, osd::ink(osd::TEXT_SOFT), 0, 0);
     }
     if let Some(c) = clock.and_then(|c| CString::new(c).ok()) {
-        p.text(c.as_ptr(), OSD_RIGHT, nj_gfx::text::text_vcenter_y(CLOCK_SZ, 0, HEADER_CY), CLOCK_SZ, osd::TEXT_SOFT, 2, 0);
+        p.text(c.as_ptr(), OSD_RIGHT, nj_gfx::text::text_vcenter_y(CLOCK_SZ, 0, HEADER_CY), CLOCK_SZ, osd::ink(osd::TEXT_SOFT), 2, 0);
     }
 }
 
@@ -1891,7 +1892,7 @@ fn draw_seek_row(p: Painter, bar: Playbar, ticks: &[f32], look: SeekLook) {
     let t = seek_track_at(look.below);
     let cy = seek_cy(look.below);
     let rad = t.h * 0.5;
-    p.rrect(t, rad, rad, osd::SEEK_TRACK);
+    p.rrect(t, rad, rad, osd::ink(osd::SEEK_TRACK));
     let fw = t.w * bar.frac();
     if fw > 0.0 && !masked {
         // the fill's right end is square; the track's own rounding masks it near either end
@@ -1899,20 +1900,20 @@ fn draw_seek_row(p: Painter, bar: Playbar, ticks: &[f32], look: SeekLook) {
     }
     for f in ticks {
         p.rrect(Rect::new(t.x + t.w * f - osd::TICK_W * 0.5, cy - osd::TICK_H * 0.5, osd::TICK_W, osd::TICK_H),
-            0.0, 0.0, osd::SEEK_TRACK);
+            0.0, 0.0, osd::ink(osd::SEEK_TRACK));
     }
     let hx = t.x + fw;
     if masked {
         return;
     }
     if bar.waiting {
-        Spinner::new(hx, cy, Spinner::R_INLINE).phase(bar.now).tint(osd::THUMB_INK).draw(&hud_env(), p);
+        Spinner::new(hx, cy, Spinner::R_INLINE).phase(bar.now).tint(osd::ink(osd::THUMB_INK)).draw(&hud_env(), p);
     } else {
         let (w, h) = if bar.knob == Knob::Tick { (osd::THUMB, osd::THUMB) } else { (osd::THUMB_FOCUS_W, osd::THUMB_FOCUS_H) };
-        p.rrect(Rect::new(hx - w * 0.5, cy - h * 0.5, w, h), w * 0.5, w * 0.5, look.thumb);
+        p.rrect(Rect::new(hx - w * 0.5, cy - h * 0.5, w, h), w * 0.5, w * 0.5, osd::ink(look.thumb));
     }
-    osd_text(p, &osd_time(bar.pos_ns, bar.dur_ns), OSD_X + TIME_PAD_X, cy, TIME_SZ, theme::text_primary(), 0, true);
-    osd_text(p, &look.right_time(bar.pos_ns, bar.dur_ns), OSD_RIGHT - TIME_PAD_X, cy, TIME_SZ, theme::text_primary(), 2, true);
+    osd_text(p, &osd_time(bar.pos_ns, bar.dur_ns), OSD_X + TIME_PAD_X, cy, TIME_SZ, osd::ink(theme::text_primary()), 0, true);
+    osd_text(p, &look.right_time(bar.pos_ns, bar.dur_ns), OSD_RIGHT - TIME_PAD_X, cy, TIME_SZ, osd::ink(theme::text_primary()), 2, true);
 }
 
 /// The seek tooltip (10): the scrub target's time — and the trickplay still above it when the
@@ -1945,7 +1946,7 @@ fn draw_seek_tooltip(p: Painter, bar: Playbar, still: Option<(std::os::raw::c_ui
     if let Some((tex, tw, th)) = thumb {
         p.tex(tex, Rect::new(cx - tw * 0.5, r.y + pad_top, tw, th), osd::TOOLTIP_THUMB_RAD, theme::TINT_WHITE);
     }
-    draw_figures(p, &text, cx, r.y + r.h - pad_bottom - text_h * 0.5, TOOLTIP_SZ, theme::text_primary(), 1, true, measure);
+    draw_figures(p, &text, cx, r.y + r.h - pad_bottom - text_h * 0.5, TOOLTIP_SZ, osd::ink(theme::text_primary()), 1, true, measure);
 }
 
 /// The seek tooltip's box, `w` x `h`, [`osd::TOOLTIP_GAP`] over the seek row and centred on the
@@ -2004,11 +2005,11 @@ fn draw_controls(
     if let Some((text, remaining)) = ends_at {
         let x = ends_at_x(c);
         let row_cy = row_cy(c.below);
-        osd_text(p, text, x, row_cy, TIME_SZ, osd::TEXT_SOFT, 0, true);
+        osd_text(p, text, x, row_cy, TIME_SZ, osd::ink(osd::TEXT_SOFT), 0, true);
         // Total & Remaining: the time left follows "Ends at", .6em after it (`.osd-remaining-companion`)
         if let Some(left) = remaining {
             let x = x + measure.width_str(text, TIME_SZ, true) + COMPANION_GAP;
-            osd_text(p, left, x, row_cy, TIME_SZ, osd::TEXT_SOFT, 0, true);
+            osd_text(p, left, x, row_cy, TIME_SZ, osd::ink(osd::TEXT_SOFT), 0, true);
         }
     }
 }
@@ -2064,6 +2065,8 @@ pub(crate) fn draw_hud(
     let secs = local_seconds();
     let session = crate::catalog::session::peek();
     let prefs = &session.ui_prefs;
+    // playback-tech slice: OSD HDR Darker White, worn by every OSD draw below while HDR plays
+    let _darker = osd::darker_white(prefs.osd_darker_white_at(crate::player::picture_hdr()));
     // osd-look slice: the look settings, resolved once for the frame
     let gradient = osd::gradient_from(prefs.osd_gradient_opacity.fraction());
     let look = SeekLook::of(prefs);
@@ -3151,3 +3154,8 @@ mod osd_look_tests;
 #[cfg(test)]
 #[path = "player_hud/osd_features_tests.rs"]
 mod osd_features_tests;
+
+// playback-tech slice: OSD HDR Darker White and the HDR subtitle inks.
+#[cfg(test)]
+#[path = "player_hud/playback_tech_tests.rs"]
+mod playback_tech_tests;

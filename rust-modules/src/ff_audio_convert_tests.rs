@@ -267,3 +267,31 @@ fn lossless_sources_convert_to_ac3_that_a_decoder_accepts() {
     assert!(refused.contains("96000"), "{refused}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// playback-tech slice: MP2 (MP2 Audio Force State's Enable) converts like the lossless sources:
+/// the bundled FFmpeg's MP2 decoder (`ci/build-ffmpeg.sh`) into AC-3 a decoder accepts, MPEG-1's
+/// 48, 44.1 and 32 kHz, and MPEG-2's half rates refused, as AC-3 cannot carry them.
+#[test]
+#[ignore = "requires the bundled host FFmpeg; run make check-ffmpeg"]
+fn mp2_converts_to_ac3_that_a_decoder_accepts() {
+    let _guard = nj_base::testlock::serial();
+    super::image_subtitle_tests::bind_host_ffmpeg();
+    let dir = std::env::temp_dir().join(format!("nj-audio-convert-mp2-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    for (name, layout, rate, out_channels, desc) in [
+        ("mp2_20.mkv", "stereo", 48_000, 2, "MP2 2ch -> AC3 stereo 256k"),
+        ("mp2_10.mkv", "mono", 44_100, 1, "MP2 1ch -> AC3 mono 192k"),
+    ] {
+        let Some(path) = fixture(&dir, name, "mp2", layout, rate, 3) else { return };
+        let (got_desc, frames) = unsafe { convert_file(&path) }.unwrap_or_else(|e| panic!("{name}: {e}"));
+        assert_eq!(got_desc, desc);
+        assert!(frames.windows(2).all(|w| w[1].0 > w[0].0), "{name}: timestamps rise");
+        let (got_codec, channels, got_rate, secs) = probe_ac3(&dir, &frames);
+        assert_eq!((got_codec.as_str(), channels, got_rate), ("ac3", out_channels, rate), "{name}");
+        assert!((secs - 3.0).abs() < 0.15, "{name}: {secs:.3} s of AC-3 for a 3 s source");
+    }
+    let Some(half) = fixture(&dir, "mp2_24k.mkv", "mp2", "stereo", 24_000, 1) else { return };
+    let refused = unsafe { convert_file(&half) }.err().expect("24 kHz has no AC-3 rate");
+    assert!(refused.contains("24000"), "{refused}");
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -70,6 +70,9 @@ Litefin's Playback tab, in its order, as `UiPrefs` fields on this television
 | TrueHD passthrough force state | Auto, Disable | Disable stops the conversion to AC-3 on the TV, so the server converts TrueHD; Litefin's Enable is absent: the Load cannot name TrueHD |
 | Transcode audio codec | Auto, Prefer AC3, Prefer AAC, Only E-AC3, Only AC3, Only AAC | the transcoding profiles' `AudioCodec`; a codec the TV cannot take falls back to Auto. Litefin's Only MP3 is absent: the Load cannot declare MP3 |
 | EAC3 (Dolby Digital Plus) force state | Auto, Enable, Disable | as the video force states, for E-AC3 |
+| MP2 audio force state | Auto, Enable, Disable | Enable direct-plays an MP2 track and converts it to AC-3 on the TV with the bundled FFmpeg (`devcaps::Caps::converts_mp2`, through the same gates, Load and DeviceProfile as TrueHD); Auto and Disable leave MP2 to the server, as before: the Load names no MP2 codec |
+| Prefer fMP4 HLS container | Off, On | on webOS 6 and later, Litefin's gate, the Auto quality's HLS rungs ask for fMP4 segments (`Container: mp4`, `jf/playback.rs` `apply_hls_prefs`), which the player demuxes after the playlist's `#EXT-X-MAP` initialization section; off, MPEG-TS |
+| Force fMP4 HLS container | Off, On | the same request on every set |
 
 A force state applies from the next playback; Opus stays withheld whatever they say (`docs/opus.md`).
 

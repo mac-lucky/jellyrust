@@ -157,3 +157,26 @@ fn the_shadow_tags_reach_the_events() {
     assert_eq!(two_tone.lines().filter(|l| l.starts_with("Dialogue: 0,")).count(), 2, "an under-layer per event");
     assert_eq!(two_tone.lines().filter(|l| l.starts_with("Dialogue: 1,")).count(), 2, "the events over them");
 }
+
+// ---- playback-tech slice
+
+/// HDR Text Color colours the text alone: over a white Background Color box, black HDR text is a
+/// black fill on the white box, never a box tinted black with the text inside it; the edge and
+/// shadow keep theirs too. White, the default, writes the header an SDR picture gets.
+#[test]
+fn the_hdr_text_color_is_the_primary_colour_and_leaves_the_box_alone() {
+    use crate::catalog::session::ui_prefs::HdrTextColor;
+    use crate::catalog::session::SubtitleBackground;
+    let boxed = UiPrefs { subtitle_background: SubtitleBackground::White, subtitle_text_color_hdr: HdrTextColor::Black,
+        ..UiPrefs::default() };
+    let sdr = fields(&header(&style_of(boxed.clone())), "Default");
+    let hdr = fields(&header(&style_of(boxed.clone()).at_hdr(true, &boxed)), "Default");
+    assert_eq!((sdr[3].as_str(), sdr[5].as_str(), sdr[15].as_str()), ("&H00FFFFFF", "&H00FFFFFF", "3"), "white text on a white box");
+    assert_eq!((hdr[3].as_str(), hdr[5].as_str()), ("&H00000000", "&H00FFFFFF"), "black text, the box still white");
+    assert_eq!(hdr[4..], sdr[4..], "nothing but the text's colour moves");
+    let blue = UiPrefs { subtitle_text_color_hdr: HdrTextColor::Blue, ..UiPrefs::default() };
+    let edged = fields(&header(&style_of(blue.clone()).at_hdr(true, &blue)), "Default");
+    assert_eq!((edged[3].as_str(), edged[5].as_str()), ("&H00FF0000", "&H26000000"), "blue text, its black edge kept");
+    let plain = UiPrefs::default();
+    assert_eq!(header(&style_of(plain.clone()).at_hdr(true, &plain)), header(&style_of(plain)), "the default is today's header");
+}

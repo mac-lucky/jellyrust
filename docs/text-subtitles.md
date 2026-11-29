@@ -41,7 +41,8 @@ starts it Off.
 
 Size and position update synthesized headers; tone and timing offset retain their existing
 controls. Settings > Subtitles' Custom size, Absolute position, Text opacity and Background
-color (`player/text_style.rs` `TextStyle::of`) go into the same header, read when it is built. Embedded restyles share event/font allocations. Conversion and expanded-view payload copies
+color (`player/text_style.rs` `TextStyle::of`), and over an HDR picture HDR text color and HDR text
+opacity (`TextStyle::at_hdr`), go into the same header, read when it is built. Embedded restyles share event/font allocations. Conversion and expanded-view payload copies
 run without holding the source-store lock; publication rechecks the media generation and
 keeps the latest header if a style pick changes during the build. Large external scripts are
 rejoined on a worker; the old look remains until the new revision publishes. Text captions

@@ -1,9 +1,11 @@
 //! Strict parser and refresh state for the fixed PMS and Jellyfin HLS shapes.
 //!
 //! This deliberately is not a general HLS implementation. It plays a master's first variant (the
-//! rendition the request named) from growing MPEG-TS media playlists, and rejects every feature
-//! that would change how bytes must be assembled before they reach the demuxer (encryption, byte
-//! ranges, fMP4 maps and discontinuities). URI resolution is also part of the parser: every child
+//! rendition the request named) from growing media playlists of MPEG-TS segments, or of fMP4
+//! segments under one initialization map ahead of them (`#EXT-X-MAP`, Settings > Playback's fMP4
+//! HLS switches), and rejects every other feature that would change how bytes must be assembled
+//! before they reach the demuxer (encryption, byte ranges, a map over MPEG-TS or a map change,
+//! and discontinuities). URI resolution is also part of the parser: every child
 //! stays on the source server's origin, so a playlist cannot turn the media worker into an
 //! arbitrary URL fetcher.
 use crate::abr::MediaTimeMs;
@@ -85,7 +87,7 @@ impl InheritedAuth {
     }
 }
 
-/// Converts every fresh MPEG-TS demux context's local timestamps into one integer-millisecond
+/// Converts every fresh segment demux context's local timestamps into one integer-millisecond
 /// content timeline. Segment boundaries advance by EXTINF duration, not by the last packet seen;
 /// that prevents encoder lead-in and time-base resets from accumulating between contexts.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -337,6 +339,9 @@ pub(crate) struct Segment {
     pub(crate) sequence: u64,
     pub(crate) duration: Duration,
     pub(crate) resource: Resource,
+    /// playback-tech slice: the initialization section this fMP4 segment is demuxed after; `None`
+    /// for an MPEG-TS segment, which is decodable alone.
+    pub(crate) map: Option<Resource>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -431,6 +436,8 @@ pub(crate) enum Error {
     MissingMediaSequence,
     ChildIsNotPlaylist,
     SegmentIsNotMpegTs,
+    /// playback-tech slice: a segment or map under an initialization map that is not an MP4 object.
+    SegmentIsNotFmp4,
     SequenceOverflow,
     RefreshSourceChanged,
     SequenceGap { expected: u64, found: u64 },
@@ -460,6 +467,7 @@ impl fmt::Display for Error {
             Self::MissingMediaSequence => f.write_str("media playlist has no media sequence"),
             Self::ChildIsNotPlaylist => f.write_str("master child is not an m3u8 playlist"),
             Self::SegmentIsNotMpegTs => f.write_str("media segment is not MPEG-TS"),
+            Self::SegmentIsNotFmp4 => f.write_str("initialization map or segment is not fMP4"),
             Self::SequenceOverflow => f.write_str("media sequence overflows u64"),
             Self::RefreshSourceChanged => f.write_str("refresh belongs to another media playlist"),
             Self::SequenceGap { expected, found } => {
@@ -580,6 +588,7 @@ pub(crate) fn parse_media(source: &Resource, text: &str) -> Result<MediaPlaylist
     let mut pending_program_time = false;
     let mut segments = Vec::new();
     let mut end_list = false;
+    let mut map: Option<Resource> = None;
 
     for (line_no, line) in lines.into_iter().skip(1) {
         if line.is_empty() {
@@ -671,6 +680,16 @@ pub(crate) fn parse_media(source: &Resource, text: &str) -> Result<MediaPlaylist
                 if !matches!(value, "YES" | "NO") {
                     return malformed(line_no, "invalid allow-cache value");
                 }
+            } else if let Some(value) = line.strip_prefix("#EXT-X-MAP:") {
+                // playback-tech slice: one fMP4 initialization map, ahead of every segment
+                if !segments.is_empty() {
+                    return Err(Error::UnsupportedFeature("fMP4 initialization map change"));
+                }
+                let resource = source.resolve(parse_map_uri(value, line_no)?)?;
+                if !is_fmp4_object(&resource.path) {
+                    return Err(Error::SegmentIsNotFmp4);
+                }
+                set_once(&mut map, resource, line_no, "duplicate initialization map")?;
             } else if line == "#EXT-X-ENDLIST" {
                 if pending_program_time {
                     return malformed(line_no, "program date-time has no segment");
@@ -695,16 +714,24 @@ pub(crate) fn parse_media(source: &Resource, text: &str) -> Result<MediaPlaylist
             .checked_add(segments.len() as u64)
             .ok_or(Error::SequenceOverflow)?;
         let resource = source.resolve(line)?;
-        if !path_without_query(&resource.path)
-            .to_ascii_lowercase()
-            .ends_with(".ts")
-        {
-            return Err(Error::SegmentIsNotMpegTs);
+        match &map {
+            None if !path_without_query(&resource.path)
+                .to_ascii_lowercase()
+                .ends_with(".ts") =>
+            {
+                return Err(Error::SegmentIsNotMpegTs);
+            }
+            // An initialization map ahead of MPEG-TS segments (the spec's PAT/PMT map) is not read.
+            Some(_) if !is_fmp4_object(&resource.path) => {
+                return Err(Error::UnsupportedFeature("fMP4 initialization map"));
+            }
+            _ => {}
         }
         segments.push(Segment {
             sequence,
             duration,
             resource,
+            map: map.clone(),
         });
         pending_program_time = false;
     }
@@ -737,6 +764,29 @@ pub(crate) fn parse_media(source: &Resource, text: &str) -> Result<MediaPlaylist
         segments,
         end_list,
     })
+}
+
+/// playback-tech slice: `#EXT-X-MAP`'s one attribute, its quoted URI. A byte range is refused like
+/// the segment tag's; any other shape is malformed.
+fn parse_map_uri(value: &str, line: usize) -> Result<&str, Error> {
+    if let Some(uri) = value
+        .strip_prefix("URI=\"")
+        .and_then(|rest| rest.strip_suffix('"'))
+        .filter(|uri| !uri.is_empty() && !uri.contains('"'))
+    {
+        return Ok(uri);
+    }
+    if value.contains("BYTERANGE=") {
+        return Err(Error::UnsupportedFeature("byte-range segments"));
+    }
+    malformed(line, "EXT-X-MAP must carry exactly one quoted URI")
+}
+
+/// An MP4 object by its path: Jellyfin's `.mp4` (`hls1/main/-1.mp4`, its init, and `0.mp4`), or
+/// the `.m4s` other servers name fMP4 segments.
+fn is_fmp4_object(path: &str) -> bool {
+    let path = path_without_query(path).to_ascii_lowercase();
+    path.ends_with(".mp4") || path.ends_with(".m4s")
 }
 
 fn playlist_lines(text: &str) -> Result<Vec<(usize, &str)>, Error> {
@@ -1065,6 +1115,11 @@ fn path_without_query(path: &str) -> &str {
 #[cfg(test)]
 #[path = "hls_live_tests.rs"]
 mod live_tests;
+
+// playback-tech slice: the fMP4 playlist shape
+#[cfg(test)]
+#[path = "hls_fmp4_tests.rs"]
+mod fmp4_tests;
 
 #[cfg(test)]
 mod tests {

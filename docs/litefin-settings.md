@@ -255,7 +255,7 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 | Enable Player Cursor | `player:enableMagicCursor` | on, off | on | - | exists: Player OSD > Enable player cursor (pointer motion; a click always acts) |
 | Playback Screen Lock | `player:enableScreenLock` | on, off | off | - | feature: screen-lock |
 | Hover Trickplay | `player:enableHoverTrickplay` | on, off | off | - | exists: Player OSD > Hover trickplay (off; on, a pointer resting on the seek bar shows the seek tooltip and its still at its time and seeks nothing, `screens/player/mod.rs` `hover`) |
-| OSD HDR Darker White | `player:osdHdrDarkerWhite` | on, off | on | - | feature: hdr-dimming |
+| OSD HDR Darker White | `player:osdHdrDarkerWhite` | on, off | on | - | exists: Player OSD > OSD HDR darker white (on, Litefin's: while the picture the demuxer opened is HDR (a PQ or HLG transfer, a mastering display's luminance, or a Dolby Vision record over a base layer that is not SDR, `player/vp9_hdr.rs` `picture_is_hdr`; an HLS rung is an SDR H.264 encode; Litefin reads the server's `VideoRange` of the source, JellyRust the stream it plays, so a server tone-map reads SDR, and so does an HEVC file whose HDR is in its bitstream alone, with no container colour, as the bundled FFmpeg has no HEVC decoder to read it), the OSD's white and light-grey inks are Litefin's `#a9a9a9` at their own alpha: the header's title, episode line and clock, both times, Ends at and the time left, the seek tooltip's time, the idle controls' icons, the thumb and the unfilled track (`ui/theme.rs` `osd::ink`, worn by `appkit/player_hud.rs` `draw_hud`); the played part and a focused control's colours stay, as in Litefin; the track menus keep their inks, where Litefin's darker white reaches their idle rows too; an SDR picture is untouched) |
 | Show Logo in OSD | `player:osdShowLogo` | on, off | off | - | exists: Player OSD > Show logo in OSD (the clear logo once resident, else the name) |
 | OSD Logo Size (logo on) | `player:osdLogoSize` | small, medium, large, extralarge, xxl | medium | - | exists: Player OSD > OSD logo size |
 | Hide Year in OSD | `player:osdHideYear` | on, off | off | - | exists: Player OSD > Hide year in OSD |
@@ -320,11 +320,11 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 | TrueHD Passthrough Force State | `player:enableTrueHd` | auto, enable, disable | auto | - | exists: Playback > TrueHD passthrough force state, Auto and Disable (`catalog/capabilities.rs` `with_forces`); Auto converts TrueHD to AC-3 on the TV, as before; Disable leaves the conversion to the server; enable is `truehd-passthrough` |
 | Transcode Audio Codec | `player:transcodeAudioCodec` | auto (prefer E-AC3), prefer_ac3, prefer_aac, force_eac3, force_ac3, force_aac, force_mp3 | auto | - | exists: Playback > Transcode audio codec, every option but Only MP3, which the Load cannot declare (`player/engine.rs` `audio_payload_codec`) |
 | EAC3 (Dolby Digital Plus) Force State | `player:enableEac3` | auto, enable, disable | auto | - | exists: Playback > EAC3 (Dolby Digital Plus) force state (`catalog/capabilities.rs` `with_forces`, applied to the attempt's capabilities, so the local gates, the Load and the DeviceProfile agree); Auto is the table's E-AC3 row, as before; a forced codec the TV cannot decode fails to play |
-| MP2 Audio Force State | `player:enableMp2` | auto, enable, disable | auto | - | feature: mp2-audio |
+| MP2 Audio Force State | `player:enableMp2` | auto, enable, disable | auto | - | exists: Playback > MP2 audio force state (`catalog/capabilities.rs` `with_forces`, `devcaps::Caps::converts_mp2`): Auto, as before, and Disable leave MP2 to the server, which converts its audio, as Litefin's webOS backend does under both (the Starfish Load names no MP2 codec, `player/engine.rs` `audio_payload_codec`, and no firmware evidence in the repository says the pipeline decodes it); Enable direct-plays an MP2 track and converts it to AC-3 on the TV, as TrueHD and FLAC are, with the bundled FFmpeg's MP2 decoder and mpegaudio parser (`ff_audio_convert.rs`, `ci/build-ffmpeg.sh`), so the local gates, the Load (AC-3) and the DeviceProfile agree; MPEG-2's half rates have no AC-3 rate and go to the server's conversion; the parser and decoder are in the build at every setting, so a direct-played file's other MPEG audio tracks are framed and decoded while its streams are probed, where before they were probed without either (in MPEG-TS the parser is what tells an MP2 track from MP3: the demuxer names both stream types MP3); not yet measured on the TV |
 | FLAC in Video Passthrough (Tizen) | `player:enableFlacInVideo` | on, off | off | - | none: Tizen only |
 | PCM in Video Passthrough (Tizen) | `player:enablePcmInVideo` | on, off | off | - | none: Tizen only |
-| Prefer fMP4 HLS Container | `player:enableFmp4HlsContainer` | on, off | off | - | feature: fmp4-hls |
-| Force fMP4 HLS Container | `player:forceFmp4HlsContainer` | on, off | off | - | feature: fmp4-hls |
+| Prefer fMP4 HLS Container | `player:enableFmp4HlsContainer` | on, off | off | - | exists: Playback > Prefer fMP4 HLS container (off, Litefin's: on webOS 6 and later, Litefin's gate, the Auto quality's adaptive ladder asks for fMP4 segments, `Container: mp4` on its HLS profile, `jf/playback.rs` `apply_hls_prefs`; the player reads the playlist's `#EXT-X-MAP` initialization section once per map, after the map's first segment (Jellyfin writes it per encode: asked for first, it starts an encode at 0:00 that the segment's request restarts), and demuxes each `.mp4` segment after it with the bundled mov demuxer, its H.264 rewritten from avcC to Annex-B, `hls.rs` `parse_media`, `ff.rs` `hls_init_section`, `hls_body_then_section`, `hls_demux_segment`; Litefin lists fMP4 as a second profile behind MPEG-TS, which Jellyfin takes only to copy a video the TS profile cannot carry, and JellyRust's HLS rungs always re-encode, so Prefer puts fMP4 first under the gate; not yet measured against a server or on the TV) |
+| Force fMP4 HLS Container | `player:forceFmp4HlsContainer` | on, off | off | - | exists: Playback > Force fMP4 HLS container (off: the adaptive ladder asks for fMP4 segments on every set, Prefer's request without its gate; Litefin ignores it while Prefer is off, JellyRust's stands alone) |
 | Force Transcode | `player:forceTranscode` | on, off | off | - | exists: Video & playback > Direct Play: Disabled |
 | Remux MKV to MP4 | `player:remuxMkvToMp4` | on, off | off | - | none: JellyRust demuxes MKV itself with its bundled FFmpeg |
 | Force Direct Play | `player:forceDirectPlay` | off, video, audio, all | off | - | exists: Video & playback > Direct Play: Force Direct Play (all only) |
@@ -334,7 +334,7 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 | Enable Background Service | `player:enableBackgroundService` | on, off | on | - | none: a webOS JS service for Litefin's proxy playback |
 | Buffer Gate (webOS backend) | `player:webosBufferGate` | 0.05, 0.1, 0.3, 0.5, 1, 2, 3, 5 s | 10 | - | none: tunes Litefin's web media element; JellyRust feeds its own buffer (`player/`) |
 | Stall Recovery Timeout (webOS backend) | `player:webosStallRecovery` | 250, 500, 1000, 2000, 3000, 5000, 8000, 10000 ms | 8000 ms | - | none: tunes Litefin's web media element |
-| Segment Length (webOS backend, transcodes only) | `player:webosSegmentLength` | 1-6, 8, 10, 12, 15 s | 6 s | - | feature: hls-segment-length |
+| Segment Length (webOS backend, transcodes only) | `player:webosSegmentLength` | 1-6, 8, 10, 12, 15 s | 6 s | - | none: JellyRust's HLS is only the Auto quality's adaptive ladder, cut in 2 s segments, and its controller's two reserve levels are written for them (the emergency floor 2 s, the refill target 2.5 s, `abr/mod.rs` `AbrPolicy::measured`). Scaled to any other length Litefin offers (the floor one segment, the target one and a quarter), the two production readers stop agreeing: from 3 s the refill target the queues can hold at the top rungs (`abr/plant.rs` `buffer_target_at_ms`: half of the under 6 s the queues hold at Uhd) falls under the floor at which `abr/viability.rs` `candidate_risk` flags a buffer risk, so a reserve the refill filter calls healthy is already a risk on every segment; at 1 s the floor sits under the 1.4 s a downshift takes (`abr/segment_length_tests.rs`). Keeping the 2 s levels under longer segments, or raising the target, puts the refill horizon and reserve fraction to work, neither measured on the TV; so every build's 2 s stays and no row is offered. A fixed quality is one progressive Matroska stream with no segments |
 | Initial Buffer, Resume Buffer, Segment Length (Tizen backend) | `player:tizenInitialBuffer`, `player:tizenResumeBuffer`, `player:tizenSegmentLength` | 1-15 s | 6, 4, 6 s | - | none: Tizen only |
 | Max Buffer Length, Max Max Buffer Length, Segment Length (HTML5 backend) | `player:html5MaxBufferLength`, `player:html5MaxMaxBufferLength`, `player:html5SegmentLength` | seconds | 60, 120, 2 s | - | none: the HTML5 backend only |
 
@@ -360,13 +360,13 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 | Subtitle OSD Dodging | `player:subtitleOsdDodging` | on, off | on | - | exists: Subtitles > Shift subtitles above controls (`screens/player/mod.rs` `draw`) |
 | Overlapping Subtitles & Signs | `player:subtitleOverlappingCues` | on, off | on | - | exists: Subtitles > Overlapping subtitles & signs (`player/text_ass/features.rs` `CueRules`); on by default, today's view. Off shows one cue at a time by Litefin's rule (the cue on screen stays until it ends, then the earliest-starting one still running) and draws a sign at the bottom, in the sidecar converter and the embedded text feed alike; as in Litefin, whose rule is its text renderer's, authored ASS keeps its layout. A change reaches an embedded track at its next cue and a sidecar at its next download |
 | Font Weight | `player:subtitleWeight` | normal, bold | normal | - | exists: Subtitles > Font weight (`player/text_ass.rs` `header`); bold by default, as JellyRust has always drawn captions; Normal reaches the scripts Inter covers (Latin, Greek, Cyrillic), while the per-script Noto faces ship as Bold cuts only, so Thai, Arabic, Hebrew, Devanagari and the other fallback scripts stay bold |
-| SDR Text Color | `player:subtitleTextColor` | white, light grey, dark grey, black, yellow, cyan, blue | white | - | exists: player Subtitles menu > Style > Color (white and five greys, `catalog/session.rs` `SubtitleTone`) |
-| HDR Text Color | `player:subtitleTextColorHdr` | same seven | white | - | feature: hdr-dimming |
+| SDR Text Color | `player:subtitleTextColor` | white, light grey, dark grey, black, yellow, cyan, blue | white | - | exists: player Subtitles menu > Style > Color (white and five greys, `catalog/session.rs` `SubtitleTone`): a tint over every subtitle, text and image tracks, over SDR and HDR pictures alike; over an HDR picture HDR Text Color is the text's own colour beneath it) |
+| HDR Text Color | `player:subtitleTextColorHdr` | same seven | white | - | exists: Subtitles > HDR text color (Litefin's seven, white by default, the colour every build's text had: while an HDR picture plays, as Player OSD's darker white reads it, the text of text subtitles takes it as its own colour, the style's PrimaryColour, the secondary subtitle's too (`player/text_style.rs` `TextStyle::at_hdr`, `player/text_ass.rs` `header`); the box, edge and shadow keep their colours; the player menu's Style > Color tone still tints the result, as it tints every subtitle; authored ASS keeps its own colours; a change of picture restyles the track as any style change does) |
 | Override Colors | `player:subtitleOverrideColors` | on, off | on | - | exists: Subtitles > Override colors (text tracks: a SubRip font colour) |
-| SDR Text Opacity | `player:subtitleTextOpacity` | 0 to 100 | 100 | - | exists: Subtitles > Text opacity (text tracks, SDR and HDR alike) |
-| HDR Text Opacity | `player:subtitleTextOpacityHdr` | 0 to 100 | 100 | - | feature: hdr-dimming |
-| PGS SDR Opacity | `player:subtitlePgsOpacity` | 0 to 100 | 100 | - | exists: Subtitles > PGS opacity (PGS and VobSub, SDR and HDR alike) |
-| PGS HDR Opacity | `player:subtitlePgsOpacityHdr` | 0 to 100 | 80 | - | feature: hdr-dimming |
+| SDR Text Opacity | `player:subtitleTextOpacity` | 0 to 100 | 100 | - | exists: Subtitles > Text opacity (text tracks; over an HDR picture too until HDR Text Opacity is picked) |
+| HDR Text Opacity | `player:subtitleTextOpacityHdr` | 0 to 100 | 100 | - | exists: Subtitles > HDR text opacity (text subtitles' opacity while an HDR picture plays, the secondary subtitle's too, `player/text_style.rs` `TextStyle::at_hdr`; it follows Text opacity until it is picked, so an HDR picture keeps the opacity every build drew it with where Litefin's default is 100; a change of picture restyles the track as any style change does) |
+| PGS SDR Opacity | `player:subtitlePgsOpacity` | 0 to 100 | 100 | - | exists: Subtitles > PGS opacity (PGS and VobSub; over an HDR picture too until PGS HDR Opacity is picked) |
+| PGS HDR Opacity | `player:subtitlePgsOpacityHdr` | 0 to 100 | 80 | - | exists: Subtitles > PGS HDR opacity (image subtitles' opacity while an HDR picture plays, `appkit/player_hud.rs` `paint_bitmaps`; it follows PGS opacity until it is picked, so an HDR picture keeps the opacity every build drew it with where Litefin's runtime default is 80) |
 | Background Color | `player:subtitleTextBackground` | none, then the seven colours | none | - | exists: Subtitles > Background color (text tracks: a libass box in place of the outline) |
 | Background Opacity | `player:subtitleBackgroundOpacity` | 0 to 100 | 100 | - | exists: Subtitles > Background opacity |
 | Shadow Style | `player:subtitleDropShadow` | none, uniform, border, uniform_border, dropshadow, raised, depressed | uniform | - | exists: Subtitles > Text shadow style, all seven in Litefin's order (`player/text_ass.rs` `header`, `player/text_ass/features.rs` `ShadowLook`); Border by default, as before. The five shadows are libass style fields and per-event tags on text tracks: Litefin's 6 px blur as `\blur3`, Uniform a blurred 1 px edge, Drop shadow a blurred 0.5 px one, Raised and Depressed a blurred dark shadow on the event and a light one on a copy a layer below, Uniform + borders the border over a blurred copy; under a Background color the box stays the edge |
@@ -537,22 +537,9 @@ have (My Media lists only the libraries it opens, `jf/convert.rs` `view_item_typ
   Thumbnails. Needs per-library random art for My Media tiles.
 - `theme-songs`: Play Theme Songs, Play Theme Songs Once, Theme Song Volume. Needs audio playback
   of an item's theme song outside the video player.
-- `hdr-dimming`: OSD HDR Darker White, HDR Text Color, HDR Text Opacity, PGS HDR Opacity. Needs
-  the player to know the picture is HDR and switch inks while it plays.
 - `profile-pin`: Require PIN for this profile, Change PIN. Needs a local PIN gate on Jellyfin
   profiles.
 - `local-intros`: Local Intros. Needs pre-roll intros before playback.
-- `mp2-audio`: MP2 Audio Force State. Needs an MP2 path: the Starfish Load names no MP2 codec
-  (`player/engine.rs` `audio_payload_codec`) and the bundled converter (`ff_audio_convert.rs`) has no
-  MP2 decoder, so Enable could only fail; Auto and Disable are both today's, never offered.
-- `fmp4-hls`: Prefer fMP4 HLS Container, Force fMP4 HLS Container. Needs fMP4 HLS in the player:
-  the HLS reader refuses a playlist's `#EXT-X-MAP` initialization map (`hls.rs`
-  `forbidden_feature`) and the segment demuxer is fed MPEG-TS (`ff.rs` `hls_demux_segment`), so
-  asking the server for fMP4 segments would break every HLS playback.
-- `hls-segment-length`: Segment Length. JellyRust asks for HLS only on the Auto quality's adaptive
-  ladder, at the 2 s segments its rung changes and reserve budgets are built around
-  (`route/decision.rs` `FixedHls`, `abr/`); a fixed quality is one progressive Matroska stream with
-  no segments. Needs the adaptive ladder measured at other lengths.
 - `scroll-snap`: Reduce Motion (Large Scrolls). Needs a distance rule on the page scrolls: Home's
   rows, the shelves and the Library grid step through `ui/scroll_motion.rs`, and Details steps its
   own spring (`screens/detail/mod.rs`).
@@ -702,12 +689,12 @@ Rows per status, across all sixteen tables (361 rows):
 
 | Status | Rows |
 |---|---|
-| `exists` | 265 |
+| `exists` | 272 |
 | `fixed` | 1 |
 | `new: S1` | 1 |
-| `feature` | 35 |
+| `feature` | 27 |
 | `out` | 16 |
-| `none` | 43 |
+| `none` | 44 |
 
 Per category:
 
@@ -718,9 +705,9 @@ Per category:
 | 3. Home | 39 | 30 | 0 | 0 | 6 | 2 | 1 |
 | 4. Details Page | 25 | 21 | 0 | 0 | 2 | 2 | 0 |
 | 5. Sidebar | 19 | 17 | 0 | 0 | 1 | 0 | 1 |
-| 6. Player OSD | 30 | 28 | 0 | 0 | 2 | 0 | 0 |
-| 7. Playback | 62 | 42 | 0 | 0 | 4 | 0 | 16 |
-| 8. Subtitles | 44 | 36 | 0 | 0 | 5 | 0 | 3 |
+| 6. Player OSD | 30 | 29 | 0 | 0 | 1 | 0 | 0 |
+| 7. Playback | 62 | 45 | 0 | 0 | 0 | 0 | 17 |
+| 8. Subtitles | 44 | 39 | 0 | 0 | 2 | 0 | 3 |
 | 9. Performance | 22 | 13 | 0 | 0 | 3 | 1 | 5 |
 | 10. Controls | 8 | 8 | 0 | 0 | 0 | 0 | 0 |
 | 11. Plugins | 7 | 3 | 0 | 0 | 1 | 1 | 2 |
@@ -738,11 +725,8 @@ Rows per feature group:
 | `alpha-picker-right` | 1 |
 | `card-blurhash` | 1 |
 | `content-edge` | 1 |
-| `fmp4-hls` | 2 |
 | `ghost-mode` | 1 |
-| `hdr-dimming` | 4 |
 | `hero-variants` | 2 |
-| `hls-segment-length` | 1 |
 | `home-layout-editor` | 1 |
 | `library-tiles` | 2 |
 | `library-view-modes` | 1 |
@@ -750,7 +734,6 @@ Rows per feature group:
 | `local-intros` | 1 |
 | `login-layouts` | 1 |
 | `mdblist-awards` | 1 |
-| `mp2-audio` | 1 |
 | `profile-pin` | 2 |
 | `rows-modern` | 3 |
 | `screen-lock` | 1 |
