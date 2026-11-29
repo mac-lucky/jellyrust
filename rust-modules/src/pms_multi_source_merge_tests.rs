@@ -43,7 +43,7 @@ fn home_keeps_recently_added_rows_for_two_same_type_libraries() {
         .expect("the two-library PMS response parses")
         .media_container;
     let build = project(&mc, &crate::catalog::MediaContainer::default(), sid(0));
-    let (items, hubs, _) = merge(&[src(0, "", HubState::Ready, Some(build))]);
+    let (items, hubs, ..) = merge(&[src(0, "", HubState::Ready, Some(build))]);
 
     assert_eq!(hubs.len(), 2, "both same-type library shelves reach Home");
     assert_eq!(
@@ -189,7 +189,7 @@ fn a_mixed_section_hub_keeps_its_identity_when_the_leading_library_changes() {
             .expect("the mixed-library PMS response parses")
             .media_container;
         let build = project(&mc, &crate::catalog::MediaContainer::default(), sid(0));
-        let (items, hubs, _) = merge(&[src(0, "", HubState::Ready, Some(build))]);
+        let (items, hubs, ..) = merge(&[src(0, "", HubState::Ready, Some(build))]);
         let identity = match stable_hub_identity(&hubs[0], &items) {
             Some(HubIdentity::Identifier { sid, id, key }) => {
                 (sid, id.to_owned(), key.to_owned())
@@ -265,7 +265,7 @@ fn every_row_a_source_projects_is_stamped_with_the_server_it_was_asked_of() {
     );
 
     // …and merged, both survive into the catalog and into the hero pool
-    let (cat, hubs, pool) = merge(&[
+    let (cat, hubs, pool, _) = merge(&[
         src(3, "", HubState::Ready, Some(b)),
         src(4, "friend", HubState::Ready, Some(b2)),
     ]);
@@ -788,7 +788,7 @@ fn the_reporters_seventeen_rows_all_reach_home() {
                 &keys.iter().map(|r| r.as_str()).collect::<Vec<_>>())
         })
         .collect();
-    let (_, hubs, _) = merge(&[src(0, "", HubState::Ready, Some(built(0, &cw, shelves)))]);
+    let (_, hubs, ..) = merge(&[src(0, "", HubState::Ready, Some(built(0, &cw, shelves)))]);
     assert_eq!(hubs.len(), 17, "the deck and all sixteen shelves");
     assert!(hubs.iter().all(|h| h.len == 12), "each row whole");
 }
@@ -806,7 +806,7 @@ fn no_shelf_is_published_partially() {
                 &keys.iter().map(|r| r.as_str()).collect::<Vec<_>>())
         })
         .collect();
-    let (items, hubs, _) = merge(&[src(0, "", HubState::Ready, Some(built(0, &cw, shelves)))]);
+    let (items, hubs, ..) = merge(&[src(0, "", HubState::Ready, Some(built(0, &cw, shelves)))]);
     assert_eq!(hubs[0].len, 24);
     assert!(hubs[1..].iter().all(|h| h.len == 12), "no shelf is cut short");
     assert_eq!(hubs.len(), 20, "24 + 19 x 12 = 252 cards; the 20th shelf would be 264");
@@ -952,7 +952,7 @@ fn an_unpinned_library_spends_no_card_budget() {
         sections_gen: 0,
         pins: vec![(sid(0), 1, true), (sid(1), 1, false)],
     };
-    let (items, hubs, _) = merge_with_scope(&srcs, &scope);
+    let (items, hubs, ..) = merge_with_scope(&srcs, &scope);
     assert!(hubs.iter().all(|h| h.source.is_empty()), "nothing of the unpinned library is drawn");
     assert_eq!(items.len(), 252, "source 0 fills the budget alone: 21 whole shelves of 12");
 }
@@ -966,7 +966,7 @@ fn a_long_shelf_claims_only_what_it_can_publish() {
         src(0, "", HubState::Ready, Some(built(0, &[], long))),
         src(1, "friend", HubState::Ready, Some(built(1, &[], shelves_in(1, 1, 25, 12)))),
     ];
-    let (_, hubs, _) = merge_with_scope(&srcs, &BrowseScope::standalone());
+    let (_, hubs, ..) = merge_with_scope(&srcs, &BrowseScope::standalone());
     let theirs: usize = hubs.iter().filter(|h| h.source == "friend").map(|h| h.len).sum();
     assert_eq!(
         theirs, 228,

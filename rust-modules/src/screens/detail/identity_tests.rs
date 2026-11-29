@@ -80,7 +80,7 @@ fn body(entry: EntryId, rk: &str) -> DetailScreen {
         about_lang_lift: crate::ui::text_lift::TextLift::new(),
         related: CardRow::new(), collection: CardRow::new(),
         extras: CardRow::new(),
-        cast: CardRow::new(), next_up: CardRow::new(), more: CardRow::new(), tabs: TabStrip::new(), season_pop: CtlPop::new(),
+        cast: CardRow::new(), next_up: CardRow::new(), more: CardRow::new(), more_seated: false, tabs: TabStrip::new(), season_pop: CtlPop::new(),
         ctl_pop: CtlPop::new(),
         season_metrics: season::Metrics::new(), about_rows: about::Rows::new(), seerr: super::seerr::SeerrRows::new(), seerr_on: false, selected: None, spin_ms: 0.0,
         spin_phase: nj_machine::motion::Phase::default(),

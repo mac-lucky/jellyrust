@@ -200,6 +200,9 @@ pub(crate) struct DetailScreen {
     /// details-features slice: Next Up's card pop and More From This Season's shelf.
     next_up: CardRow,
     more: CardRow,
+    /// followups slice: More From This Season has had its first scroll ([`season_rows::seat_more`]).
+    /// Presentation only, not hashed.
+    more_seated: bool,
     tabs: TabStrip,
     season_pop: CtlPop<1>,
     ctl_pop: CtlPop<7>,
@@ -435,6 +438,7 @@ impl DetailScreen {
             cast: CardRow::new(),
             next_up: CardRow::new(),
             more: CardRow::new(),
+            more_seated: false,
             tabs: TabStrip::new(),
             season_pop: CtlPop::new(),
             ctl_pop: CtlPop::new(),
@@ -3677,6 +3681,11 @@ impl DetailScreen {
                 _ => None,
             };
             let n = self.more_len(d);
+            // followups slice: the row's first scroll, once it has cards
+            if !self.more_seated && n > 0 {
+                self.more_seated = true;
+                season_rows::seat_more(&mut self.more, d, self.prefs.include_current_episode);
+            }
             self.more.update(n, more_focus, &season_rows::STYLE, dt);
 
             let tab_focus = match focused {

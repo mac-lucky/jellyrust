@@ -414,6 +414,8 @@ impl SeerrTitleScreen {
             Button::new(word.as_ptr(), PILL_SZ, rest)
                 .icon(ctl.icon())
                 .style(ControlStyle::Action { active: matches!(ctl, Ctl::Requested | Ctl::Available) })
+                // followups slice: Open wears Litefin's Play (`.btn-primary seerr-play-btn`)
+                .primary(ctl == Ctl::Open)
                 .focused(focused == Some(i))
                 .scale(scale)
                 .draw(&Env::inert(), p);

@@ -4,7 +4,7 @@
   "settings.controls_debug.profiles": "Show profiles when returning to the app",
   "settings.controls_debug.profiles.detail": "With several users, Who's watching opens on return.",
   "settings.controls_debug.wheel": "Scroll navigation",
-  "settings.controls_debug.wheel.detail": "The wheel moves focus. Off, it scrolls the page.",
+  "settings.controls_debug.wheel.detail": "The wheel moves focus. Off, or on Search, it scrolls.",
   "settings.controls_debug.red": "Red button action",
   "settings.controls_debug.red.detail": "What the red button on the remote does.",
   "settings.controls_debug.green": "Green button action",

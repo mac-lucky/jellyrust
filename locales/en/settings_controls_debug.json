@@ -20,8 +20,8 @@
     "description": "Settings row title on the Controls page (Litefin's Scroll Navigation): a switch, on by default."
   },
   "settings.controls_debug.wheel.detail": {
-    "value": "The wheel moves focus. Off, it scrolls the page.",
-    "description": "Settings row description under its title; at most two lines. The wheel is the Magic Remote's or a mouse's scroll wheel."
+    "value": "The wheel moves focus. Off, or on Search, it scrolls.",
+    "description": "Settings row description under its title; at most two lines. The wheel is the Magic Remote's or a mouse's scroll wheel. Search is the rail's Search page, which scrolls under the wheel either way."
   },
   "settings.controls_debug.red": {
     "value": "Red button action",

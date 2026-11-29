@@ -7,8 +7,8 @@
 //! one-card shelf of the More row's stills, Litefin's landscape `_renderVirtualRow`), unless Hide
 //! Next Up. An episode page's **More From This Season**, under its metadata: the
 //! season's other episodes as a shelf of stills (`Detail::season_episodes`, read with the page),
-//! the open one too under Include Current Episode. OK on either opens that episode's page, as
-//! Litefin's rows do; neither plays.
+//! the open one too under Include Current Episode, the row then opening with it in the middle. OK
+//! on either opens that episode's page, as Litefin's rows do; neither plays.
 
 use std::ffi::CString;
 
@@ -65,6 +65,15 @@ pub(crate) fn more_elem(index: usize) -> Option<u32> {
 
 pub(crate) fn more_locate(key: u32) -> Option<usize> {
     (MORE_ELEM_RANGE_START..MORE_ELEM_RANGE_END).contains(&key).then(|| (key - MORE_ELEM_RANGE_START) as usize)
+}
+
+/// followups slice: the row's first scroll. Under Include Current Episode the open episode sits in
+/// the middle of the screen, held to the row's ends, as Litefin's `VirtualCardRow` centres the
+/// `currentIndex` `_loadMoreFromSeason` hands it; otherwise the row starts at its first card.
+pub(crate) fn seat_more(row: &mut CardRow, d: &Detail, include: bool) {
+    let Some(i) = more(d, include).position(|e| e.rk == d.rk).filter(|_| include) else { return };
+    let centred = STYLE.margin_x + i as f32 * (STYLE.w + STYLE.gap) + STYLE.w * 0.5 - crate::ui::consts::SCR_W * 0.5;
+    row.restore_scroll(centred, more_len(d, include), &STYLE);
 }
 
 /// The row's height, as the other shelves of stills measure theirs.

@@ -544,7 +544,8 @@ immersive-performance hero above.
   page's Next Up (the server's next episode) stands above its seasons in the episode layout's form
   (a list row, or under `grid` a one-card row of landscape cards, as More from Season's);
   an episode page's More from Season N (its season's other episodes, landscape cards) above its
-  cast (`DetailsPage.js` `_loadSecondaryContent`).
+  cast (`DetailsPage.js` `_loadSecondaryContent`); with the open episode included the row opens
+  with it centred (`VirtualCardRow.js` initial `currentIndex`).
 - The other layouts (`pref:detailsLayout`, `styles/details.css` `.layout-*`): `posterRight` is
   `row-reverse`, the poster 40 to the right of the column. `backdropMinimal` and `backdropLeft`
   hide the poster and set the column over the fixed backdrop from 16vh, its blocks centred

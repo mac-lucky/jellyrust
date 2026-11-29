@@ -33,9 +33,11 @@ and seeks by time via `av_seek_frame` (libavformat's own Cues index). Auto's ada
 the fMP4 HLS switches, read after its map's `#EXT-X-MAP` initialization section (fetched once per
 map and kept for the active rung and the candidates tried beside it, `ff::hls_init_section`, and not
 counted as the segment's body) with its avcC H.264 rewritten to Annex-B. The section is asked for
-AFTER the map's first segment, whose body is read whole first (`ff::hls_body_then_section`):
+AFTER the map's first segment, whose body is read whole first (`ff::hls_body_then_section`, to
+`FIRST_SEGMENT_MAX_BYTES`, past which the segment fails before its section is asked for):
 Jellyfin writes it per encode, and a section asked for first starts an encode at 0:00 that the
 segment's request restarts at its position, two encoder starts per start, seek and rung change.
+The fMP4 profile asks for H.264 alone (`jf::playback::apply_hls_prefs`): no HEVC is demuxed here.
 Segments are always 2 s,
 which the controller's reserve budgets are written for (`abr/segment_length_tests.rs`). What the
 demuxer reads of the picture's colour also answers `player::picture_hdr`, which the HDR subtitle and

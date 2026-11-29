@@ -475,3 +475,32 @@ fn hidden_button_names_say_each_controls_word_on_its_pill() {
     }
 }
 // ---- end sidebar-features slice
+
+/// followups slice: Open wears Litefin's Play (`.btn-primary seerr-play-btn`, the play glyph),
+/// which `base.css` lists under Hide Unfocused Borders, so at rest its ring goes with the setting
+/// as the detail page's Play's does; Request seasons keeps its own.
+#[test]
+fn hide_unfocused_borders_takes_the_idle_ring_off_open_alone() {
+    use crate::ui::draw_census::capture_prims;
+    use crate::ui::theme::{wear_look_for_test, Look};
+    let _serial = nj_base::testlock::serial();
+    let _session = crate::catalog::session::TempSession::new("seerr-hide-borders");
+    crate::seerr::store::set(Default::default());
+    let mut owned = series(vec![season(1, MediaStatus::Available), season(2, MediaStatus::Unknown)], MediaStatus::PartiallyAvailable);
+    owned.media.jellyfin_media_id = Some("abcd".to_owned());
+    let s = page(MediaKind::Series, owned, true);
+    assert_eq!(s.controls(), [Ctl::Open, Ctl::RequestSeasons]);
+    let open = s.ctl_rect(0, &FixtureMeasure);
+    let rings = || {
+        let c = cx(None);
+        let mut f = DrawFrame::new(&c, crate::ui::Painter::recording());
+        let p = f.painter;
+        let prims = capture_prims(|| s.draw_controls(&mut f, p));
+        let idle: Vec<_> = prims.iter().filter(|p| p.tag == 3 && f32::from_bits(p.values[1] as u32) == theme::ACTION_BORDER_W)
+            .map(|p| p.at).collect();
+        (idle.len(), idle.iter().any(|r| r.x < open.x + open.w))
+    };
+    assert_eq!(rings(), (2, true), "by default both controls rest in their rings");
+    let _look = wear_look_for_test(Look { hide_unfocused_borders: true, ..Look::DEFAULT });
+    assert_eq!(rings(), (1, false), "Open rests without its ring, Request seasons keeps its own");
+}

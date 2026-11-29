@@ -543,8 +543,11 @@ pub(crate) fn apply_subtitle_prefs(profile: &mut Value, prefs: &crate::catalog::
 
 /// Prefer and Force fMP4 HLS Container: the HLS conversion's segments are fMP4 (`Container: mp4`,
 /// which the server turns into `SegmentContainer=mp4` and an `#EXT-X-MAP` playlist) where
-/// `UiPrefs::hls_fmp4` asks for them on a set of webOS release `webos_major`. Off, MPEG-TS, as every
-/// build asked. The player reads whichever the playlist says (`hls::parse_media`).
+/// `UiPrefs::hls_fmp4` asks for them on a set of webOS release `webos_major`, in H.264 alone: the
+/// segment demux reads H.264 only (`ff::hls_demux_segment`, an fMP4 segment through its avcC), and
+/// an fMP4 conversion may carry any codec the row lists, the set's HEVC encode included. Off,
+/// MPEG-TS with the row as every build asked. The player reads whichever the playlist says
+/// (`hls::parse_media`).
 pub(crate) fn apply_hls_prefs(profile: &mut Value, prefs: &crate::catalog::session::UiPrefs, webos_major: u32) {
     if !prefs.hls_fmp4(webos_major) {
         return;
@@ -552,6 +555,7 @@ pub(crate) fn apply_hls_prefs(profile: &mut Value, prefs: &crate::catalog::sessi
     for row in profile["TranscodingProfiles"].as_array_mut().into_iter().flatten() {
         if row["Protocol"] == "hls" {
             row["Container"] = json!("mp4");
+            row["VideoCodec"] = json!("h264"); // followups slice
         }
     }
 }
@@ -1924,6 +1928,20 @@ mod playback_tech_tests {
         }
         let mkv = ProfileAsk { hls: None, ..hls_ask(2) };
         assert_eq!(negotiated(&Caps::assumed(), &force, &mkv, 10)["TranscodingProfiles"][0]["Container"], "mkv");
+    }
+
+    /// followups slice: under the fMP4 switches the HLS row asks for H.264 alone. A segment's video
+    /// is demuxed as H.264 only (`ff::hls_demux_segment`, and an fMP4 segment through its avcC), and
+    /// an fMP4 conversion may carry any codec the row lists, the set's HEVC encode included;
+    /// MPEG-TS lists what it always did.
+    #[test]
+    fn the_fmp4_segments_ask_for_h264_alone() {
+        let video = |prefs: &UiPrefs, major| negotiated(&Caps::assumed(), prefs, &hls_ask(2), major)["TranscodingProfiles"][0]
+            ["VideoCodec"].clone();
+        assert_eq!(video(&UiPrefs::default(), 10), "h264,hevc", "premise: MPEG-TS lists the set's HEVC encode");
+        assert_eq!(video(&UiPrefs { force_fmp4_hls: true, ..UiPrefs::default() }, 10), "h264");
+        assert_eq!(video(&UiPrefs { prefer_fmp4_hls: true, ..UiPrefs::default() }, 10), "h264");
+        assert_eq!(video(&UiPrefs { prefer_fmp4_hls: true, ..UiPrefs::default() }, 5), "h264,hevc", "Prefer's gate keeps MPEG-TS");
     }
 
     /// MP2 is offered for direct play (the TV converts it) only under Enable with the converter

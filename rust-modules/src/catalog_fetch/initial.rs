@@ -156,7 +156,9 @@ impl Initial {
         }
         w.u64(heroes.len() as u64);
         for h in heroes { let HeroSlot { idx, source } = h; w.u64(*idx as u64); w.text(source); }
-        // home-layouts slice: written only once a profile laid Home out, so the default is as before
+        // home-layouts slice: written only while there is a list (a profile laid Home out, or the
+        // card budget left a row out of Home), so a Home that draws every row it is offered, laid
+        // out by no profile, records as before
         if !layout.is_empty() {
             w.u64(layout.len() as u64);
             for e in layout { w.text(&e.id); w.text(&e.title); w.boolean(e.hidden); }

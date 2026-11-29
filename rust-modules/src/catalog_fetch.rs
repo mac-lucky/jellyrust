@@ -253,9 +253,10 @@ struct HomeCatalog {
     items: Vec<PmsMovie>,
     hubs: Vec<HubRow>,
     heroes: Vec<HeroSlot>,
-    /// home-layouts slice: every row in the profile's Home Screen Layout order with its
-    /// visibility, the hidden ones among them (`home_layout::lay_out`); empty while the profile
-    /// keeps the server's order, and then off the wire, so a recording made before it round-trips.
+    /// home-layouts slice: every row the server offers in the profile's Home Screen Layout order
+    /// with its visibility, the hidden ones and any the card budget left out among them
+    /// (`merge_within`); empty while the profile keeps the server's order and Home draws every row,
+    /// and then off the wire, so a recording made before it round-trips.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     layout: Vec<home_layout::LayoutEntry>,
 }
@@ -640,8 +641,9 @@ impl<'a> HubsView<'a> {
         self.data.items.iter().find(|m| crate::catalog::same_item((m.sid, &m.rk), (sid, rk)))
     }
 
-    /// home-layouts slice: Home's rows as the layout editor lists them, top first: the profile's
-    /// layout with its hidden rows, else the rows Home draws, each shown.
+    /// home-layouts slice: Home's rows as the layout editor lists them, top first: every row the
+    /// server offers in the profile's layout, hidden ones included, else the rows Home draws, each
+    /// shown.
     pub(crate) fn layout_entries(self) -> Vec<home_layout::LayoutEntry> {
         if !self.data.layout.is_empty() {
             return self.data.layout.clone();
@@ -863,7 +865,8 @@ pub(crate) fn set_watched(m: &mut PmsMovie, on: bool) {
 }
 
 /// The catalog/hubs/pool triple the merge produces, before it is committed.
-type HubBuild = (Vec<PmsMovie>, Vec<HubRow>, Vec<HeroSlot>);
+/// The cards, the rows Home draws, the hero pool and the layout editor's list (`HomeCatalog`).
+type HubBuild = (Vec<PmsMovie>, Vec<HubRow>, Vec<HeroSlot>, Vec<home_layout::LayoutEntry>);
 
 // ---- one source's contribution -----------------------------------------------------------------
 
@@ -1186,17 +1189,25 @@ pub(crate) fn allot(budget: usize, want: &[usize]) -> Vec<usize> {
 /// placeholder row. One that answered and has since failed keeps the shelves it last had, which is
 /// the other half of the same rule — a transient failure must not blank a populated Home, and a
 /// source that is really gone leaves the ROSTER, which is what drops its shelves.
+///
+/// `saved`, the profile's Home Screen Layout (`home_layout`), is applied before the budget is split:
+/// a row it hides spends none of the budget, the shelves shown are served in its order, and the
+/// rows publish in it; the editor's list names every row the server offers, one the budget left
+/// out included. With nothing saved and nothing left out that list is empty and Home is the
+/// server's order, as before the setting.
 #[cfg(test)]
 fn merge(srcs: &[Src]) -> HubBuild {
-    merge_within(srcs, &BrowseScope::standalone(), PMS_MAX_MOVIES)
+    merge_within(srcs, &BrowseScope::standalone(), PMS_MAX_MOVIES, &[])
 }
 
-/// [`merge_within`] the budget the session's Home Rows Limit gives.
+/// [`merge_within`] the budget the session's Home Rows Limit gives, laid out by the profile's Home
+/// Screen Layout.
 fn merge_with_scope(srcs: &[Src], scope: &BrowseScope) -> HubBuild {
     let f = HomeFetch::current();
     // home-rows slice: room for the extra rows too, so turning one on never drops a library's row
     let extra = f.extra.most_rows() * f.rows.max(0) as usize * srcs.len().max(1);
-    merge_within(srcs, scope, catalog_budget(f.rows) + extra)
+    let saved = crate::catalog::session::peek().layout_for(&crate::catalog::session::current_profile_key()).to_vec();
+    merge_within(srcs, scope, catalog_budget(f.rows) + extra, &saved)
 }
 
 /// The cards Home holds at most for rows of `rows` cards: [`PMS_MAX_MOVIES`] up to the default
@@ -1206,7 +1217,8 @@ fn catalog_budget(rows: i64) -> usize {
     PMS_MAX_MOVIES * (rows.max(0) as usize).max(default) / default
 }
 
-fn merge_within<'a>(srcs: &'a [Src], scope: &BrowseScope, budget: usize) -> HubBuild {
+fn merge_within<'a>(srcs: &'a [Src], scope: &BrowseScope, budget: usize, saved: &[crate::catalog::session::HomeLayoutRow])
+    -> HubBuild {
     let pins = &scope.pins;
     let live: Vec<(&str, &SourceBuild)> = srcs
         .iter()
@@ -1243,18 +1255,15 @@ fn merge_within<'a>(srcs: &'a [Src], scope: &BrowseScope, budget: usize) -> HubB
     let pinned = |sh: &'a Shelf| -> Vec<&'a PmsMovie> {
         sh.items.iter().filter(|m| item_pinned(pins, m)).take(MAX_SHELF_ITEMS).collect()
     };
-
-    // ---- 0. My Media ----
-    for (handle, b) in &live {
-        for sh in b.shelves.iter().filter(|sh| sh.hub_id == HUB_MY_MEDIA) {
-            let items = pinned(sh);
-            if !items.is_empty() {
-                publish(&mut new_cat, &mut new_hubs, &mut row_handle, handle, sh, &items);
-            }
-        }
-    }
-
-    // ---- 1. the merged deck ----
+    // What each shelf would publish with an unlimited budget, computed ONCE so the demand handed to
+    // `allot` and the cards emitted below cannot disagree. Filtered BEFORE the cap, so an unpinned
+    // library cannot spend a pinned one's row budget (nor can items past the cap, which are never
+    // drawn), and a shelf left with nothing is no row at all, which is how an unpinned library's
+    // whole shelf disappears rather than becoming an empty heading. The hero pool is no row.
+    let shelf_items: Vec<Vec<Vec<&PmsMovie>>> = live
+        .iter()
+        .map(|(_, b)| b.shelves.iter().map(|sh| if sh.hub_id == HUB_HERO { Vec::new() } else { pinned(sh) }).collect())
+        .collect();
     let mut cw: Vec<(&str, &CwItem)> = live
         .iter()
         .flat_map(|(h, b)| b.cw.iter().map(move |c| (*h, c)))
@@ -1263,16 +1272,61 @@ fn merge_within<'a>(srcs: &'a [Src], scope: &BrowseScope, budget: usize) -> HubB
     // stable: equal timestamps keep source order, so the owned server wins a tie
     cw.sort_by(|a, b| b.1.last_viewed_at.cmp(&a.1.last_viewed_at));
     cw.truncate(MAX_SHELF_ITEMS);
-    let deck = new_cat.len();
-    for (h, c) in &cw {
-        new_cat.push(c.m.clone());
-        row_handle.push(h);
+
+    // home-layouts slice: every row the server offers (identifier, heading), in the order the
+    // merge lays them out, and each row's place and visibility under the profile's layout, decided
+    // BEFORE the budget is split
+    let deck_title = nj_platform::i18n::msg::browse_home_continue_watching();
+    let mut offers: Vec<(&str, &str)> = Vec::new();
+    let mut offer_of: Vec<Vec<Option<usize>>> = shelf_items.iter().map(|s| vec![None; s.len()]).collect();
+    let mut offer = |my_media: bool, offers: &mut Vec<(&'a str, &'a str)>| {
+        for (i, (_, b)) in live.iter().enumerate() {
+            for (k, sh) in b.shelves.iter().enumerate() {
+                if (sh.hub_id == HUB_MY_MEDIA) == my_media && !shelf_items[i][k].is_empty() {
+                    offer_of[i][k] = Some(offers.len());
+                    offers.push((&sh.hub_id, &sh.title));
+                }
+            }
+        }
+    };
+    offer(true, &mut offers);
+    let deck_offer = (!cw.is_empty()).then(|| {
+        offers.push(("home.continue", deck_title));
+        offers.len() - 1
+    });
+    offer(false, &mut offers);
+    let ids: Vec<&str> = offers.iter().map(|o| o.0).collect();
+    let order = home_layout::arrange(&ids, saved);
+    // each offer's (place, shown)
+    let mut rank = vec![(usize::MAX, false); offers.len()];
+    for (at, &(o, hidden)) in order.iter().enumerate() {
+        rank[o] = (at, !hidden);
     }
-    if new_cat.len() > deck {
+    let shown = |o: &usize| rank[*o].1;
+    // Parallel to `new_hubs`: the offer each published row is.
+    let mut row_offer: Vec<usize> = Vec::new();
+
+    // ---- 0. My Media ----
+    for (i, (handle, b)) in live.iter().enumerate() {
+        for (k, sh) in b.shelves.iter().enumerate() {
+            if let Some(o) = offer_of[i][k].filter(|o| sh.hub_id == HUB_MY_MEDIA && shown(o)) {
+                publish(&mut new_cat, &mut new_hubs, &mut row_handle, handle, sh, &shelf_items[i][k]);
+                row_offer.push(o);
+            }
+        }
+    }
+
+    // ---- 1. the merged deck ----
+    if let Some(o) = deck_offer.filter(shown) {
+        let deck = new_cat.len();
+        for (h, c) in &cw {
+            new_cat.push(c.m.clone());
+            row_handle.push(h);
+        }
         new_hubs.push(HubRow {
             // the hub id the rest of the module matches on (hero-pool eligibility,
             // `hub_is_continue`), rather than the dedicated hub's own "continueWatching"
-            title: nj_platform::i18n::msg::browse_home_continue_watching().to_string(),
+            title: deck_title.to_string(),
             hub_id: "home.continue".to_string(),
             key: String::new(),
             source: String::new(),
@@ -1280,49 +1334,49 @@ fn merge_within<'a>(srcs: &'a [Src], scope: &BrowseScope, budget: usize) -> HubB
             start: deck,
             len: new_cat.len() - deck,
         });
+        row_offer.push(o);
     }
 
     // ---- 2. every other shelf, grouped by source ----
-    // What each shelf would publish with an unlimited budget, computed ONCE so the demand handed to
-    // `allot` and the cards emitted below cannot disagree. Filtered BEFORE the cap, so an unpinned
-    // library cannot spend a pinned one's row budget (nor can items past the cap, which are never
-    // drawn), and a shelf left with nothing contributes no `HubRow` below, which is how an unpinned
-    // library's whole shelf disappears rather than becoming an empty heading.
-    // My Media went first and the hero pool is no row: both publish nothing here.
-    let publishable: Vec<Vec<Vec<&PmsMovie>>> = live
+    // Each source's shelves that are shown, in the layout's order (the server's, with none saved):
+    // My Media went first, and a hidden shelf spends none of the budget.
+    let queues: Vec<Vec<usize>> = live
         .iter()
-        .map(|(_, b)| {
-            b.shelves
-                .iter()
-                .map(|sh| if sh.hub_id == HUB_MY_MEDIA || sh.hub_id == HUB_HERO { Vec::new() } else { pinned(sh) })
-                .collect()
+        .enumerate()
+        .map(|(i, (_, b))| {
+            let mut ks: Vec<usize> = (0..b.shelves.len())
+                .filter(|&k| b.shelves[k].hub_id != HUB_MY_MEDIA && offer_of[i][k].is_some_and(|o| shown(&o)))
+                .collect();
+            ks.sort_by_key(|&k| offer_of[i][k].map_or(usize::MAX, |o| rank[o].0));
+            ks
         })
         .collect();
-    let row_want: Vec<usize> = publishable
+    let row_want: Vec<usize> = queues
         .iter()
-        .map(|shelves| shelves.iter().map(Vec::len).sum())
+        .enumerate()
+        .map(|(i, ks)| ks.iter().map(|&k| shelf_items[i][k].len()).sum())
         .collect();
     let rows_for = allot(budget.saturating_sub(new_cat.len()), &row_want);
 
     for (i, (handle, b)) in live.iter().enumerate() {
         let mut rows_left = rows_for[i];
-        for (sh, items) in b.shelves.iter().zip(&publishable[i]) {
+        for &k in &queues[i] {
+            let items = &shelf_items[i][k];
             // A shelf is published whole or not at all, and once one does not fit the source stops:
             // skipping ahead to a smaller later shelf would reorder the household's Home.
             if items.len() > rows_left {
                 break;
             }
-            if items.is_empty() {
-                continue;
-            }
             rows_left -= items.len();
-            publish(&mut new_cat, &mut new_hubs, &mut row_handle, handle, sh, items);
+            publish(&mut new_cat, &mut new_hubs, &mut row_handle, handle, &b.shelves[k], items);
+            row_offer.extend(offer_of[i][k]);
         }
     }
 
     // ---- 3. the rotating hero pool ----
     // A source's own pool (Jellyfin's random films and series, [`HUB_HERO`]) wins: its cards join
-    // the catalog without a row. Without one, Continue Watching items first, then Recently Added.
+    // the catalog without a row. Without one, Continue Watching items first, then Recently Added,
+    // from the rows published above: a row the profile's Home Screen Layout hides feeds it nothing.
     // Either way deduped by the item's IDENTITY, with landscape `art` required (the hero draws a
     // backdrop) and seasons skipped (a bare "Season 1" makes a poor billboard). Capped at the
     // Carousel Item Count the source pools were asked with (their `total`; one that names none,
@@ -1382,7 +1436,13 @@ fn merge_within<'a>(srcs: &'a [Src], scope: &BrowseScope, budget: usize) -> HubB
     // …and only now is the order decided: the pool is assembled shelf by shelf, so which server
     // opens the door is not knowable until every shelf has contributed.
     own_items_first(&mut new_pool);
-    (new_cat, new_hubs, new_pool)
+    // home-layouts slice: the rows in the layout's place, now that the pool has read them; the
+    // editor's list whenever the layout is saved or the budget left a row out
+    let cut = row_offer.len() < rank.iter().filter(|r| r.1).count();
+    let layout = if saved.is_empty() && !cut { Vec::new() } else { home_layout::entries(&offers, &order) };
+    let mut laid: Vec<(usize, HubRow)> = row_offer.into_iter().map(|o| rank[o].0).zip(new_hubs).collect();
+    laid.sort_by_key(|(at, _)| *at);
+    (new_cat, laid.into_iter().map(|(_, hub)| hub).collect(), new_pool, layout)
 }
 
 // ---- fetch state machine: PER SOURCE loading / ready / failed + the automatic-retry backoff ----
@@ -1880,11 +1940,8 @@ fn sync_roster_with_scope(state: &mut PmsState, scope: &BrowseScope) {
 /// MAIN THREAD, and callers release the [`SRCS`] guard first: the re-selection re-enters this
 /// module ([`index_of_rk`]) to walk the catalog just replaced.
 fn commit(state: &mut PmsState, build: HubBuild) -> c_int {
-    let (new_cat, new_hubs, new_pool) = build;
+    let (new_cat, new_hubs, new_pool, layout) = build;
     let n = new_cat.len();
-    // home-layouts slice: the profile's Home Screen Layout orders and hides the merged rows
-    let saved = crate::catalog::session::peek().layout_for(&crate::catalog::session::current_profile_key()).to_vec();
-    let (new_hubs, layout) = home_layout::lay_out(new_hubs, &saved, |h| &h.hub_id, |h| &h.title);
     state.published = Some(Arc::new(HomeCatalog { items: new_cat, hubs: new_hubs, heroes: new_pool, layout }));
     state.catalog_gen = state.catalog_gen.wrapping_add(1);
     nj_machine::idle::invalidate();
@@ -2482,7 +2539,7 @@ fn reset_with_scope(state: &mut PmsState, adapter: &Arc<PmsAdapter>, scope: &Bro
     // strings out from under a `hub_title` borrow held across that pump, which is how the test suite
     // read freed memory whenever another module's `browse::reset` ran in between.
     adopt_browse_scope(state, scope);
-    commit(state, (Vec::new(), Vec::new(), Vec::new()));
+    commit(state, (Vec::new(), Vec::new(), Vec::new(), Vec::new()));
 }
 // ---------------------------------------------------------------------------------------
 #[cfg(test)]

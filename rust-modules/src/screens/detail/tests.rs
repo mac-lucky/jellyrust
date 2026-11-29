@@ -126,6 +126,7 @@ fn bare(_guard: &nj_base::testlock::Serial, sid: ServerId, rk: &str) -> DetailSc
         cast: CardRow::new(),
         next_up: CardRow::new(),
         more: CardRow::new(),
+        more_seated: false,
         tabs: TabStrip::new(),
         season_pop: CtlPop::new(),
         ctl_pop: CtlPop::new(),
@@ -4609,4 +4610,43 @@ fn the_ghost_disc_plays_from_the_start_as_a_ghost() {
     screen.prefs.hide_ghost_mode = true;
     assert!(!screen.hero_set(test_store().view()).ghost, "Hide Ghost Mode Button takes it off the row");
     clear();
+}
+
+/// followups slice: with Include Current Episode on, More From This Season opens on the open
+/// episode, centred as Litefin's `VirtualCardRow` seats its `currentIndex` at render; the seat is
+/// the row's first scroll only, so once the viewer has moved along it the row holds where they
+/// left it. Off, the open episode is not in the row and it opens on its first card, as before.
+#[test]
+fn more_from_this_season_opens_on_the_open_episode() {
+    use crate::ui::card_row::tile_centre_x;
+    let sty = season_rows::STYLE;
+    let pitch = sty.w + sty.gap;
+    let tick = |screen: &mut DetailScreen, frame: &mut u32, focus: Option<u32>| {
+        *frame += 1;
+        step(screen, &ScreenEvent::Tick(nj_machine::machine::Tick { ms: *frame * 17, dt_us: 16_667 }), focus);
+    };
+    for include in [false, true] {
+        let page = Detail { sid: ServerId::UNSET, rk: "e9".into(), kind: "episode".into(), season: 1,
+            season_episodes: (1..=12).map(|n| episode(&format!("e{n}"), n)).collect(), ..Default::default() };
+        let guard = install(page);
+        let mut screen = bare(&guard, ServerId::UNSET, "e9");
+        screen.prefs.include_current_episode = include;
+        let mut frame = 0;
+        tick(&mut screen, &mut frame, None);
+        if !include {
+            assert_eq!(screen.more.scroll_x(), 0.0, "off: the row opens on its first card");
+        } else {
+            // the open episode, the season's ninth, is the row's card 8
+            let centre = tile_centre_x(8, sty.margin_x, pitch, sty.w, screen.more.scroll_x());
+            assert!((centre - crate::ui::consts::SCR_W * 0.5).abs() < 0.5, "on: the open episode is centred ({centre})");
+            // the viewer walks to the first card and leaves the row: it is not seated again
+            for _ in 0..240 { tick(&mut screen, &mut frame, season_rows::more_elem(0)); }
+            let left = screen.more.scroll_x();
+            assert!(left < pitch, "premise: the row followed the viewer to its first card ({left})");
+            for _ in 0..60 { tick(&mut screen, &mut frame, None); }
+            assert_eq!(screen.more.scroll_x(), left, "the row holds where the viewer left it");
+        }
+        clear();
+        drop(guard);
+    }
 }

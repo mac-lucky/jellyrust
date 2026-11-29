@@ -4,7 +4,7 @@
   "settings.controls_debug.profiles": "Pokazuj profile po powrocie do aplikacji",
   "settings.controls_debug.profiles.detail": "Przy kilku użytkownikach po powrocie pojawia się Kto ogląda.",
   "settings.controls_debug.wheel": "Nawigacja kółkiem",
-  "settings.controls_debug.wheel.detail": "Kółko przesuwa zaznaczenie. Wyłączone przewija stronę.",
+  "settings.controls_debug.wheel.detail": "Kółko przesuwa zaznaczenie. Wyłączone lub na stronie Szukaj przewija stronę.",
   "settings.controls_debug.red": "Czerwony przycisk",
   "settings.controls_debug.red.detail": "Co robi czerwony przycisk pilota.",
   "settings.controls_debug.green": "Zielony przycisk",

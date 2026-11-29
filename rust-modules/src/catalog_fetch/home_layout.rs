@@ -1,6 +1,8 @@
 //! home-layouts slice: **Home Screen Layout applied to Home's rows** (Litefin's
-//! `HomeLayoutManager`): a profile's saved order and visibility (`Session::home_layouts`) over the
-//! rows the merge built in the server's order. Pure, so the rule is graded on the host.
+//! `HomeLayoutManager`): a profile's saved order and visibility (`Session::home_layouts`) over every
+//! row the server offers, in the server's order, decided before the merge splits Home's card budget
+//! (`catalog_fetch::merge_within`), so a hidden row spends none of it. Pure, so the rule is graded
+//! on the host.
 //!
 //! A row the profile placed takes its saved place; a row it never placed (a library created since,
 //! a row switched on in Settings) keeps its server neighbour: it lands right after the nearest row
@@ -34,27 +36,17 @@ pub(crate) fn arrange(ids: &[&str], saved: &[HomeLayoutRow]) -> Vec<(usize, bool
     out.into_iter().map(|i| (i, place(ids[i]).is_some_and(|p| saved[p].hidden))).collect()
 }
 
-/// `rows` (Home's rows in the server's order, each named by `id` and headed by `title`) laid out
-/// by `saved`: the rows Home draws, and every row in the editor's order with its visibility. With
-/// nothing saved the rows are returned untouched and the list is empty (the editor then lists
-/// Home's rows as they stand), so a profile that never edited its layout publishes what every
-/// build before the setting did.
-pub(crate) fn lay_out<T>(rows: Vec<T>, saved: &[HomeLayoutRow], id: impl Fn(&T) -> &str, title: impl Fn(&T) -> &str)
-    -> (Vec<T>, Vec<LayoutEntry>) {
-    if saved.is_empty() {
-        return (rows, Vec::new());
-    }
-    let ids: Vec<&str> = rows.iter().map(&id).collect();
-    let order = arrange(&ids, saved);
-    let mut entries: Vec<LayoutEntry> = Vec::with_capacity(order.len());
-    for &(i, hidden) in &order {
-        if !entries.iter().any(|e| e.id == ids[i]) {
-            entries.push(LayoutEntry { id: ids[i].to_string(), title: title(&rows[i]).to_string(), hidden });
+/// The editor's list: `offers` (every row the server offers, identifier and heading, in the server's
+/// order) in `order`, their [`arrange`]ment, each identifier once with its visibility.
+pub(crate) fn entries(offers: &[(&str, &str)], order: &[(usize, bool)]) -> Vec<LayoutEntry> {
+    let mut out: Vec<LayoutEntry> = Vec::with_capacity(order.len());
+    for &(i, hidden) in order {
+        let (id, title) = offers[i];
+        if !out.iter().any(|e| e.id == id) {
+            out.push(LayoutEntry { id: id.to_string(), title: title.to_string(), hidden });
         }
     }
-    let mut slots: Vec<Option<T>> = rows.into_iter().map(Some).collect();
-    let shown = order.into_iter().filter(|&(_, hidden)| !hidden).filter_map(|(i, _)| slots[i].take()).collect();
-    (shown, entries)
+    out
 }
 
 #[cfg(test)]
@@ -67,21 +59,27 @@ mod tests {
 
     const HOME: [&str; 5] = ["home.mymedia", "home.continue", "home.nextup", "movie.recentlyadded.1", "tv.recentlyadded.2"];
 
+    fn offers(ids: &[&'static str]) -> Vec<(&'static str, &'static str)> {
+        ids.iter().map(|&id| (id, id)).collect()
+    }
+
     #[test]
     fn nothing_saved_is_the_servers_order_untouched() {
-        let (rows, entries) = lay_out(HOME.to_vec(), &[], |r: &&str| *r, |r: &&str| *r);
-        assert_eq!(rows, HOME);
-        assert!(entries.is_empty(), "the editor lists Home's rows as they stand");
+        let order = arrange(&HOME, &[]);
+        assert_eq!(order, (0..HOME.len()).map(|i| (i, false)).collect::<Vec<_>>());
+        assert_eq!(entries(&offers(&HOME), &order).iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), HOME);
     }
 
     #[test]
     fn a_saved_order_and_a_hidden_row_are_what_home_draws() {
         let s = saved(&[("home.continue", false), ("home.mymedia", false), ("tv.recentlyadded.2", false),
             ("home.nextup", true), ("movie.recentlyadded.1", false)]);
-        let (rows, entries) = lay_out(HOME.to_vec(), &s, |r: &&str| *r, |r: &&str| *r);
-        assert_eq!(rows, ["home.continue", "home.mymedia", "tv.recentlyadded.2", "movie.recentlyadded.1"]);
-        assert_eq!(entries.iter().map(|e| (e.id.as_str(), e.hidden)).collect::<Vec<_>>(), [("home.continue", false),
-            ("home.mymedia", false), ("tv.recentlyadded.2", false), ("home.nextup", true), ("movie.recentlyadded.1", false)]);
+        let order = arrange(&HOME, &s);
+        let drawn: Vec<&str> = order.iter().filter(|(_, hidden)| !hidden).map(|&(i, _)| HOME[i]).collect();
+        assert_eq!(drawn, ["home.continue", "home.mymedia", "tv.recentlyadded.2", "movie.recentlyadded.1"]);
+        assert_eq!(entries(&offers(&HOME), &order).iter().map(|e| (e.id.as_str(), e.hidden)).collect::<Vec<_>>(),
+            [("home.continue", false), ("home.mymedia", false), ("tv.recentlyadded.2", false), ("home.nextup", true),
+            ("movie.recentlyadded.1", false)]);
     }
 
     /// A row the profile never placed keeps its server neighbour; one Home lost is skipped.
@@ -101,8 +99,8 @@ mod tests {
         let ids = ["home.nextup", "movie.recentlyadded.1", "home.nextup"];
         let order = arrange(&ids, &saved(&[("movie.recentlyadded.1", false), ("home.nextup", false)]));
         assert_eq!(order, [(1, false), (0, false), (2, false)]);
-        let (_, entries) = lay_out(ids.to_vec(), &saved(&[("home.nextup", true)]), |r: &&str| *r, |r: &&str| *r);
-        assert_eq!(entries.len(), 2, "the editor lists a shared identifier once");
+        let listed = entries(&offers(&ids), &arrange(&ids, &saved(&[("home.nextup", true)])));
+        assert_eq!(listed.len(), 2, "the editor lists a shared identifier once");
     }
 }
 
@@ -155,6 +153,39 @@ mod store_tests {
         session::set_jellyfin_profile(Some("ben"));
         let _ = run_with_scope(&mut state, &adapter, crate::stores::hubs::HubsCmd::Relayout, &scope);
         assert_eq!(titles(&state), ["Next Up", "Films", "Shows"], "another profile keeps the server's order");
+        session::set_jellyfin_profile(None);
+    }
+
+    /// followups slice: the layout is applied before Home's card budget is split, so a hidden row
+    /// spends none of it and frees it for the rows shown, and the editor lists every row the server
+    /// offers, one the budget left out included.
+    #[test]
+    fn a_hidden_row_frees_its_budget_and_the_editor_lists_every_row() {
+        let _g = nj_base::testlock::serial();
+        let _session = session::TempSession::new("home-layout-budget");
+        session::set_jellyfin_profile(Some("anna"));
+        let mut state = PmsState::default();
+        let adapter = Arc::new(PmsAdapter::default());
+        // eleven full rows: 264 cards, past the 256 the default Home Rows Limit holds
+        let full = |i: usize| Shelf { title: format!("Row {i}"), hub_id: format!("movie.recentlyadded.{i}"), key: String::new(), total: 24,
+            items: (0..24).map(|k| PmsMovie { rk: format!("{i}-{k}"), title: format!("t{i}-{k}"), ..PmsMovie::default() }).collect() };
+        let mut src = Src::new(ServerId::UNSET, String::new());
+        src.last = Some(SourceBuild { cw: Vec::new(), shelves: (0..11).map(full).collect() });
+        state.srcs = vec![src];
+        let scope = BrowseScope::standalone();
+        let build = merge_with_scope(&state.srcs, &scope);
+        commit(&mut state, build);
+        let rows = |from: usize, to: usize| (from..to).map(|i| format!("Row {i}")).collect::<Vec<_>>();
+        assert_eq!(titles(&state), rows(0, 10), "premise: the budget leaves the last row out");
+        let listed = |state: &PmsState| hubs_snapshot(state).view().layout_entries().into_iter().map(|e| (e.id, e.hidden)).collect::<Vec<_>>();
+        assert_eq!(listed(&state), (0..11).map(|i| (format!("movie.recentlyadded.{i}"), false)).collect::<Vec<_>>(),
+            "the editor lists the row the budget left out");
+        let row = |id: &str, hidden| HomeLayoutRow { id: id.into(), hidden, ..Default::default() };
+        assert!(session::save_layout(&session::current_profile_key(), vec![row("movie.recentlyadded.0", true)]));
+        let _ = run_with_scope(&mut state, &adapter, crate::stores::hubs::HubsCmd::Relayout, &scope);
+        assert_eq!(titles(&state), rows(1, 11), "the hidden row's cards went to the last one");
+        assert_eq!(listed(&state)[0], ("movie.recentlyadded.0".to_string(), true), "and the editor still lists the hidden row");
+        assert_eq!(listed(&state).len(), 11);
         session::set_jellyfin_profile(None);
     }
 

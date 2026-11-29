@@ -8,7 +8,11 @@
 //! opens (`bridge::open_player_overlay`), taking over from another panel as the panels' own rows
 //! hand over, Stats for nerds flips as the More menu flips it, the chapter steps seek as the
 //! transport's chapter buttons do, and Show controls brings the transport up as pointer motion
-//! does; off the player Return to Home is the rail's Home and Open a random item the rail's Random. Send Wake-on-LAN works anywhere (`jf::wol::send_now`). An action with no
+//! does; off the player Return to Home is the rail's Home and Open a random item the rail's Random,
+//! over Settings or another panel too, which they close first as BACK would (Litefin's
+//! `router.reset('/home')` and `randomItem` act on every page but the player), on every signed-in
+//! page: the sign-in, Who's watching and first-run pages, nobody signed in yet, leave the key
+//! inert. Send Wake-on-LAN works anywhere (`jf::wol::send_now`). An action with no
 //! meaning where it is pressed leaves the key inert there, as Litefin ignores it.
 //!
 //! Colored Buttons Reveal OSD: JellyRust has no stealth layout to reveal from (OSD Layout offers
@@ -94,7 +98,7 @@ pub(super) fn ingest(app: &mut super::App, sym: c_uint, wcode: c_uint, state: u3
     let prefs = crate::catalog::session::peek().ui_prefs.clone();
     let in_player = matches!(app.route(), AppArg::Player);
     let plan = match plan(action(&prefs, colour), in_player) {
-        Plan::Home | Plan::Random if !signed_in_page(&app.route()) || app.pages.surface_up() => Plan::Pass,
+        Plan::Home | Plan::Random if !signed_in_page(&app.route()) => Plan::Pass,
         // a failed playback's read-out and the player's questions keep every key
         plan if in_player && player_busy(app) => if matches!(plan, Plan::Rekey(_)) { plan } else { Plan::Pass },
         Plan::Overlay(OverlayKind::Chapters) if !crate::appkit::chapters_panel::has_chapters(app.bridge.metadata_view()) => Plan::Pass,
@@ -137,12 +141,15 @@ pub(super) fn ingest(app: &mut super::App, sym: c_uint, wcode: c_uint, state: u3
                 super::playback::commit_seek(ms * 1_000_000, &mut app.repause_at);
             }
         }
-        Plan::Home => {
-            if !matches!(app.route(), AppArg::Home) {
+        Plan::Home | Plan::Random => {
+            // followups slice: a panel up (Settings, a menu) closes first, as BACK would
+            super::bridge::dismiss_surfaces(&mut app.pages);
+            if plan == Plan::Random {
+                super::bridge::pick_random(&mut app.pages, &mut app.bridge, None);
+            } else if !matches!(app.route(), AppArg::Home) {
                 super::bridge::nav_home(&mut app.pages, None);
             }
         }
-        Plan::Random => super::bridge::pick_random(&mut app.pages, &mut app.bridge, None),
         Plan::Wol => crate::jf::wol::send_now(),
         Plan::Pass | Plan::Rekey(_) => {}
     }

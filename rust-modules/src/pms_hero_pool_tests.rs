@@ -255,7 +255,7 @@ fn long_rows_keep_every_library_row() {
         shelves.push(shelf(0, "Latest", &format!("movie.recentlyadded.{lib}"), &names[at..at + 24]));
     }
     let srcs = vec![src(0, "", HubState::Ready, Some(built(0, &deck, shelves)))];
-    let latest = |budget: usize| merge_within(&srcs, &BrowseScope::standalone(), budget).1.iter()
+    let latest = |budget: usize| merge_within(&srcs, &BrowseScope::standalone(), budget, &[]).1.iter()
         .filter(|h| h.hub_id.starts_with("movie.recentlyadded")).count();
     assert_eq!(latest(PMS_MAX_MOVIES), 8, "premise: the default budget drops a row");
     assert_eq!(latest(catalog_budget(24)), 9);

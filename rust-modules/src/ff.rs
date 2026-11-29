@@ -4803,11 +4803,18 @@ extern "C" fn init_prefixed_read_cb(op: *mut c_void, dst: *mut u8, n: c_int) -> 
     }
 }
 
+/// followups slice: the most of a map's first segment [`hls_body_then_section`] holds whole: about
+/// six 2 s segments of the ladder's top rung (22 Mbit/s), so no rung's segment reaches it and a
+/// runaway one fails as a segment does instead of taking a set's memory.
+const FIRST_SEGMENT_MAX_BYTES: usize = 32 << 20;
+const FIRST_SEGMENT_CAP: &str = "fMP4 first segment exceeds size cap";
+
 /// playback-tech slice: the body of an fMP4 segment whose map the transport does not hold yet,
 /// read whole through [`read_cb`] (so its accounting is a streamed body's), then the map's section
 /// on the same connection. Jellyfin writes the section per encode, and a section asked for before
 /// any segment starts an encode at 0:00 that the segment's own request then restarts at its
-/// position; asked for after the segment, it is the one the segment's encode wrote.
+/// position; asked for after the segment, it is the one the segment's encode wrote. A body past
+/// [`FIRST_SEGMENT_MAX_BYTES`] fails the segment before its section is asked for.
 unsafe fn hls_body_then_section(
     state: &mut AvioState,
     map: &crate::hls::Resource,
@@ -4816,11 +4823,21 @@ unsafe fn hls_body_then_section(
     request_started: std::time::Instant,
     audio_expected: bool,
 ) -> Result<(std::sync::Arc<[u8]>, Vec<u8>), HlsExit> {
-    let mut body = Vec::with_capacity(usize::try_from(state.size).unwrap_or(0).min(32 << 20));
+    let capped = |state: &mut AvioState| match &mut state.acquisition {
+        Some(runtime) => runtime.settle(HlsExit::Failed(FIRST_SEGMENT_CAP), audio_expected),
+        None => HlsExit::Failed(FIRST_SEGMENT_CAP),
+    };
+    if state.size > FIRST_SEGMENT_MAX_BYTES as i64 {
+        return Err(capped(state));
+    }
+    let mut body = Vec::with_capacity(usize::try_from(state.size).unwrap_or(0));
     let mut chunk = vec![0u8; 64 * 1024];
     loop {
         let r = read_cb(state as *mut AvioState as *mut c_void, chunk.as_mut_ptr(), chunk.len() as c_int);
         if r > 0 {
+            if body.len() + r as usize > FIRST_SEGMENT_MAX_BYTES {
+                return Err(capped(state));
+            }
             body.extend_from_slice(&chunk[..r as usize]);
             continue;
         }

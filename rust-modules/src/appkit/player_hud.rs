@@ -2259,7 +2259,8 @@ fn seek_ink(ink: crate::catalog::session::OsdSeekInk) -> [f32; 4] {
 /// PURE: the controls' look from OSD Button Style, OSD Focus Border Style, OSD Button Shape and
 /// OSD Unfocused Button Style. Follow global is Settings > Display's Button Style and Focus Border
 /// Style (display-look slice), the theme default under a hidden border by default, so with the
-/// focus border following too there is none.
+/// focus border following too there is none; a focused control fills with that style's primary
+/// fill, as Litefin's follow-global OSD does.
 pub(crate) fn transport_look(prefs: &crate::catalog::session::UiPrefs) -> TransportLook {
     use crate::catalog::session::{OsdButtonShape, OsdButtonStyle, OsdFocusBorder, OsdUnfocusedStyle};
     use crate::catalog::session::ui_prefs::{ButtonStyle, FocusBorderStyle}; // display-look slice
@@ -2284,6 +2285,14 @@ pub(crate) fn transport_look(prefs: &crate::catalog::session::UiPrefs) -> Transp
         OsdButtonStyle::BlackAccent => osd::buttons_black_accent(),
         OsdButtonStyle::AccentWhite => osd::buttons_accent_white(),
         OsdButtonStyle::AccentBlack => osd::buttons_accent_black(),
+    };
+    // followups slice: Follow global focuses on the Display style's primary fill (Litefin's
+    // follow-global `--jf-osd-btn-focus-bg` is `--jf-btn-primary-bg`), which each palette carries as
+    // its toggle-on ink (`--jf-osd-btn-bg`), rather than the style's focused shade
+    let palette = if prefs.osd_button_style == OsdButtonStyle::FollowGlobal {
+        osd::ButtonPalette { focus_fill: palette.on, ..palette }
+    } else {
+        palette
     };
     // display-look slice: the global focus border is Settings > Display's Focus Border Style over
     // the global button style; an OSD button style of its own brings its own border

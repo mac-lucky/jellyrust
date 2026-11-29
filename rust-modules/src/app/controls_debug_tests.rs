@@ -64,3 +64,16 @@ fn show_profiles_on_resume_opens_the_picker_only_when_on() {
         assert!(!profiles_on_resume(&d, true, 2), "never over {}", crate::app::words::route_word(&page));
     }
 }
+
+/// followups slice: Search takes the wheel as a scroll of its own whatever Scroll navigation says
+/// (`run.rs`'s wheel arm hands it a `Wheel` before `wheel_tick`), so the row's description names it
+/// in each translated language.
+#[test]
+fn the_scroll_navigation_row_names_search_as_the_page_that_always_scrolls() {
+    use nj_platform::i18n::{language_on_this_thread_for_test, msg, Preference};
+    for language in [Preference::En, Preference::Pl] {
+        let _guard = language_on_this_thread_for_test(language);
+        let detail = msg::settings_controls_debug_wheel_detail();
+        assert!(detail.contains(msg::sidebar_search()), "{}: {detail:?}", language.tag());
+    }
+}

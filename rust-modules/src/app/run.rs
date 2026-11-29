@@ -3694,6 +3694,90 @@ mod lifecycle_regression_tests {
         }
     }
 
+    /// followups slice: **a colour button set to Return to Home acts over Settings**, as Litefin's
+    /// `router.reset('/home')` acts on every page but the player: Settings closes, as BACK would,
+    /// and Home comes up from the page under it; over Home it only closes Settings.
+    #[test]
+    fn a_colour_button_set_to_home_leaves_settings_for_home() {
+        use crate::catalog::session::ui_prefs::{self, ColourAction};
+        use crate::ui::consts::WCODE_RED;
+        use super::super::events::encode_key;
+        use nj_machine::machine::Tick;
+        let _serial = nj_base::testlock::serial();
+        let _session = crate::catalog::session::TempSession::new("colour-home-over-settings");
+        assert!(ui_prefs::save(|p| p.remote_red = ColourAction::Home));
+        let mut app = app();
+        let mut now = 0;
+        let mut frames = |app: &mut App| for _ in 0..40 {
+            now += 16;
+            let inputs: Vec<_> = std::mem::take(&mut app.inputs);
+            super::super::bridge::frame(&mut app.pages, &mut app.bridge, Tick { ms: now, dt_us: 16_000 }, inputs);
+        };
+        super::super::bridge::nav_root(&mut app.pages, AppArg::Home);
+        frames(&mut app);
+        super::super::bridge::nav_select_tab(&mut app.pages, AppArg::Search);
+        frames(&mut app);
+        for under in [AppArg::Search, AppArg::Home] {
+            super::super::bridge::open_settings(&mut app.pages);
+            frames(&mut app);
+            assert!(super::super::bridge::settings_up(&app.pages) && app.route() == under, "premise: Settings over the page");
+            let mut fr = Frame::begin(&app.player.session, app.bridge.metadata_view());
+            app.ev = encode_key(0, WCODE_RED, true);
+            event(&mut app, &mut fr, SDL_KEYDOWN);
+            app.ev = encode_key(0, WCODE_RED, false);
+            event(&mut app, &mut fr, SDL_KEYUP);
+            frames(&mut app);
+            let word = super::super::words::route_word(&under);
+            assert!(!super::super::bridge::settings_up(&app.pages), "over {word}: Settings closed");
+            assert!(matches!(app.route(), AppArg::Home), "over {word}: Home is up");
+        }
+    }
+
+    /// followups slice: **a colour button set to Open a random item acts over Settings** too, as
+    /// Litefin's `randomItem` does: Settings closes, as BACK would, the pick is made for the page
+    /// under it, and its title opens there once the answer is in, Settings still closing or gone.
+    #[test]
+    fn a_colour_button_set_to_random_opens_a_title_from_under_settings() {
+        use crate::catalog::session::ui_prefs::{self, ColourAction};
+        use crate::screens::registry::ContentArg;
+        use crate::ui::consts::WCODE_RED;
+        use super::super::events::encode_key;
+        use nj_machine::machine::Tick;
+        let _serial = nj_base::testlock::serial();
+        let _session = crate::catalog::session::TempSession::new("colour-random-over-settings");
+        crate::catalog::reset_servers_for_test();
+        let sid = crate::catalog::register_for_test("colour-random", "127.0.0.1", 9, "synthetic", "fixture");
+        crate::catalog::set_current(sid);
+        assert!(ui_prefs::save(|p| p.remote_red = ColourAction::RandomItem));
+        let mut app = app();
+        let mut now = 0;
+        let mut frames = |app: &mut App, n: usize| for _ in 0..n {
+            now += 16;
+            let inputs: Vec<_> = std::mem::take(&mut app.inputs);
+            super::super::bridge::frame(&mut app.pages, &mut app.bridge, Tick { ms: now, dt_us: 16_000 }, inputs);
+        };
+        super::super::bridge::nav_root(&mut app.pages, AppArg::Home);
+        frames(&mut app, 40);
+        let home = app.pages.nav.top_page().expect("Home").id;
+        super::super::bridge::open_settings(&mut app.pages);
+        frames(&mut app, 40);
+        assert!(super::super::bridge::settings_up(&app.pages), "premise: Settings over Home");
+        let mut fr = Frame::begin(&app.player.session, app.bridge.metadata_view());
+        app.ev = encode_key(0, WCODE_RED, true);
+        event(&mut app, &mut fr, SDL_KEYDOWN);
+        app.ev = encode_key(0, WCODE_RED, false);
+        event(&mut app, &mut fr, SDL_KEYUP);
+        frames(&mut app, 1);
+        let picked = Some((sid, "105".to_string()));
+        assert_eq!(app.bridge.answer_random_for_test(picked), Some(home), "a pick was made for the page under Settings");
+        super::super::bridge::chrome_requests(&mut app.pages, &mut app.bridge);
+        frames(&mut app, 40);
+        assert!(!super::super::bridge::settings_up(&app.pages), "Settings closed");
+        assert!(matches!(app.route(), AppArg::Content(ContentArg::Detail { rk, .. }) if rk == "105"),
+            "the picked title's page is up: {}", super::super::words::route_word(&app.route()));
+        crate::catalog::reset_servers_for_test();
+    }
+
     /// display-misc slice: a dismissing click whose button-up never came does not swallow the
     /// button-up of the next click on the page under it.
     #[test]

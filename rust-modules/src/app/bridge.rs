@@ -683,6 +683,17 @@ impl Bridge {
         crate::screens::registry::LibrarySectionIdentity { sid: section.sid.expect("a server"), key: section.key }
     }
 
+    /// followups slice: the page the Random pick in flight was pressed on, its worker's answer
+    /// replaced by `picked`, as if it had just come in.
+    #[cfg(all(test, feature = "hostsim"))]
+    pub(crate) fn answer_random_for_test(&mut self, picked: Option<(crate::catalog::ServerId, String)>) -> Option<EntryId> {
+        let page = self.random.as_ref()?.0;
+        let (reply, rx) = std::sync::mpsc::channel();
+        reply.send(picked).ok();
+        self.random = Some((page, rx));
+        Some(page)
+    }
+
     /// The `n`th library of the rail's popover, in the server's view order.
     pub(crate) fn library_at(&self, n: usize) -> Option<crate::screens::registry::LibrarySectionIdentity> {
         self.chrome.library_at(n)

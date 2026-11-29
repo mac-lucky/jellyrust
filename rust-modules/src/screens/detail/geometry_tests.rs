@@ -113,7 +113,7 @@ fn bare(sid: ServerId, rk: &str) -> DetailScreen {
         extras: CardRow::new(),
         cast: CardRow::new(),
         next_up: CardRow::new(),
-        more: CardRow::new(),
+        more: CardRow::new(), more_seated: false,
         tabs: TabStrip::new(),
         season_pop: CtlPop::new(),
         ctl_pop: CtlPop::new(),

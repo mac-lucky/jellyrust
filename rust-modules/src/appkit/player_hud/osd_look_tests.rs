@@ -406,7 +406,8 @@ fn follow_global_follows_the_display_button_and_focus_border_styles() {
         (G::WhiteAccent, osd::buttons_white_accent()), (G::BlackAccent, osd::buttons_black_accent()),
         (G::AccentWhite, osd::buttons_accent_white()), (G::AccentBlack, osd::buttons_accent_black())] {
         let look = |edit: fn(&mut UiPrefs)| transport_look(&with(|p| { p.button_style = global; edit(p); }));
-        assert_eq!(look(|_| {}).palette, palette, "{global:?}: Follow global draws the Display style");
+        assert_eq!(look(|_| {}).palette, osd::ButtonPalette { focus_fill: palette.on, ..palette },
+            "{global:?}: Follow global draws the Display style, focused on its primary fill");
         assert_eq!(look(|p| p.osd_button_style = S::MonochromeWb).palette, osd::BUTTONS_MONOCHROME_WB, "{global:?}: its own style wins");
         for (border, want) in [(F::Hidden, None), (F::FollowTheme, Some(palette.focus_border)), (F::Inverted, Some(palette.inverted_border)),
             (F::White, Some(osd::BUTTON_BORDER_WHITE)), (F::Black, Some(osd::BUTTON_BORDER_BLACK))] {
@@ -423,3 +424,31 @@ fn follow_global_follows_the_display_button_and_focus_border_styles() {
         }
     }
 }
+
+// ---- followups slice
+/// Follow global fills a focused control with the Display button style's primary fill (Litefin's
+/// follow-global OSD reads `--jf-osd-btn-focus-bg: var(--jf-btn-primary-bg)`, `player-osd.css`),
+/// not the OSD style's focused shade, and keeps that style's focus ink; an OSD button style of its
+/// own keeps its own shade, and the default is the theme's accent either way.
+#[test]
+fn follow_global_focuses_on_the_display_styles_primary_fill() {
+    use crate::catalog::session::ui_prefs::ButtonStyle as G;
+    use crate::catalog::session::OsdButtonStyle as S;
+    use crate::ui::theme::{wear_look_for_test, ButtonStyle as T, Look};
+    let _g = nj_base::testlock::serial();
+    for (global, worn, own) in [(G::ThemeDefault, T::ThemeDefault, osd::buttons_theme_default()),
+        (G::ThemeInverted, T::ThemeInverted, osd::buttons_theme_inverted()), (G::MonochromeBw, T::MonochromeBw, osd::BUTTONS_MONOCHROME_BW),
+        (G::MonochromeWb, T::MonochromeWb, osd::BUTTONS_MONOCHROME_WB), (G::WhiteAccent, T::WhiteAccent, osd::buttons_white_accent()),
+        (G::BlackAccent, T::BlackAccent, osd::buttons_black_accent()), (G::AccentWhite, T::AccentWhite, osd::buttons_accent_white()),
+        (G::AccentBlack, T::AccentBlack, osd::buttons_accent_black())] {
+        let _look = wear_look_for_test(Look { buttons: worn, ..Look::DEFAULT });
+        let followed = transport_look(&with(|p| p.button_style = global)).palette;
+        assert_eq!(followed.focus_fill, crate::ui::theme::primary_button().fill, "{global:?}: the primary fill");
+        assert_eq!((followed.on, followed.focus_ink, followed.focus_border), (own.on, own.focus_ink, own.focus_border),
+            "{global:?}: the rest of the style's palette");
+        let mine = transport_look(&with(|p| { p.button_style = global; p.osd_button_style = S::MonochromeBw; })).palette;
+        assert_eq!(mine, osd::BUTTONS_MONOCHROME_BW, "{global:?}: an OSD style of its own keeps its focused shade");
+    }
+    assert_eq!(transport_look(&UiPrefs::default()).palette, osd::buttons_theme_default(), "the default is unchanged");
+}
+// ---- end followups slice

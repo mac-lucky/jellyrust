@@ -85,6 +85,11 @@ fn fixture(name: &str) -> Vec<u8> {
 /// A loopback HTTP/1.1 server answering `files` by path (keep-alive, `Content-Length`), and the
 /// path of every request it read.
 fn serve(files: Vec<(&'static str, Vec<u8>)>) -> (u16, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
+    serve_framed(files, false)
+}
+
+/// [`serve`], each body sent `chunked` (no declared length) when asked.
+fn serve_framed(files: Vec<(&'static str, Vec<u8>)>, chunked: bool) -> (u16, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
     use std::io::{Read, Write};
     let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind loopback");
     let port = listener.local_addr().unwrap().port();
@@ -113,6 +118,16 @@ fn serve(files: Vec<(&'static str, Vec<u8>)>) -> (u16, std::sync::Arc<std::sync:
                     let path = target.split('?').next().unwrap_or("").to_string();
                     log.lock().unwrap().push(path.clone());
                     let reply = match files.iter().find(|(p, _)| *p == path) {
+                        Some((_, body)) if chunked => {
+                            let mut r = b"HTTP/1.1 200 OK\r\nContent-Type: video/mp4\r\nTransfer-Encoding: chunked\r\n\r\n".to_vec();
+                            for piece in body.chunks(64 * 1024) {
+                                r.extend_from_slice(format!("{:x}\r\n", piece.len()).as_bytes());
+                                r.extend_from_slice(piece);
+                                r.extend_from_slice(b"\r\n");
+                            }
+                            r.extend_from_slice(b"0\r\n\r\n");
+                            r
+                        }
                         Some((_, body)) => {
                             let mut r = format!("HTTP/1.1 200 OK\r\nContent-Type: video/mp4\r\nContent-Length: {}\r\n\r\n", body.len())
                                 .into_bytes();
@@ -183,4 +198,57 @@ fn an_fmp4_segment_demuxes_after_its_initialization_section() {
     assert_eq!(names, ["0.mp4", "-1.mp4", "0.mp4"], "the segment first, then its section, once: {paths:?}");
     nj_net::stream::http_close(&mut *hs);
     crate::aq::aq_destroy(&mut *aq);
+}
+
+/// followups slice: a map's first segment of `len` bytes, sent with its length declared or chunked,
+/// read for a playlist whose section the server does not have: how the segment failed, and the
+/// path of every request. Nothing here reaches FFmpeg.
+fn first_segment(len: usize, chunked: bool) -> (Option<String>, Vec<String>) {
+    let (port, seen) = serve_framed(vec![("/videos/item/hls1/main/0.mp4", vec![0u8; len])], chunked);
+    let origin = crate::catalog::Origin::http("127.0.0.1", i32::from(port));
+    let master = crate::hls::Resource::new(origin.clone(), "/videos/item/master.m3u8?ApiKey=k1").unwrap();
+    let auth = crate::hls::InheritedAuth::capture(&master).unwrap();
+    let playlist = "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:0\n\
+        #EXT-X-MAP:URI=\"hls1/main/-1.mp4\"\n#EXTINF:2.000000,\nhls1/main/0.mp4\n#EXT-X-ENDLIST\n";
+    let media = crate::hls::parse_media(&crate::hls::Resource::new(origin, "/videos/item/main.m3u8").unwrap(), playlist)
+        .expect("the playlist");
+    let segment = media.segments[0].clone();
+    let mut hs = nj_net::stream::http_stream_boxed();
+    let mut aq = crate::aq::aq_new(1 << 20);
+    let mut net = HlsNet { hs: &mut *hs, curl: None, init: Vec::new() };
+    let mut clock = crate::hls::SegmentTimeline::default().begin(segment.duration).expect("a clock");
+    let out = unsafe {
+        hls_demux_segment(&segment, &auth, &mut clock, &mut *aq, &mut net, "aac", SegmentAcquisition::for_test(None, false, false))
+    };
+    let failure = out.err().map(|e| format!("{e:?}"));
+    let paths = seen.lock().unwrap().clone();
+    nj_net::stream::http_close(&mut *hs);
+    crate::aq::aq_destroy(&mut *aq);
+    (failure, paths)
+}
+
+/// followups slice: a map's first segment is held whole until its section lands, so one whose body
+/// is past [`FIRST_SEGMENT_MAX_BYTES`] fails as a segment does, before the section is asked for,
+/// rather than being buffered on a set with little memory to spare.
+#[test]
+fn a_first_segment_past_the_cap_fails_before_its_section_is_asked_for() {
+    let _guard = nj_base::testlock::serial();
+    let (failure, paths) = first_segment(FIRST_SEGMENT_MAX_BYTES + 1, false);
+    assert_eq!(failure, Some(format!("{:?}", HlsExit::Failed(FIRST_SEGMENT_CAP))));
+    assert_eq!(paths, ["/videos/item/hls1/main/0.mp4"], "its section was never asked for");
+}
+
+/// followups slice: a first segment of no declared length (chunked, or through a proxy) is held to
+/// the same cap as it streams in: one of exactly the cap is read whole and its section asked for,
+/// one a byte past it fails there, its section never asked for.
+#[test]
+fn a_first_segment_of_no_declared_length_is_capped_as_it_streams() {
+    let _guard = nj_base::testlock::serial();
+    let capped = Some(format!("{:?}", HlsExit::Failed(FIRST_SEGMENT_CAP)));
+    let (failure, paths) = first_segment(FIRST_SEGMENT_MAX_BYTES, true);
+    assert!(failure.is_some() && failure != capped, "at the cap the body is held; the missing section fails it: {failure:?}");
+    assert_eq!(paths, ["/videos/item/hls1/main/0.mp4", "/videos/item/hls1/main/-1.mp4"], "its section was asked for");
+    let (failure, paths) = first_segment(FIRST_SEGMENT_MAX_BYTES + 1, true);
+    assert_eq!(failure, capped);
+    assert_eq!(paths, ["/videos/item/hls1/main/0.mp4"], "its section was never asked for");
 }
