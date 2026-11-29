@@ -434,10 +434,10 @@ mod tests {
     /// insurance and not pacing) — the "arrives invisibly" failure `nj_machine::idle::invalidate`'s
     /// call-site list exists to prevent.
     ///
-    /// Takes `testlock::serial()`: the gate's flag is a crate global that `nj_machine::idle`'s own
-    /// "a settled screen does not repaint" assertions read, so an unlocked test here would fail
-    /// ANOTHER module's tests intermittently — `ui::xfade`'s test module states the same rule, and
-    /// this borrows its isolation helper.
+    /// Takes `testlock::serial()`: the gate's flag is a crate global every other test writes, and
+    /// only the lock's holder reads it free of their damage (`nj_machine::idle`, "Under `cargo
+    /// test`"). `ui::xfade`'s test module states the same rule, and this borrows its isolation
+    /// helper.
     #[test]
     fn a_landed_server_fact_asks_the_frame_gate_to_repaint() {
         let _g = nj_base::testlock::serial();

@@ -23,6 +23,13 @@
 //! from an intermittent failure in a bystander into a deterministic panic in the culprit,
 //! naming the culprit. Add the call to any new global store; do not add a retry anywhere.
 //!
+//! **A global a WORKER may legitimately write late is attributed instead** ([`carry`],
+//! [`speaks_for_holder`]). Each [`serial`] take starts a new epoch, `task::spawn*` and the storage
+//! worker carry the submitting test's epoch onto the thread that runs the work, and a write that
+//! does not speak for the current holder is dropped. `nj_machine::idle`'s damage is the one such
+//! global: a worker replies, its test ends, and only then does it call `invalidate()`; and every
+//! unlocked UI test that builds a table raises it on its own thread.
+//!
 //! **This SUPERSEDES the static allowlist approach spec §14/§15.2 used earlier in the
 //! restructure (`ci/allow/statics-migration.txt` and friends) for the stores specifically.**
 //! That DoD criterion scopes a bare `static mut` OUT of `screens`/`ui` engine code — it asks
@@ -77,6 +84,57 @@ fn ticket() -> u64 {
     MINE.with(|mine| *mine)
 }
 
+/// Bumped by every [`serial`] take, so it names the test that holds the lock now (or held it
+/// last). Zero is no test at all, which is what a thread nobody stamped works for.
+static EPOCH: AtomicU64 = AtomicU64::new(0);
+/// Orders a [`speaks_for_holder`] check-and-write against the next [`serial`] take's epoch bump.
+static ATTRIBUTION: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+thread_local! {
+    /// The [`EPOCH`] this thread works for: stamped by [`serial`] and [`adopt_current_thread`],
+    /// and inherited across a thread hand-off through [`carry`].
+    static WORKS_FOR: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// Wrap work handed to another thread so it runs on behalf of the test that handed it over.
+///
+/// `task::spawn`/`spawn_small`/`beside` wrap every closure they start with this, and the shared
+/// storage worker wraps every job it accepts, so a worker started (or a job queued) by a
+/// [`serial`] test stays attributed to THAT test however late it runs, and transitively through
+/// the workers it starts in turn.
+pub fn carry<T>(f: impl FnOnce() -> T) -> impl FnOnce() -> T {
+    let tag = WORKS_FOR.with(|w| w.get());
+    move || {
+        struct Restore(u64);
+        impl Drop for Restore {
+            fn drop(&mut self) {
+                WORKS_FOR.with(|w| w.set(self.0));
+            }
+        }
+        let _restore = Restore(WORKS_FOR.with(|w| w.replace(tag)));
+        f()
+    }
+}
+
+/// Run `write` only if this thread speaks for the test holding the lock: nobody holds it, or
+/// this thread is the holder, was adopted by it, or is running work [`carry`] attributed to it.
+///
+/// This is how a process global that serial tests GRADE (the present gate's damage,
+/// `nj_machine::idle`) refuses a write from a worker whose test has already ended, or from a test
+/// that never took the lock: such a write lands in the middle of the current holder's quiet-frame
+/// assertion and fails it at random. The check and the write run under one mutex that [`serial`]
+/// also takes to bump the epoch, so a write either lands before the new holder's body starts
+/// (and that test's own reset clears it) or is refused; none can pass the check for the old test
+/// and land inside the new one.
+pub fn speaks_for_holder(write: impl FnOnce()) {
+    let _order = ATTRIBUTION.lock().unwrap_or_else(|e| e.into_inner());
+    if OWNER.load(Ordering::SeqCst) == NOBODY
+        || WORKS_FOR.with(|w| w.get()) == EPOCH.load(Ordering::SeqCst)
+    {
+        write();
+    }
+}
+
 /// The guard [`serial`] hands back. Its own `Drop` runs BEFORE its field's, so the owner is
 /// cleared while the mutex is still held — no window in which a second thread has the lock and
 /// this one still claims it.
@@ -106,7 +164,12 @@ pub fn serial() -> Serial {
          instead of taking a second one."
     );
     let guard = GLOBALS.lock().unwrap_or_else(|e| e.into_inner());
-    OWNER.store(ticket(), Ordering::SeqCst);
+    {
+        let _order = ATTRIBUTION.lock().unwrap_or_else(|e| e.into_inner());
+        let epoch = EPOCH.fetch_add(1, Ordering::SeqCst) + 1;
+        WORKS_FOR.with(|w| w.set(epoch));
+        OWNER.store(ticket(), Ordering::SeqCst);
+    }
     Serial(guard)
 }
 
@@ -133,6 +196,7 @@ thread_local! {
 /// deadlock against the spawning thread's still-held [`GLOBALS`] lock.
 pub fn adopt_current_thread() {
     ADOPTED.with(|a| a.set(true));
+    WORKS_FOR.with(|w| w.set(EPOCH.load(Ordering::SeqCst)));
 }
 
 /// Does THIS thread hold the lock (or was it explicitly [`adopt`](adopt_current_thread)ed by

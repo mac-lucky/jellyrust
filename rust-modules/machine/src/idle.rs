@@ -63,6 +63,28 @@
 //! is an ordinary idle-gated frame; "we stop presenting for seconds while a plane is bound to our
 //! surface" is a claim about this compositor that no amount of reading settles. Home never binds
 //! the plane, which is what makes it the safe place to prove the mechanism.
+//!
+//! # Under `cargo test`: damage is attributed to the test that raised it
+//!
+//! The damage state ([`DIRTY`], [`DAMAGE_GEN`], [`OWN_DAMAGE_N`], [`WAKE`]) is process-wide on
+//! purpose (a worker's landing must wake the main loop), so it is what every frame-gate test
+//! grades and what every other test can write. Those tests hold `nj_base::testlock::serial()`,
+//! but two writers never take that lock. Unlocked UI tests raise damage on their own threads by
+//! the thousand (`Table::set_sections` jumps its springs and a jump is an `invalidate`;
+//! `screens::settings::text_fit_tests` alone raises ~2,600 over the minute it runs). And a worker
+//! a serial test started can still be running its trailing `invalidate()` after that test read
+//! its reply and returned (a Settings command's `spawn_small` in `app::preferences::execute`, the
+//! fallback-font fetch in `jf::fallback_font::poll`: both publish first and invalidate after,
+//! which is the right order for the product). Either lands in whichever test holds the lock,
+//! between its `reset_for_test()` and its `!should_present(..)`, and fails it at random. So in
+//! test builds every write to that state goes through [`shared`], which asks
+//! `testlock::speaks_for_holder`: while a test holds the lock, only that test's thread, a thread
+//! it adopted, and work it handed off through `nj_base::task::spawn*`/`beside` or the shared
+//! storage worker (each carries the test's identity onto the thread that runs it,
+//! `testlock::carry`) may land one; anybody else's is dropped. Outside tests [`shared`] is the
+//! write itself. [`LOCAL_DAMAGE`] stays the per-thread count for a test that does not hold the
+//! lock. A bare `std::thread::spawn` in test code carries nothing: call
+//! `testlock::adopt_current_thread()` first in it if the test waits for its damage.
 
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
 
@@ -391,13 +413,28 @@ pub fn invalidate() {
     if page_frozen() {
         return;
     }
-    DIRTY.store(true, Relaxed);
-    DAMAGE_GEN.fetch_add(1, Relaxed);
-    if OWN_SCOPE.with(|d| d.get()) > 0 {
-        OWN_DAMAGE_N.fetch_add(1, Relaxed);
-    }
+    shared(|| {
+        DIRTY.store(true, Relaxed);
+        DAMAGE_GEN.fetch_add(1, Relaxed);
+        if OWN_SCOPE.with(|d| d.get()) > 0 {
+            OWN_DAMAGE_N.fetch_add(1, Relaxed);
+        }
+    });
     #[cfg(any(test, feature = "test-support"))]
     LOCAL_DAMAGE.with(|c| c.set(c.get() + 1));
+}
+
+/// Land a write to the gate's process-wide damage state ([`DIRTY`], [`DAMAGE_GEN`],
+/// [`OWN_DAMAGE_N`], [`WAKE`]). Outside tests this is the write itself. Under `cargo test` only
+/// the `testlock::serial` holder and the work it handed off may land one, so neither an unlocked
+/// test nor a worker whose test has already ended can dirty a holder's quiet frame: see "Under
+/// `cargo test`" in the module doc.
+#[inline]
+fn shared(write: impl FnOnce()) {
+    #[cfg(any(test, feature = "test-support"))]
+    nj_base::testlock::speaks_for_holder(write);
+    #[cfg(not(any(test, feature = "test-support")))]
+    write();
 }
 
 #[cfg(any(test, feature = "test-support"))]
@@ -405,9 +442,11 @@ thread_local! {
     /// How many times THIS thread has raised discrete damage — the test-only half of `DIRTY`.
     /// `DIRTY` and `DAMAGE_GEN` are process-wide on purpose (a worker thread's landing must wake
     /// the main loop), which makes them useless for grading "did this animation ask for a frame"
-    /// under `cargo test`: any unlocked test on another thread that repaints anything flips them,
-    /// and a test asserting a QUIET frame then fails at random under load. This counter cannot be
-    /// moved by another thread, so a test reads what its own code path reported and nothing else.
+    /// in a test that does not hold `testlock::serial()`: any test on another thread that repaints
+    /// anything flips them (only a lock HOLDER is shielded, see "Under `cargo test`" in the module
+    /// doc), and a test asserting a QUIET frame then fails at random under load. This counter
+    /// cannot be moved by another thread, so a test reads what its own code path reported and
+    /// nothing else.
     static LOCAL_DAMAGE: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
 }
 
@@ -498,7 +537,7 @@ fn page_damage(bumps: u32, own: u32) -> bool {
 /// like [`invalidate`], but [`present_dirty`] stays false on the frame this schedules.
 #[inline]
 pub fn wake() {
-    WAKE.store(true, Relaxed);
+    shared(|| WAKE.store(true, Relaxed));
 }
 
 /// Start of an iteration: forget last frame's motion (the update phase is about to re-derive it),
@@ -1114,6 +1153,89 @@ mod tests {
             "the flag must still be there to consume"
         );
         assert!(!should_present(10_000), "...and consumed exactly once");
+    }
+
+    /// **A worker outlives the test that started it, and its damage must not land in the next
+    /// one.** A serial test's worker publishes its reply (a Settings command's in
+    /// `app::preferences::execute`), the test reads it and ends, and the worker's trailing
+    /// `invalidate()` lands while another test holds the lock and asserts nothing changed. Here
+    /// both tests run on one thread, in order, with the late worker released only once the second
+    /// holds the lock, so the interleaving the scheduler picks at random is forced every run.
+    #[test]
+    fn a_worker_from_an_ended_test_cannot_dirty_the_next_tests_quiet_frame() {
+        use std::sync::mpsc::channel;
+        let (release, late) = channel::<()>();
+        let (landed, done) = channel::<()>();
+        let first = nj_base::testlock::serial();
+        assert!(nj_base::task::spawn_small("late worker", move || {
+            let _ = late.recv();
+            invalidate();
+            wake();
+            let _ = landed.send(());
+        }));
+        drop(first); // the first test returns with its worker still running
+
+        let _second = fresh();
+        note_present(10_000);
+        frame_begin(1.0 / 60.0);
+        release.send(()).unwrap();
+        done.recv().unwrap();
+        assert!(!should_present(10_016), "an ended test's worker woke this test's settled gate");
+        std::thread::spawn(invalidate).join().unwrap();
+        assert!(!should_present(10_016), "nor can a thread working for no test at all");
+
+        // ...while the work THIS test hands off still reaches it, by every hand-off there is.
+        let (tx, rx) = channel();
+        assert!(nj_base::task::spawn_small("own worker", move || {
+            invalidate();
+            let _ = tx.send(());
+        }));
+        rx.recv().unwrap();
+        assert!(should_present(10_016), "a worker this test started wakes its gate");
+        nj_base::storage_worker::submit(invalidate).unwrap().wait_blocking().unwrap();
+        assert!(should_present(10_016), "so does a job it queued on the shared storage worker");
+        std::thread::spawn(|| {
+            nj_base::testlock::adopt_current_thread();
+            invalidate();
+        })
+        .join()
+        .unwrap();
+        assert!(should_present(10_016), "and a thread it adopted");
+    }
+
+    /// **The other writer: a test that never takes the lock.** Every unlocked UI test that builds
+    /// a table reports damage on its own thread (`Table::set_sections` jumps its springs, and a
+    /// jump is an `invalidate`); `screens::settings::text_fit_tests` alone raises ~2,600 of them
+    /// over the minute it runs, and one of them was caught landing inside
+    /// `ui::spring_tests::landing_presents_the_final_change_once_and_preserves_motion_until_arrival`.
+    /// Here a thread raises damage nonstop while this test grades a settled frame again and again
+    /// under the lock.
+    #[test]
+    fn an_unlocked_tests_damage_cannot_land_in_a_holders_quiet_frame() {
+        use std::sync::atomic::AtomicBool;
+        use std::sync::Arc;
+        struct Stop(Arc<AtomicBool>); // a failed round must not leave the noise running
+        impl Drop for Stop {
+            fn drop(&mut self) {
+                self.0.store(true, Relaxed);
+            }
+        }
+        let stop = Stop(Arc::new(AtomicBool::new(false)));
+        let flag = Arc::clone(&stop.0);
+        let noise = std::thread::spawn(move || {
+            while !flag.load(Relaxed) {
+                invalidate();
+                wake();
+            }
+        });
+        for round in 0..500 {
+            let _g = fresh();
+            note_present(10_000);
+            frame_begin(1.0 / 60.0);
+            assert!(!should_present(10_016), "round {round}: an unlocked test's damage landed here");
+        }
+        drop(stop);
+        noise.join().unwrap();
     }
 
     #[test]

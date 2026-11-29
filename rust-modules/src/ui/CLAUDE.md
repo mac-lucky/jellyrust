@@ -534,7 +534,16 @@ module's* assertions read. They all take `testlock::serial()` now. Anything you 
 frame gate inherits that obligation — and the lock is ENFORCED rather than merely documented since
 2026-09-10: it records the holding thread, and the shared stores (plus the app frame trunk, which
 pumps all of them) call `testlock::assert_held`, so an unguarded write panics in the test that made
-it rather than in whichever bystander it happened to land on.
+it rather than in whichever bystander it happened to land on. The frame gate's own damage is
+ATTRIBUTED rather than asserted, because two kinds of writer never hold the lock when they write: a
+worker that outlives its test (it replies, the test ends, then it calls `invalidate()`) and the many
+unlocked tests that build a table (`Table::set_sections` jumps its springs on their own thread, and a
+jump invalidates). In test
+builds an `invalidate()`/`wake()` lands only from
+the `serial()` holder, a thread it adopted, or work it handed off through `nj_base::task::spawn*` or
+the storage worker, and everyone else's is dropped while a test holds the lock
+(`machine/src/idle.rs`, "Under `cargo test`"). A test that waits for damage from a thread it started
+with a bare `std::thread::spawn` must call `testlock::adopt_current_thread()` first in that thread.
 
 **If you add anything that ANIMATES, it owes two tests**, because the failure modes are opposite and
 each is invisible to the other's gate. Host: it reports while running **and** goes quiet at rest —

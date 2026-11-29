@@ -116,6 +116,9 @@ fn spawn_with(
     if let Some(n) = stack {
         b = b.stack_size(n);
     }
+    // The worker answers for the test that started it (`testlock::carry`); no-op outside tests.
+    #[cfg(any(test, feature = "test-support"))]
+    let f = crate::testlock::carry(f);
     match b.spawn(f) {
         Ok(h) => Some(h),
         Err(e) => {
@@ -260,6 +263,8 @@ where
         let answer = todo();
         *lock(work) = Work::Done(answer);
     }
+    #[cfg(any(test, feature = "test-support"))]
+    let f = crate::testlock::carry(f);
     let work = Arc::new(Mutex::new(Work::Todo(Box::new(f) as Box<dyn FnOnce() -> T + Send + 'scope>)));
     let mut b = Builder::new().name(what.to_string());
     if let Some(n) = stack {

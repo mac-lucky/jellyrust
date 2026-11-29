@@ -98,6 +98,9 @@ pub fn submit_retained<R: Send + 'static>(operation: impl FnOnce() -> R + Send +
     -> TypedTicket<R> {
     let (reply, result) = mpsc::channel();
     let (done, worker) = mpsc::channel();
+    // Attributed to the submitting test here, not to whichever thread later pumps it in.
+    #[cfg(any(test, feature = "test-support"))]
+    let operation = crate::testlock::carry(operation);
     let job: Job = Box::new(move || {
         let _done = done;
         let _ = reply.send(operation());
@@ -170,6 +173,9 @@ impl Executor {
         operation: impl FnOnce() -> R + Send + 'static,
     ) -> Result<TypedTicket<R>, SubmitError> {
         let (reply, result) = mpsc::channel();
+        // One long-lived thread runs every test's jobs: each answers for the test that queued it.
+        #[cfg(any(test, feature = "test-support"))]
+        let operation = crate::testlock::carry(operation);
         let job: Job = Box::new(move || {
             let _ = reply.send(operation());
         });
