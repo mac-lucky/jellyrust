@@ -1782,7 +1782,7 @@ pub(crate) enum ReadoutSurface {
     /// person who said *Not now* is asked again (`auth::owner`'s retry).
     SignIn,
     /// Home's and a Library source's failure read-out: an answered question is changed in
-    /// Settings → Unencrypted connections.
+    /// Settings → Account → Unencrypted connections.
     SignedIn,
 }
 
@@ -1796,7 +1796,7 @@ pub(crate) enum ReadoutSurface {
 ///   asks "Connect without encryption?";
 /// * **eligible, allowed** — the primary is *Try again*, which connects without encryption;
 /// * **eligible, declined or turned off** — the primary is *Try again*; on the sign-in read-out it
-///   asks again, signed in the reason points at Settings → Unencrypted connections;
+///   asks again, signed in the reason points at Settings → Account → Unencrypted connections;
 /// * **remote-only plaintext** — never offered; the fix is the server's Remote Access;
 /// * everything else — the owner-approved [`discovery_insecure_only_message`], unchanged for the
 ///   household's own server, and a line naming the owner for a shared one.

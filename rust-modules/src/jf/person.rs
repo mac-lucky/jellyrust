@@ -1,6 +1,7 @@
 //! A Jellyfin person's own record. `/Items/{personId}` carries the biography (`Overview`) and the
 //! birth and death dates (`PremiereDate`, `EndDate`). The person page shows it in place of
-//! plex.tv's profile, which this fork never dials: the household's server is the only peer.
+//! plex.tv's profile, which this fork never dials: the person page reads only the household's
+//! Jellyfin server.
 
 use super::api::{Jf, Q};
 use super::models::BaseItemDto;

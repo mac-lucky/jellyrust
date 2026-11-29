@@ -50,7 +50,7 @@
   "jellyfin.login.consent_internet": "{server} jest w internecie i odpowiedział przez zwykłe http. Bez szyfrowania twoje hasło i to, co oglądasz, przechodzą przez internet, gdzie inni po drodze mogą je zobaczyć. Użyj jego adresu https://, jeśli go ma.",
   "jellyfin.login.consent_only_server": "Tylko dla tego serwera, pod tym adresem.",
   "jellyfin.login.consent_checks": "JellyRust za każdym razem sprawdza, czy to ten sam serwer, zanim cokolwiek wyśle.",
-  "jellyfin.login.consent_settings": "Możesz to w każdej chwili wyłączyć w Ustawienia › Połączenia nieszyfrowane.",
+  "jellyfin.login.consent_settings": "Możesz to w każdej chwili wyłączyć w Ustawienia › Konto › Połączenia nieszyfrowane.",
   "jellyfin.login.consent_allow": "Połącz bez szyfrowania",
   "jellyfin.login.not_encrypted": "Bez szyfrowania",
   "jellyfin.login.error_needs_consent": "Ten serwer nie używa bezpiecznego połączenia. Połącz się z nim ponownie, aby na to zezwolić."

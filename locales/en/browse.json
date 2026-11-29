@@ -1561,11 +1561,11 @@
     "description": "browse auth plaintext_revoked_signin"
   },
   "browse.auth.plaintext_declined_signed_in": {
-    "value": "You chose not to connect to your Jellyfin server without encryption. Allow it in Settings → Unencrypted connections.",
+    "value": "You chose not to connect to your Jellyfin server without encryption. Allow it in Settings → Account → Unencrypted connections.",
     "description": "browse auth plaintext_declined_signed_in"
   },
   "browse.auth.plaintext_revoked_signed_in": {
-    "value": "Unencrypted connections to your Jellyfin server are off. Turn them on in Settings → Unencrypted connections.",
+    "value": "Unencrypted connections to your Jellyfin server are off. Turn them on in Settings → Account → Unencrypted connections.",
     "description": "browse auth plaintext_revoked_signed_in"
   },
   "browse.auth.plaintext_shared_offer": {
@@ -1597,14 +1597,14 @@
     }
   },
   "browse.auth.plaintext_shared_declined_signed_in": {
-    "value": "You chose not to connect to {owner}’s server without encryption. Allow it in Settings → Unencrypted connections.",
+    "value": "You chose not to connect to {owner}’s server without encryption. Allow it in Settings → Account → Unencrypted connections.",
     "description": "browse auth plaintext_shared_declined_signed_in",
     "args": {
       "owner": "str"
     }
   },
   "browse.auth.plaintext_shared_revoked_signed_in": {
-    "value": "Unencrypted connections to {owner}’s server are off. Turn them on in Settings → Unencrypted connections.",
+    "value": "Unencrypted connections to {owner}’s server are off. Turn them on in Settings → Account → Unencrypted connections.",
     "description": "browse auth plaintext_shared_revoked_signed_in",
     "args": {
       "owner": "str"

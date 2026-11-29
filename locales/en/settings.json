@@ -336,7 +336,7 @@
     "description": "Settings, account, onboarding or privacy UI: settings.legal.privacy.servers"
   },
   "settings.legal.privacy.servers_body": {
-    "value": "JellyRust is an independent client for Jellyfin. It has no account, online service or reporting of its own and sends nothing anywhere except to your Jellyfin server and, if you set one up, your Seerr server and, if you turn it on, MDBList (both below): signing in, browsing and playing media, watch progress and every other server feature go directly to the Jellyfin server whose address you enter, and are handled by that server and whoever operates it. JellyRust’s developer does not receive any of it.",
+    "value": "JellyRust is an independent client for Jellyfin. It has no account, online service or reporting of its own and sends nothing anywhere except to your Jellyfin server and, if you set one up, your Seerr server (and TMDB’s image host, for posters that server does not pass through) and, if you turn it on, MDBList (both below), and, with a Wake-on-LAN switch on, a wake-up packet to your home network: signing in, browsing and playing media, watch progress and every other server feature go directly to the Jellyfin server whose address you enter, and are handled by that server and whoever operates it. JellyRust’s developer does not receive any of it.",
     "description": "Settings, account, onboarding or privacy UI: settings.legal.privacy.servers_body"
   },
   "settings.legal.privacy.local": {
@@ -773,7 +773,7 @@
   },
   "settings.legal.privacy.plaintext_body": {
     "description": "In-app privacy disclosure, aligned with PRIVACY.md.",
-    "value": "When you enter an address without http:// or https://, JellyRust tries plain http first for an address on your home network and https first for a domain name, and falls back to the other if the first does not answer. Over http, your password, access token and everything JellyRust exchanges with the server travel over the network without encryption. Enter the full https:// address for a server you reach over the internet. JellyRust sends nothing that signs you in over plain http until you allow it for that server. It asks once; the answer covers that server at that address only. Each time it connects, it first checks that the same server answers there. The answers are kept when you sign out; Settings › Unencrypted connections turns each one off, and Delete all local data removes them."
+    "value": "When you enter an address without http:// or https://, JellyRust tries plain http first for an address on your home network and https first for a domain name, and falls back to the other if the first does not answer. Over http, your password, access token and everything JellyRust exchanges with the server travel over the network without encryption. Enter the full https:// address for a server you reach over the internet. JellyRust sends nothing that signs you in over plain http until you allow it for that server. It asks once; the answer covers that server at that address only. Each time it connects, it first checks that the same server answers there. The answers are kept when you sign out; Settings › Account › Unencrypted connections turns each one off, and Delete all local data removes them."
   },
   "settings.account.switch_user": {
     "value": "Switch user",

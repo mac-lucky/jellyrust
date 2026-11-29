@@ -228,7 +228,7 @@
     "description": "Jellyfin sign-in consent: how the server is checked"
   },
   "jellyfin.login.consent_settings": {
-    "value": "Turn it off any time in Settings › Unencrypted connections.",
+    "value": "Turn it off any time in Settings › Account › Unencrypted connections.",
     "description": "Jellyfin sign-in consent: where to change the answer later; must name the Settings section exactly as it is shown"
   },
   "jellyfin.login.consent_allow": {

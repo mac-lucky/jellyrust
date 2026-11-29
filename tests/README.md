@@ -74,8 +74,10 @@ Automatic direct play intersects those formats with the TV's codec table and cha
 DTS requires an explicit capability row with a channel ceiling. The implemented Load strings
 are `H264`/`H265` (and `AV1` / `VP9` only on a set whose codec table lists that decoder) and
 `AAC`/`AC3`/`AC3 PLUS`/`DTS`. DTS-HD packets feed only their core;
-TrueHD, MLP, FLAC, ALAC, Vorbis and PCM are decoded by the app's bundled FFmpeg and fed as `AC3`
-(`ff_audio_convert.rs`; 7.1 folds to 5.1), and only a rate or layout the converter refuses, or any
+At the default settings TrueHD, MLP, FLAC, ALAC, Vorbis and PCM are decoded by the app's bundled
+FFmpeg and fed as `AC3` (`ff_audio_convert.rs`; 7.1 folds to 5.1); Settings > Playback's force
+states move that line (MP2 on Enable joins them, TrueHD on Disable goes to the server;
+`catalog::capabilities::with_forces`), and only a rate or layout the converter refuses, or any
 other format, still requires server conversion. This is the
 implemented format set, not the complete vocabulary accepted by LG's firmware.
 

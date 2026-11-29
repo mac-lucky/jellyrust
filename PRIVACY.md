@@ -1,6 +1,6 @@
 # JellyRust Privacy Policy
 
-The app shows a shorter version of this policy under Settings, Legal notices, Privacy policy.
+The app shows a shorter version of this policy under Settings, About, Legal notices, Privacy policy.
 
 ## Who is responsible
 
@@ -11,8 +11,9 @@ macluckylab is responsible only for the data JellyRust stores locally on the tel
 
 JellyRust is an independent client for Jellyfin. It has no account, online service or reporting of
 its own and sends nothing anywhere except to your Jellyfin server and, if you set one up, your
-Seerr server, and to MDBList if you turn it on (both below), and, if you turn on Wake-on-LAN, a
-wake-up packet to your home network (below): signing in, browsing and playing
+Seerr server (and TMDB's image host, for posters that server does not pass through), and to MDBList
+if you turn it on (both below), and, if you turn on Wake-on-LAN, a wake-up packet to your home
+network (below): signing in, browsing and playing
 media, watch progress and every other server feature go directly to the Jellyfin server whose
 address you enter, and are handled by that server and whoever operates it. JellyRust's developer
 does not receive any of it.
@@ -90,7 +91,7 @@ and for each person signed in on this television (up to twelve, listed on the Wh
 screen) their user name and user identifier there, the access token that server issued to this
 television and the device identifier it was issued under, in one file created with mode 0600. It
 never stores your password, and no key you press or text you type on the sign-in page reaches the
-event log (the address of the server it connects to is logged, as every connection's is). If a person turns on Require PIN for this profile (Settings >
+event log (lines about the connection are written with the server's address replaced by `<host>`, as every line is). If a person turns on Require PIN for this profile (Settings >
 Account), their profile's PIN is kept with their sign-in as a salted one-way verifier, never the
 digits themselves, and no PIN digit reaches the event log. When the server refuses a person's
 sign-in (the token was revoked or expired), their sign-in is removed but that verifier is kept, with

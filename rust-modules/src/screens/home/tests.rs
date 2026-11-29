@@ -2199,7 +2199,7 @@ fn a_failed_home_over_an_offered_server_asks_the_shared_question() {
     let overlay = status_overlay(view, &s.plaintext, &s.clock).unwrap();
     assert_eq!(overlay.action, Some(plaintext_question::try_again()));
     assert!(overlay.reason.and_then(|r| r.to_str().ok()).is_some_and(|r|
-        r.contains("Settings \u{2192} Unencrypted connections")), "{:?}", overlay.reason);
+        r.contains("Settings \u{2192} Account \u{2192} Unencrypted connections")), "{:?}", overlay.reason);
     let (_, retried, _) = step(&mut s, view, hero, &ScreenEvent::Activate(HERO_ELEM));
     assert!(retries(&retried), "an answered question is not put again from a failure");
     assert!(!s.plaintext_alert.is_open());

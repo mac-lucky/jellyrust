@@ -203,9 +203,9 @@ the Jellyfin server you signed in to, over HTTPS whenever a token is present, ex
 
 Stable builds refuse token-bearing plaintext HTTP, with one exception that is yours to make: when a server answers only unencrypted on your home network — every secure route to it failed — the app asks **Connect without encryption?**: on the sign-in screen, on the Home or library read-out that reports the failure, or when you switch the server on in Settings → Account → **Unencrypted connections**. It is offered only for a numeric private address on the same network as the television, never for a remote address. The answer is remembered per server, so another user signing in is asked again. The permission it grants is never stored: it holds only while each fresh check of that server still reaches the same address, and it ends when you sign in or out, or bring the app back from the background — the app cannot see the television change network, so those are the points where it proves eligibility again. While it is in use the app keeps retrying HTTPS and switches back as soon as a secure route verifies, and Settings → Account → **Unencrypted connections** turns it off at once. Developer-trigger builds may enable plaintext for a local lab and log that exception.
 
-**Only if you switch them on**, the app also reaches Sentry and PostHog in the European Union. They have separate switches, both are off by default, and both are reversible. [`PRIVACY.md`](https://github.com/sostk/native-jelly/blob/main/PRIVACY.md) describes them in full.
+**Only if you set them up**, the app also reaches your Seerr server (and TMDB's image host, `image.tmdb.org`, for posters that server does not pass through) and MDBList (`api.mdblist.com`), and with a Wake-on-LAN switch on it broadcasts a wake-up packet on your home network. Each is off by default, and [`PRIVACY.md`](https://github.com/mac-lucky/jellyrust/blob/main/PRIVACY.md) describes them in full.
 
-Nothing is sent anywhere else. A build carries an endpoint only if one was compiled into it, so `strings` on the binary answers the question directly, and each release audit reports what it found there.
+Nothing is sent anywhere else. A build carries a fixed endpoint only if one was compiled into it, so `strings` on the binary answers the question directly (it finds `api.mdblist.com` and `image.tmdb.org`), and each release audit reports what it found there.
 
 ### What listens
 
@@ -221,7 +221,7 @@ Sign-in asks for the Jellyfin server address on the television, then a password 
 
 The package contains three FFmpeg shared libraries — `libavformat-plx.so.63`, `libavcodec-plx.so.63`, and `libavutil-plx.so.61` — built from **FFmpeg 9.0**, unmodified, and licensed **LGPL-2.1-or-later**.
 
-They contain demuxers, parsers, bitstream filters, subtitle decoders, and the lossless and raw audio decoders with an AC-3 encoder: TrueHD, FLAC or PCM audio is converted to AC-3 on the television, and everything else is decoded by its own hardware.
+They contain demuxers, parsers, bitstream filters, subtitle decoders, the TrueHD/MLP, FLAC, ALAC, Vorbis, PCM and MP2 audio decoders and an AC-3 encoder: at the default settings TrueHD, FLAC, ALAC, Vorbis or PCM audio is converted to AC-3 on the television (MP2 too when Settings > Playback > MP2 audio force state is Enable), and everything else is decoded by the television's own hardware or converted by your server.
 
 The complete corresponding source accompanies every release, as LGPL-2.1 §6 requires and not as a courtesy: `ffmpeg-9.0.tar.xz` is the pristine upstream tarball with no patches applied, and `build-ffmpeg.sh` is the complete configure invocation that produced the libraries.
 

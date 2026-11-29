@@ -201,9 +201,9 @@ issue #95 itself.
 particular SERVER's token on an origin — registry and endpoint admission — asks
 `grant::allowed_for(policy, machine_id, origin)`: a grant admits only the machine it was minted
 for. A remembered (cached) origin asks `grant::remembered_allowed`: the policy alone, never a
-grant. Nothing else
-asks `CredentialPolicy::may_carry_credential` or `Origin::is_tls` for a credential decision —
-`grep -rn may_carry_credential src/` finds only `grant.rs` (plus doc links). `probe::candidates`
+grant. The Seerr key's consent is the one other asker (`seerr::store::asks_consent` and
+`connection`), and it mints through `grant::mint_seerr`; a new credential path asks `grant`, never
+the policy directly. `probe::candidates`
 stamps the policy half at synthesis, and `auth::settle_plaintext` adds the grant half after the
 race. A Plex grant is minted only by discovery (a Jellyfin server's by `jf::plaintext`, after the person
 allowed it and the server's anonymous `/System/Info/Public` named it at that origin — `grant`'s

@@ -38,8 +38,8 @@ looking at:
   process, or to make the app write it somewhere world-readable, is in scope. So is any path where
   the password outlives the sign-in request, and any key press, typed text or pointer click on the
   sign-in page (its address, user name and password fields alike) reaching the event log, the
-  debug overlay or the recorder. The origin of the server it connects to is logged by design, as
-  every connection's is.
+  debug overlay or the recorder. Lines about the connection are logged with the server's address
+  replaced by `<host>`, as every line is (the event log entry above).
 - **TLS.** Certificate verification is on for every HTTPS request. When a server's certificate
   fails only its validity-date check (the television has no battery-backed clock) and a public key
   was remembered for that exact host and port from an earlier fully verified connection, the
@@ -103,9 +103,11 @@ looking at:
   provides no authenticated-encryption operation. The file is always created 0600 through
   `open(2)`'s own mode argument. A downgrade of an existing encrypted file, a way to read it from
   another process, or a way to make the app write it somewhere world-readable is in scope.
-- **The bundled FFmpeg.** Built from unmodified FFmpeg 9.0 with demuxers, parsers and subtitle
-  decoders only. It is fed untrusted bytes from the network, so parser bugs reachable through
-  `ff.rs` are in scope. Report FFmpeg's own bugs upstream as well.
+- **The bundled FFmpeg.** Built from unmodified FFmpeg 9.0 with demuxers, parsers, bitstream
+  filters, subtitle decoders, the audio decoders `ci/build-ffmpeg.sh` lists (TrueHD/MLP, FLAC,
+  ALAC, Vorbis, PCM, MP2) and the AC-3 encoder. All of them are fed untrusted bytes from the
+  network, so a parser or decoder bug reachable through `ff.rs` is in scope. Report FFmpeg's own
+  bugs upstream as well.
 
 ## What is not in scope
 
@@ -121,8 +123,9 @@ looking at:
 
 No account of its own, no server, no payment path, and no user-generated content. It signs in to
 **your** Jellyfin server and talks only to it, to your Seerr server if you set one up
-(`docs/seerr.md`) and to MDBList if you turn it on (`docs/mdblist.md`), and, with Wake-on-LAN on,
-broadcasts a wake-up packet on the local network.
+(`docs/seerr.md`) and to TMDB's image host for posters that server does not pass through, to
+MDBList if you turn it on (`docs/mdblist.md`), and, with Wake-on-LAN on, broadcasts a wake-up
+packet on the local network.
 
 **It has no telemetry.** JellyRust contains no crash-reporting, analytics or other reporting code:
 the Sentry and PostHog clients, the report queue and the consent screens inherited from Native Jelly
