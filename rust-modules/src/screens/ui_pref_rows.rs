@@ -57,6 +57,8 @@ use crate::catalog::session::ui_prefs::{DetailsLayout, EpisodeLayout, TitleStyle
 use crate::catalog::session::ui_prefs::HdrTextColor;
 // profiles-library slice
 use crate::catalog::session::ui_prefs::{AlphaPosition, LoginLayout};
+// home-layouts slice
+use crate::catalog::session::ui_prefs::{HeroStyle, MediaRowsLayout};
 use super::family::HomeRowsList;
 use crate::ui::form::RowKind;
 use crate::ui::table::Row;
@@ -975,6 +977,29 @@ choice!("alpha_position", Layout, msg::settings_profiles_library_alpha_position,
 switch!("alpha_quick_jump", Performance, msg::settings_profiles_library_alpha_jump, msg::settings_profiles_library_alpha_jump_detail,
     !alpha_filter),
 // ---- end profiles-library slice
+// ---- home-layouts slice: Litefin's Layout tab's Media Rows Layout and its two switches, its Home
+// tab's Hero Style, Compact Mode and Home Screen Layout, and its Performance tab's Reduce Motion
+// (Large Scrolls); `HOME_LAYOUTS_PLACES` seats each at Litefin's place and `home_layouts_offers`
+// lists the two switches under the layouts Litefin lists them in.
+choice!("media_rows_layout", Layout, msg::settings_home_layouts_rows, msg::settings_home_layouts_rows_detail,
+    media_rows_layout: MediaRowsLayout, [msg::settings_home_layouts_rows_classic, msg::settings_home_layouts_rows_modern,
+    msg::settings_home_layouts_rows_expanded, msg::settings_home_layouts_rows_modern_posters,
+    msg::settings_home_layouts_rows_expanding]),
+switch!("backdrops_over_thumbs", Layout, msg::settings_home_layouts_backdrops, msg::settings_home_layouts_backdrops_detail,
+    backdrops_over_thumbs),
+switch!("force_expandable_posters", Layout, msg::settings_home_layouts_force_posters,
+    msg::settings_home_layouts_force_posters_detail, force_expandable_posters),
+choice!("hero_style", Home, msg::settings_home_layouts_hero_style, msg::settings_home_layouts_hero_style_detail,
+    hero_style: HeroStyle, [msg::settings_home_layouts_hero_style_banner, msg::settings_home_layouts_hero_style_semi,
+    msg::settings_home_layouts_hero_style_immersive, msg::settings_home_layouts_hero_style_performance]),
+switch!("hero_compact", Home, msg::settings_home_layouts_compact, msg::settings_home_layouts_compact_detail, hero_compact),
+// the order is the profile's (`Session::home_layouts`), written by its page
+UiPrefRow { key: "home_layout", category: SettingsCategory::Home,
+    kind: UiPrefKind::Page { page: SettingsPage::HomeLayout, value: |_| (home_layout_readout(), false) },
+    title: msg::settings_home_layouts_layout, detail: msg::settings_home_layouts_layout_detail, get: |_| 0, set: |_, _| {} },
+switch!("snap_large_scrolls", Performance, msg::settings_home_layouts_snap, msg::settings_home_layouts_snap_detail,
+    snap_large_scrolls),
+// ---- end home-layouts slice
 ];
 
 // ---- profiles-library slice
@@ -1035,6 +1060,45 @@ fn details_features_offers(key: &str) -> Option<bool> {
     })
 }
 // ---- end details-features slice
+
+// ---- home-layouts slice
+/// Litefin's Layout tab opens on Media Rows Layout and its two switches; its Home tab lists Hero
+/// Style and Compact Mode right after the carousel's own switch and closes on Home Screen Layout;
+/// its Performance tab lists Reduce Motion (Large Scrolls) after Disable Card Scaling.
+const HOME_LAYOUTS_PLACES: [(&str, Option<&str>); 7] = [("media_rows_layout", None),
+    ("backdrops_over_thumbs", Some("media_rows_layout")), ("force_expandable_posters", Some("backdrops_over_thumbs")),
+    ("hero_style", Some("hero_carousel")), ("hero_compact", Some("hero_style")),
+    ("home_layout", Some("hero_indicator_animation")), ("snap_large_scrolls", Some("disable_card_scaling"))];
+
+/// Is `key` one of the slice's rows? (The older slices' order tests leave them out.)
+#[cfg(test)]
+pub(crate) fn home_layouts_key(key: &str) -> bool {
+    HOME_LAYOUTS_PLACES.iter().any(|(k, _)| *k == key)
+}
+
+/// Whether the viewer's settings list the row `key`, as Litefin's Layout tab shows it: Use
+/// Backdrops Instead of Thumbs under Modern Cards and Expanding Posters, Force Expandable Posters
+/// under Expanding Posters; `None` for any other row.
+fn home_layouts_offers(key: &str) -> Option<bool> {
+    let layout = || crate::catalog::session::peek().ui_prefs.media_rows_layout;
+    match key {
+        "backdrops_over_thumbs" => Some(matches!(layout(), MediaRowsLayout::Expanded | MediaRowsLayout::Expanding)),
+        "force_expandable_posters" => Some(layout() == MediaRowsLayout::Expanding),
+        _ => None,
+    }
+}
+
+/// Home Screen Layout's read-out: the server's order until the profile lays Home out.
+fn home_layout_readout() -> String {
+    let session = crate::catalog::session::peek();
+    let layout = session.layout_for(&crate::catalog::session::current_profile_key());
+    match layout.iter().filter(|r| r.hidden).count() {
+        _ if layout.is_empty() => msg::settings_home_layouts_layout_default().to_string(),
+        0 => msg::settings_home_layouts_layout_custom().to_string(),
+        n => msg::settings_home_layouts_layout_hidden(n as i64),
+    }
+}
+// ---- end home-layouts slice
 
 // ---- subtitle-features slice
 /// Favorite Languages' read-out: how many languages, or All languages for none (Litefin's).
@@ -1149,6 +1213,7 @@ pub(crate) fn scroll_motion(p: &UiPrefs) -> crate::ui::scroll_motion::ScrollMoti
             ScrollPhysics::Rail => Curve::Rail,
             ScrollPhysics::Fling => Curve::Fling,
         },
+        snap_large: p.snap_large_scrolls, // home-layouts slice
     }
 }
 // ---- end performance-fixed slice
@@ -1354,6 +1419,7 @@ pub(crate) fn listed(r: &UiPrefRow) -> bool {
     if let Some(offered) = theme_mode_offers(r.key) { return offered; } // theme-modes slice
     if let Some(offered) = display_misc_offers(r.key) { return offered; } // display-misc slice
     if let Some(offered) = details_features_offers(r.key) { return offered; } // details-features slice
+    if let Some(offered) = home_layouts_offers(r.key) { return offered; } // home-layouts slice
     // connection-features slice: a server's headers, while there is a server to set them for
     if r.key == "proxy_headers" { return crate::jf::store::this_server().is_some(); }
     !SEERR_ROWS.contains(&r.key) || crate::seerr::live::connected()
@@ -1483,7 +1549,8 @@ pub(crate) fn rows_in(table: &'static [UiPrefRow], category: SettingsCategory) -
     let rows = seat_browse_look(rows, &SIDEBAR_FEATURES_PLACES); // sidebar-features slice
     let rows = seat_browse_look(rows, &DETAILS_FEATURES_PLACES); // details-features slice
     let rows = seat_browse_look(rows, &PROFILES_LIBRARY_PLACES); // profiles-library slice
-    let mut rows = seat_display_misc(rows); // display-misc slice
+    let rows = seat_display_misc(rows); // display-misc slice
+    let mut rows = seat_browse_look(rows, &HOME_LAYOUTS_PLACES); // home-layouts slice
     // Litefin's Display tab in its order, over every slice's seat on that page
     if category == SettingsCategory::Display {
         rows.sort_by_key(|(_, r)| DISPLAY_ORDER.iter().position(|k| *k == r.key).unwrap_or(usize::MAX));
@@ -1692,7 +1759,8 @@ pub(crate) mod tests {
     fn the_home_and_details_rows_follow_litefins_tabs() {
         let _language = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
         let keys = |c| rows_in(UI_PREF_ROWS, c).map(|(_, r)| r.key)
-            .filter(|k| !browse_look_key(k) && !HOME_ROWS.contains(k) && !display_misc_key(k) && !sidebar_features_key(k) && !details_features_key(k))
+            .filter(|k| !browse_look_key(k) && !HOME_ROWS.contains(k) && !display_misc_key(k) && !sidebar_features_key(k) && !details_features_key(k)
+                && !home_layouts_key(k))
             .collect::<Vec<_>>();
         assert_eq!(keys(SettingsCategory::Home), ["home_initial_focus", "home_rows_limit", "prefer_episode_images", "next_up_days",
             "hide_library_labels", "hero_carousel", "hero_interval", "hero_count", "hero_ignore_watched", "hero_text_titles"]);
@@ -1752,7 +1820,7 @@ pub(crate) mod tests {
     #[test]
     fn the_layout_and_sidebar_rows_follow_litefins_tabs() {
         let _language = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
-        let keys = |c| rows_in(UI_PREF_ROWS, c).map(|(_, r)| r.key).filter(|k| !browse_look_key(k) && !sidebar_features_key(k) && !details_features_key(k) && !profiles_library_key(k))
+        let keys = |c| rows_in(UI_PREF_ROWS, c).map(|(_, r)| r.key).filter(|k| !browse_look_key(k) && !sidebar_features_key(k) && !details_features_key(k) && !profiles_library_key(k) && !home_layouts_key(k))
             .collect::<Vec<_>>();
         assert_eq!(keys(SettingsCategory::Layout), ["grid_columns", "swap_episode_titles", "card_labels", "loop_text",
             "hide_episode_counts", "hide_progress_bar", "episode_badges"]);
@@ -1932,7 +2000,8 @@ pub(crate) mod tests {
         let _language = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
         let keys = |c| rows_in(UI_PREF_ROWS, c).map(|(_, r)| r.key).collect::<Vec<_>>();
         let layout = keys(SettingsCategory::Layout);
-        assert_eq!(layout[0], "login_layout");
+        // after Media Rows Layout (home-layouts slice), as Litefin's Layout tab lists it
+        assert_eq!(layout[..2], ["media_rows_layout", "login_layout"]);
         let at = |key: &str| layout.iter().position(|k| *k == key).unwrap();
         assert_eq!(at("alpha_position"), at("grid_columns") + 1);
         let performance = keys(SettingsCategory::Performance);
@@ -1960,7 +2029,7 @@ pub(crate) mod tests {
     #[test]
     fn the_browse_look_rows_stand_in_litefins_order() {
         let _language = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
-        let keys = |c| rows_in(UI_PREF_ROWS, c).map(|(_, r)| r.key).filter(|k| !HOME_ROWS.contains(k) && !display_misc_key(k) && !sidebar_features_key(k) && !details_features_key(k) && !profiles_library_key(k))
+        let keys = |c| rows_in(UI_PREF_ROWS, c).map(|(_, r)| r.key).filter(|k| !HOME_ROWS.contains(k) && !display_misc_key(k) && !sidebar_features_key(k) && !details_features_key(k) && !profiles_library_key(k) && !home_layouts_key(k))
             .collect::<Vec<_>>();
         assert_eq!(keys(SettingsCategory::Layout), ["grid_columns", "card_size", "card_label_scale", "swap_episode_titles", "card_labels",
             "card_label_align", "loop_text", "badge_style", "card_ratings", "card_rating_source", "card_rating_icon",
@@ -2136,7 +2205,7 @@ pub(crate) mod tests {
         assert!(hints.search_hints, "off asks Search Hints");
         assert_eq!(scroll_motion(&p), ScrollMotion::default());
         let performance: Vec<_> = rows_in(UI_PREF_ROWS, SettingsCategory::Performance)
-            .filter(|(_, r)| !details_features_key(r.key) && !profiles_library_key(r.key)).collect();
+            .filter(|(_, r)| !details_features_key(r.key) && !profiles_library_key(r.key) && !home_layouts_key(r.key)).collect();
         assert_eq!(performance.len(), 12);
         for (_, r) in &performance {
             for v in 0..r.choice().map_or(2, |o| o.len()) as u8 {
@@ -2152,7 +2221,7 @@ pub(crate) mod tests {
             (row(key).unwrap().set)(&mut p, v);
         }
         assert_eq!(scroll_motion(&p), ScrollMotion { vertical_instant: true, horizontal_instant: false, pace: Pace::Slower,
-            curve: Curve::Fling });
+            curve: Curve::Fling, snap_large: false });
         assert_eq!(p.library_page_size.0, 25);
     }
 
@@ -2263,7 +2332,7 @@ pub(crate) mod tests {
         assert_eq!(display[at("time_format") + 1..at("time_format") + 8], ["time_source", "screensaver_delay", "screensaver_style",
             "backdrop_dim", "backdrop_hide_text", "backdrop_use_logo", "screensaver_playback"], "no Timezone Offset on the TV's clock");
         assert_eq!(display[at("screensaver_playback") + 1], "wol_on_startup", "Wake-on-LAN still ends the page");
-        let home = keys(SettingsCategory::Home);
+        let home: Vec<_> = keys(SettingsCategory::Home).into_iter().filter(|k| !home_layouts_key(k)).collect();
         let hero = home.iter().position(|k| *k == "hero_carousel").unwrap();
         assert_eq!(home[hero + 1], "hero_image_quality");
         crate::catalog::session::ui_prefs::save(|p| {
@@ -2497,5 +2566,90 @@ pub(crate) mod tests {
         assert!(!keys(SettingsCategory::Details).contains(&"title_style"), "both layouts draw the logo alone");
         crate::catalog::session::ui_prefs::save(|p| p.episode_details_layout = Some(DetailsLayout::PosterRight));
         assert!(keys(SettingsCategory::Details).contains(&"title_style"), "the episode pages draw a title again");
+    }
+
+    // ---- home-layouts slice
+
+    /// Litefin's places: Media Rows Layout heads the Layout page with its two switches listed only
+    /// under the layouts Litefin lists them in; Hero Style and Compact Mode follow the carousel's
+    /// own switch and Home Screen Layout closes the Home page; Reduce Motion (Large Scrolls) follows
+    /// Disable Card Scaling. Every default is today's Home, and each row writes its own field.
+    #[test]
+    fn the_home_layouts_rows_sit_at_litefins_places_with_todays_defaults() {
+        let _serial = nj_base::testlock::serial();
+        let _session = crate::catalog::session::TempSession::new("home-layouts-rows");
+        let _language = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
+        let keys = |c| rows_in(UI_PREF_ROWS, c).map(|(_, r)| r.key).collect::<Vec<_>>();
+        let at = |list: &[&str], k: &str| list.iter().position(|x| *x == k).unwrap_or_else(|| panic!("{k} listed"));
+        let layout = keys(SettingsCategory::Layout);
+        assert_eq!(layout[0], "media_rows_layout");
+        assert!(!layout.contains(&"backdrops_over_thumbs") && !layout.contains(&"force_expandable_posters"), "not under classic");
+        let home = keys(SettingsCategory::Home);
+        assert_eq!(home[at(&home, "hero_carousel") + 1..at(&home, "hero_carousel") + 4], ["hero_style", "hero_compact", "hero_image_quality"]);
+        assert_eq!(home[at(&home, "hero_indicator_animation") + 1], "home_layout");
+        let performance = keys(SettingsCategory::Performance);
+        assert_eq!(performance[at(&performance, "disable_card_scaling") + 1], "snap_large_scrolls");
+        crate::catalog::session::ui_prefs::save(|p| p.media_rows_layout = MediaRowsLayout::Expanding);
+        assert_eq!(keys(SettingsCategory::Layout)[..3], ["media_rows_layout", "backdrops_over_thumbs", "force_expandable_posters"]);
+        crate::catalog::session::ui_prefs::save(|p| p.media_rows_layout = MediaRowsLayout::Expanded);
+        // then Login Page Layout (profiles-library slice), as in Litefin's tab
+        assert_eq!(keys(SettingsCategory::Layout)[..3], ["media_rows_layout", "backdrops_over_thumbs", "login_layout"]);
+        let p = UiPrefs::default();
+        let read = |key| { let t = row(key).unwrap().table_row(&p); t.value.map(|v| v.to_string()).or(t.toggle.map(|on| on.to_string())).unwrap() };
+        for (key, want) in [("media_rows_layout", "Classic"), ("hero_style", "Immersive (performance)"), ("hero_compact", "false"),
+            ("snap_large_scrolls", "false"), ("backdrops_over_thumbs", "false"), ("force_expandable_posters", "false"),
+            ("home_layout", "Server order")] {
+            assert_eq!(read(key), want, "{key}");
+        }
+        assert_eq!(row("media_rows_layout").unwrap().choice().unwrap().len(), MediaRowsLayout::LADDER.len());
+        assert_eq!(row("hero_style").unwrap().choice().unwrap().len(), HeroStyle::LADDER.len());
+        let mine: Vec<_> = HOME_LAYOUTS_PLACES.iter().map(|(k, _)| row(k).unwrap()).filter(|r| !matches!(r.kind, UiPrefKind::Page { .. })).collect();
+        for r in &mine {
+            for v in 0..r.choice().map_or(2, |o| o.len()) as u8 {
+                let mut q = UiPrefs::default();
+                (r.set)(&mut q, v);
+                assert_eq!((r.get)(&q), v, "{}={v} round-trips", r.key);
+                let touched = mine.iter().filter(|o| (o.get)(&q) != (o.get)(&UiPrefs::default())).count();
+                assert!(touched <= 1, "{}={v} writes only its own field", r.key);
+            }
+        }
+        let mut q = UiPrefs::default();
+        (row("snap_large_scrolls").unwrap().set)(&mut q, 1);
+        assert!(scroll_motion(&q).snap_large, "the switch reaches the scrolls");
+    }
+
+    /// Every value of the slice's rows reads out beside its label, and every option of its two
+    /// pickers fits, in every shipped language.
+    #[test]
+    fn the_home_layouts_rows_and_pickers_fit_in_every_language() {
+        use crate::ui::table::{Section, TableView};
+        let _serial = nj_base::testlock::serial();
+        let w = crate::ui::route_screen::RouteLayout::panel().sectioned_table().w;
+        let table_of = |section: Section| {
+            let mut table = TableView::new();
+            super::super::family::style_page_table(&mut table);
+            table.set_sections(vec![section], 0, false);
+            table
+        };
+        let mut out = Vec::new();
+        for language in nj_platform::i18n::SHIPPED {
+            let _language = nj_platform::i18n::language_on_this_thread_for_test(language);
+            let tag = language.tag();
+            for (key, _) in HOME_LAYOUTS_PLACES {
+                let r = row(key).unwrap();
+                let mut section = Section::new("");
+                for v in 0..r.choice().map_or(2, |o| o.len()) as u8 {
+                    let mut p = UiPrefs::default();
+                    (r.set)(&mut p, v);
+                    section = section.row(r.table_row(&p));
+                }
+                out.extend(table_of(section).app_fit_failures(w, &format!("{tag} {key}")));
+                if let Some(options) = r.choice() {
+                    let picker = options.iter().fold(Section::new(""), |s, label| s.row(crate::ui::table::Row::new(label())));
+                    out.extend(table_of(picker).app_fit_failures(w, &format!("{tag} {key} picker")));
+                }
+            }
+        }
+        crate::ui::table::assert_no_fit_failures(&out);
     }
 }

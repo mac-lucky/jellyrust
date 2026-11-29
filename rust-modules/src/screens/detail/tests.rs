@@ -113,6 +113,7 @@ fn bare(_guard: &nj_base::testlock::Serial, sid: ServerId, rk: &str) -> DetailSc
         teardown_cleared: false,
         scroll: Spring::at(0.0),
         scroll_target: 0.0,
+        scroll_heading: 0.0,
         free: false,
         tab_scroll: Spring::at(0.0),
         episode_scale: [Spring::at(1.0); EP_SCALE_MAX],
@@ -4523,6 +4524,10 @@ fn a_refetching_page_prewarms_once_the_refetch_has_landed() {
     test_store().run(MetadataCmd::Clear);
     clear();
 }
+
+// ---- home-layouts slice: Reduce Motion (Large Scrolls) on the page
+#[path = "large_scroll_tests.rs"]
+mod large_scroll_tests;
 
 // ---- theme-light slice: the details page on a light Theme Mode
 #[path = "theme_light_tests.rs"]

@@ -12,6 +12,8 @@ pub(crate) enum HubsCmd {
     Retry,
     /// The profile/account switch.
     Reset,
+    /// home-layouts slice: the profile's Home Screen Layout changed; lay the rows out again.
+    Relayout,
     /// The optimistic half of a view-state write on the hub catalog (`pms::LocalEdit`).
     EditItem { sid: crate::catalog::ServerId, rk: String, edit: crate::catalog_fetch::LocalEdit },
 }

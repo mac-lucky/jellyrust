@@ -2555,6 +2555,14 @@ pub const PILL_KEYLINE_BG: [f32; 4] = scrim_black(0.55);
 pub const BADGE_FILL: [f32; 4] = with_a(COOL_150, 0.20);
 /// No-op texture tint (structural: draw an RGBA texture unmodified).
 pub const TINT_WHITE: [f32; 4] = WHITE;
+/// home-layouts slice: the banner hero's inner rim over its picture at rest and focused
+/// (`.hero-carousel-container.banner::before`, 2 px of white at 0.1, 0.3 focused).
+pub const BANNER_RIM: [f32; 4] = with_a(WHITE, 0.10);
+pub const BANNER_RIM_FOCUS: [f32; 4] = with_a(WHITE, 0.30);
+/// home-layouts slice: Expanding Posters' label inside a picture, over its shade: the title white,
+/// the subtitle at 0.8 (`.card-info.inside`).
+pub const INSIDE_TITLE_INK: [f32; 4] = WHITE;
+pub const INSIDE_CAPTION_INK: [f32; 4] = with_a(WHITE, 0.80);
 
 // ── Review-score marks (detail hero ratings row) ─────────────────────────────
 // These used to be the ONE place the palette borrowed someone else's colour, justified by the

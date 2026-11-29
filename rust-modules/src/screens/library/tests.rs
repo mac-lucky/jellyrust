@@ -1351,6 +1351,8 @@ mod art_admission_tests { include!("art_admission_tests.rs"); }
 mod lookahead_tests { include!("lookahead_tests.rs"); }
 
 mod grid_motion_tests { include!("grid_motion_tests.rs"); }
+// home-layouts slice
+mod large_scroll_tests { include!("large_scroll_tests.rs"); }
 
 #[test]
 fn incremental_republication_keeps_unchanged_library_row_storage() {

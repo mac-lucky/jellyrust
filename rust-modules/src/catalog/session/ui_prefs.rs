@@ -722,6 +722,26 @@ pub(crate) struct UiPrefs {
     #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
     pub(crate) alpha_filter: bool,
     // ---- end profiles-library slice
+    // ---- home-layouts slice: Litefin's Media Rows Layout, Hero Style, Compact Mode and Reduce
+    // Motion (Large Scrolls) (`docs/litefin-settings.md` 2, 3 and 9), each defaulting to the Home
+    // every build before them drew. (Home Screen Layout is per profile: `Session::home_layouts`.)
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) media_rows_layout: MediaRowsLayout,
+    /// Use Backdrops Instead of Thumbs: a wide card draws the backdrop ahead of the 16:9 thumb.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) backdrops_over_thumbs: bool,
+    /// Force Expandable Posters: the landscape rows but My Media draw posters.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) force_expandable_posters: bool,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) hero_style: HeroStyle,
+    /// Compact Mode: the hero's short form. Litefin's default is on, the household's off.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) hero_compact: bool,
+    /// Reduce Motion (Large Scrolls): a long scroll jumps rather than glides.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) snap_large_scrolls: bool,
+    // ---- end home-layouts slice
     #[serde(flatten)]
     pub(crate) extensions: BTreeMap<String, Value>,
 }
@@ -1691,6 +1711,9 @@ pub(crate) use playback_tech::*;
 // profiles-library slice
 mod profiles_library;
 pub(crate) use profiles_library::*;
+// home-layouts slice
+mod home_layouts;
+pub(crate) use home_layouts::*;
 
 #[cfg(test)]
 mod tests {

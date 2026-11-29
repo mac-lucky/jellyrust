@@ -73,6 +73,18 @@ pub fn chapter(it: &BaseItemDto, index: usize, tag: Option<&str>) -> String {
     art_path(&it.id, &format!("chapter{index}"), tag)
 }
 
+/// home-layouts slice: the item's 16:9 thumb (Jellyfin's `Thumb` image), else its parent's, `""`
+/// when neither has one.
+pub fn wide(it: &BaseItemDto) -> String {
+    match it.image_tags.get("Thumb") {
+        Some(tag) => art_path(&it.id, "thumbLand", Some(tag)),
+        None => match (&it.parent_thumb_item_id, &it.parent_thumb_image_tag) {
+            (Some(owner), Some(tag)) => art_path(owner, "thumbLand", Some(tag)),
+            _ => String::new(),
+        },
+    }
+}
+
 /// The item's backdrop, else the one it inherits from its parent (an episode's series).
 pub fn backdrop(it: &BaseItemDto) -> String {
     match it.backdrop_image_tags.first() {

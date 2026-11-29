@@ -20,6 +20,13 @@
 //!   35%; Fling, a velocity that ramps toward the follow speed (45 ms) and is braked so it stops on
 //!   the target. Litefin's constants (`SpringPhysics.js`), copied as measurements.
 //!
+//! - **Reach** (Reduce Motion (Large Scrolls), home-layouts slice): a scroll whose target is more
+//!   than [`LARGE_SCROLL`] of the screen away along its axis jumps there, whatever the curve; a
+//!   shorter one moves as above (Litefin's `LARGE_SCROLL_SNAP_FRACTION`, which Litefin applies to
+//!   its page scrolls; here every scroll this module steps and the detail page's, [`snaps`]). The
+//!   distance is measured from the destination still in flight ([`in_flight`]), as Litefin's
+//!   `activeTarget`, so quick hops that each fall short of it glide however far the scroll lags.
+//!
 //! The non-spring curves report to the present gate through `idle::note_spring` while they move
 //! and land bit-exact through `Spring::jump` (one discrete damage), so a scroll at rest is quiet.
 //! Their arithmetic is IEEE plus `nj_machine::motion::exp`, the replayable `exp`.
@@ -62,6 +69,8 @@ pub(crate) struct ScrollMotion {
     pub(crate) horizontal_instant: bool,
     pub(crate) pace: Pace,
     pub(crate) curve: Curve,
+    /// home-layouts slice: Reduce Motion (Large Scrolls).
+    pub(crate) snap_large: bool,
 }
 
 thread_local! {
@@ -79,8 +88,35 @@ pub(crate) fn current() -> ScrollMotion {
 }
 
 /// Step `s` toward `target` on `axis` with the published settings; `k` is the caller's stiffness.
-pub(crate) fn step(axis: Axis, s: &mut Spring, target: f32, k: f32, dt: f32) {
-    current().step(axis, s, target, k, dt);
+/// `heading` is the target the caller last stepped `s` toward, and becomes `target`: Reduce Motion
+/// (Large Scrolls) measures the scroll from it ([`in_flight`]).
+pub(crate) fn step(axis: Axis, s: &mut Spring, heading: &mut f32, target: f32, k: f32, dt: f32) {
+    let m = current();
+    let from = in_flight(s, std::mem::replace(heading, target));
+    if m.reaches_past(axis, from, target) {
+        s.jump(target);
+    } else {
+        m.step(axis, s, target, k, dt);
+    }
+}
+
+/// home-layouts slice: where Reduce Motion (Large Scrolls) measures a scroll of `s` from:
+/// `heading`, the target it was last stepped toward, while it still moves (Litefin's destination
+/// in flight, `activeTarget`), else where it is (a scroll at rest, or one a jump put somewhere).
+pub(crate) fn in_flight(s: &Spring, heading: f32) -> f32 {
+    if s.vel != 0.0 { heading } else { s.pos }
+}
+
+/// home-layouts slice: Reduce Motion (Large Scrolls) jumps a scroll farther than this share of the
+/// screen along its axis (Litefin's `LARGE_SCROLL_SNAP_FRACTION`, of the viewport's height).
+pub(crate) const LARGE_SCROLL: f32 = 0.45;
+
+/// Whether the published settings jump a scroll on `axis` from `from` to `target` rather than move
+/// it: Reduce Motion (Large Scrolls) on and the distance past [`LARGE_SCROLL`] of the screen. For a
+/// scroll that steps its own spring (the detail page, from [`in_flight`]; Home's dive, from where
+/// it is, as Litefin's hero path measures).
+pub(crate) fn snaps(axis: Axis, from: f32, target: f32) -> bool {
+    current().reaches_past(axis, from, target)
 }
 
 /// Litefin's spring relation: `omega = SPRING_FACTOR / budget`.
@@ -122,6 +158,16 @@ impl ScrollMotion {
                 Axis::Vertical => self.vertical_instant,
                 Axis::Horizontal => self.horizontal_instant,
             }
+    }
+
+    /// home-layouts slice: Reduce Motion (Large Scrolls) is on and `from` is more than
+    /// [`LARGE_SCROLL`] of the screen from `target` along `axis`.
+    fn reaches_past(self, axis: Axis, from: f32, target: f32) -> bool {
+        let screen = match axis {
+            Axis::Vertical => super::consts::SCR_H,
+            Axis::Horizontal => super::consts::SCR_W,
+        };
+        self.snap_large && (target - from).abs() > LARGE_SCROLL * screen
     }
 
     /// Step `s` toward `target` on `axis`; `k` is the caller's own stiffness, the Smooth rung.
@@ -355,5 +401,65 @@ pub(crate) mod tests {
         assert_eq!(current(), m);
         assert!(publish(ScrollMotion::default()));
         assert!(variants().iter().all(|(_, v)| *v != ScrollMotion::default()));
+    }
+
+    /// home-layouts slice: with Reduce Motion (Large Scrolls) a scroll past Litefin's 45% of the
+    /// screen along its axis lands in one frame, with one repaint and nothing after; a shorter one
+    /// glides on whatever curve is worn; switched off, the far scroll glides as every build did.
+    #[test]
+    fn reduce_motion_jumps_a_large_scroll_and_glides_a_short_one() {
+        use crate::ui::consts::{SCR_H, SCR_W};
+        let _g = nj_base::testlock::serial();
+        nj_machine::idle::reset_for_test();
+        for curve in [Curve::Spring, Curve::Easing] {
+            let _m = wear(ScrollMotion { snap_large: true, curve, ..Default::default() });
+            for (axis, screen) in [(Axis::Vertical, SCR_H), (Axis::Horizontal, SCR_W)] {
+                let (far, near) = (LARGE_SCROLL * screen + 1.0, LARGE_SCROLL * screen - 1.0);
+                let (mut s, mut heading) = (Spring::at(0.0), 0.0);
+                nj_machine::idle::take_local_damage();
+                step(axis, &mut s, &mut heading, far, K_SCROLL, DT);
+                assert_eq!((s.pos, s.vel, heading), (far, 0.0, far), "{curve:?} {axis:?}: the far scroll jumps");
+                assert_eq!(nj_machine::idle::take_local_damage(), 1, "the jump is one repaint");
+                step(axis, &mut s, &mut heading, far, K_SCROLL, DT);
+                assert_eq!(nj_machine::idle::take_local_damage(), 0, "and a scroll at rest asks for none");
+                let (mut s, mut heading) = (Spring::at(0.0), 0.0);
+                let (_, moved) = nj_machine::idle::scoped_motion(|| step(axis, &mut s, &mut heading, near, K_SCROLL, DT));
+                assert!(moved && s.pos > 0.0 && s.pos < near, "{curve:?} {axis:?}: the short scroll glides ({})", s.pos);
+                for _ in 0..600 { step(axis, &mut s, &mut heading, near, K_SCROLL, DT); }
+                assert!((s.pos - near).abs() < 0.25, "{curve:?} {axis:?}: and arrives ({})", s.pos);
+                let mut s = Spring::at(0.0);
+                ScrollMotion { curve, ..Default::default() }.step(axis, &mut s, far, K_SCROLL, DT);
+                assert!(s.pos < far, "{curve:?} {axis:?}: off, the far scroll glides");
+            }
+        }
+        let _m = wear(ScrollMotion { snap_large: true, ..Default::default() });
+        assert!(snaps(Axis::Vertical, 0.0, SCR_H) && !snaps(Axis::Vertical, 0.0, 100.0), "the detail page's door");
+        drop(_m);
+        assert!(!snaps(Axis::Vertical, 0.0, SCR_H), "off by default");
+    }
+
+    /// home-layouts slice: a retarget mid-glide is measured from the destination in flight, as
+    /// Litefin's `activeTarget`: two quick hops each short of the threshold glide, however far the
+    /// scroll has fallen behind the second; a hop that is itself long still jumps, and a scroll a
+    /// jump put somewhere is measured from there.
+    #[test]
+    fn a_retarget_is_measured_from_the_destination_in_flight() {
+        use crate::ui::consts::SCR_H;
+        let _g = nj_base::testlock::serial();
+        let _m = wear(ScrollMotion { snap_large: true, ..Default::default() });
+        let hop = LARGE_SCROLL * SCR_H - 40.0;
+        let (mut s, mut heading) = (Spring::at(0.0), 0.0);
+        step(Axis::Vertical, &mut s, &mut heading, hop, K_SCROLL, DT);
+        assert!(s.pos < hop, "the first hop glides ({})", s.pos);
+        step(Axis::Vertical, &mut s, &mut heading, 2.0 * hop, K_SCROLL, DT);
+        assert!(2.0 * hop - s.pos > LARGE_SCROLL * SCR_H, "premise: the scroll lags past the threshold ({})", s.pos);
+        assert!(s.pos < hop && s.vel != 0.0, "and the second still glides from where it is ({})", s.pos);
+        step(Axis::Vertical, &mut s, &mut heading, 2.0 * hop + LARGE_SCROLL * SCR_H + 1.0, K_SCROLL, DT);
+        assert_eq!(s.pos, heading, "a long hop from the destination in flight jumps");
+        let mut moved = Spring::at(0.0);
+        moved.jump(3.0 * hop);
+        let mut stale = 0.0;
+        step(Axis::Vertical, &mut moved, &mut stale, 3.0 * hop + 40.0, K_SCROLL, DT);
+        assert!(moved.pos < 3.0 * hop + 40.0, "a jumped scroll is measured from where it is ({})", moved.pos);
     }
 }

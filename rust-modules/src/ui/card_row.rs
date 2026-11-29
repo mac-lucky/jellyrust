@@ -56,7 +56,31 @@ pub(crate) struct RowStyle {
     /// focused card's centre on screen x `cx`, clamped at both ends so a row that fits never
     /// scrolls (Litefin's rows, `docs/litefin-look.md` 4.2 Scrolling). `None` on every preset.
     pub centre_x: Option<f32>,
+    /// home-layouts slice: the card's face (Media Rows Layout): Litefin's classic card, or its
+    /// modern one ([`CardFace`]).
+    pub face: CardFace,
+    /// home-layouts slice: how much wider the focused card grows (Expanding Posters: the poster
+    /// opening into its 16:9 picture, its neighbours after it moving along), 0 for every other
+    /// style. Such a style pops nothing: the focus is the growth ([`CardRow::expansion`]).
+    pub expand: f32,
 }
+
+/// home-layouts slice: a card's face. Classic is Litefin's classic card (the 3px ring outside a
+/// radius-12 picture, the label block under it); the other two are its modern card
+/// (`styles/modern/home.css`): a radius-24 picture with its 4px focus ring inside, the label block
+/// under it (Modern) or set inside the picture over a shade (Inside, Expanding Posters).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum CardFace {
+    #[default]
+    Classic,
+    Modern,
+    Inside,
+}
+
+/// home-layouts slice: the modern card's corner and its inner focus ring (Litefin's literal 24px,
+/// which Rounded Corners does not reach, and `border: 4px solid`).
+pub(crate) const MODERN_RAD: f32 = 24.0;
+pub(crate) const MODERN_RING_W: f32 = 4.0;
 impl RowStyle {
     /// The scale this style's focused card pops to THIS frame: its [`RowStyle::pop`], or 1 (no pop;
     /// the card keeps its place and its ring) under Disable Card Scaling ([`card_pop`]).
@@ -90,6 +114,8 @@ impl RowStyle {
         circular: false,
         right_reserve: 0.0,
         centre_x: None,
+        face: CardFace::Classic,
+        expand: 0.0,
     };
     /// **Litefin's landscape shelf** — My Media, Continue Watching, Next Up: a 400 card box on a
     /// 424 pitch, so a 388 x 221.6 picture (4.2 table). Same motion, gap, edge and pop as [`HOME`];
@@ -118,6 +144,8 @@ impl RowStyle {
         circular: true,
         right_reserve: 0.0,
         centre_x: None,
+        face: CardFace::Classic,
+        expand: 0.0,
     };
     /// Corner radius for a tile of size `rect` at radius-scale `s`: half-width for a circle, else the
     /// card image's corner ([`theme::card_ring_rad`], off the Rounded Corners ladder) scaled with
@@ -126,6 +154,8 @@ impl RowStyle {
     pub(crate) fn tile_radius(&self, rect: Rect, s: f32) -> f32 {
         if self.circular {
             rect.w * 0.5
+        } else if self.face != CardFace::Classic {
+            MODERN_RAD * s // home-layouts slice
         } else {
             theme::card_ring_rad() * s
         }
@@ -173,12 +203,16 @@ pub(crate) struct CardRow {
     /// stops steering the scroll to the focused cell until [`unfree`](Self::unfree). A hand-off
     /// from the pointer: what it decides, `scroll_x`, is in the canon.
     free: bool,
+    /// home-layouts slice: the target `scroll_x` was last stepped toward, which Reduce Motion
+    /// (Large Scrolls) measures a retarget from (`scroll_motion::step`). What it decides,
+    /// `scroll_x`, is in the canon.
+    heading: f32,
 }
 impl CardRow {
     /// Motion read by placement/reveal is behavioral state for an owned, replayable screen.
     /// Destructure exhaustively so adding a field requires revisiting the census.
     pub(crate) fn write_motion(&self, c: &mut nj_machine::machine::Canon) {
-        let Self { scale, overflow, focus, scroll_x, lift, base_y, free: _ } = self;
+        let Self { scale, overflow, focus, scroll_x, lift, base_y, free: _, heading: _ } = self;
         c.seq(scale.len());
         for spring in scale { c.f32(spring.pos).f32(spring.vel); }
         for spring in [overflow, scroll_x, lift] { c.f32(spring.pos).f32(spring.vel); }
@@ -194,6 +228,7 @@ impl CardRow {
             lift: Spring::at(0.0),
             base_y: 0.0,
             free: false,
+            heading: 0.0,
         }
     }
     /// Whether every spring sits bit-exactly at its target with no velocity and nothing holds
@@ -217,9 +252,13 @@ impl CardRow {
     /// home shelf's behavior).
     pub(crate) fn update(&mut self, n: usize, focused: Option<usize>, sty: &RowStyle, dt: f32) {
         self.focus = focused.map(|f| f as i32).unwrap_or(-1);
+        // home-layouts slice: an Expanding Posters spring carries the growth (and the focused
+        // picture's rise), which Disable Card Scaling leaves alone as Litefin's does (it widens the
+        // card and lifts it, it does not scale it)
+        let peak = if sty.face == CardFace::Inside { 1.0 + EXPANDED } else { sty.focus_scale() };
         for (i, sp) in self.scale.iter_mut().enumerate() {
             let target = if focused == Some(i) {
-                sty.focus_scale()
+                peak
             } else {
                 1.0
             };
@@ -228,7 +267,7 @@ impl CardRow {
         }
         // the shared overflow spring pops only while focus is actually out past the array
         let ot = if focused.is_some_and(|f| f >= MAX_ROW_ITEMS) {
-            sty.focus_scale()
+            peak
         } else {
             1.0
         };
@@ -238,8 +277,8 @@ impl CardRow {
             if n > 0 && !self.free {
                 // performance-fixed slice: the shelf scrolls with the viewer's scroll settings
                 let target = self.scroll_target(fc, n, sty);
-                crate::ui::scroll_motion::step(crate::ui::scroll_motion::Axis::Horizontal, &mut self.scroll_x, target,
-                    sty.k_scroll, dt);
+                crate::ui::scroll_motion::step(crate::ui::scroll_motion::Axis::Horizontal, &mut self.scroll_x,
+                    &mut self.heading, target, sty.k_scroll, dt);
             }
         }
         self.lift.step(
@@ -288,6 +327,21 @@ impl CardRow {
     #[inline]
     pub(crate) fn scroll_x(&self) -> f32 {
         self.scroll_x.pos
+    }
+    /// home-layouts slice: how far cell `i` has opened, 0 at rest to 1 focused, on an Expanding
+    /// Posters style (its growth by [`RowStyle::expand`], 0 on its 16:9 rows, and its rise); 0 on
+    /// any other.
+    #[inline]
+    pub(crate) fn expansion(&self, i: usize, sty: &RowStyle) -> f32 {
+        if sty.face == CardFace::Inside { ((self.scale(i) - 1.0) / EXPANDED).clamp(0.0, 1.0) } else { 0.0 }
+    }
+    /// home-layouts slice: how far cell `col`'s left edge has moved along for the cells before it
+    /// that have grown ([`CardRow::expansion`]), as Litefin's `--card-expansion` moves them.
+    pub(crate) fn expansion_shift(&self, col: usize, sty: &RowStyle) -> f32 {
+        if sty.expand <= 0.0 {
+            return 0.0;
+        }
+        (0..col).map(|j| self.expansion(j, sty)).sum::<f32>() * sty.expand
     }
     /// Read-only witness for the finite hero/grid device scene. A retained offset
     /// must have a stationary shelf spring while snap transforms its placement.
@@ -352,10 +406,14 @@ fn viewport(sty: &RowStyle) -> f32 {
     }
 }
 
-/// How far a row of `n` cells scrolls before its last picture reaches the [`viewport`]'s end.
+/// How far a row of `n` cells scrolls before its last picture reaches the [`viewport`]'s end: one
+/// card of an expanding style open (home-layouts slice).
 fn max_scroll(n: usize, sty: &RowStyle) -> f32 {
-    (n as f32 * (sty.w + sty.gap) - sty.gap - viewport(sty)).max(0.0)
+    (n as f32 * (sty.w + sty.gap) - sty.gap + sty.expand - viewport(sty)).max(0.0)
 }
+
+/// home-layouts slice: an expanding cell's scale spring rests at 1 and opens at `1 + EXPANDED`.
+const EXPANDED: f32 = 1.0;
 
 /// **The tile in a row whose drawn centre is nearest a screen x** — the shared rule for VERTICAL
 /// focus movement between two rows that scroll independently.
@@ -681,6 +739,9 @@ pub(crate) fn draw_cell(
     focused: bool,
     measure: &dyn nj_machine::machine::Measure,
 ) {
+    if sty.face != CardFace::Classic {
+        return draw_modern_cell(p, art, rect, s, sty, resume, label, focused, measure); // home-layouts slice
+    }
     let rad = sty.tile_radius(rect, s);
     // Hide Progress Bar dresses a catalog card only; art without a row keeps its caller's bar.
     let bar = match &art { Art::Poster(Some(m)) | Art::Still(Some(m)) => m.look.progress_bar, _ => true };
@@ -701,6 +762,133 @@ pub(crate) fn draw_cell(
     }
     draw_label_block(p.alpha(label.reveal), rect, sty, label, ty, focused, measure);
 }
+
+// ---- home-layouts slice: Litefin's modern card (`styles/modern/home.css`)
+
+/// Expanding Posters' dim over every card (`.card-overlay-tint`), and over the focused one.
+const INSIDE_TINT: f32 = 0.38;
+const INSIDE_TINT_FOCUSED: f32 = 0.25;
+/// Its shade under an inside label (`.card-image-tint`): black 0.9 at the foot, gone 75% up.
+const INSIDE_SHADE: f32 = 0.9;
+const INSIDE_SHADE_H: f32 = 0.75;
+/// The inside label: 26 above the picture's foot (36 over a progress bar), 30 in from each side; a
+/// 24 px title of up to two lines at line-height 1.2, a 19.2 px subtitle at 0.8 white.
+const INSIDE_FOOT: f32 = 26.0;
+const INSIDE_FOOT_BAR: f32 = 36.0;
+const INSIDE_SIDE: f32 = 30.0;
+const INSIDE_TITLE: std::os::raw::c_int = theme::size::lf::S24;
+const INSIDE_TITLE_LH: f32 = 28.8;
+const INSIDE_CAPTION: std::os::raw::c_int = theme::size::lf::S19;
+const INSIDE_CAPTION_LH: f32 = 28.8;
+/// The modern label block under a picture: `.card-info`'s 14 of top padding and 4 of side padding,
+/// a 22.4 px title at 700 and 0.9 white, 4 to an 18.4 px subtitle at 0.5 white, each one line at
+/// line-height 1.5.
+const MODERN_DROP: f32 = 14.0;
+const MODERN_INSET: f32 = 4.0;
+const MODERN_TITLE: std::os::raw::c_int = theme::size::lf::S22;
+const MODERN_TITLE_LH: f32 = 33.6;
+const MODERN_GAP: f32 = 4.0;
+const MODERN_CAPTION: std::os::raw::c_int = theme::size::lf::S18;
+const MODERN_CAPTION_LH: f32 = 27.6;
+
+/// The modern label block's height under a picture, with a subtitle or without (Card Label Scale
+/// reaches the classic block only).
+pub(crate) fn modern_label_h(caption: bool) -> f32 {
+    MODERN_DROP + MODERN_TITLE_LH + if caption { MODERN_GAP + MODERN_CAPTION_LH } else { 0.0 }
+}
+
+/// [`draw_cell`] for a modern face: the picture at Litefin's radius 24 with no ring outside, the
+/// Expanding Posters dim, the progress bar, the 4px focus ring inside the picture, and the label
+/// block under it or inside it.
+#[allow(clippy::too_many_arguments)]
+fn draw_modern_cell(p: Painter, art: Art, rect: Rect, s: f32, sty: &RowStyle, resume: Option<f32>, label: &TileLabel, focused: bool,
+    measure: &dyn nj_machine::machine::Measure) {
+    let rad = sty.tile_radius(rect, s);
+    let bar = match &art { Art::Poster(Some(m)) | Art::Still(Some(m)) => m.look.progress_bar, _ => true };
+    let own = art_label(&art).map(|own| TileLabel { reveal: label.reveal, settle_lag: label.settle_lag, scale: label.scale, ..own });
+    let label = own.as_ref().unwrap_or(label);
+    card(p, rect.scaled(1.0 / s), art, rad, true, s, 0.0);
+    let inside = sty.face == CardFace::Inside;
+    if inside {
+        p.rrect(rect, rad, rad, theme::scrim(if focused { INSIDE_TINT_FOCUSED } else { INSIDE_TINT }));
+        if label.reveal > 0.0 {
+            let _ = p.art_scrim(rect, rad, INSIDE_SHADE_H * rect.h, theme::scrim(INSIDE_SHADE * label.reveal));
+        }
+    }
+    let resume = resume.filter(|_| bar);
+    if let Some(frac) = resume {
+        resume_bar(p, rect, frac, rad);
+    }
+    if focused {
+        p.rring(rect, rad, MODERN_RING_W, theme::focus_ring());
+    }
+    if label.reveal <= 0.0 {
+        return;
+    }
+    if inside {
+        draw_inside_label(p.alpha(label.reveal), rect, label, resume.is_some(), measure);
+    } else {
+        let bottom = rect.y + rect.h * 0.5 + (rect.h / s) * 0.5;
+        draw_modern_label(p.alpha(label.reveal), rect, sty, label, bottom, focused, measure);
+    }
+}
+
+/// The modern label block under a picture whose unscaled bottom is `bottom`, left aligned in the
+/// card's column (Card Label Alignment and Loop Overflowing Text as the classic block reads them).
+#[allow(clippy::too_many_arguments)]
+fn draw_modern_label(p: Painter, rect: Rect, sty: &RowStyle, label: &TileLabel, bottom: f32, focused: bool,
+    measure: &dyn nj_machine::machine::Measure) {
+    let x = rect.cx() - sty.w * 0.5 + MODERN_INSET;
+    let hi = SCR_W - sty.right_reserve - EDGE_PAD - (p.dx() + label.settle_lag);
+    let w = (sty.w - 2.0 * MODERN_INSET).min(hi - x).max(0.0).floor();
+    let (ax, align) = match label.align {
+        crate::ui::tile::LabelAlign::Start => (x, 0),
+        crate::ui::tile::LabelAlign::Center => (x + w * 0.5, 1),
+        crate::ui::tile::LabelAlign::End => (x + w, 2),
+    };
+    let line = bottom + MODERN_DROP;
+    if let Some(t) = &label.title {
+        let ty = LabelType { title: MODERN_TITLE, caption: MODERN_CAPTION, line_h: MODERN_TITLE_LH, caption_h: MODERN_CAPTION_LH };
+        let y = nj_gfx::text::text_vcenter_y(MODERN_TITLE, 1, line + MODERN_TITLE_LH * 0.5);
+        if focused && label.marquee && (align == 0 || measure.width(t, MODERN_TITLE, true) > w) {
+            title_marquee(p, x, w, t, y, ty, measure);
+        } else {
+            let run = measure.fit_line(&t.to_string_lossy(), w, MODERN_TITLE, true);
+            p.text(run.as_ptr(), ax, y, MODERN_TITLE, theme::text_primary(), align, 1);
+        }
+    }
+    let caption = label.caption.as_ref().filter(|_| !label.two_lines);
+    if let Some(c) = caption {
+        let mid = line + MODERN_TITLE_LH + MODERN_GAP + MODERN_CAPTION_LH * 0.5;
+        let y = nj_gfx::text::text_vcenter_y(MODERN_CAPTION, 0, mid);
+        let run = measure.fit_line(&c.to_string_lossy(), w, MODERN_CAPTION, false);
+        p.text(run.as_ptr(), ax, y, MODERN_CAPTION, theme::text_tertiary(), align, 0);
+    }
+}
+
+/// Expanding Posters' label inside the picture: the title (two lines at most) over the subtitle,
+/// left aligned from the picture's foot, white on its shade.
+fn draw_inside_label(p: Painter, rect: Rect, label: &TileLabel, bar: bool, measure: &dyn nj_machine::machine::Measure) {
+    let w = (rect.w - 2.0 * INSIDE_SIDE).max(0.0).floor();
+    let x = rect.x + INSIDE_SIDE;
+    let mut foot = rect.y + rect.h - if bar { INSIDE_FOOT_BAR } else { INSIDE_FOOT };
+    if let Some(c) = &label.caption {
+        let y = nj_gfx::text::text_vcenter_y(INSIDE_CAPTION, 0, foot - INSIDE_CAPTION_LH * 0.5);
+        let run = measure.fit_line(&c.to_string_lossy(), w, INSIDE_CAPTION, false);
+        p.text(run.as_ptr(), x, y, INSIDE_CAPTION, theme::INSIDE_CAPTION_INK, 0, 0);
+        foot -= INSIDE_CAPTION_LH;
+    }
+    if let Some(t) = &label.title {
+        let (first, second) = two_line_title(&t.to_string_lossy(), w, INSIDE_TITLE, measure);
+        let lines: Vec<String> = [Some(first), second].into_iter().flatten().collect();
+        for (i, text) in lines.iter().enumerate() {
+            let mid = foot - (lines.len() - i) as f32 * INSIDE_TITLE_LH + INSIDE_TITLE_LH * 0.5;
+            let run = std::ffi::CString::new(text.as_str()).unwrap_or_default();
+            p.text(run.as_ptr(), x, nj_gfx::text::text_vcenter_y(INSIDE_TITLE, 1, mid), INSIDE_TITLE, theme::INSIDE_TITLE_INK, 0, 1);
+        }
+    }
+}
+// ---- end home-layouts slice
 
 /// The metadata block under a tile: its title and, optionally, a subtitle line (a year, an
 /// episode's name, a character name). Every card carries one (`docs/litefin-look.md` 4.2 Labels),
@@ -2502,6 +2690,53 @@ mod performance_fixed_tests {
                 assert_eq!(glide, default_glide, "the default glide is the spring every build drew");
             }
         }
+    }
+
+    /// home-layouts slice: with Reduce Motion (Large Scrolls) a shelf whose focus is farther than
+    /// 45% of the screen away lands in one frame and then rests; a near focus still glides.
+    #[test]
+    fn reduce_motion_jumps_a_long_shelf_scroll_and_glides_a_short_one() {
+        use crate::ui::scroll_motion::{tests::wear, ScrollMotion, LARGE_SCROLL};
+        const DT: f32 = 1.0 / 60.0;
+        let _g = nj_base::testlock::serial();
+        nj_machine::idle::reset_for_test();
+        let _m = wear(ScrollMotion { snap_large: true, ..Default::default() });
+        let sty = RowStyle::HOME;
+        let far = CardRow::new().scroll_target(15, 24, &sty);
+        assert!(far > LARGE_SCROLL * SCR_W, "the far card is past the threshold ({far})");
+        let mut row = CardRow::new();
+        row.update(24, Some(15), &sty, DT);
+        assert_eq!(row.scroll_x(), far, "one frame");
+        for _ in 0..120 { row.update(24, Some(15), &sty, DT); }
+        assert_eq!(row.scroll_x(), far, "it stays");
+        let (_, still) = nj_machine::idle::scoped_motion(|| row.update(24, Some(15), &sty, DT));
+        assert!(!still, "and the shelf rests once its card has popped");
+        let near = (0..24).find(|&c| { let t = CardRow::new().scroll_target(c, 24, &sty); t > 0.0 && t < LARGE_SCROLL * SCR_W })
+            .expect("a card a short scroll away");
+        let mut row = CardRow::new();
+        let to = row.scroll_target(near, 24, &sty);
+        row.update(24, Some(near), &sty, DT);
+        assert!(row.scroll_x() > 0.0 && row.scroll_x() < to, "a short scroll glides ({} of {to})", row.scroll_x());
+    }
+
+    /// home-layouts slice: under fast key repeat each hop along a shelf is measured from the
+    /// destination already in flight (Litefin's `activeTarget`), so hops that each fall short of
+    /// the threshold glide although the scroll lags past it behind the last one.
+    #[test]
+    fn reduce_motion_glides_quick_short_hops_along_a_shelf() {
+        use crate::ui::scroll_motion::{tests::wear, ScrollMotion, LARGE_SCROLL};
+        const DT: f32 = 1.0 / 60.0;
+        let _g = nj_base::testlock::serial();
+        let _m = wear(ScrollMotion { snap_large: true, ..Default::default() });
+        let sty = RowStyle { centre_x: Some(1010.0), ..RowStyle::HOME };
+        let target = |c| CardRow::new().scroll_target(c, 24, &sty);
+        let first = (0..24).find(|&c| target(c) > 0.0).unwrap();
+        let second = (first..24).take_while(|&c| target(c) - target(first) < LARGE_SCROLL * SCR_W).last().unwrap();
+        let mut row = CardRow::new();
+        row.update(24, Some(first), &sty, DT);
+        assert!(target(second) - row.scroll_x() > LARGE_SCROLL * SCR_W, "premise: the second hop is long from where the shelf is");
+        row.update(24, Some(second), &sty, DT);
+        assert!(row.scroll_x() < target(first), "the second short hop glides ({} of {})", row.scroll_x(), target(second));
     }
 }
 

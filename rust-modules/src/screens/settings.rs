@@ -489,6 +489,7 @@ fn mount_page(
         // subtitle-features slice
         SettingsPage::FavoriteLanguages => Box::new(super::preferences::FavoriteLanguagesPage::new(entry)),
         SettingsPage::FallbackFont => Box::new(super::fallback_font::FallbackFontPage::new(entry)), // display-misc slice
+        SettingsPage::HomeLayout => Box::new(super::home_layout::HomeLayoutPage::new(entry)), // home-layouts slice
     }
 }
 
@@ -1398,6 +1399,8 @@ fn opener_key(page: SettingsPage) -> Option<u32> {
         SettingsPage::FavoriteLanguages => UI_KEY_BASE + UI_PREF_ROWS.iter().position(|r| r.key == "favorite_languages")? as u32,
         // display-misc slice: its door is its UI preference row
         SettingsPage::FallbackFont => UI_KEY_BASE + UI_PREF_ROWS.iter().position(|r| r.key == "fallback_font")? as u32,
+        // home-layouts slice: its door is its UI preference row
+        SettingsPage::HomeLayout => UI_KEY_BASE + UI_PREF_ROWS.iter().position(|r| r.key == "home_layout")? as u32,
     })
 }
 

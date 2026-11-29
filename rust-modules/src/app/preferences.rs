@@ -166,6 +166,18 @@ pub(super) fn execute(command: PreferenceCmd) {
                 nj_machine::idle::invalidate();
             });
         }
+        // home-layouts slice: the profile is the one signed in when the page wrote
+        PreferenceCmd::HomeLayout { rows, reply } => {
+            let user = crate::catalog::session::current_profile_key();
+            let _ = nj_base::storage_worker::submit_retained(move || {
+                let _ = reply.send(crate::catalog::session::save_layout(&user, rows));
+                nj_machine::idle::invalidate();
+            });
+        }
+        // answered by the bridge, which holds the Hubs store; an empty list here
+        PreferenceCmd::HomeLayoutRows { reply } => {
+            let _ = reply.send(Vec::new());
+        }
     }
 }
 
@@ -222,5 +234,43 @@ mod tests {
         assert_eq!(crate::catalog::session::load().ui_prefs.audio_fallbacks, ["eng", "fre", ""]);
         assert_eq!(set(0, ""), Ok(true));
         assert_eq!(crate::catalog::session::peek().ui_prefs.audio_fallback_languages().collect::<Vec<_>>(), ["fre"]);
+    }
+
+    /// home-layouts slice: Home Screen Layout is written for the profile signed in, durably,
+    /// survives a restart, and is that profile's alone; a placed row the editor did not list (Home
+    /// lacked it then) keeps its place and its hidden flag.
+    #[test]
+    fn a_home_layout_command_writes_the_profiles_layout_durably() {
+        use crate::catalog::session::{self, HomeLayoutRow};
+        let _g = nj_base::testlock::serial();
+        let _session = session::TempSession::new("home-layout-command");
+        let row = |id: &str, hidden| HomeLayoutRow { id: id.into(), hidden, ..Default::default() };
+        let write = |user: &str, rows: Vec<HomeLayoutRow>| {
+            session::set_jellyfin_profile(Some(user));
+            let (reply, receipt) = std::sync::mpsc::channel();
+            super::execute(super::PreferenceCmd::HomeLayout { rows, reply });
+            nj_base::storage_worker::drain_for_test();
+            receipt.recv()
+        };
+        assert_eq!(write("anna", vec![row("home.nextup", false), row("home.continue", true)]), Ok(true));
+        assert_eq!(write("ben", vec![row("home.mymedia", true)]), Ok(true));
+        session::set_jellyfin_profile(None);
+        let restarted = session::load();
+        assert_eq!(restarted.layout_for(&session::jellyfin_profile_key("anna")),
+            [row("home.nextup", false), row("home.continue", true)], "it survives a restart");
+        assert_eq!(restarted.layout_for(&session::jellyfin_profile_key("ben")), [row("home.mymedia", true)], "each profile its own");
+        assert!(restarted.layout_for("").is_empty(), "nobody else's");
+        // Continue Watching is empty now, so the editor lists the other row alone and moves nothing
+        assert_eq!(write("anna", vec![row("home.nextup", false)]), Ok(true));
+        session::set_jellyfin_profile(None);
+        assert_eq!(session::load().layout_for(&session::jellyfin_profile_key("anna")),
+            [row("home.nextup", false), row("home.continue", true)], "the absent row stays hidden in its place");
+        assert_eq!(write("anna", vec![row("home.mymedia", false), row("home.nextup", true)]), Ok(true));
+        session::set_jellyfin_profile(None);
+        assert_eq!(session::load().layout_for(&session::jellyfin_profile_key("anna")),
+            [row("home.mymedia", false), row("home.nextup", true), row("home.continue", true)], "after the row above it");
+        let mut forget = session::load();
+        forget.set_layout_for(&session::jellyfin_profile_key("ben"), Vec::new());
+        assert_eq!(forget.home_layouts.len(), 1, "an empty layout is forgotten");
     }
 }

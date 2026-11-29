@@ -451,6 +451,51 @@ padding back. Rows therefore start at x=100 like every other page.
 - Global clock: top 32, right 50, 22.4px weight 500, 24 h `HH:MM` (zero padded), on every page
   including Home and Details (`styles/layout.css:.global-clock`, `ui/GlobalClock.js`).
 
+### 4.3 The other rows layouts and hero styles (not the household's)
+
+Settings > Layout > Media rows layout and Settings > Home > Hero style and Compact mode draw the
+rest of Litefin's Home (`styles/modern/home.css`, `components/VirtualCardRow.js`,
+`styles/hero-carousel.css`); the household runs the classic rows under the full-height
+immersive-performance hero above.
+
+- Modern rows (Modern, Modern Cards, Modern Posters, at Litefin's default 1.2): `.home-rows` pads
+  18 into the hero, not 24; cards start at the row's 60 of padding (x 160) with no margin of their
+  own, 31 apart (`round(26 * 1.2)`). Poster 254 x 382, 16:9 card 475 x 267. The picture has a
+  literal radius 24 (Rounded Corners does not reach it), no border, and its focus ring is 4 px of
+  the accent INSIDE the picture; the focused card pops 1.05. Labels outside, under the picture:
+  14 of padding, title 22.4 px at 700 and 0.9 white, 4 to a subtitle of 18.4 px at 500 and 0.5
+  white, left aligned, then 38 under the labels and 28 to the next row. Modern uses posters on the
+  poster rows and 16:9 on My Media, Continue Watching and Next Up; Modern Cards 16:9 on every row
+  (an item's Thumb, then its backdrop, then its poster; Use Backdrops Instead of Thumbs puts the
+  backdrop first); Modern Posters posters on every row but My Media.
+- Expanding Posters (1.0): poster 176 x 263 (`round(175.5)`), 31 apart; the focused poster widens
+  to 468 (its 16:9 picture crossfading in) over 0.25 s, the cards after it moving along by the
+  growth, and its picture rises 8. Every card wears a 0.38 black dim (0.25 focused). No outside
+  labels: the open card's title (24 px, two lines at 1.2) and subtitle (19.2 px, 0.8 white) stand
+  inside it 30 from its sides and 26 above its foot (36 over a progress bar), over a shade from
+  0.9 black at the foot to none 75% up. The 16:9 rows are 468 x 263 with their titles always
+  inside; their focused picture rises 8 over the same 0.25 s. Force Expandable Posters makes Continue Watching and Next Up expanding posters.
+- Hero styles: Immersive is the full-width picture (object-position 15% down) under the same
+  vertical mask, content block and row overlap as immersive-performance, with Text Vignette
+  Contrast's shade over the left 65%. Semi-immersive is 756 tall, full width, its picture faded to
+  the page from 25% down, the vignette its own fall-off below the text, the block 120 above its
+  foot (logo 130 + 24, meta + 24, a 22.4 px synopsis of 3 lines + 40, title 64 px), the pager 40
+  up and 80 in, and the rows start under it. Banner is a card 90 from the top and 75 in from the
+  page's sides (x 175..1845) with a 4 px border, transparent at rest so the page's ground shows
+  through it (`background-clip: padding-box`), 648 tall inside, rounded 16, black inside the
+  border, its picture
+  zooming inside it under a bottom shade (0.9 black at its foot, 0.5 a fifth up, none from 80% up)
+  and the vignette; focused, the border takes the accent and its inner 2 px rim goes from 0.1 to
+  0.3 white (no glow); the block is the semi-immersive one 120 above the card's foot, the pager 30
+  up and 40 in, and the rows start 30 under the card.
+- Compact Mode: the immersive pair keeps its 972 canvas, the rows overlapping 550 of it, the block
+  570 up with a 110 logo + 12, the meta + 12 and a two-line 18.4 px synopsis + 14 (title 38.4 px),
+  the pager 530 up, the masks their compact stops; Semi-immersive is 540 tall with its block 80 up;
+  Banner is 432 tall with a 110 logo + 12, a two-line 18.4 px synopsis + 20 (title 35.2 px), the
+  pager 20 up and 30 in, and the rows 20 under it.
+- Home Screen Layout (Settings > Home) orders and hides these rows per profile; the server's order
+  (4.2 Household row order) is the default.
+
 ## 5. Details (layout posterLeft, title style both)
 
 - Backdrop: fixed, full screen 1920x1080 (under the transparent rail), cover, centred, fades in

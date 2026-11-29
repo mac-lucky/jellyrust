@@ -3269,6 +3269,7 @@ fn the_sideways_glide_moves_the_shelf_under_the_pointer_and_a_click_brings_it_ba
 fn screen_with(view: HubsView<'_>, edit: impl FnOnce(&mut crate::catalog::session::UiPrefs)) -> HomeScreen {
     let mut s = HomeScreen::new(EntryId(7), InstanceId(9));
     edit(&mut s.prefs);
+    s.hero = super::hero_geom(&s.prefs); // home-layouts slice
     s.hero_auto = s.auto_s();
     s.sync_catalog(&cx(view, None));
     s.layout_grid();
@@ -3836,6 +3837,45 @@ fn every_scroll_setting_moves_homes_rows_and_a_shelf_and_rests() {
     }
 }
 
+/// home-layouts slice: with Reduce Motion (Large Scrolls) a focus whose row (or card) is farther
+/// than 45% of the screen away arrives in one frame and Home then rests; a nearer row glides.
+#[test]
+fn reduce_motion_jumps_homes_long_scrolls_and_glides_its_short_ones() {
+    use crate::ui::scroll_motion::{tests::wear, ScrollMotion, LARGE_SCROLL};
+    let _guard = nj_base::testlock::serial();
+    nj_machine::idle::reset_for_test();
+    let mut state = crate::catalog_fetch::PmsState::default();
+    let adapter = std::sync::Arc::new(crate::catalog_fetch::PmsAdapter::default());
+    crate::catalog_fetch::seed_grid_for_test(&mut state, &adapter, 6, 20);
+    let snapshot = crate::catalog_fetch::hubs_snapshot(&state);
+    let view = snapshot.view();
+    let _m = wear(ScrollMotion { snap_large: true, ..Default::default() });
+    let open = |row: usize, col: usize| {
+        let mut s = screen(view);
+        s.snap.jump(1.0);
+        s.snap_target = 1.0;
+        s.layout_grid();
+        let focus = Some(FocusKey { entry: s.entry, elem: s.rows[row].elems[col] });
+        (s, focus)
+    };
+    let (mut s, focus) = open(3, 15);
+    let (row_to, shelf_to) = (s.row_scroll(3), s.grid.shelves[3].scroll_target(15, s.rows[3].elems.len(), s.style(3)));
+    assert!(row_to > LARGE_SCROLL * SCR_H && shelf_to > LARGE_SCROLL * SCR_W, "both scrolls are long ({row_to}, {shelf_to})");
+    presents(&mut s, view, focus, 1);
+    assert_eq!((s.grid.scroll_y.pos, s.grid.shelves[3].scroll_x()), (row_to, shelf_to), "both arrive in one frame");
+    presents(&mut s, view, focus, 120);
+    assert_eq!(presents(&mut s, view, focus, 30), 0, "and Home rests once the card's pop has");
+    // a classic row's pitch is past the threshold, so the short scroll is a shelf's
+    let target = |s: &HomeScreen, col| s.grid.shelves[0].scroll_target(col, s.rows[0].elems.len(), s.style(0));
+    let near = (1..20).find(|&c| { let (s, _) = open(0, c); target(&s, c) > 0.0 && target(&s, c) < LARGE_SCROLL * SCR_W })
+        .expect("a card a short scroll away");
+    let (mut s, focus) = open(0, near);
+    let to = target(&s, near);
+    presents(&mut s, view, focus, 1);
+    let x = s.grid.shelves[0].scroll_x();
+    assert!(x > 0.0 && x < to, "a short scroll glides ({x} of {to})");
+}
+
 /// **Scroll Focus Alignment** rests the focused row's top 40 below the screen's (Top, the default
 /// and every build before it), its middle on the screen's (Middle) or its foot 18 above the
 /// screen's (Bottom), as far as the rows go; Middle and Bottom scroll less than Top.
@@ -3988,3 +4028,7 @@ fn the_exit_question_fits_its_alert_in_every_language() {
         }
     }
 }
+
+// home-layouts slice: Media Rows Layout's rows and Hero Style's heroes on Home
+#[path = "layouts_tests.rs"]
+mod layouts_tests;

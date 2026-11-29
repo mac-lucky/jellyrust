@@ -68,3 +68,5 @@ pub(crate) mod fallback_font;
 pub(crate) mod screensaver;
 /// profiles-library slice: the profile PIN pad Who's watching and Settings > Account host.
 pub(crate) mod pin_pad;
+/// home-layouts slice: Settings > Home > Home Screen Layout, the order and visibility of Home's rows.
+pub(crate) mod home_layout;

@@ -2301,10 +2301,15 @@ mod tests {
         // `critic:f32`, `favorite:bool` and `quality:str` (the rating, favourite and quality
         // badges), carried by both the hubs record and the hubs initial state.
         //
-        // **The version count moves it to this value** (details-features slice): `PmsMovie` gained
-        // `versions:i64` (the card's version count), carried by both the hubs record and the hubs
-        // initial state.
-        assert_eq!(crate::ui::rec::state_fp(APP_SHAPES), 0xe8b3_2d0c_74d5_7779);
+        // **The version count moved it to 0xe8b3_2d0c_74d5_7779** (details-features slice):
+        // `PmsMovie` gained `versions:i64` (the card's version count), carried by both the hubs
+        // record and the hubs initial state.
+        //
+        // **The wide picture and the Home layout move it to this value** (home-layouts slice):
+        // `PmsMovie` gained `wide:str` (the item's 16:9 thumb) in both the hubs record and the hubs
+        // initial state, and the initial state's catalog gained `layout` (the profile's Home Screen
+        // Layout as the store applied it).
+        assert_eq!(crate::ui::rec::state_fp(APP_SHAPES), 0x07a1_5503_eb14_20c3);
     }
 
     /// The gate at the REAL hubs landing site, through the recording the driver loads: a result

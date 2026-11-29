@@ -246,6 +246,9 @@ pub(crate) struct LibraryScreen {
     target_layout: Layout,
     scroll: Spring,
     scroll_target: f32,
+    /// home-layouts slice: the target `scroll` was last stepped toward, which Reduce Motion (Large
+    /// Scrolls) measures a retarget from (`scroll_motion::step`).
+    scroll_heading: f32,
     restore_scroll: Option<f32>,
     viewports: Vec<LibraryViewport>,
     pending: PendingTransactions,
@@ -294,7 +297,7 @@ impl LibraryScreen {
             head_pop: crate::ui::widgets::CtlPop::new(),
             shelves: Vec::new(), section: None, epoch: None, query: None, grid_reset_pending: false,
             shelf_publication: None, layout, target_layout: layout,
-            scroll: Spring::at(0.0), scroll_target: 0.0, restore_scroll: None,
+            scroll: Spring::at(0.0), scroll_target: 0.0, scroll_heading: 0.0, restore_scroll: None,
             viewports: Vec::new(),
             pending: PendingTransactions::default(), page_fade: Xfade::new(), grid_fade: Xfade::new(),
             readout: Readout::Loading, live: true, initial: true, provisional: None, placed: Vec::new(), sweep_down: true,
@@ -1134,7 +1137,7 @@ impl<H: LibraryLike> Machine<H> for LibraryScreen {
                     }
                     // performance-fixed slice: the grid scrolls with the viewer's scroll settings
                     crate::ui::scroll_motion::step(crate::ui::scroll_motion::Axis::Vertical, &mut self.scroll,
-                        self.scroll_target, K_SCROLL, dt);
+                        &mut self.scroll_heading, self.scroll_target, K_SCROLL, dt);
                     let grid_focus = focused.filter(|key| key.entry == self.entry)
                         .and_then(|key| self.pair.detail.index_of(key.elem));
                     self.pair.detail.tick(grid_focus, dt);

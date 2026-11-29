@@ -529,6 +529,12 @@ pub struct Session {
     /// that never re-sorted anything serializes exactly as it did before the field existed.
     #[serde(default, deserialize_with = "de_soft_vec", skip_serializing_if = "Vec::is_empty")]
     pub library_sorts: Vec<LibrarySorts>,
+    /// home-layouts slice: **Home Screen Layout, per profile** - the order and visibility of
+    /// every Home row a profile placed (Litefin's `pref:homeLayout`), kept on this television and
+    /// keyed like [`Session::library_sorts`]: a row order is a person's, not the server's. Absent
+    /// is the server's own order. Soft-parsed and omitted while empty, for `library_sorts`' reasons.
+    #[serde(default, deserialize_with = "de_soft_vec", skip_serializing_if = "Vec::is_empty")]
+    pub home_layouts: Vec<HomeLayout>,
     /// **The sync-timing correction a profile last tuned for an item**, per profile, keyed by
     /// (machine id, ratingKey) — never a track id: within one playback a track CHANGE still zeros
     /// the live offset (`route::commit_subtitle_selection`'s own doc), so by the time this is
@@ -746,6 +752,9 @@ struct CanonicalSessionPreferences {
     last_library: Vec<LastLibrary>,
     #[serde(default, deserialize_with = "de_soft_vec", skip_serializing_if = "Vec::is_empty")]
     library_sorts: Vec<LibrarySorts>,
+    // home-layouts slice
+    #[serde(default, deserialize_with = "de_soft_vec", skip_serializing_if = "Vec::is_empty")]
+    home_layouts: Vec<HomeLayout>,
     #[serde(default, deserialize_with = "de_soft_vec", skip_serializing_if = "Vec::is_empty")]
     subtitle_offsets: Vec<SubtitleOffsets>,
     #[serde(default, deserialize_with = "de_soft_hero_blur")]
@@ -803,6 +812,7 @@ impl Default for CanonicalSessionPreferences {
             auto_sign_in: false,
             last_library: Vec::new(),
             library_sorts: Vec::new(),
+            home_layouts: Vec::new(),
             subtitle_offsets: Vec::new(),
             last_hero_blur: None,
             trailer_autoplay: true,
@@ -870,6 +880,7 @@ fn split_public(session: &Session) -> Result<nj_platform::storage::state::Public
         auto_sign_in: session.auto_sign_in,
         last_library: session.last_library.clone(),
         library_sorts: session.library_sorts.clone(),
+        home_layouts: session.home_layouts.clone(),
         subtitle_offsets: session.subtitle_offsets.clone(),
         last_hero_blur: session.last_hero_blur,
         trailer_autoplay: session.trailer_autoplay,
@@ -949,6 +960,7 @@ pub(crate) fn join_canonical(
         auto_sign_in: preferences.auto_sign_in,
         last_library: preferences.last_library,
         library_sorts: preferences.library_sorts,
+        home_layouts: preferences.home_layouts,
         subtitle_offsets: preferences.subtitle_offsets,
         last_hero_blur: preferences.last_hero_blur,
         trailer_autoplay: preferences.trailer_autoplay,
@@ -987,6 +999,7 @@ fn public_session(public: &nj_platform::storage::state::PublicPayload) -> Sessio
         auto_sign_in: preferences.auto_sign_in,
         last_library: preferences.last_library,
         library_sorts: preferences.library_sorts,
+        home_layouts: preferences.home_layouts,
         subtitle_offsets: preferences.subtitle_offsets,
         last_hero_blur: preferences.last_hero_blur,
         trailer_autoplay: preferences.trailer_autoplay,
@@ -2130,6 +2143,65 @@ impl LastLibrary {
     }
 }
 
+// ---- home-layouts slice
+/// One profile's Home Screen Layout. See [`Session::home_layouts`].
+#[derive(Serialize, Deserialize, Default, Clone, Debug, PartialEq, Eq)]
+#[serde(default)]
+pub struct HomeLayout {
+    /// The profile key ([`current_profile_key`]), [`LastLibrary`]'s convention.
+    pub user: String,
+    /// Every row the profile placed, top first: a row Home has that is not here keeps its place
+    /// beside its server neighbours (`catalog_fetch::home_layout`).
+    #[serde(deserialize_with = "de_soft_vec")]
+    pub rows: Vec<HomeLayoutRow>,
+    #[serde(flatten, default, skip_serializing_if = "OpaqueExtensions::is_empty")]
+    pub(crate) extensions: OpaqueExtensions,
+}
+
+/// One placed row: Home's row identifier (`home.continue`, `movie.recentlyadded.<library>`, ...)
+/// and whether the profile hid it.
+#[derive(Serialize, Deserialize, Default, Clone, Debug, PartialEq, Eq)]
+#[serde(default)]
+pub struct HomeLayoutRow {
+    pub id: String,
+    pub hidden: bool,
+    #[serde(flatten, default, skip_serializing_if = "OpaqueExtensions::is_empty")]
+    pub(crate) extensions: OpaqueExtensions,
+}
+
+impl HomeLayout {
+    /// Rows kept per profile: far past any Home's row count, so a hand-edited list cannot grow the
+    /// public payload without bound.
+    pub const CAP: usize = 96;
+}
+
+/// Store `rows` as `user`'s Home Screen Layout through the session's write door (`ui_prefs::save`'s
+/// rule): true once the write is durable. The editor lists the rows Home has now, so a row the
+/// profile placed that is absent at that moment (an empty Continue Watching, an offline server's
+/// rows) is carried through the edit ([`with_absent`]) rather than forgotten with its hidden flag.
+pub(crate) fn save_layout(user: &str, rows: Vec<HomeLayoutRow>) -> bool {
+    update_with_outcome(|current| {
+        let mut next = current.clone();
+        next.set_layout_for(user, with_absent(current.layout_for(user), rows));
+        Some(next)
+    })
+    .is_some_and(|write| matches!(write.classify(), async_persistence::CompletionOutcome::Durable(_)))
+}
+
+/// `rows`, the editor's list top first, with every row of `saved` it does not name put back right
+/// after the row above it in `saved` (first when none is), keeping its visibility.
+fn with_absent(saved: &[HomeLayoutRow], mut rows: Vec<HomeLayoutRow>) -> Vec<HomeLayoutRow> {
+    for (i, row) in saved.iter().enumerate() {
+        if rows.iter().any(|r| r.id == row.id) {
+            continue;
+        }
+        let at = saved[..i].iter().rev().find_map(|above| rows.iter().position(|r| r.id == above.id)).map_or(0, |p| p + 1);
+        rows.insert(at, row.clone());
+    }
+    rows
+}
+// ---- end home-layouts slice
+
 /// One profile's remembered library sorts. See [`Session::library_sorts`].
 #[derive(Serialize, Deserialize, Default, Clone, Debug, PartialEq, Eq)]
 #[serde(default)]
@@ -3072,6 +3144,24 @@ impl Session {
         self.library_sorts.retain(|sorts| !sorts.libs.is_empty());
     }
 
+    // ---- home-layouts slice
+    /// One profile's Home Screen Layout: the rows it placed, top first; empty for the server's order.
+    pub fn layout_for(&self, user: &str) -> &[HomeLayoutRow] {
+        self.home_layouts.iter().find(|l| l.user == user).map_or(&[], |l| &l.rows[..])
+    }
+
+    /// Replace one profile's layout, leaving every other profile's alone ([`Session::set_sort_for`]'s
+    /// reason); an empty list forgets it, so the list never carries empties.
+    pub fn set_layout_for(&mut self, user: &str, mut rows: Vec<HomeLayoutRow>) {
+        rows.truncate(HomeLayout::CAP);
+        match self.home_layouts.iter_mut().find(|l| l.user == user) {
+            Some(slot) => slot.rows = rows,
+            None => self.home_layouts.push(HomeLayout { user: user.to_string(), rows, ..Default::default() }),
+        }
+        self.home_layouts.retain(|l| !l.rows.is_empty());
+    }
+    // ---- end home-layouts slice
+
     /// One profile's remembered subtitle sync-timing correction for one item, `None` for a
     /// profile that never tuned one (or a different item/server).
     pub fn subtitle_offset_for(&self, user: &str, machine_id: &str, rating_key: &str) -> Option<i64> {
@@ -3149,6 +3239,7 @@ pub(crate) fn adopt_unscoped_profile(s: &Session, key: &str) -> Option<Session> 
     adopt!(recent_searches);
     adopt!(last_library);
     adopt!(library_sorts);
+    adopt!(home_layouts); // home-layouts slice
     adopt!(subtitle_offsets);
     moved.then_some(next)
 }

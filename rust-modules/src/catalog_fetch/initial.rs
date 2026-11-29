@@ -6,7 +6,7 @@
 use super::*;
 use serde::{Deserialize, Serialize};
 
-pub(crate) const SHAPE: &str = "HubsInitialV1{version:u32,generation:u32,next_request:u32,seen:u64,seen_facts:u32,sections_generation:u32,catalog_generation:u32,sources:[{sid:u16,client:Option<u32>,token_gen:u32,handle:str,state:u32,fetching:bool,seq:u32,retry_bits:u32,retry_n:u32,last:Option<SourceBuild>}],catalog:{items:[PmsMovie],hubs:[{title:str,hub_id:str,key:str,source:str,total:u64,start:u64,len:u64}],heroes:[{idx:u64,source:str}]}}";
+pub(crate) const SHAPE: &str = "HubsInitialV1{version:u32,generation:u32,next_request:u32,seen:u64,seen_facts:u32,sections_generation:u32,catalog_generation:u32,sources:[{sid:u16,client:Option<u32>,token_gen:u32,handle:str,state:u32,fetching:bool,seq:u32,retry_bits:u32,retry_n:u32,last:Option<SourceBuild>}],catalog:{items:[PmsMovie],hubs:[{title:str,hub_id:str,key:str,source:str,total:u64,start:u64,len:u64}],heroes:[{idx:u64,source:str}],layout:[{id:str,title:str,hidden:bool}]}}";
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -146,7 +146,7 @@ impl Initial {
             w.boolean(last.is_some());
             if let Some(last) = last { source_build(last, w); }
         }
-        let HomeCatalog { items, hubs, heroes } = catalog;
+        let HomeCatalog { items, hubs, heroes, layout } = catalog;
         movies(items, w);
         w.u64(hubs.len() as u64);
         for h in hubs {
@@ -156,6 +156,11 @@ impl Initial {
         }
         w.u64(heroes.len() as u64);
         for h in heroes { let HeroSlot { idx, source } = h; w.u64(*idx as u64); w.text(source); }
+        // home-layouts slice: written only once a profile laid Home out, so the default is as before
+        if !layout.is_empty() {
+            w.u64(layout.len() as u64);
+            for e in layout { w.text(&e.id); w.text(&e.title); w.boolean(e.hidden); }
+        }
     }
 }
 
@@ -180,7 +185,7 @@ fn movies(items: &[PmsMovie], w: &mut impl Sink) {
 fn movie(m: &PmsMovie, w: &mut impl Sink) {
     let PmsMovie { sid, sec, title, year, rating, dur_ns, part, thumb, still, art, summary, rk,
         vcodec, acodec, blur, has_blur, kind, resume_ms, show_rk, season_index, show_title,
-        ep_index, unwatched, watched, aired, child_count, score, unplayed, critic, favorite, quality, versions } = m;
+        ep_index, unwatched, watched, aired, child_count, score, unplayed, critic, favorite, quality, versions, wide } = m;
     w.u32(sid.raw().into()); w.u64(*sec as u64); w.text(title); w.u32(*year as u32);
     w.text(rating); w.u64(*dur_ns as u64);
     for text in [part, thumb, still, art, summary, rk, vcodec, acodec] { w.text(text); }
@@ -193,6 +198,8 @@ fn movie(m: &PmsMovie, w: &mut impl Sink) {
     // browse-look slice
     w.u32(critic.to_bits()); w.boolean(*favorite); w.text(quality);
     w.u64(*versions as u64); // details-features slice
+    // home-layouts slice: written only where there is one, so a recording made before it hashes as before
+    if !wide.is_empty() { w.text(wide); }
 }
 
 #[cfg(test)]

@@ -107,6 +107,7 @@ pub(crate) fn row(it: &BaseItemDto, sid: ServerId, sec: i64) -> PmsMovie {
     };
     m.still = if kind == 3 { own } else { String::new() };
     m.art = images::backdrop(it);
+    m.wide = images::wide(it); // home-layouts slice
     m.summary = clean(it.overview.as_deref().unwrap_or(""));
     m.rk = ids::rating_key(&it.id);
     if let Some(source) = it.media_sources.first() {

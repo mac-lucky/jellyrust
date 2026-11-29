@@ -331,6 +331,9 @@ pub(crate) struct Bridge {
     random: Option<(EntryId, std::sync::mpsc::Receiver<Option<(crate::catalog::ServerId, String)>>)>,
     home_commands: std::collections::VecDeque<HomeCmd>,
     library_commands: std::collections::VecDeque<crate::screens::registry::LibraryCmd>,
+    /// home-layouts slice: the profile's Home Screen Layout as [`Bridge::follow_home_layout`] last
+    /// read it.
+    home_layout: Vec<crate::catalog::session::HomeLayoutRow>,
     /// Requests the owned screens made of the loop this frame (§14), drained by [`frame`]'s caller.
     reqs: Vec<LoopReq>,
     content_reqs: Vec<(MachineId, ContentReq, ReturnState<u32, PageMemory>)>,
@@ -506,6 +509,7 @@ impl Bridge {
             random: None,
             home_commands: std::collections::VecDeque::new(),
             library_commands: std::collections::VecDeque::new(),
+            home_layout: Vec::new(),
             reqs: Vec::new(),
             content_reqs: Vec::new(),
             home_reqs: Vec::new(),
@@ -1232,6 +1236,20 @@ impl Bridge {
         self.stores.hubs.run_with_directory(cmd, directory)
     }
 
+    /// home-layouts slice: **Home follows the profile's Home Screen Layout wherever it was
+    /// written.** Once the session holds another layout for the profile signed in than this last
+    /// read, Home's rows are laid out again (`HubsCmd::Relayout`): an editor closed before its
+    /// write was durable, or a session that landed after the rows, still leaves Home in that order.
+    fn follow_home_layout(&mut self) {
+        let session = crate::catalog::session::peek();
+        let now = session.layout_for(&crate::catalog::session::current_profile_key());
+        if now == self.home_layout.as_slice() {
+            return;
+        }
+        self.home_layout = now.to_vec();
+        let _ = self.hubs_run(crate::stores::hubs::HubsCmd::Relayout);
+    }
+
     /// One store's generation, for the recorder's per-frame landing scan
     /// (`recorder::Recplay::end_frame_with`) — every store lives on this owner's `Stores`
     /// aggregate now, so this is the one door onto all seven.
@@ -1631,6 +1649,10 @@ impl Bridge {
             AppFx::Session(command) => out.push(Fx::Deliver(MachineId::Session,
                 Delivery::Machine(AppMsg::Session(crate::auth::owner::SessionEvent::Command(command))))),
             AppFx::SessionEffect(effect) => self.session_effect(effect, out),
+            // home-layouts slice: Home's rows are this owner's Hubs publication
+            AppFx::Preferences(crate::screens::registry::PreferenceCmd::HomeLayoutRows { reply }) => {
+                let _ = reply.send(self.hubs_snapshot().view().layout_entries());
+            }
             AppFx::Preferences(command) => super::preferences::execute(command),
             AppFx::Store(id, cmd) => out.push(Fx::Deliver(MachineId::Store(id.ord()), Delivery::Machine(AppMsg::Store(cmd)))),
             AppFx::StoreWork(work) => out.push(Fx::Deliver(
@@ -1918,6 +1940,7 @@ fn frame_ingest(
     if rig.home_io.is_none() {
         nj_base::storage_worker::pump_retained();
         rig.land_session_cache();
+        rig.follow_home_layout(); // home-layouts slice
         let outcome = rig.stores.browse_discover_pump();
         execute_endpoint_outcomes(d, outcome.endpoints);
     }
@@ -3951,3 +3974,8 @@ mod transport_key_identity_tests {
         }
     }
 }
+
+// home-layouts slice: Home follows the profile's Home Screen Layout wherever it was written
+#[cfg(test)]
+#[path = "home_layout_follow_tests.rs"]
+mod home_layout_follow_tests;

@@ -209,6 +209,14 @@ pub(crate) enum PreferenceCmd {
     FallbackFonts { reply: std::sync::mpsc::Sender<Option<Vec<String>>> },
     /// That page's pick (`""` for none) to the local UI preferences.
     FallbackFont { name: String, reply: std::sync::mpsc::Sender<bool> },
+    // home-layouts slice
+    /// Home's rows as Settings > Home > Home Screen Layout lists them, from the Hubs store's
+    /// publication (the bridge answers it, holding the store).
+    HomeLayoutRows { reply: std::sync::mpsc::Sender<Vec<crate::catalog_fetch::home_layout::LayoutEntry>> },
+    /// That page's whole layout, top first, for the profile signed in (a placed row it does not
+    /// list keeps its place, `session::save_layout`); Home lays its rows out again once the session
+    /// holds it (`app::bridge` `follow_home_layout`).
+    HomeLayout { rows: Vec<crate::catalog::session::HomeLayoutRow>, reply: std::sync::mpsc::Sender<bool> },
 }
 
 /// **What the item context menu asks of the loop**, once its own `step` has resolved the pressed

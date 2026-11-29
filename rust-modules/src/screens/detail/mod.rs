@@ -175,6 +175,10 @@ pub(crate) struct DetailScreen {
     // Render state.
     scroll: Spring,
     scroll_target: f32,
+    /// home-layouts slice: the target `scroll` was last stepped toward, which Reduce Motion (Large
+    /// Scrolls) measures a retarget from (`scroll_motion::in_flight`). Not in the canon: what it
+    /// decides is `scroll`, which is.
+    scroll_heading: f32,
     /// **The page is where the pointer put it.** Set by a wheel (the pointer's edge glide) and by a
     /// hover, which moves focus but never the page; cleared by a key's move and by a click. While
     /// set, a landing does not bring the page back to the focused section: on a series page the
@@ -418,6 +422,7 @@ impl DetailScreen {
             teardown_cleared: false,
             scroll: Spring::at(0.0),
             scroll_target: 0.0,
+            scroll_heading: 0.0,
             free: false,
             tab_scroll: Spring::at(0.0),
             episode_scale: [Spring::at(1.0); EP_SCALE_MAX],
@@ -3581,6 +3586,7 @@ impl DetailScreen {
                 self.reveal_focus(cx.focus.current, cx.measure, meta);
             }
             self.scroll.pos += self.scroll_target - held;
+            self.scroll_heading += self.scroll_target - held; // home-layouts slice: the glide moves with it
             fx.invalidate(Provenance::Landing(fx.from()));
         }
         if let Some(d) = d {
@@ -3690,7 +3696,14 @@ impl DetailScreen {
             );
         }
 
-        self.scroll.step(self.scroll_target, K_SCROLL, dt);
+        // home-layouts slice: Reduce Motion (Large Scrolls) jumps a long scroll, measured from the
+        // destination in flight
+        let from = crate::ui::scroll_motion::in_flight(&self.scroll, std::mem::replace(&mut self.scroll_heading, self.scroll_target));
+        if crate::ui::scroll_motion::snaps(crate::ui::scroll_motion::Axis::Vertical, from, self.scroll_target) {
+            self.scroll.jump(self.scroll_target);
+        } else {
+            self.scroll.step(self.scroll_target, K_SCROLL, dt);
+        }
 
         if self.pending_season.is_some() {
             // Spelled as an assignment, not `+= dt`: bit-for-bit identical arithmetic to the

@@ -31,6 +31,8 @@ use std::sync::{Arc, LazyLock, Mutex};
 pub(crate) mod record;
 pub(crate) mod initial;
 pub(crate) mod jf_row;
+// home-layouts slice
+pub(crate) mod home_layout;
 
 /// Catalog rows Home holds at most, across EVERY source. A hard ceiling on the store the whole
 /// screen indexes into, not a per-server one — see [`allot`] for how the sources divide it.
@@ -192,6 +194,11 @@ pub struct PmsMovie {
     /// then off the wire.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub(crate) versions: i64,
+    /// home-layouts slice: the item's own 16:9 thumb (Jellyfin `Thumb`, else its parent's), the
+    /// wide card's first picture (`screens::home` `wide_key`); empty when there is none, and then
+    /// off the wire.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub(crate) wide: String,
 }
 
 fn no_score(score: &f32) -> bool {
@@ -246,6 +253,11 @@ struct HomeCatalog {
     items: Vec<PmsMovie>,
     hubs: Vec<HubRow>,
     heroes: Vec<HeroSlot>,
+    /// home-layouts slice: every row in the profile's Home Screen Layout order with its
+    /// visibility, the hidden ones among them (`home_layout::lay_out`); empty while the profile
+    /// keeps the server's order, and then off the wire, so a recording made before it round-trips.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    layout: Vec<home_layout::LayoutEntry>,
 }
 static EMPTY_HOME: LazyLock<Arc<HomeCatalog>> = LazyLock::new(|| Arc::new(HomeCatalog::default()));
 
@@ -626,6 +638,21 @@ impl<'a> HubsView<'a> {
     /// global — see [`index_of_rk`]'s doc for why the scan must not compare `rk` alone.
     pub(crate) fn find(self, sid: ServerId, rk: &str) -> Option<&'a PmsMovie> {
         self.data.items.iter().find(|m| crate::catalog::same_item((m.sid, &m.rk), (sid, rk)))
+    }
+
+    /// home-layouts slice: Home's rows as the layout editor lists them, top first: the profile's
+    /// layout with its hidden rows, else the rows Home draws, each shown.
+    pub(crate) fn layout_entries(self) -> Vec<home_layout::LayoutEntry> {
+        if !self.data.layout.is_empty() {
+            return self.data.layout.clone();
+        }
+        let mut out: Vec<home_layout::LayoutEntry> = Vec::new();
+        for hub in &self.data.hubs {
+            if !out.iter().any(|e| e.id == hub.hub_id) {
+                out.push(home_layout::LayoutEntry { id: hub.hub_id.clone(), title: hub.title.clone(), hidden: false });
+            }
+        }
+        out
     }
 }
 
@@ -1855,7 +1882,10 @@ fn sync_roster_with_scope(state: &mut PmsState, scope: &BrowseScope) {
 fn commit(state: &mut PmsState, build: HubBuild) -> c_int {
     let (new_cat, new_hubs, new_pool) = build;
     let n = new_cat.len();
-    state.published = Some(Arc::new(HomeCatalog { items: new_cat, hubs: new_hubs, heroes: new_pool }));
+    // home-layouts slice: the profile's Home Screen Layout orders and hides the merged rows
+    let saved = crate::catalog::session::peek().layout_for(&crate::catalog::session::current_profile_key()).to_vec();
+    let (new_hubs, layout) = home_layout::lay_out(new_hubs, &saved, |h| &h.hub_id, |h| &h.title);
+    state.published = Some(Arc::new(HomeCatalog { items: new_cat, hubs: new_hubs, heroes: new_pool, layout }));
     state.catalog_gen = state.catalog_gen.wrapping_add(1);
     nj_machine::idle::invalidate();
     n as c_int
@@ -2074,7 +2104,7 @@ pub(crate) fn land_with_directory(
 pub(crate) fn run(state: &mut PmsState, adapter: &Arc<PmsAdapter>, cmd: crate::stores::hubs::HubsCmd) -> crate::stores::StoreOutcome {
     use crate::stores::hubs::HubsCmd;
     match cmd {
-        HubsCmd::RefetchHubs | HubsCmd::Reset =>
+        HubsCmd::RefetchHubs | HubsCmd::Reset | HubsCmd::Relayout =>
             run_with_scope(state, adapter, cmd, &BrowseScope::standalone()),
         other => run_without_browse(state, adapter, other),
     }
@@ -2111,6 +2141,13 @@ fn run_with_scope(
             reset_with_scope(state, adapter, scope);
             crate::stores::StoreOutcome::changed(true)
         }
+        // home-layouts slice: the rows as they stand, laid out again by the profile's layout
+        HubsCmd::Relayout => {
+            let build = merge_with_scope(&state.srcs, scope);
+            adopt_browse_scope(state, scope);
+            commit(state, build);
+            crate::stores::StoreOutcome::changed(true)
+        }
     }
 }
 
@@ -2125,7 +2162,7 @@ fn run_without_browse(state: &mut PmsState, adapter: &Arc<PmsAdapter>, cmd: crat
         #[cfg(not(test))]
         HubsCmd::EditItem { .. } =>
             unreachable!("Hubs EditItem requires a retained Browse directory"),
-        HubsCmd::RefetchHubs | HubsCmd::Reset =>
+        HubsCmd::RefetchHubs | HubsCmd::Reset | HubsCmd::Relayout =>
             unreachable!("Browse-scoped Hubs command reached the independent runner"),
     }
 }

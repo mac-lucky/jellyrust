@@ -419,6 +419,23 @@ fn remembered_library_sorts_survive_the_canonical_split() {
     assert_eq!(joined.sorts_for("u-sorter").map(|sorts| sorts.libs.len()), Some(1));
 }
 
+/// home-layouts slice: Home Screen Layout lives in the PUBLIC preferences half beside the library
+/// sorts, so the DB8 path carries it through the split and the locked snapshot, per profile, and a
+/// session that never laid Home out grows no key.
+#[test]
+fn a_home_layout_survives_the_canonical_split() {
+    let mut session = Session::default();
+    assert!(split_public(&session).unwrap().preferences.get("home_layouts").is_none());
+    session.set_layout_for("jf-anna", vec![HomeLayoutRow { id: "home.nextup".into(), hidden: true, ..Default::default() }]);
+    let public = split_public(&session).unwrap();
+    let joined = join_canonical(&public, MINIMAL_PROTECTED_AUTH).unwrap();
+    for restored in [&joined, &public_session(&public)] {
+        assert_eq!(restored.layout_for("jf-anna").len(), 1);
+        assert!(restored.layout_for("jf-anna")[0].hidden);
+        assert!(restored.layout_for("").is_empty(), "another profile's record is its own");
+    }
+}
+
 /// Remembered per-item subtitle offsets survive the canonical split the same way library sorts
 /// do, and for the same reason: they live in the PUBLIC preferences half, so DB8 must carry them
 /// too, and a session that never tuned one must not grow the key at all.

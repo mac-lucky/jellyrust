@@ -1935,6 +1935,143 @@ pub(crate) fn hero_band(p: Painter, band: f32) {
     p.grad4(Rect::new(0.0, top, crate::ui::consts::SCR_W, foot - top), [peak, peak, clear, clear]);
 }
 
+// ---- home-layouts slice: the hero ground and its focus in every Hero Style
+
+/// **The hero ground in the style `g` draws** (`ui::landing_hero::Geom`): the default hero is
+/// [`hero_backdrop_dressed`] itself. Otherwise, as Litefin's `hero-carousel.css` stacks it: the
+/// banner's black card, the picture (covering its box at the style's `object-position`; the
+/// banner's zooms inside its card), the banner's bottom shade, Text Vignette Contrast's shade over
+/// the slide's left 65% (under the semi-immersive style's own fall-off) and the style's masks laid
+/// as page ground, the immersive one over the vignette too. BlurHash Color Fill is
+/// immersive-performance's alone, as Litefin's tab lists it.
+pub(crate) fn hero_backdrop_styled(p: Painter, layers: &[HeroArt], dress: HeroDress, g: &crate::ui::landing_hero::Geom) {
+    use crate::ui::landing_hero::{mask, Style, BANNER_BORDER, BANNER_SHADE};
+    if g.is_default() || (g.style == Style::ImmersivePerformance && dress.fill.is_some()) {
+        // shortcut: the compact performance hero's BlurHash fill keeps the full-height masks; give
+        // `hero_backdrop_filled` the geometry if the household runs both
+        return hero_backdrop_dressed(p, layers, dress);
+    }
+    let s = g.slide;
+    let banner = g.style == Style::Banner;
+    let inner_rad = if banner { (theme::radius::lg() - BANNER_BORDER).max(0.0) } else { 0.0 };
+    if banner {
+        // the card's black inside its border (`background-clip: padding-box`): the transparent
+        // border shows the page's ground until focus inks it
+        p.rrect(s, inner_rad, inner_rad, theme::scrim(1.0));
+    }
+    let end = g.art_end().min(s.y + s.h);
+    let mut zoom: Option<f32> = None;
+    for l in layers.iter().filter(|l| l.tex != 0 && l.a > 0.01) {
+        let b = g.art_box(l.zoom);
+        let mut uv = b.cover_uv(l.size.0, l.size.1, crate::ui::Crop::Centre);
+        if uv[3] < 1.0 {
+            uv[1] = (1.0 - uv[3]) * g.crop_y;
+        }
+        if banner {
+            // the banner's card holds still and its picture zooms inside it
+            let (cu, cv) = (uv[0] + uv[2] * 0.5, uv[1] + uv[3] * 0.5);
+            uv = [cu - uv[2] * 0.5 / l.zoom, cv - uv[3] * 0.5 / l.zoom, uv[2] / l.zoom, uv[3] / l.zoom];
+        }
+        let shown = (end - b.y).clamp(0.0, b.h);
+        uv[3] *= shown / b.h;
+        p.tex_uv(l.tex, uv, Rect::new(b.x, b.y, b.w, shown), inner_rad, theme::with_a(theme::TINT_WHITE, l.a));
+        zoom = Some(zoom.map_or(l.zoom, |z: f32| z.max(l.zoom)));
+    }
+    if banner {
+        // inside the card's rounded foot: the corner squares stay the card's own black
+        let shade = |y: f32| theme::scrim(mask(&BANNER_SHADE, (y - s.y) / s.h));
+        let foot = s.y + s.h - inner_rad;
+        let ys: Vec<f32> = BANNER_SHADE.iter().map(|st| s.y + st.0 * s.h).collect();
+        ramp_grid(p, &[s.x + inner_rad, s.x + s.w - inner_rad], &ys, |_, y| shade(y));
+        let sides: Vec<f32> = ys.iter().map(|y| y.min(foot)).chain([foot]).collect();
+        ramp_grid(p, &[s.x, s.x + inner_rad], &sides, |_, y| shade(y));
+        ramp_grid(p, &[s.x + s.w - inner_rad, s.x + s.w], &sides, |_, y| shade(y));
+    }
+    let ground = |a: f32| theme::with_a(theme::surface_app(), 1.0 - a);
+    let lay_mask_y = |p: Painter, stops: &[(f32, f32)], b: Rect| {
+        for w in stops.windows(2).filter(|w| w[0].1 < 1.0 || w[1].1 < 1.0) {
+            let (t, d) = (ground(w[0].1), ground(w[1].1));
+            p.grad4(Rect::new(b.x, s.y + w[0].0 * s.h, b.w, (w[1].0 - w[0].0) * s.h), [t, t, d, d]);
+        }
+    };
+    let b = g.art_box(zoom.unwrap_or(1.0));
+    if let (Some(stops), Some(_)) = (g.mask_x, zoom) {
+        for w in stops.windows(2) {
+            let (l, r) = (ground(w[0].1), ground(w[1].1));
+            p.grad4(Rect::new(b.x + w[0].0 * b.w, b.y, (w[1].0 - w[0].0) * b.w, end - b.y), [l, r, r, l]);
+        }
+    }
+    let immersive = matches!(g.style, Style::Immersive | Style::ImmersivePerformance);
+    if !immersive {
+        if let (Some(stops), Some(_)) = (g.mask_y, zoom) {
+            lay_mask_y(p, stops, Rect::new(s.x, s.y, s.w, s.h));
+        }
+    }
+    hero_vignette_in(p, dress.vignette, g);
+    if immersive {
+        // the slide's mask fades the vignette with the picture: the ground spans the slide
+        if let Some(stops) = g.mask_y {
+            lay_mask_y(p, stops, if zoom.is_some() { Rect::new(s.x, s.y, s.w, s.h) } else { Rect::new(s.x, s.y, VIGNETTE_W * s.w, s.h) });
+        }
+    }
+}
+
+/// Text Vignette Contrast's shade (or a light canvas's pale wash) over the left 65% of `g`'s slide,
+/// faded down the semi-immersive style's own stops.
+fn hero_vignette_in(p: Painter, level: u16, g: &crate::ui::landing_hero::Geom) {
+    use crate::ui::landing_hero::mask;
+    let s = g.slide;
+    let [a, b, c] = match theme::hero_wash() {
+        Some(wash) => wash,
+        None => {
+            let Some((start, mid)) = vignette_alphas(level) else { return };
+            [theme::scrim(start), theme::scrim(mid), theme::scrim(0.0)]
+        }
+    };
+    let w = VIGNETTE_W * s.w;
+    // the immersive styles' slide mask fades it afterwards (`hero_backdrop_styled`)
+    let fade = g.vignette_y;
+    let ys: Vec<f32> = match fade {
+        Some(stops) => stops.iter().map(|st| s.y + st.0 * s.h).collect(),
+        // nothing of the slide shows past its art's end (the immersive styles' mask)
+        None => vec![s.y, g.art_end().min(s.y + s.h)],
+    };
+    ramp_grid(p, &[s.x, s.x + 0.45 * w, s.x + w], &ys, |x, y| {
+        let k = if x <= s.x { a } else if x < s.x + w { b } else { c };
+        let f = fade.map_or(1.0, |stops| mask(stops, (y - s.y) / s.h));
+        theme::with_a(k, k[3] * f)
+    });
+}
+
+/// **The focused hero's mark in the style `g` draws**: [`hero_band`]'s accent glow over the slide,
+/// or on the banner (which Litefin gives no glow) its card's 4 px accent border and the inner rim
+/// brightening from 0.1 to 0.3 white, both at `band`.
+pub(crate) fn hero_band_in(p: Painter, band: f32, g: &crate::ui::landing_hero::Geom) {
+    use crate::ui::landing_hero::{Style, BANNER_BORDER};
+    if g.is_default() {
+        return hero_band(p, band);
+    }
+    let s = g.slide;
+    if g.style == Style::Banner {
+        let inner = (theme::radius::lg() - BANNER_BORDER).max(0.0);
+        p.rring(s, inner, 2.0, theme::mix(theme::BANNER_RIM, theme::BANNER_RIM_FOCUS, band.clamp(0.0, 1.0)));
+        if band > 0.0 {
+            let ink = theme::focus_ring();
+            p.rring(s.inset(-BANNER_BORDER), theme::radius::lg(), BANNER_BORDER, theme::with_a(ink, ink[3] * band.min(1.0)));
+        }
+        return;
+    }
+    if band <= 0.0 {
+        return;
+    }
+    let ink = theme::home_lf::focus_band();
+    let (peak, clear) = (theme::with_a(ink, ink[3] * band), theme::with_a(ink, 0.0));
+    let (top, foot) = (s.y + 0.80 * s.h, s.y + 0.95 * s.h);
+    p.grad4(Rect::new(s.x, s.y, s.w, top - s.y), [clear, clear, peak, peak]);
+    p.grad4(Rect::new(s.x, top, s.w, foot - top), [peak, peak, clear, clear]);
+}
+// ---- end home-layouts slice
+
 // ---- CircleButton: circular disc + centered glyph, same keyed/unkeyed ControlStyle family as
 // Button / TransportButton. The hero + detail +/i/> circles. ----
 
@@ -7413,3 +7550,7 @@ mod art_crop_tests;
 #[cfg(test)]
 #[path = "widgets_browse_look_tests.rs"]
 mod browse_look_tests;
+
+#[cfg(test)]
+#[path = "widgets_hero_styles_tests.rs"]
+mod hero_styles_tests;

@@ -1,0 +1,136 @@
+{
+  "settings.home_layouts.rows": {
+    "value": "Media rows layout",
+    "description": "Settings row title on the Layout page (Litefin's Media Rows Layout) and its picker's title."
+  },
+  "settings.home_layouts.rows.detail": {
+    "value": "How Home's rows draw their cards.",
+    "description": "Settings row description under its title, and its picker's explanation; at most two lines."
+  },
+  "settings.home_layouts.rows.classic": {
+    "value": "Classic",
+    "description": "Picker option of Media rows layout: Litefin's classic rows (the default)."
+  },
+  "settings.home_layouts.rows.modern": {
+    "value": "Modern",
+    "description": "Picker option of Media rows layout: posters and 16:9 cards with Litefin's modern card face."
+  },
+  "settings.home_layouts.rows.expanded": {
+    "value": "Modern cards",
+    "description": "Picker option of Media rows layout (Litefin's Modern Cards): every card 16:9."
+  },
+  "settings.home_layouts.rows.modern_posters": {
+    "value": "Modern posters",
+    "description": "Picker option of Media rows layout: every row but My Media as posters."
+  },
+  "settings.home_layouts.rows.expanding": {
+    "value": "Expanding posters",
+    "description": "Picker option of Media rows layout: a focused poster widens into its 16:9 picture."
+  },
+  "settings.home_layouts.backdrops": {
+    "value": "Backdrops instead of thumbs",
+    "description": "Settings row title (Litefin's Use Backdrops Instead of Thumbs), listed under Modern cards and Expanding posters."
+  },
+  "settings.home_layouts.backdrops.detail": {
+    "value": "Wide cards show a title's backdrop first.",
+    "description": "Settings row description under its title; at most two lines."
+  },
+  "settings.home_layouts.force_posters": {
+    "value": "Force expandable posters",
+    "description": "Settings row title (Litefin's Force Expandable Posters), listed under Expanding posters."
+  },
+  "settings.home_layouts.force_posters.detail": {
+    "value": "Every Home row but My Media shows posters.",
+    "description": "Settings row description under its title; at most two lines."
+  },
+  "settings.home_layouts.hero_style": {
+    "value": "Hero style",
+    "description": "Settings row title on the Home page (Litefin's Hero Style) and its picker's title."
+  },
+  "settings.home_layouts.hero_style.detail": {
+    "value": "How the carousel at the top of Home looks.",
+    "description": "Settings row description under its title, and its picker's explanation; at most two lines."
+  },
+  "settings.home_layouts.hero_style.banner": {
+    "value": "Banner",
+    "description": "Picker option of Hero style: a framed card inset from the screen's edges."
+  },
+  "settings.home_layouts.hero_style.semi": {
+    "value": "Semi-immersive",
+    "description": "Picker option of Hero style: a full-width picture above the rows."
+  },
+  "settings.home_layouts.hero_style.immersive": {
+    "value": "Immersive",
+    "description": "Picker option of Hero style: a full-width picture under the rows."
+  },
+  "settings.home_layouts.hero_style.performance": {
+    "value": "Immersive (performance)",
+    "description": "Picker option of Hero style: the picture on the right, under the rows (the default)."
+  },
+  "settings.home_layouts.compact": {
+    "value": "Compact mode",
+    "description": "Settings row title on the Home page (Litefin's Compact Mode)."
+  },
+  "settings.home_layouts.compact.detail": {
+    "value": "A shorter carousel, so more of the rows shows.",
+    "description": "Settings row description under its title; at most two lines."
+  },
+  "settings.home_layouts.layout": {
+    "value": "Home screen layout",
+    "description": "Settings row title on the Home page (Litefin's Home Screen Layout) and the title of its page."
+  },
+  "settings.home_layouts.layout.detail": {
+    "value": "Move Home's rows and hide the ones you do not want.",
+    "description": "Settings row description, and the explanation on its page; at most two lines."
+  },
+  "settings.home_layouts.layout.default": {
+    "value": "Server order",
+    "description": "Read-out of 'Home screen layout' while the profile keeps the server's order."
+  },
+  "settings.home_layouts.layout.custom": {
+    "value": "Custom",
+    "description": "Read-out of 'Home screen layout' once the profile moved its rows."
+  },
+  "settings.home_layouts.layout.hidden": {
+    "value": {
+      "one": "{count} hidden",
+      "other": "{count} hidden"
+    },
+    "description": "Read-out of 'Home screen layout' when the profile hid rows: how many.",
+    "args": {
+      "count": "i64"
+    }
+  },
+  "settings.home_layouts.move_up": {
+    "value": "Move up",
+    "description": "Control under a Home row's name on the Home screen layout page: moves the row one place up."
+  },
+  "settings.home_layouts.move_down": {
+    "value": "Move down",
+    "description": "Control under a Home row's name on the Home screen layout page: moves the row one place down."
+  },
+  "settings.home_layouts.shown": {
+    "value": "Shown on Home",
+    "description": "Switch under a Home row's name on the Home screen layout page: off hides the row from Home."
+  },
+  "settings.home_layouts.loading": {
+    "value": "Reading Home's rows...",
+    "description": "Explanation on the Home screen layout page while its rows are read."
+  },
+  "settings.home_layouts.save_failed": {
+    "value": "The layout could not be saved. Try again.",
+    "description": "Explanation on the Home screen layout page after a write failed."
+  },
+  "settings.home_layouts.empty": {
+    "value": "Home has no rows yet.",
+    "description": "Explanation on the Home screen layout page when Home has no rows."
+  },
+  "settings.home_layouts.snap": {
+    "value": "Reduce motion (large scrolls)",
+    "description": "Settings row title on the Performance page (Litefin's Reduce Motion (Large Scrolls))."
+  },
+  "settings.home_layouts.snap.detail": {
+    "value": "A long scroll jumps to its place instead of gliding.",
+    "description": "Settings row description under its title; at most two lines."
+  }
+}
