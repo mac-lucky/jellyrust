@@ -25,6 +25,15 @@ fn overflowing(page: &str, table: &TableView, out: &mut Vec<String>) {
         TableStyle::Menu => layout.menu_table().w,
         _ => layout.sectioned_table().w,
     };
+    // Most variants below change one row of one page, so the other pages come back identical; a
+    // table already graded clean at these widths is not measured again (the test took ~130 s
+    // without this). Only clean results are kept, so every failure is still reported by name.
+    thread_local!(static CLEAN: std::cell::RefCell<std::collections::HashSet<String>> = Default::default());
+    let key = format!("{}|{}|{}", frame_w, layout.narrative.w, table.fit_key());
+    if CLEAN.with(|c| c.borrow().contains(&key)) {
+        return;
+    }
+    let before = out.len();
     out.extend(table.app_fit_failures(frame_w, page));
     if table.style() == TableStyle::Menu {
         for row in table.sections.iter().flat_map(|s| s.rows.iter()) {
@@ -32,6 +41,9 @@ fn overflowing(page: &str, table: &TableView, out: &mut Vec<String>) {
                 out.push(format!("{page}: description {:?} is cut at the subtitle's line cap", row.detail));
             }
         }
+    }
+    if out.len() == before {
+        CLEAN.with(|c| c.borrow_mut().insert(key));
     }
 }
 

@@ -1241,6 +1241,27 @@ impl TableView {
     /// instead re-resolve the pair with EVERY run's natural width divided by `headroom` (glyphs
     /// running wider than the measure predicts, the primary still claiming its share first) and
     /// report the secondary only if its own inflated width no longer fits.
+    /// Everything [`Self::fit_report`] reads, as one string: two tables with the same key get the
+    /// same report at the same width and measure, so a test that grades thousands of near-identical
+    /// tables can skip a repeat. A field `fit_report` starts reading belongs here too.
+    #[cfg(test)]
+    pub(crate) fn fit_key(&self) -> String {
+        use std::fmt::Write;
+        let mut k = format!("{:?}|{}|{}|{:?}|{}|{}\n", self.style, self.compact, self.tall, self.title,
+            self.min_panel_w, self.max_panel_w);
+        for s in &self.sections {
+            let _ = writeln!(k, "S{:?}{:?}|{:?}{:?}|{:?}|{}", s.header, s.header_origin, s.accessory,
+                s.accessory_origin, s.accessory_app_prefix, s.dim);
+            for r in &s.rows {
+                let badges: Vec<&str> = r.badges.iter().map(|b| b.text()).collect();
+                let _ = writeln!(k, "R{:?}{:?}|{:?}{:?}|{:?}|{:?}{:?}|{}|{:?}|{}|{:?}|{:?}|{:?}|{}|{}",
+                    r.label, r.label_origin, r.detail, r.detail_origin, badges, r.value, r.value_origin,
+                    r.value_dim, r.toggle, r.checked, r.ticon, r.licon, r.icon, r.sep, r.dim);
+            }
+        }
+        k
+    }
+
     #[cfg(test)]
     pub(crate) fn fit_report(&self, frame_w: f32, measure: &dyn nj_machine::machine::Measure, headroom: f32) -> Vec<FitIssue> {
         let (size, bold) = self.label_style();
@@ -2551,6 +2572,46 @@ mod tests {
         assert!(!short_flagged, "a short value that fits must not be reported: {issues:?}");
         let long_flagged = issues.iter().any(|i| i.role == FitRole::Value && i.text.starts_with("This value"));
         assert!(long_flagged, "a genuinely too-long value must still be reported: {issues:?}");
+    }
+
+    /// `fit_key` changes with every slot `fit_report` measures, so a test that skips a table it has
+    /// already graded never skips one that differs in a way the report could see.
+    #[test]
+    fn fit_key_changes_with_every_slot_the_fit_report_reads() {
+        use crate::ui::icons::Icon;
+        let key = |row: Row, edit: &dyn Fn(&mut TableView)| {
+            let mut t = TableView::new();
+            t.set_sections(vec![Section::new("Header").row(row)], 0, false);
+            edit(&mut t);
+            t.fit_key()
+        };
+        let base = || Row::new("Label");
+        let none = |_: &mut TableView| {};
+        let plain = key(base(), &none);
+        assert_eq!(plain, key(base(), &none), "the key is a pure function of the table");
+        let variants: Vec<(&str, String)> = vec![
+            ("label", key(Row::new("Other"), &none)),
+            ("detail", key(base().detail("Sub-line"), &none)),
+            ("value", key(base().value("On"), &none)),
+            ("toggle", key(base().toggle(true), &none)),
+            ("toggle off", key(base().toggle(false), &none)),
+            ("badge", key(base().badge(Badge::Text("4K".into())), &none)),
+            ("trailing icon", key(base().ticon(Icon::Chevron), &none)),
+            ("another trailing icon", key(base().ticon(Icon::ChevronDown), &none)),
+            ("leading icon", key(base().licon(Icon::Audio), &none)),
+            ("check", key(base().checked(true), &none)),
+            ("category icon", key(base().icon(Icon::Audio, Icon::Check), &none)),
+            ("server label", key(base().server_label(), &none)),
+            ("compact", key(base(), &|t| t.compact = !t.compact)),
+            ("tall", key(base(), &|t| t.tall_rows(true))),
+            ("style", key(base(), &|t| t.set_style(TableStyle::Menu))),
+            ("title", key(base(), &|t| t.set_title(Some("Title".into())))),
+            ("header", key(base(), &|t| t.sections[0].header = "Other".into())),
+            ("accessory", key(base(), &|t| t.sections[0].accessory = "Dolby Atmos".into())),
+        ];
+        for (what, k) in variants {
+            assert_ne!(k, plain, "{what} must change the key");
+        }
     }
 
     /// **Every row's LAST trailing element ends on one right edge** (the row content's right edge).
