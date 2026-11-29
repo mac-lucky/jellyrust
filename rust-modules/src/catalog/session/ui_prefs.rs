@@ -662,6 +662,31 @@ pub(crate) struct UiPrefs {
     #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
     pub(crate) action_tooltips: ActionTooltips,
     // ---- end sidebar-features slice
+    // ---- details-features slice: Litefin's Details Page layout and section rows, Show Version
+    // Counts and Disable Card Scaling (`docs/litefin-settings.md` 2, 4 and 9). Each default is
+    // Litefin's; a switch whose default is on is stored as its opposite.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) details_layout: DetailsLayout,
+    /// Seasons & Episodes Details Layout: `None` follows the movies layout, as Litefin's unset key.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) episode_details_layout: Option<DetailsLayout>,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) episode_layout: EpisodeLayout,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) title_style: TitleStyle,
+    /// Hide Next Up: a series page draws no Next Up row.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) hide_next_up: bool,
+    /// Include Current Episode in More From Season.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) include_current_episode: bool,
+    /// Show Version Counts, switched off: no card counts its item's versions.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) version_counts_off: bool,
+    /// Disable Card Scaling: a focused card keeps its size (its ring still shows).
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) card_scaling_off: bool,
+    // ---- end details-features slice
     #[serde(flatten)]
     pub(crate) extensions: BTreeMap<String, Value>,
 }
@@ -1622,6 +1647,9 @@ pub(crate) use display_look::*;
 // sidebar-features slice
 mod sidebar_features;
 pub(crate) use sidebar_features::*;
+// details-features slice
+mod details_features;
+pub(crate) use details_features::*;
 
 #[cfg(test)]
 mod tests {

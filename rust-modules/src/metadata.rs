@@ -221,7 +221,7 @@ impl MetadataAdapter {
 #[derive(Clone, Default, PartialEq, Debug)]
 pub(crate) struct Spot {
     /// section id (0 hero, 1 tabs, 2 episodes, 3 related, 4 cast, 5 about, 6 extras,
-    /// 7 collection).
+    /// 7 collection, 8 Seerr, 9 Next Up, 10 More From This Season).
     /// Indexed by identity, not visual position — see [`SPOT_SECTION_SLOTS`].
     pub(crate) section: c_int,
     /// focused item within that section
@@ -939,7 +939,7 @@ pub(crate) struct Episode {
 
 /// One slot per [`Spot`] section id. Section 6 is extras, 7 the collection shelf. Do not shrink
 /// this without a migration of remembered columns.
-pub(crate) const SPOT_SECTION_SLOTS: usize = 9;
+pub(crate) const SPOT_SECTION_SLOTS: usize = 11;
 
 /// One extra row. Play fields match [`Episode`]. A row with an empty part is still a shelf tile;
 /// OK refuses it.
@@ -1704,6 +1704,19 @@ pub(crate) struct Detail {
     /// season), so Play on an unstarted show still starts something. Off the wire when unset.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) first_playable_elsewhere: Option<Episode>,
+    // ---- details-features slice, each kept off the wire at its default like the fields above
+    /// The item, or an episode's series, has a clear logo (Jellyfin `ImageTags.Logo` or
+    /// `ParentLogoImageTag`, Litefin's `hasLogo`): Title and Icon Style's logo only sets it as the
+    /// title, and an item without one keeps its text title.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) has_logo: bool,
+    /// An episode's season (`parentRatingKey`); empty on every other page.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub(crate) season_rk: String,
+    /// An episode page's season, in server order: its More From This Season row (Litefin's
+    /// `_loadMoreFromSeason`). Empty on every other page, and when the read failed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) season_episodes: Vec<Episode>,
 }
 
 /// **The audio and subtitle a viewer chose on the Detail page before pressing Play.** Each half is
@@ -2366,6 +2379,10 @@ fn fetch_detail(sid: crate::catalog::ServerId, rk: &str) -> Option<(Detail, Stri
         unaired: it.missing && airs_after_today(&it.originally_available_at),
         // filled by `fetch_full` once it knows the loaded season has nothing to play
         first_playable_elsewhere: None,
+        // details-features slice; the season's episodes are `fetch_full`'s
+        has_logo: it.has_logo,
+        season_rk: if it.kind == "episode" { it.parent_rating_key.clone() } else { String::new() },
+        season_episodes: Vec::new(),
     };
     // audio/subtitle streams (movies carry Media/Part/Stream; a show does not — its
     // episodes do, so load_detail backfills a show's streams from its first episode).
@@ -3304,6 +3321,18 @@ fn fetch_episodes(sid: crate::catalog::ServerId, season_rk: &str) -> Option<Vec<
     Some(mc.metadata.iter().map(convert_episode).collect())
 }
 
+/// details-features slice: an episode page's season for its More From This Season row: Jellyfin's
+/// `/Shows/{series}/Episodes?SeasonId=` in one read without media sources (`Jf::season_episodes`),
+/// Plex's season `/children`. `None` when the read failed.
+fn fetch_season_row(sid: crate::catalog::ServerId, show_rk: &str, season_rk: &str) -> Option<Vec<Episode>> {
+    let client = crate::catalog::client_for(sid)?;
+    let mc = match client.jf() {
+        Some(j) => j.season_episodes(show_rk, season_rk)?,
+        None => client.children(season_rk)?,
+    };
+    Some(mc.metadata.iter().map(convert_episode).collect())
+}
+
 /// One `/children` row → an [`Episode`]. Split out of [`fetch_episodes`] so the wire → model
 /// mapping is host-testable without a PMS — the watched flag in particular is DERIVED, and a
 /// derivation nothing can exercise is how `viewCount` came to be parsed at
@@ -3737,6 +3766,11 @@ fn fetch_full(sid: crate::catalog::ServerId, rk: &str) -> Option<Detail> {
                 // (`ui::detail::draw_play_mode`), which is also the only place that knows which
                 // episode the button would start.
             }
+        }
+        // details-features slice: an episode page's More From This Season row is its season's
+        // episodes, one read while `/related` is still on the wire; a failed one leaves the row off
+        if d.kind == "episode" && !d.season_rk.is_empty() {
+            d.season_episodes = fetch_season_row(sid, &d.show_rk, &d.season_rk).unwrap_or_default();
         }
         // Movie/show: the extras GET overlaps `/related`, already in flight. Episode/season pages never
         // show the Trailer control, so they must not pay extras I/O. A refused thread asks on this one.
@@ -5728,6 +5762,89 @@ mod beside_tests {
         assert!(super::fetch_full(server.sid, &crate::jf::ids::rating_key(EP)).is_none());
     }
 }
+
+// ---- details-features slice: the wire behind More From This Season and Title and Icon Style
+#[cfg(test)]
+#[cfg(feature = "devtriggers")]
+mod details_features_wire_tests {
+    use crate::catalog::rendezvous_test_support::Rendezvous;
+    use crate::jf::ids::rating_key;
+
+    // 13-hex-digit prefixes no other test interns (rating keys keep only that prefix).
+    const FILM: &str = "de7a11f000001000000000000000000a";
+    const EP: &str = "de7a11f000002000000000000000000b";
+    const SEASON: &str = "de7a11f000003000000000000000000c";
+    const SERIES: &str = "de7a11f000004000000000000000000d";
+    const E1: &str = "de7a11f000005000000000000000000e";
+    const E3: &str = "de7a11f000006000000000000000000f";
+
+    fn episode(id: &str, index: u32) -> String {
+        format!(r#"{{"Id":"{id}","Name":"Episode {index}","Type":"Episode","IndexNumber":{index},"ParentIndexNumber":1,
+            "SeriesId":"{SERIES}","SeasonId":"{SEASON}","ParentLogoImageTag":"logo"}}"#)
+    }
+
+    fn answer(path: &str) -> String {
+        if path.starts_with(&format!("/Items/{FILM}?")) {
+            return format!(r#"{{"Id":"{FILM}","Name":"A film","Type":"Movie","ImageTags":{{"Logo":"logo"}}}}"#);
+        }
+        if path.starts_with(&format!("/Items/{EP}?")) {
+            return episode(EP, 2);
+        }
+        if path.starts_with(&format!("/Shows/{SERIES}/Episodes?")) {
+            return format!(r#"{{"Items":[{},{},{}],"TotalRecordCount":3}}"#, episode(E1, 1), episode(EP, 2), episode(E3, 3));
+        }
+        r#"{"Items":[],"TotalRecordCount":0}"#.into()
+    }
+
+    /// An episode page reads its season for More From This Season once, straight from its series
+    /// (`/Shows/{series}/Episodes?SeasonId=`, no kind probe of the season and no media sources),
+    /// while `/related` is still on the wire; the season comes from the episode's `SeasonId` and
+    /// the logo from its series' `ParentLogoImageTag`.
+    #[test]
+    fn an_episode_page_reads_its_season_once_beside_related() {
+        let _g = nj_base::testlock::serial();
+        assert!(nj_net::net::global_init());
+        let server = Rendezvous::start(&[("SeasonId=", "/Similar")], answer);
+        let d = super::fetch_full(server.sid, &rating_key(EP)).expect("the episode loads");
+        let seen = server.seen();
+        assert_eq!(d.season_rk, rating_key(SEASON), "{seen:?}");
+        assert!(d.has_logo, "the series' logo");
+        assert_eq!(d.season_episodes.iter().map(|e| e.rk.clone()).collect::<Vec<_>>(), [rating_key(E1), rating_key(EP), rating_key(E3)]);
+        let reads: Vec<_> = seen.iter().filter(|p| p.contains(&format!("SeasonId={SEASON}"))).collect();
+        assert_eq!(reads.len(), 1, "one season read: {seen:?}");
+        assert!(reads[0].starts_with(&format!("/Shows/{SERIES}/Episodes?")) && !reads[0].contains("MediaSources"), "{}", reads[0]);
+        assert!(!seen.iter().any(|p| p.starts_with(&format!("/Items/{SEASON}"))), "no probe of the season: {seen:?}");
+        assert_eq!(server.missed(), Vec::<String>::new(), "the season read waited for /related: {seen:?}");
+    }
+
+    /// A season that does not answer leaves the row off; the page still lands.
+    #[test]
+    fn a_refused_season_read_leaves_the_row_off() {
+        let _g = nj_base::testlock::serial();
+        assert!(nj_net::net::global_init());
+        fn refuse_season(path: &str) -> String {
+            if path.contains("SeasonId=") { "not json".into() } else { answer(path) }
+        }
+        let server = Rendezvous::start(&[], refuse_season);
+        let d = super::fetch_full(server.sid, &rating_key(EP)).expect("the page lands without its season");
+        assert_eq!(d.season_rk, rating_key(SEASON));
+        assert!(d.season_episodes.is_empty());
+    }
+
+    /// A film reads no season (the server reads at the defaults stay a film's), has no season key,
+    /// and takes its logo from its own `ImageTags.Logo`.
+    #[test]
+    fn a_film_page_reads_no_season() {
+        let _g = nj_base::testlock::serial();
+        assert!(nj_net::net::global_init());
+        let server = Rendezvous::start(&[], answer);
+        let d = super::fetch_full(server.sid, &rating_key(FILM)).expect("the film loads");
+        assert!(d.has_logo, "its own logo");
+        assert!(d.season_rk.is_empty() && d.season_episodes.is_empty());
+        assert!(!server.seen().iter().any(|p| p.starts_with("/Shows/")), "{:?}", server.seen());
+    }
+}
+// ---- end details-features slice
 
 #[cfg(test)]
 mod jf_collection_shelf_tests {

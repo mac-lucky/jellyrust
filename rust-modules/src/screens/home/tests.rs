@@ -522,11 +522,38 @@ fn drawn_card_geometry_includes_press_but_its_rest_anchor_does_not() {
         context.press.scale = press;
         let placed = Focusable::<TestHost>::place(&s, &key.elem, &context, At::Drawn).unwrap();
         assert!((placed.rect.w - sty.w * s.grid.shelves[0].scale(0) * press).abs() < 0.01);
-        assert!((placed.rest_rect.w - sty.w * sty.focus_scale).abs() < 0.01);
+        assert!((placed.rest_rect.w - sty.w * sty.focus_scale()).abs() < 0.01);
         context.press = PressRead::default();
         let opener = s.focused_rect(Some(key), &context, At::Drawn).unwrap();
         assert!((opener.w - sty.w * s.grid.shelves[0].scale(0)).abs() < 0.01);
     }
+}
+
+/// details-features slice: under Disable Card Scaling a focused Home card neither pops nor moves:
+/// its drawn rect and its rest anchor are the card's own box, where scaling on grows both.
+#[test]
+fn disable_card_scaling_keeps_a_focused_home_card_in_its_box() {
+    let _guard = nj_base::testlock::serial();
+    let mut state = crate::catalog_fetch::PmsState::default();
+    let adapter = std::sync::Arc::new(crate::catalog_fetch::PmsAdapter::default());
+    crate::catalog_fetch::seed_for_test(&mut state, &adapter, 3, crate::catalog_fetch::HubState::Ready);
+    let snapshot = crate::catalog_fetch::hubs_snapshot(&state);
+    let placed = |off: bool| {
+        let _off = off.then(crate::ui::card_row::no_card_scaling_for_test);
+        let mut s = screen(snapshot.view());
+        s.snap.jump(1.0);
+        let sty = s.style(0);
+        for _ in 0..80 { s.grid.shelves[0].update(3, Some(0), sty, 0.016); }
+        s.layout_grid();
+        let key = first_card(&s);
+        let p = Focusable::<TestHost>::place(&s, &key.elem, &cx(snapshot.view(), Some(key)), At::Drawn).unwrap();
+        (p.rect, p.rest_rect, sty.w)
+    };
+    let (on, on_rest, w) = placed(false);
+    assert!(on.w > w + 0.1 && on_rest.w > w + 0.1, "scaling on pops the card");
+    let (off, off_rest, w) = placed(true);
+    assert!((off.w - w).abs() < 0.01 && (off_rest.w - w).abs() < 0.01, "no pop: {} {} against {w}", off.w, off_rest.w);
+    assert!((off.cx() - on.cx()).abs() < 0.01 && (off.cy() - on.cy()).abs() < 0.01, "the card keeps its place");
 }
 
 #[test]
@@ -534,7 +561,7 @@ fn the_card_anchor_rect_tracks_the_drawn_card_through_scroll() {
     for sty in [&RowStyle::HOME, &RowStyle::EPISODE] {
         for &scroll in &[0.0f32, 415.0, 830.0] {
             for c in 0..8usize {
-                for &focus in &[1.0f32, sty.focus_scale] {
+                for &focus in &[1.0f32, sty.focus_scale()] {
                     let base = Rect::new(card_x(sty, c, scroll), 176.0 + ROW_CARDS_DY, sty.w, sty.h);
                     let r = base.scaled(focus);
                     // magnification is about the card's CENTRE — the anchor must not slide

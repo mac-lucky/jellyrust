@@ -720,8 +720,8 @@ fn count_badge_w(text_w: f32) -> f32 {
 
 /// A catalog card's badges, those the viewer's card settings keep ([`TileFacts::look`]): the
 /// episode code (or a season's `Season N`) top left with the rating beside it, the unplayed count
-/// top right with the quality badge to its left, the favourite heart bottom left and the watched
-/// check bottom right, all in Badge Style's skin. The texts are measured through the live-font
+/// top right with the quality badge to its left, the version count and then the favourite heart
+/// bottom left and the watched check bottom right, all in Badge Style's skin. The texts are measured through the live-font
 /// [`LegacyMeasure`]: `card` has no measure in its draw chain (the collection fan's name is
 /// measured the same way).
 pub(crate) fn card_badges(p: Painter, card: Rect, m: &TileFacts<'_>) {
@@ -774,10 +774,20 @@ pub(crate) fn card_badges(p: Painter, card: Rect, m: &TileFacts<'_>) {
         let y = nj_gfx::text::text_vcenter_y(CARD_BADGE_SZ, 1, r.cy());
         p.text(quality.as_ptr(), r.x + CARD_BADGE_PAD_X, y, CARD_BADGE_SZ, skin.ink, 0, 1);
     }
+    // over a progress bar the bottom badges stand 18 up rather than 12 (`.has-progress`)
+    let lift = if m.resume.is_some() && m.look.progress_bar { CARD_BADGE_PROGRESS_LIFT } else { 0.0 };
+    let bottom = card.y + card.h - CARD_BADGE_INSET - lift - CARD_BADGE_H;
+    // details-features slice: the version count bottom left (`.version-badge`), the heart after it
+    let mut left = card.x + CARD_BADGE_INSET;
+    if let Some(count) = (m.versions > 1 && m.look.version_counts).then(|| CString::new(m.versions.to_string()).ok()).flatten() {
+        let r = Rect::new(left, bottom, count_badge_w(text_w(&count)), CARD_BADGE_H);
+        skin.plate(p, r, theme::radius::lg());
+        let y = nj_gfx::text::text_vcenter_y(CARD_BADGE_SZ, 1, r.cy());
+        p.text(count.as_ptr(), r.cx(), y, CARD_BADGE_SZ, skin.ink, 1, 1);
+        left = r.x + r.w + CARD_BADGE_GAP;
+    }
     if m.favorite && m.look.favorite_badges {
-        // over a progress bar the bottom badges stand 18 up rather than 12 (`.has-progress`)
-        let lift = if m.resume.is_some() && m.look.progress_bar { CARD_BADGE_PROGRESS_LIFT } else { 0.0 };
-        let r = Rect::new(card.x + CARD_BADGE_INSET, card.y + card.h - CARD_BADGE_INSET - lift - CARD_BADGE_H, CARD_BADGE_H, CARD_BADGE_H);
+        let r = Rect::new(left, bottom, CARD_BADGE_H, CARD_BADGE_H);
         skin.plate(p, r, theme::radius::lg());
         let g = CARD_BADGE_GLYPH;
         crate::ui::icons::draw(p, crate::ui::icons::Icon::HeartFill, Rect::new(r.cx() - g * 0.5, r.cy() - g * 0.5, g, g), skin.heart);

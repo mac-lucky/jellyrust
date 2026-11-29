@@ -328,6 +328,13 @@ pub struct Metadata {
     /// The viewer marked the item a favourite (Jellyfin `UserData.IsFavorite`; Plex has none).
     #[serde(skip)]
     pub favorite: bool,
+    /// details-features slice: Jellyfin's `MediaSourceCount` (Plex counts `Media[]` instead).
+    #[serde(skip)]
+    pub media_source_count: i64,
+    /// details-features slice: the item, or its series, has a clear logo (Jellyfin's
+    /// `ImageTags.Logo` or `ParentLogoImageTag`; Plex sends no such tag).
+    #[serde(skip)]
+    pub has_logo: bool,
     #[serde(rename = "originallyAvailableAt", default)]
     pub originally_available_at: String,
     #[serde(default, deserialize_with = "de_i64")]

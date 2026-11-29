@@ -2169,7 +2169,7 @@ impl<H: HomeLike> Focusable<H> for HomeScreen {
                     At::Drawn => shelf.scale(col),
                     At::SpringTarget => {
                         if self.focused_grid(cx.focus.current) == Some((row, col)) {
-                            sty.focus_scale
+                            sty.focus_scale()
                         } else {
                             1.0
                         }
@@ -2181,7 +2181,7 @@ impl<H: HomeLike> Focusable<H> for HomeScreen {
                             && self.focused_grid(self.visible_focus(cx.focus.current)) == Some((row, col));
                         self.drawn_card_geometry(row, col, if focused { cx.press.scale } else { 1.0 }).0
                     } else { base.scaled(scale) },
-                    rest_rect: base.scaled(sty.focus_scale),
+                    rest_rect: base.scaled(sty.focus_scale()),
                     clip: Rect::new(0.0, 0.0, SCR_W, SCR_H),
                     index: Some(col as u32),
                 })

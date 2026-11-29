@@ -114,7 +114,7 @@ where
             At::Drawn => self.row.scale(i),
             At::SpringTarget => {
                 if self.row.focus() == i as i32 {
-                    self.sty.focus_scale
+                    self.sty.focus_scale()
                 } else {
                     1.0
                 }

@@ -1,0 +1,117 @@
+{
+  "settings.details_features.layout": {
+    "value": "Movies & series layout",
+    "description": "Settings row title on the Details page (Litefin's Movies & Series Details Layout) and its picker's title."
+  },
+  "settings.details_features.layout.detail": {
+    "value": "How movie and series pages are laid out.",
+    "description": "Settings row description under its title, and its picker's explanation; at most two lines."
+  },
+  "settings.details_features.layout.poster_left": {
+    "value": "Poster left aligned",
+    "description": "Picker option of a details layout: the poster on the left, the information beside it (the default)."
+  },
+  "settings.details_features.layout.poster_right": {
+    "value": "Poster right aligned",
+    "description": "Picker option of a details layout: the poster on the right, the information beside it."
+  },
+  "settings.details_features.layout.backdrop_minimal": {
+    "value": "Cinematic backdrop (centered)",
+    "description": "Picker option of a details layout: no poster, the information centred over the full-screen backdrop."
+  },
+  "settings.details_features.layout.backdrop_left": {
+    "value": "Cinematic backdrop (left aligned)",
+    "description": "Picker option of a details layout: no poster, the information left aligned over the full-screen backdrop."
+  },
+  "settings.details_features.episode_pages": {
+    "value": "Seasons & episodes layout",
+    "description": "Settings row title on the Details page (Litefin's Seasons & Episodes Details Layout) and its picker's title."
+  },
+  "settings.details_features.episode_pages.detail": {
+    "value": "How season and episode pages are laid out.",
+    "description": "Settings row description under its title, and its picker's explanation; at most two lines."
+  },
+  "settings.details_features.episode_layout": {
+    "value": "Episode layout",
+    "description": "Settings row title on the Details page (Litefin's Episode Layout) and its picker's title."
+  },
+  "settings.details_features.episode_layout.detail": {
+    "value": "How a season's episodes are shown.",
+    "description": "Settings row description under its title, and its picker's explanation; at most two lines."
+  },
+  "settings.details_features.episode_layout.grid": {
+    "value": "Grid",
+    "description": "Picker option of 'Episode layout': the episodes as a grid of stills."
+  },
+  "settings.details_features.episode_layout.list": {
+    "value": "List with details",
+    "description": "Picker option of 'Episode layout': one row per episode with its overview (the default)."
+  },
+  "settings.details_features.title_style": {
+    "value": "Title and icon style",
+    "description": "Settings row title on the Details page (Litefin's Title and Icon Style) and its picker's title."
+  },
+  "settings.details_features.title_style.detail": {
+    "value": "How the title and the logo are shown.",
+    "description": "Settings row description under its title, and its picker's explanation; at most two lines."
+  },
+  "settings.details_features.title_style.both": {
+    "value": "Text title and icon",
+    "description": "Picker option of 'Title and icon style': the text title with the logo beside it (the default)."
+  },
+  "settings.details_features.title_style.logo_only": {
+    "value": "Only icon as title (large)",
+    "description": "Picker option of 'Title and icon style': the logo drawn large in the title's place."
+  },
+  "settings.details_features.title_style.text_only": {
+    "value": "Only text title",
+    "description": "Picker option of 'Title and icon style': the text title without the logo."
+  },
+  "settings.details_features.include_current": {
+    "value": "Current episode in More from Season",
+    "description": "Settings row title on the Details page (Litefin's Include Current Episode in More From Season)."
+  },
+  "settings.details_features.include_current.detail": {
+    "value": "The open episode joins its season's row.",
+    "description": "Settings row description under its title; at most two lines."
+  },
+  "settings.details_features.hide_next_up": {
+    "value": "Hide Next Up",
+    "description": "Settings row title on the Details page (Litefin's Hide Next Up): leave the Next Up row off a series page."
+  },
+  "settings.details_features.hide_next_up.detail": {
+    "value": "No Next Up row on a series page.",
+    "description": "Settings row description under its title; at most two lines."
+  },
+  "settings.details_features.version_counts": {
+    "value": "Show version counts",
+    "description": "Settings row title on the Layout page (Litefin's Show Version Counts)."
+  },
+  "settings.details_features.version_counts.detail": {
+    "value": "A card counts its item's versions.",
+    "description": "Settings row description under its title; at most two lines."
+  },
+  "settings.details_features.card_scaling": {
+    "value": "Disable card scaling",
+    "description": "Settings row title on the Performance page (Litefin's Disable Card Scaling)."
+  },
+  "settings.details_features.card_scaling.detail": {
+    "value": "A focused card keeps its size.",
+    "description": "Settings row description under its title; at most two lines."
+  },
+  "details.features.next_up": {
+    "value": "Next Up",
+    "description": "Details page: heading of the row with the next episode to watch of a series (Litefin NextUp)."
+  },
+  "details.features.more_from_season": {
+    "value": "More from Season {number}",
+    "args": {
+      "number": "i64"
+    },
+    "description": "Details page of an episode: heading of the row of its season's other episodes (Litefin MoreFromValue with its season)."
+  },
+  "details.features.more_from_specials": {
+    "value": "More from Specials",
+    "description": "Details page of a special (season 0): heading of the row of the other specials."
+  }
+}

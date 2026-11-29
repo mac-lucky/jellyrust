@@ -34,7 +34,9 @@ pub(crate) struct RowStyle {
     pub h: f32,
     pub gap: f32,
     pub margin_x: f32,
-    pub focus_scale: f32,
+    /// The scale the focused card pops to. Read it through [`RowStyle::focus_scale`], the one
+    /// focus-scale input every card surface shares (Disable Card Scaling, [`card_pop`]).
+    pub pop: f32,
     pub k_scale: f32,
     pub k_scroll: f32,
     /// Circular tiles (cast headshots, who's-watching avatars) vs rounded-rect posters. A circle is
@@ -56,6 +58,13 @@ pub(crate) struct RowStyle {
     pub centre_x: Option<f32>,
 }
 impl RowStyle {
+    /// The scale this style's focused card pops to THIS frame: its [`RowStyle::pop`], or 1 (no pop;
+    /// the card keeps its place and its ring) under Disable Card Scaling ([`card_pop`]).
+    #[inline]
+    pub(crate) fn focus_scale(&self) -> f32 {
+        card_pop(self.pop)
+    }
+
     /// This style with `r` px of the panel's right edge reserved — see [`RowStyle::right_reserve`].
     /// A `const fn` so a screen can name the result once, beside the constant it derives it from,
     /// rather than rebuilding it per frame.
@@ -75,7 +84,7 @@ impl RowStyle {
         h: CARD_H,
         gap: GAP,
         margin_x: CARD_LEFT,
-        focus_scale: crate::ui::widgets::CARD_FOCUS_SCALE,
+        pop: crate::ui::widgets::CARD_FOCUS_SCALE,
         k_scale: K_SCALE,
         k_scroll: K_SCROLL,
         circular: false,
@@ -103,7 +112,7 @@ impl RowStyle {
         h: 220.0,
         gap: 72.0,
         margin_x: MARGIN_X,
-        focus_scale: 1.18,
+        pop: 1.18,
         k_scale: K_SCALE,
         k_scroll: K_SCROLL,
         circular: true,
@@ -210,7 +219,7 @@ impl CardRow {
         self.focus = focused.map(|f| f as i32).unwrap_or(-1);
         for (i, sp) in self.scale.iter_mut().enumerate() {
             let target = if focused == Some(i) {
-                sty.focus_scale
+                sty.focus_scale()
             } else {
                 1.0
             };
@@ -219,7 +228,7 @@ impl CardRow {
         }
         // the shared overflow spring pops only while focus is actually out past the array
         let ot = if focused.is_some_and(|f| f >= MAX_ROW_ITEMS) {
-            sty.focus_scale
+            sty.focus_scale()
         } else {
             1.0
         };
@@ -464,7 +473,7 @@ pub(crate) fn scroll_into_view(cur: f32, fc: usize, n: usize, w: f32, gap: f32, 
 /// makes room for it behind.
 #[inline]
 pub(crate) fn heading_lift_max(sty: &RowStyle) -> f32 {
-    sty.h * (sty.focus_scale - 1.0) * 0.5
+    sty.h * (sty.focus_scale() - 1.0) * 0.5
 }
 
 /// How far a row's heading must rise to stay clear of the focused tile — the ONE rule home hub
@@ -1118,6 +1127,43 @@ fn marquee_phase(t_ms: f64, text_w: f32, budget: f32) -> f32 {
     (t_ms.max(0.0) % marquee_period(text_w, budget) as f64) as f32
 }
 
+// ---- details-features slice: Disable Card Scaling
+thread_local! {
+    /// Whether this thread's focused cards pop ([`publish_card_scaling`]): per thread, like the
+    /// card look (`tile_facts::publish`), so a test on another thread never sees it.
+    static CARD_SCALING: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
+}
+
+/// Publish Disable Card Scaling (`on` false: no card pops) for every card this thread draws after
+/// it; `true` when it changed. The app does it once a frame from the session (`app::bridge`).
+pub(crate) fn publish_card_scaling(on: bool) -> bool {
+    CARD_SCALING.with(|c| c.replace(on)) != on
+}
+
+/// `peak` as a focused card pops to it this frame: itself, or 1 under Disable Card Scaling, as
+/// Litefin's `data-disable-card-scaling` takes the transform off every card and keeps its ring.
+/// Every card surface reads this, through [`RowStyle::focus_scale`] or with its own peak.
+#[inline]
+pub(crate) fn card_pop(peak: f32) -> f32 {
+    if CARD_SCALING.with(std::cell::Cell::get) { peak } else { 1.0 }
+}
+
+/// While held, this thread's cards do not pop (Disable Card Scaling on).
+#[cfg(test)]
+pub(crate) struct NoCardScaling;
+#[cfg(test)]
+pub(crate) fn no_card_scaling_for_test() -> NoCardScaling {
+    publish_card_scaling(false);
+    NoCardScaling
+}
+#[cfg(test)]
+impl Drop for NoCardScaling {
+    fn drop(&mut self) {
+        publish_card_scaling(true);
+    }
+}
+// ---- end details-features slice
+
 thread_local! {
     /// Which title currently owns the marquee clock below, and since when. Only one tile can hold
     /// focus app-wide, so ONE clock is enough — keyed by the drawn TEXT rather than a catalog id,
@@ -1457,6 +1503,30 @@ mod tests {
 
     use super::*;
 
+    /// details-features slice: Disable Card Scaling is ONE input every card reads. Off, a focused
+    /// cell's spring holds 1 (no pop, no heading lift, no scroll change); on, every style pops to
+    /// its own peak again.
+    #[test]
+    fn disable_card_scaling_holds_every_card_at_its_box() {
+        // the springs report to the process-wide frame gate (ui/CLAUDE.md, "When you're done")
+        let _serial = nj_base::testlock::serial();
+        let sty = RowStyle::HOME;
+        let mut on = CardRow::new();
+        for _ in 0..120 { on.update(8, Some(1), &sty, 0.016); }
+        let _off = no_card_scaling_for_test();
+        for style in [RowStyle::HOME, RowStyle::EPISODE, crate::ui::poster_grid::STYLE, crate::ui::poster_grid::style_for(5)] {
+            assert_eq!(style.focus_scale(), 1.0, "every card style reads the one input");
+        }
+        assert_eq!(heading_lift_max(&sty), 0.0, "nothing pops, so no heading rises");
+        let mut off = CardRow::new();
+        for _ in 0..120 { off.update(8, Some(1), &sty, 0.016); }
+        assert_eq!(off.scale(1), 1.0, "the focused cell keeps its box");
+        assert_eq!(off.scroll_x(), on.scroll_x(), "the shelf scrolls as before");
+        // the ring follows focus, not the pop: `draw_cell` hands `card` the focus itself
+        drop(_off);
+        assert!(sty.focus_scale() > 1.0, "back on, the card pops");
+    }
+
     fn motion_hash(row: &CardRow) -> u64 {
         let mut canon = nj_machine::machine::Canon::new();
         row.write_motion(&mut canon);
@@ -1541,7 +1611,7 @@ mod tests {
                 let sty = RowStyle::HOME.with_right_reserve(reserve);
                 for screen_x in [-120.0, CARD_LEFT, 700.0, SCR_W - MARGIN_X - CARD_W, SCR_W - CARD_W] {
                     let rect = Rect::new(screen_x - dx, 300.0, sty.w, sty.h);
-                    for s in [1.0, sty.focus_scale] {
+                    for s in [1.0, sty.focus_scale()] {
                         let (x, w) = place_label(p, rect.scaled(s), &sty, 0.0);
                         assert!((x - (rect.x + LABEL_INSET)).abs() < 1e-3, "the block leads from its unscaled card");
                         assert!(w <= sty.w - 2.0 * LABEL_INSET, "never wider than its card");
@@ -1731,7 +1801,7 @@ mod tests {
             row.update(far + 2, Some(far), &sty, DT);
         }
         assert!(
-            (row.scale(far) - sty.focus_scale).abs() < 0.01,
+            (row.scale(far) - sty.focus_scale()).abs() < 0.01,
             "the focused overflow tile must reach the focus scale (got {})",
             row.scale(far)
         );
@@ -1756,7 +1826,7 @@ mod tests {
             "focus left the tail, so no overflow tile reads the spring"
         );
         assert!(
-            (row.scale(0) - sty.focus_scale).abs() < 0.01,
+            (row.scale(0) - sty.focus_scale()).abs() < 0.01,
             "and the in-array cell pops as ever"
         );
     }
@@ -1897,7 +1967,7 @@ mod tests {
         let (_, moved) = nj_machine::idle::scoped_motion(|| row.update(6, Some(1), &sty, DT));
         assert!(moved, "a popping card must wake the present gate");
         for _ in 0..240 { row.update(6, Some(1), &sty, DT); }
-        assert!((row.scale(1) - sty.focus_scale).abs() < 1e-4);
+        assert!((row.scale(1) - sty.focus_scale()).abs() < 1e-4);
         let (_, still) = nj_machine::idle::scoped_motion(|| row.update(6, Some(1), &sty, DT));
         assert!(!still, "a settled focused card must not keep the panel awake");
         let (_, moved) = nj_machine::idle::scoped_motion(|| row.update(6, Some(2), &sty, DT));
@@ -2432,5 +2502,39 @@ mod performance_fixed_tests {
                 assert_eq!(glide, default_glide, "the default glide is the spring every build drew");
             }
         }
+    }
+}
+
+// ---- details-features slice: Show Version Counts on the picture
+#[cfg(test)]
+mod details_features_tests {
+    use super::*;
+    use crate::ui::draw_census::{capture, capture_runs};
+    use crate::ui::tile::CardLook;
+
+    /// A card counts its item's versions bottom left (Litefin's `.version-badge`: 12 in, 40 tall,
+    /// the count centred), only when there are more than one and Show Version Counts is on; the
+    /// favourite heart then stands 8 after it.
+    #[test]
+    fn the_version_count_reaches_a_multi_version_card_only() {
+        let _serial = nj_base::testlock::serial();
+        let _lang = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
+        let rect = Rect::new(200.0, 200.0, CARD_W, CARD_H);
+        let film = |versions, look| TileFacts { title: "Sintel", versions, look, ..Default::default() };
+        let texts = |m: TileFacts<'_>| capture_runs(|| crate::ui::widgets::card_badges(Painter::recording(), rect, &m))
+            .into_iter().map(|r| r.text).collect::<Vec<_>>();
+        let d = CardLook::default();
+        assert_eq!(texts(film(3, d)), ["3"], "on by default, as Litefin's");
+        assert!(texts(film(1, d)).is_empty(), "one version is no count");
+        assert!(texts(film(0, d)).is_empty(), "a row that does not say draws none");
+        assert!(texts(film(3, CardLook { version_counts: false, ..d })).is_empty(), "switched off");
+        let draws = |m: TileFacts<'_>| capture(|| crate::ui::widgets::card_badges(Painter::recording(), rect, &m));
+        let plate = draws(film(2, d));
+        assert_eq!(plate.len(), 2, "the count's plate and its digits");
+        assert_eq!((plate[0].1.x, plate[0].1.y + plate[0].1.h, plate[0].1.h), (rect.x + 12.0, rect.y + rect.h - 12.0, 40.0),
+            "bottom left, 12 in, 40 tall");
+        let both = draws(TileFacts { favorite: true, ..film(2, CardLook { favorite_badges: true, ..d }) });
+        assert_eq!(both.len(), 3, "the count's plate and digits, then the heart's plate");
+        assert_eq!(both[2].1.x, both[0].1.x + both[0].1.w + 8.0, "the heart follows the count");
     }
 }

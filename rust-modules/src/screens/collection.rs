@@ -264,7 +264,7 @@ impl CollectionScreen {
     }
 
     fn card_rect(&self, index: usize, focused: bool, press: f32) -> Rect {
-        let scale = if focused { crate::ui::poster_grid::STYLE.focus_scale * if press > 0.0 { press } else { 1.0 } } else { 1.0 };
+        let scale = if focused { crate::ui::poster_grid::STYLE.focus_scale() * if press > 0.0 { press } else { 1.0 } } else { 1.0 };
         self.cell(index).scaled(scale)
     }
 
@@ -560,7 +560,7 @@ impl<H: ContentLike + CollectionLike> Focusable<H> for CollectionScreen {
             }
             Located::Card(index) => {
                 let rect = self.cell(index);
-                Some(Placed { rect: rect.scaled(crate::ui::poster_grid::STYLE.focus_scale),
+                Some(Placed { rect: rect.scaled(crate::ui::poster_grid::STYLE.focus_scale()),
                     rest_rect: rect, clip: Rect::FULL, index: Some(index as u32) })
             }
         }
@@ -825,6 +825,26 @@ mod tests {
         let out = step(&mut screen, ScreenEvent::PressCommit(nj_machine::machine::PressId(1)), &cx(store.view(), Some(key)));
         assert!(out.iter().any(|e| matches!(&e.fx, nj_machine::machine::Fx::App(AppFx::Content(
             ContentReq::Push(ContentArg::Detail { rk, .. }))) if rk == "b")));
+    }
+
+    /// details-features slice: under Disable Card Scaling a focused member neither pops nor moves,
+    /// placed or drawn, where scaling on grows it about its centre.
+    #[test]
+    fn disable_card_scaling_keeps_a_focused_member_in_its_cell() {
+        let (store, screen) = seeded();
+        let key = screen.key_at(store.view().current().unwrap(), 1);
+        let rects = || {
+            let placed = Focusable::<CollectionHost>::place(&screen, &key.elem, &cx(store.view(), Some(key)), At::Drawn).unwrap();
+            [placed.rect, screen.card_rect(1, true, 1.0)]
+        };
+        let cell = screen.cell(1);
+        let on = rects();
+        let _off = crate::ui::card_row::no_card_scaling_for_test();
+        for (on, off) in on.into_iter().zip(rects()) {
+            assert!(on.w > cell.w + 0.1, "scaling on pops the card: {on:?}");
+            assert_eq!((off.x, off.y, off.w, off.h), (cell.x, cell.y, cell.w, cell.h), "no pop, same place");
+            assert!((on.cx() - cell.cx()).abs() < 0.01 && (on.cy() - cell.cy()).abs() < 0.01);
+        }
     }
 
     /// The failed page's read-out is the shared page read-out (#268): page-placed, the untyped

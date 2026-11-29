@@ -522,6 +522,30 @@ fn revealing_the_second_shelf_carries_the_query_field_under_the_track() {
 
 // ---- motion: every spring this instance owns owes the gate both halves ------------------------
 
+/// details-features slice: under Disable Card Scaling a focused result card neither pops nor
+/// moves: drawn, it is its resting box, where scaling on grows it about its centre.
+#[test]
+fn disable_card_scaling_keeps_a_focused_result_in_its_box() {
+    let _serial = nj_base::testlock::serial();
+    let placed = |off: bool| {
+        let _off = off.then(crate::ui::card_row::no_card_scaling_for_test);
+        let mut fixture = Fixture::new();
+        fixture.query("pop").shelves(vec![shelf(Kind::Movie, "p", 6)]);
+        let mut screen = fixture.screen();
+        let mut engine = seated(&screen, &fixture);
+        let card = step_dir(&mut screen, &fixture, &mut engine, Dir::Down).expect("onto the shelf");
+        assert!(screen.rows[0].elems.contains(&card.elem), "a result card");
+        for i in 0..120 { frame(&mut screen, &fixture, &engine, 100 + i); }
+        let p = <SearchScreen as Focusable<HostFixture>>::place(&screen, &card.elem, &fixture.cx(Some(card)), At::Drawn).unwrap();
+        (p.rect, p.rest_rect)
+    };
+    let (on, rest) = placed(false);
+    assert!(on.w > rest.w + 0.1, "scaling on pops the card: {on:?} over {rest:?}");
+    let (off, off_rest) = placed(true);
+    assert_eq!((off.x, off.y, off.w, off.h), (off_rest.x, off_rest.y, off_rest.w, off_rest.h), "no pop");
+    assert!((off.cx() - on.cx()).abs() < 0.01 && (off.cy() - on.cy()).abs() < 0.01, "the card keeps its place");
+}
+
 /// Legacy `the_scroll_spring_reports_while_it_runs_and_goes_quiet_at_rest` — `ui/CLAUDE.md`'s
 /// two halves, because the failures are opposite and each is invisible to the other's gate. An
 /// over-reporting animator costs the whole idle saving while every fps floor still passes.

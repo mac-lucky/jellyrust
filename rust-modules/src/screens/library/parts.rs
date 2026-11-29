@@ -238,9 +238,9 @@ impl GridPart {
         if card != self.pop.0 {
             self.release();
             if let Some((elem, _)) = card { self.let_gos.retain(|l| l.elem != elem); }
-            self.pop = (card, Spring::at(if card.is_some() { style.focus_scale } else { 1.0 }));
+            self.pop = (card, Spring::at(if card.is_some() { style.focus_scale() } else { 1.0 }));
         }
-        self.pop.1.step(if card.is_some() { style.focus_scale } else { 1.0 }, style.k_scale, dt);
+        self.pop.1.step(if card.is_some() { style.focus_scale() } else { 1.0 }, style.k_scale, dt);
         self.let_gos.retain_mut(|l| {
             l.spring.step(1.0, style.k_scale, dt);
             !l.spring.land(1.0, dt)
@@ -422,7 +422,7 @@ impl GridPart {
     /// [`tick`](Self::tick) — and those land finished rather than animating, so drawing them at
     /// rest would be a one-frame collapse of the very card being returned to.
     fn pop_scale(&self, index: usize) -> f32 {
-        if self.pop.0.is_some_and(|(elem, _)| self.elem_at(index) == Some(elem)) { self.pop.1.pos } else { self.layout.style().focus_scale }
+        if self.pop.0.is_some_and(|(elem, _)| self.elem_at(index) == Some(elem)) { self.pop.1.pos } else { self.layout.style().focus_scale() }
     }
 
     /// The scale the focused cell's TREATMENT is drawn at — what
@@ -555,7 +555,7 @@ impl<H: LibraryLike> Focusable<H> for GridPart {
                 let layout = self.target_layout;
                 let rect = Rect::new(layout.cell_x(index % layout.cols()),
                     layout.row_y(index / layout.cols(), self.scroll_target), layout.card_w(), layout.card_h())
-                    .scaled(if focused { layout.style().focus_scale } else { 1.0 });
+                    .scaled(if focused { layout.style().focus_scale() } else { 1.0 });
                 (rect, rect)
             }
         };
@@ -673,7 +673,7 @@ mod pop_tests {
     fn a_newly_focused_grid_tile_grows_over_frames_and_the_old_one_lets_go() {
         let mut g = GridPart::new(EntryId(7), GroupId(3));
         g.elems = (1..=12).collect();
-        let full = CARD().0 * RowStyle::HOME.focus_scale;
+        let full = CARD().0 * RowStyle::HOME.focus_scale();
         let dt = 1.0 / 60.0;
         g.pop_from_rest(3);
         g.tick(Some(3), dt);
@@ -692,6 +692,23 @@ mod pop_tests {
         assert!(new > CARD().0 + 0.1 && new < full - 0.1, "the new tile starts growing from rest: {new}");
         for _ in 0..120 { g.tick(Some(4), dt); }
         assert_eq!(g.rect_at(3, false, 1.0).w, CARD().0, "a settled neighbour costs nothing");
+    }
+
+    /// details-features slice: under Disable Card Scaling the focused grid tile keeps its rest
+    /// rect, frame after frame, while the cell still reports it is the focused one.
+    #[test]
+    fn disable_card_scaling_keeps_a_focused_grid_tile_at_rest() {
+        let _serial = nj_base::testlock::serial();
+        let _off = crate::ui::card_row::no_card_scaling_for_test();
+        let mut g = GridPart::new(EntryId(7), GroupId(3));
+        g.elems = (1..=12).collect();
+        let rest = g.rect_at(3, false, 1.0);
+        g.pop_from_rest(3);
+        for _ in 0..60 {
+            g.tick(Some(3), 1.0 / 60.0);
+            let r = g.rect_at(3, true, 1.0);
+            assert_eq!((r.x, r.y, r.w, r.h), (rest.x, rest.y, rest.w, rest.h), "no pop, same place");
+        }
     }
 
     /// **The width-only check above cannot see this defect.** Owner report, real TV: in the All
@@ -716,7 +733,7 @@ mod pop_tests {
         g.pop_from_rest(4); // focus leaves 3 for 4: 3 now shrinks back toward rest
         g.tick(Some(4), dt);
         let scale = g.tile_scale(3, false, 1.0);
-        assert!(scale > 1.0 && scale < RowStyle::HOME.focus_scale,
+        assert!(scale > 1.0 && scale < RowStyle::HOME.focus_scale(),
             "mid-shrink, the outgoing tile's own scale sits strictly between rest and full: {scale}");
         let rect = g.rect_at(3, false, 1.0);
         assert!((rect.w - CARD().0 * scale).abs() < 0.001,
@@ -740,7 +757,7 @@ mod pop_tests {
     fn a_cell_focused_without_a_move_is_adopted_at_full_scale() {
         let mut g = GridPart::new(EntryId(7), GroupId(3));
         g.elems = (1..=12).collect();
-        let full = CARD().0 * RowStyle::HOME.focus_scale;
+        let full = CARD().0 * RowStyle::HOME.focus_scale();
         let dt = 1.0 / 60.0;
         assert_eq!(g.rect_at(5, true, 1.0).w, full, "the frame BEFORE the tick already draws it whole");
         g.tick(Some(5), dt);
@@ -785,7 +802,7 @@ mod pop_tests {
             assert!((rect.h / s - CARD().1).abs() < 0.01,
                 "a press never moves the label: rect.h/s={} (rest {})", rect.h / s, CARD().1);
         }
-        let ring = |press: f32| (g.treatment_scale(3, press) - 1.0) / (RowStyle::HOME.focus_scale - 1.0);
+        let ring = |press: f32| (g.treatment_scale(3, press) - 1.0) / (RowStyle::HOME.focus_scale() - 1.0);
         assert!(ring(1.0) > 0.99, "a resting focused tile wears the whole shadow and sheen");
         assert!(ring(0.918) < 0.1,
             "…and lets go of them under a full press, as Home's does: {}", ring(0.918));

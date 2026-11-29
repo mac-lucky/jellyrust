@@ -290,6 +290,8 @@ pub struct BaseItemDto {
     pub parent_thumb_image_tag: Option<String>,
     pub user_data: Option<UserItemData>,
     pub media_sources: Vec<MediaSourceInfo>,
+    /// details-features slice: how many versions the item has (`Fields=MediaSourceCount`).
+    pub media_source_count: Option<i64>,
     pub media_streams: Vec<MediaStream>,
     pub chapters: Vec<ChapterInfo>,
     pub local_trailer_count: Option<i64>,

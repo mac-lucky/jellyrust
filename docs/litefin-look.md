@@ -495,13 +495,29 @@ padding back. Rows therefore start at x=100 like every other page.
   `rgba(17,18,34,0.65)` fill.
 - Rows below use the Home row style (32px titles at 60 padding, classic cards): Next Up / More from
   Season, Seasons (poster 240), Cast & Crew (poster 240 with name + role), Special Features,
-  Collections, More Like This. 40 below each section (`.seasons-row`, `.similar-row`).
+  Collections, More Like This. 40 below each section (`.seasons-row`, `.similar-row`). A series
+  page's Next Up (the server's next episode) stands above its seasons in the episode layout's form
+  (a list row, or under `grid` a one-card row of landscape cards, as More from Season's);
+  an episode page's More from Season N (its season's other episodes, landscape cards) above its
+  cast (`DetailsPage.js` `_loadSecondaryContent`).
+- The other layouts (`pref:detailsLayout`, `styles/details.css` `.layout-*`): `posterRight` is
+  `row-reverse`, the poster 40 to the right of the column. `backdropMinimal` and `backdropLeft`
+  hide the poster and set the column over the fixed backdrop from 16vh, its blocks centred
+  (minimal; the overview stays left aligned) or at the left: the clear logo as the title, at most
+  540 x 220 (`.details-title-logo`, whose 600 max-width `_loadLogoAsync`'s 540 `maxW` undercuts, 24
+  below it), else the title at 4rem in 90% of the column; the
+  actions 12 further down, the overview 24 below them, 20 under the split. The Seasons & Episodes
+  layout follows the movies layout until it is set. Title and Icon Style `logo-only` (poster
+  layouts) sets the logo in the title's place, at most 360 x 140, and the episode line names the
+  episode; `text-only` drops the logo and lets the title span the column.
 - Season page episodes, list layout (`styles/season.css`, `pref:episodeLayout` default `list`): list
   padding 0 60 80, 20 top; each row 250 tall, 24 apart; card fill `rgba(17,18,34,0.65)` (0.85
   focused), radius 12; thumbnail 390 wide full height on the left; text block padding 18x24:
   index 24/700, title 22.4/600 one line, meta 19.2 secondary (rating `#f5c518`), overview 20.8
   secondary at opacity 0.8, 4 lines. Focused: scale 1.02 (200 ms) and a 3px accent ring.
-  Round 64px action buttons at the right (accent on focus, `#d4d5f7` border).
+  Round 64px action buttons at the right (accent on focus, `#d4d5f7` border). Episode Layout
+  `grid` (`.person-grid.landscape-grid`): three cards a row, each a third of the row less 26 (12
+  either side), the still 225 tall over the card label, 24 between rows, 16 above the first.
 
 ## 6. Library and genres
 

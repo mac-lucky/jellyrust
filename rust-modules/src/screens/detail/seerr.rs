@@ -161,7 +161,7 @@ fn elem_cap() -> usize {
 
 pub(crate) fn rect(row: &CardRow, index: usize, top: f32, at_drawn: bool) -> Rect {
     let base = card_row::tile_rect(index, POSTERS.margin_x, POSTERS.w + POSTERS.gap, row.scroll_x(), top + LABEL_H, (POSTERS.w, POSTERS.h));
-    if at_drawn { base.scaled(row.scale(index)) } else { base.scaled(POSTERS.focus_scale) }
+    if at_drawn { base.scaled(row.scale(index)) } else { base.scaled(POSTERS.focus_scale()) }
 }
 
 /// The shelf: Related's heading and pitch over Seerr cards.

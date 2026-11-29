@@ -213,7 +213,7 @@ fn the_lookahead_asks_for_the_key_the_card_draw_resolves() {
         let style = fixture.screen().layout.with_poster_cols(cols).style();
         for i in [0usize, 7, 431] {
             let art = parts::grid_art(view.item(i).unwrap());
-            let popped = Rect::new(0.0, 0.0, style.w, style.h).scaled(style.focus_scale);
+            let popped = Rect::new(0.0, 0.0, style.w, style.h).scaled(style.focus_scale());
             crate::ui::widgets::resolve_card_art(crate::ui::Painter::root(), popped, style.w, &art);
             let (srv, path, w, h) = crate::ui::widgets::card_art_request(&art, style.w).unwrap();
             let drawn = LOG.with(|l| l.borrow_mut().probes.pop().unwrap());

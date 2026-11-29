@@ -82,6 +82,7 @@ pub(crate) fn of(m: &PmsMovie) -> TileFacts<'_> {
         critic: m.critic,
         favorite: m.favorite,
         quality: &m.quality,
+        versions: m.versions,
     }
 }
 
@@ -121,6 +122,7 @@ pub(crate) fn look_of(p: &crate::catalog::session::UiPrefs) -> CardLook {
         quality: p.quality_badges,
         season_badges: p.season_badges,
         favorite_badges: p.favorite_badges,
+        version_counts: !p.version_counts_off, // details-features slice
     }
 }
 
@@ -353,8 +355,10 @@ mod tests {
         assert_eq!(one(|p| p.quality_badges = true), CardLook { quality: true, ..d });
         assert_eq!(one(|p| p.season_badges = true), CardLook { season_badges: true, ..d });
         assert_eq!(one(|p| p.favorite_badges = true), CardLook { favorite_badges: true, ..d });
-        let m = PmsMovie { score: 7.1, critic: 8.4, favorite: true, quality: "4K".into(), ..Default::default() };
+        // details-features slice: Show Version Counts is on by default and off on its switch
+        assert_eq!(one(|p| p.version_counts_off = true), CardLook { version_counts: false, ..d });
+        let m = PmsMovie { score: 7.1, critic: 8.4, favorite: true, quality: "4K".into(), versions: 2, ..Default::default() };
         let f = of(&m);
-        assert_eq!((f.score, f.critic, f.favorite, f.quality), (7.1, 8.4, true, "4K"));
+        assert_eq!((f.score, f.critic, f.favorite, f.quality, f.versions), (7.1, 8.4, true, "4K", 2));
     }
 }

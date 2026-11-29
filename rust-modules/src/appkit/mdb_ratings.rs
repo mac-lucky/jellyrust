@@ -131,6 +131,14 @@ pub(crate) fn lines(marks: &[Mark], width: f32, measure: &dyn Measure) -> usize 
     row_layout(marks, 0.0, width, measure).last().map_or(0, |(line, ..)| line + 1)
 }
 
+/// details-features slice: the width `marks` fill when they stand on one line of a row `width`
+/// wide; `None` when they wrap or there are none.
+pub(crate) fn one_line_w(marks: &[Mark], width: f32, measure: &dyn Measure) -> Option<f32> {
+    let laid = row_layout(marks, 0.0, width, measure);
+    let (line, at, mark_w, _, text) = laid.last()?;
+    (*line == 0).then(|| at + mark_w + ROW_MARK_GAP + measure.width_str(text, ROW_SZ, false))
+}
+
 /// Draw the detail page's ratings from `x`, their first line's top at `top`. Returns how many it
 /// drew.
 pub(crate) fn draw_row(p: Painter, marks: &[Mark], x: f32, top: f32, right: f32, measure: &dyn Measure) -> usize {
@@ -280,5 +288,19 @@ mod tests {
         assert_eq!(all.len(), 2);
         assert_eq!(all[1].0, all[0].1 + PILL_GAP);
         assert_eq!(pill_layout(&marks, 0.0, all[0].1 + 1.0, &m).len(), 1);
+    }
+
+    /// details-features slice: a row on one line measures from its first mark to its last number,
+    /// which is what the centred details layout centres; a wrapped or empty row has no such width.
+    #[test]
+    fn one_line_measures_to_its_last_number() {
+        let _en = language_on_this_thread_for_test(Preference::En);
+        let m = FixtureMeasure;
+        let marks = [mark("imdb", Score::Tenths(81)), mark("tomatoes", Score::Percent(97))];
+        let all = row_layout(&marks, 0.0, f32::INFINITY, &m);
+        let end = all[1].1 + ROW_GLYPH + ROW_MARK_GAP + m.width_str("97%", ROW_SZ, false);
+        assert_eq!(one_line_w(&marks, 2000.0, &m), Some(end));
+        assert_eq!(one_line_w(&marks, all[1].1 + 1.0, &m), None, "wrapped");
+        assert_eq!(one_line_w(&[], 2000.0, &m), None);
     }
 }

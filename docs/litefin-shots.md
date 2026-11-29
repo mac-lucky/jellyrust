@@ -48,6 +48,10 @@ tools/litefin-shot.sh /tmp/shots/rail-settings.png settings=root rail=libraries
 tools/litefin-shot.sh /tmp/shots/random.png random
 SHOT_KEYS=right tools/litefin-shot.sh /tmp/shots/scrub.png play=102 simvideo clocksink autopause=at=446020 uiprefs=confirm_seek_ok=1
 SHOT_KEYS=back tools/litefin-shot.sh /tmp/shots/exit.png heropin=0 uiprefs=confirm_exit=1   # Exit JellyRust?
+tools/litefin-shot.sh /tmp/shots/backdrop.png detail=102 uiprefs=details_layout=2   # 1 right, 2 centred, 3 left backdrop
+tools/litefin-shot.sh /tmp/shots/grid.png detail=201 uiprefs=episode_layout=0      # the episode grid; Next Up above it
+tools/litefin-shot.sh /tmp/shots/more.png detail=2011002                          # More from Season 1
+MOCK_JF_ARGS=--versions tools/litefin-shot.sh /tmp/shots/versions.png heropin=0     # Charge counts two versions
 ```
 
 `SHOT_KEYS` presses remote-FIFO tokens (`right`, `ok`, `back`, `up` and the rest of
@@ -253,7 +257,7 @@ Knobs: `SHOT_QUIET_S` (2), `SHOT_AFTER_S` (4, earliest capture), `SHOT_TIMEOUT_S
 `KEEP=1` keeps the instance root (events log, `mock.log`, `sim.out`), `SHOT_KEYS` (remote FIFO
 tokens sent before the shot), `SHOT_MAX_FPS` (1; 3 for a shot of Stats for nerds or the debug
 overlay, which repaint at up to 2 Hz), `MOCK_JF_ARGS` adds options to
-the mock (`--no-admin`, `--provider-ids`, `--card-badges`, `--home-rows`, `--expect-header <name>`, `--utc-offset <s>`,
+the mock (`--no-admin`, `--provider-ids`, `--card-badges`, `--versions`, `--home-rows`, `--expect-header <name>`, `--utc-offset <s>`,
 `--fallback-font <path>`, `--retitle <rk>=<name>`). `NJ_LOCALE` passes through.
 
 Traps:
@@ -290,6 +294,10 @@ Scores and favourites: the demo catalog states no scores and marks no favourite,
 rating and favourite badges have nothing to show until `MOCK_JF_ARGS=--card-badges`: every title
 then carries `CommunityRating` and `CriticRating` (fixed ones from its ratingKey), and the Favorites
 page's pinned set (`FAVOURITE_RKS` in `tests/mock_jf.py`) wears `UserData.IsFavorite`.
+
+Versions: the demo lists one version of everything, so the cards' version count (Show Version
+Counts) has nothing to show until `MOCK_JF_ARGS=--versions`: every film and episode then lists its
+`MediaSourceCount`, and 104 Charge two versions.
 
 ## What the demo serves
 

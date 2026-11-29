@@ -800,6 +800,10 @@ impl Bridge {
         if crate::screens::registry::tile_facts::publish(&session.ui_prefs) {
             nj_machine::idle::invalidate();
         }
+        // details-features slice: Disable Card Scaling, the pop every card reads (`card_row::card_pop`)
+        if crate::ui::card_row::publish_card_scaling(!session.ui_prefs.card_scaling_off) {
+            nj_machine::idle::invalidate();
+        }
         // theme-accent slice: the Theme color and Rounded corners every draw wears (`theme::palette`),
         // on the Theme Mode's ground (theme-modes slice)
         let prefs = &session.ui_prefs;

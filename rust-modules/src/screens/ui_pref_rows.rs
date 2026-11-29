@@ -51,6 +51,8 @@ use crate::catalog::session::ui_prefs::{ButtonStyle, FocusBorderStyle, IconStyle
 // sidebar-features slice
 use crate::catalog::session::ui_prefs::{ActionTooltips, LogoSettings, SidebarBackButton, SidebarExpanded, SidebarLayout, SidebarLogoColor,
     SidebarMode};
+// details-features slice
+use crate::catalog::session::ui_prefs::{DetailsLayout, EpisodeLayout, TitleStyle};
 use super::family::HomeRowsList;
 use crate::ui::form::RowKind;
 use crate::ui::table::Row;
@@ -907,6 +909,33 @@ choice!("action_tooltips", Details, msg::settings_sidebar_features_tooltips, msg
     action_tooltips: ActionTooltips, [msg::settings_sidebar_features_tooltips_hidden, msg::settings_sidebar_features_tooltips_floating,
     msg::settings_sidebar_features_tooltips_cards]),
 // ---- end sidebar-features slice
+// ---- details-features slice: Litefin's Details Page layout and section rows, its Layout tab's
+// Show Version Counts and its Performance tab's Disable Card Scaling; `DETAILS_FEATURES_PLACES`
+// seats each at Litefin's place, and `details_features_offers` lists Title and Icon Style only
+// where a poster layout draws it.
+UiPrefRow { key: "details_layout", category: SettingsCategory::Details, kind: UiPrefKind::Choice(LAYOUTS),
+    title: msg::settings_details_features_layout, detail: msg::settings_details_features_layout_detail,
+    get: |p| pick(&DetailsLayout::LADDER, p.details_layout), set: |p, v| p.details_layout = at(&DetailsLayout::LADDER, v) },
+// unpicked, it reads out (and follows) the movies layout, as Litefin's unset key does
+UiPrefRow { key: "episode_details_layout", category: SettingsCategory::Details, kind: UiPrefKind::Choice(LAYOUTS),
+    title: msg::settings_details_features_episode_pages, detail: msg::settings_details_features_episode_pages_detail,
+    get: |p| pick(&DetailsLayout::LADDER, p.details_layout_for(true)),
+    // the movies layout picked while it follows keeps it following
+    set: |p, v| { let l = at(&DetailsLayout::LADDER, v); p.episode_details_layout = (p.episode_details_layout.is_some() || l != p.details_layout).then_some(l) } },
+choice!("episode_layout", Details, msg::settings_details_features_episode_layout, msg::settings_details_features_episode_layout_detail,
+    episode_layout: EpisodeLayout, [msg::settings_details_features_episode_layout_grid, msg::settings_details_features_episode_layout_list]),
+choice!("title_style", Details, msg::settings_details_features_title_style, msg::settings_details_features_title_style_detail,
+    title_style: TitleStyle, [msg::settings_details_features_title_style_both, msg::settings_details_features_title_style_logo_only,
+    msg::settings_details_features_title_style_text_only]),
+switch!("include_current_episode", Details, msg::settings_details_features_include_current,
+    msg::settings_details_features_include_current_detail, include_current_episode),
+switch!("hide_next_up", Details, msg::settings_details_features_hide_next_up, msg::settings_details_features_hide_next_up_detail,
+    hide_next_up),
+switch!("version_counts", Layout, msg::settings_details_features_version_counts, msg::settings_details_features_version_counts_detail,
+    !version_counts_off),
+switch!("disable_card_scaling", Performance, msg::settings_details_features_card_scaling,
+    msg::settings_details_features_card_scaling_detail, card_scaling_off),
+// ---- end details-features slice
 ];
 
 // ---- sidebar-features slice
@@ -925,6 +954,38 @@ const SIDEBAR_FEATURES_PLACES: [(&str, Option<&str>); 10] = [
     ("action_tooltips", Some("always_show_more")),
 ];
 // ---- end sidebar-features slice
+
+// ---- details-features slice
+/// `DetailsLayout::LADDER`'s labels (Litefin's).
+const LAYOUTS: &[fn() -> &'static str] = &[msg::settings_details_features_layout_poster_left,
+    msg::settings_details_features_layout_poster_right, msg::settings_details_features_layout_backdrop_minimal,
+    msg::settings_details_features_layout_backdrop_left];
+/// Litefin's Details tab opens on its three layout rows and lists Title and Icon Style after Score
+/// Visibility, the two section switches after Rich Metadata Display; its Layout tab, Show Version
+/// Counts after Hide Progress Bar; its Performance tab, Disable Card Scaling after Only Use BlurHash
+/// for Details Backdrop.
+const DETAILS_FEATURES_PLACES: [(&str, Option<&str>); 8] = [("details_layout", None),
+    ("episode_details_layout", Some("details_layout")), ("episode_layout", Some("episode_details_layout")),
+    ("title_style", Some("score_visibility")), ("include_current_episode", Some("rich_metadata")),
+    ("hide_next_up", Some("include_current_episode")), ("version_counts", Some("hide_progress_bar")),
+    ("disable_card_scaling", Some("only_blurhash_backdrop"))];
+
+/// Is `key` one of the slice's rows? (The older slices' order tests leave them out.)
+#[cfg(test)]
+pub(crate) fn details_features_key(key: &str) -> bool {
+    DETAILS_FEATURES_PLACES.iter().any(|(k, _)| *k == key)
+}
+
+/// Whether the viewer's settings list the row `key`, as Litefin's tab shows it: Title and Icon
+/// Style unless both layouts are cinematic backdrops, which always draw the logo alone; `None`
+/// for any other row.
+fn details_features_offers(key: &str) -> Option<bool> {
+    (key == "title_style").then(|| {
+        let p = crate::catalog::session::peek().ui_prefs.clone();
+        !(p.details_layout_for(false).cinematic() && p.details_layout_for(true).cinematic())
+    })
+}
+// ---- end details-features slice
 
 // ---- subtitle-features slice
 /// Favorite Languages' read-out: how many languages, or All languages for none (Litefin's).
@@ -1240,6 +1301,7 @@ pub(crate) fn listed(r: &UiPrefRow) -> bool {
     if SEERR_LISTED.with(std::cell::Cell::get) { return true; }
     if let Some(offered) = theme_mode_offers(r.key) { return offered; } // theme-modes slice
     if let Some(offered) = display_misc_offers(r.key) { return offered; } // display-misc slice
+    if let Some(offered) = details_features_offers(r.key) { return offered; } // details-features slice
     // connection-features slice: a server's headers, while there is a server to set them for
     if r.key == "proxy_headers" { return crate::jf::store::this_server().is_some(); }
     !SEERR_ROWS.contains(&r.key) || crate::seerr::live::connected()
@@ -1367,6 +1429,7 @@ pub(crate) fn rows_in(table: &'static [UiPrefRow], category: SettingsCategory) -
     let rows = seat_home_rows(seat_browse_look(rows, &THEME_MODES_PLACES));
     let rows = seat_browse_look(rows, &CONTROLS_DEBUG_PLACES); // controls-debug slice
     let rows = seat_browse_look(rows, &SIDEBAR_FEATURES_PLACES); // sidebar-features slice
+    let rows = seat_browse_look(rows, &DETAILS_FEATURES_PLACES); // details-features slice
     let mut rows = seat_display_misc(rows); // display-misc slice
     // Litefin's Display tab in its order, over every slice's seat on that page
     if category == SettingsCategory::Display {
@@ -1575,7 +1638,7 @@ pub(crate) mod tests {
     fn the_home_and_details_rows_follow_litefins_tabs() {
         let _language = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
         let keys = |c| rows_in(UI_PREF_ROWS, c).map(|(_, r)| r.key)
-            .filter(|k| !browse_look_key(k) && !HOME_ROWS.contains(k) && !display_misc_key(k) && !sidebar_features_key(k))
+            .filter(|k| !browse_look_key(k) && !HOME_ROWS.contains(k) && !display_misc_key(k) && !sidebar_features_key(k) && !details_features_key(k))
             .collect::<Vec<_>>();
         assert_eq!(keys(SettingsCategory::Home), ["home_initial_focus", "home_rows_limit", "prefer_episode_images", "next_up_days",
             "hide_library_labels", "hero_carousel", "hero_interval", "hero_count", "hero_ignore_watched", "hero_text_titles"]);
@@ -1635,7 +1698,7 @@ pub(crate) mod tests {
     #[test]
     fn the_layout_and_sidebar_rows_follow_litefins_tabs() {
         let _language = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
-        let keys = |c| rows_in(UI_PREF_ROWS, c).map(|(_, r)| r.key).filter(|k| !browse_look_key(k) && !sidebar_features_key(k))
+        let keys = |c| rows_in(UI_PREF_ROWS, c).map(|(_, r)| r.key).filter(|k| !browse_look_key(k) && !sidebar_features_key(k) && !details_features_key(k))
             .collect::<Vec<_>>();
         assert_eq!(keys(SettingsCategory::Layout), ["grid_columns", "swap_episode_titles", "card_labels", "loop_text",
             "hide_episode_counts", "hide_progress_bar", "episode_badges"]);
@@ -1802,7 +1865,7 @@ pub(crate) mod tests {
     #[test]
     fn the_browse_look_rows_stand_in_litefins_order() {
         let _language = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
-        let keys = |c| rows_in(UI_PREF_ROWS, c).map(|(_, r)| r.key).filter(|k| !HOME_ROWS.contains(k) && !display_misc_key(k) && !sidebar_features_key(k))
+        let keys = |c| rows_in(UI_PREF_ROWS, c).map(|(_, r)| r.key).filter(|k| !HOME_ROWS.contains(k) && !display_misc_key(k) && !sidebar_features_key(k) && !details_features_key(k))
             .collect::<Vec<_>>();
         assert_eq!(keys(SettingsCategory::Layout), ["grid_columns", "card_size", "card_label_scale", "swap_episode_titles", "card_labels",
             "card_label_align", "loop_text", "badge_style", "card_ratings", "card_rating_source", "card_rating_icon",
@@ -1975,7 +2038,7 @@ pub(crate) mod tests {
         (row("use_items_search").unwrap().set)(&mut hints, 0);
         assert!(hints.search_hints, "off asks Search Hints");
         assert_eq!(scroll_motion(&p), ScrollMotion::default());
-        let performance: Vec<_> = rows_in(UI_PREF_ROWS, SettingsCategory::Performance).collect();
+        let performance: Vec<_> = rows_in(UI_PREF_ROWS, SettingsCategory::Performance).filter(|(_, r)| !details_features_key(r.key)).collect();
         assert_eq!(performance.len(), 12);
         for (_, r) in &performance {
             for v in 0..r.choice().map_or(2, |o| o.len()) as u8 {
@@ -2277,5 +2340,64 @@ pub(crate) mod tests {
             ("action_tooltips", ActionTooltips::LADDER.len())] {
             assert_eq!(row(key).unwrap().choice().unwrap().len(), n, "{key}: one label per option");
         }
+    }
+
+    // ---- details-features slice
+
+    /// The slice's rows stand at Litefin's places: the three layout rows lead the Details page,
+    /// Title and Icon Style follows Score Visibility, the two section switches Rich Metadata
+    /// Display, Show Version Counts Hide Progress Bar and Disable Card Scaling Only Use BlurHash for
+    /// Details Backdrop. Every default is Litefin's, the episode layout follows the movies layout
+    /// until it is picked, and Title and Icon Style leaves the page once both layouts are backdrops.
+    #[test]
+    fn the_details_features_rows_sit_at_litefins_places_and_read_out_litefins_defaults() {
+        let _serial = nj_base::testlock::serial();
+        let _session = crate::catalog::session::TempSession::new("details-features-rows");
+        let _language = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
+        let keys = |c| rows_in(UI_PREF_ROWS, c).map(|(_, r)| r.key).collect::<Vec<_>>();
+        let details = keys(SettingsCategory::Details);
+        assert_eq!(details[..6], ["details_layout", "episode_details_layout", "episode_layout", "score_visibility", "title_style",
+            "overview_lines"]);
+        let at = |list: &[&str], k: &str| list.iter().position(|x| *x == k).unwrap_or_else(|| panic!("{k} listed"));
+        assert_eq!(details[at(&details, "rich_metadata") + 1..at(&details, "rich_metadata") + 4],
+            ["include_current_episode", "hide_next_up", "hide_cast"]);
+        let layout = keys(SettingsCategory::Layout);
+        assert_eq!(layout[at(&layout, "hide_progress_bar") + 1], "version_counts");
+        assert_eq!(layout[at(&layout, "version_counts") + 1], "quality_badges");
+        let performance = keys(SettingsCategory::Performance);
+        assert_eq!(performance[at(&performance, "only_blurhash_backdrop") + 1], "disable_card_scaling");
+        let p = UiPrefs::default();
+        let read = |p: &UiPrefs, key| { let t = row(key).unwrap().table_row(p); t.value.map(|v| v.to_string()).or(t.toggle.map(|on| on.to_string())).unwrap() };
+        for (key, want) in [("details_layout", "Poster left aligned"), ("episode_details_layout", "Poster left aligned"),
+            ("episode_layout", "List with details"), ("title_style", "Text title and icon"), ("include_current_episode", "false"),
+            ("hide_next_up", "false"), ("version_counts", "true"), ("disable_card_scaling", "false")] {
+            assert_eq!(read(&p, key), want, "{key}");
+        }
+        let mut q = UiPrefs::default();
+        (row("details_layout").unwrap().set)(&mut q, 2);
+        assert_eq!(read(&q, "episode_details_layout"), "Cinematic backdrop (centered)", "follows the movies layout");
+        (row("episode_details_layout").unwrap().set)(&mut q, 1);
+        assert_eq!((q.details_layout, q.episode_details_layout), (DetailsLayout::BackdropMinimal, Some(DetailsLayout::PosterRight)));
+        (row("version_counts").unwrap().set)(&mut q, 0);
+        assert!(q.version_counts_off, "switching the counts off stores its opposite");
+        for (key, n) in [("details_layout", DetailsLayout::LADDER.len()), ("episode_details_layout", DetailsLayout::LADDER.len()),
+            ("episode_layout", EpisodeLayout::LADDER.len()), ("title_style", TitleStyle::LADDER.len())] {
+            assert_eq!(row(key).unwrap().choice().unwrap().len(), n, "{key}: one label per option");
+        }
+        let mine: Vec<_> = DETAILS_FEATURES_PLACES.iter().map(|(k, _)| row(k).unwrap()).collect();
+        for r in &mine {
+            for v in 0..r.choice().map_or(2, |o| o.len()) as u8 {
+                let mut p = UiPrefs::default();
+                (r.set)(&mut p, v);
+                assert_eq!((r.get)(&p), v, "{}={v} round-trips", r.key);
+            }
+        }
+        crate::catalog::session::ui_prefs::save(|p| {
+            p.details_layout = DetailsLayout::BackdropLeft;
+            p.episode_details_layout = Some(DetailsLayout::BackdropMinimal);
+        });
+        assert!(!keys(SettingsCategory::Details).contains(&"title_style"), "both layouts draw the logo alone");
+        crate::catalog::session::ui_prefs::save(|p| p.episode_details_layout = Some(DetailsLayout::PosterRight));
+        assert!(keys(SettingsCategory::Details).contains(&"title_style"), "the episode pages draw a title again");
     }
 }

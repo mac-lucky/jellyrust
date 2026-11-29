@@ -1380,7 +1380,7 @@ impl LibraryScreen {
             row.elems.len(), style.w, style.gap, SCR_W - 2.0 * style.margin_x)).unwrap_or(row.motion.scroll_x());
         crate::ui::card_row::tile_rect(col, style.margin_x, style.w + style.gap, x,
             self.target_layout.shelf_y(index, self.scroll_target) + CARD_DY, (style.w, style.h))
-            .scaled(if focused == Some(col) { style.focus_scale } else { 1.0 })
+            .scaled(if focused == Some(col) { style.focus_scale() } else { 1.0 })
     }
     /// The linked heading of shelf `index`, over the published hub's own title.
     fn heading_widget<'a, H: LibraryLike>(&self, index: usize, cx: &Cx<'a, H>) -> Option<crate::ui::linked_heading::LinkedHeading<'a>> {

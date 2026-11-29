@@ -65,7 +65,7 @@ pub(crate) fn rect(row: &CardRow, index: usize, top: f32, at_drawn: bool) -> Rec
     if at_drawn {
         base.scaled(row.scale(index))
     } else {
-        base.scaled(STYLE.focus_scale)
+        base.scaled(STYLE.focus_scale())
     }
 }
 
@@ -160,7 +160,7 @@ mod tests {
     /// shared label band under every card.
     #[test]
     fn the_cast_row_is_the_home_poster_shelf_with_its_label_band() {
-        assert_eq!((STYLE.w, STYLE.h, STYLE.gap, STYLE.focus_scale), (RowStyle::HOME.w, RowStyle::HOME.h, RowStyle::HOME.gap, RowStyle::HOME.focus_scale));
+        assert_eq!((STYLE.w, STYLE.h, STYLE.gap, STYLE.focus_scale()), (RowStyle::HOME.w, RowStyle::HOME.h, RowStyle::HOME.gap, RowStyle::HOME.focus_scale()));
         assert_eq!(block_h() - LABEL_H - STYLE.h, card_row::TileLabel::height(true));
     }
 

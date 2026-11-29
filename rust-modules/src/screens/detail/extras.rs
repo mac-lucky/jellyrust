@@ -52,7 +52,7 @@ pub(crate) fn rect(row: &CardRow, index: usize, top: f32, at_drawn: bool) -> Rec
     if at_drawn {
         base.scaled(row.scale(index))
     } else {
-        base.scaled(STYLE.focus_scale)
+        base.scaled(STYLE.focus_scale())
     }
 }
 

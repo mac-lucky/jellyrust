@@ -130,7 +130,7 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 | Card Rating Icon (ratings on) | `pref:cardRatingIcon` | star, source, none | star | - | exists: Settings > Layout > Card rating icon (Source draws the tomato before a critic score and the star before a community one) |
 | Hide Episode Counts | `pref:hideEpisodeCounts` | on, off | off | - | exists: Settings > Layout > Hide episode counts (`ui/widgets.rs` `card_badges`) |
 | Hide Progress Bar | `pref:hideProgressBar` | on, off | off | - | exists: Settings > Layout > Hide progress bar (catalog cards, `ui/card_row.rs` `draw_cell`, and the detail page's episode list) |
-| Show Version Counts | `pref:showMediaSourceCounts` | on, off | on | - | feature: card-badges |
+| Show Version Counts | `pref:showMediaSourceCounts` | on, off | on | - | exists: Settings > Layout > Show version counts (on, Litefin's default: a card whose item has more than one version counts them bottom left in Badge Style's skin, 40 tall and at least 40 wide, the favourite heart 8 after it, 18 up over a progress bar; `ui/widgets.rs` `card_badges`. List reads ask `MediaSourceCount` as Litefin's do while it is on, its default, and a played row counts the `MediaSources` it lists, `catalog_fetch/jf_row.rs`) |
 | Show Quality Badges | `pref:showQualityBadges` | on, off | off | `false` | exists: Settings > Layout > Quality badges (top right, left of the unplayed count: `4K`, `1080p`, `720p` or `SD`, then `DV`, `HDR10+` or `HDR` when the row carries its media; a listed item's size comes from `Fields=Width,Height`, which the Favorites page's film and episode lists ask for too; `catalog_fetch.rs` `quality_label`) |
 | Show Episode Badges | `pref:useEpisodeBadges` | on, off | on | - | exists: Settings > Layout > Show episode badges (off, the code joins the label: `S01E05 - name`, or a poster's subtitle; `ui/card_row.rs` `tile_label`) |
 | Show Filler & Canon Badges | `pref:showAnimeContentBadges` | on, off | off | - | out: owner |
@@ -186,11 +186,11 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 
 | Setting (Litefin label) | Key | Values | Litefin default | Household | JellyRust |
 |---|---|---|---|---|---|
-| Movies & Series Details Layout | `pref:detailsLayout` | posterLeft, posterRight, backdropMinimal, backdropLeft | posterLeft | - | feature: details-layouts |
-| Seasons & Episodes Details Layout | `pref:seasonEpisodeDetailsLayout` | same four | the movies layout | - | feature: details-layouts |
-| Episode Layout | `pref:episodeLayout` | grid, list | list | - | feature: details-layouts |
+| Movies & Series Details Layout | `pref:detailsLayout` | posterLeft, posterRight, backdropMinimal, backdropLeft | posterLeft | - | exists: Settings > Details page > Movies & series layout (Poster left aligned, Litefin's default, is the page every build drew; Poster right aligned mirrors the poster and the column, the poster's right edge on the safe area; the two Cinematic backdrop layouts draw no poster and set the column over the backdrop from 16vh across the page, centred or left aligned, the clear logo as the title in a 540 x 220 box, else the text title at 4rem in 90% of the column, with Litefin's 12 above the actions, its 24 before the overview and 20 under the split; `ui/detail_layout.rs` `Layout`, `screens/detail/mod.rs` `draw_hero`) |
+| Seasons & Episodes Details Layout | `pref:seasonEpisodeDetailsLayout` | same four | the movies layout | - | exists: Settings > Details page > Seasons & episodes layout (follows the movies layout until it is picked, as Litefin's unset key; an episode page wears it. JellyRust has no season page: a season opens its series' page on that season's tab, which wears the movies layout) |
+| Episode Layout | `pref:episodeLayout` | grid, list | list | - | exists: Settings > Details page > Episode layout (List with details, Litefin's default, is the list every build drew; Grid draws a series' episodes as Litefin's still grid, three a row 225 tall over their card labels, OK opening the episode's page as Litefin's grid does, `screens/detail/episodes.rs` `grid_rect`; a series page's Next Up is then a one-card row of More from Season's landscape stills, as Litefin's grid form draws it) |
 | Score Visibility | `pref:scoreVisibility` | all, mystery (hide all), watched | all | - | exists: Settings > Details page > Score visibility (`screens/detail/hero.rs` `meta_runs`) |
-| Title and Icon Style (poster layouts) | `pref:detailsTitleStyle` | both, logo-only, text-only | both | - | feature: details-title-style |
+| Title and Icon Style (poster layouts) | `pref:detailsTitleStyle` | both, logo-only, text-only | both | - | exists: Settings > Details page > Title and icon style (Text title and icon, Litefin's both, is the page every build drew; Only icon as title sets the clear logo in the title's place, `contain`ed at the bottom of a 360 x 140 box, and the episode line names the episode, while an item with no logo keeps its text title; Only text title draws no logo and lets the title span the column; listed unless both layouts are cinematic backdrops, which always set the logo as the title, as Litefin's tab hides it; the box is the whole band where Litefin sizes it to the logo once it loads, so a landing moves nothing) |
 | Overview Max Lines | `pref:detailsOverviewMaxLines` | 2-8, 10, 12, unlimited | 6 | - | exists: Settings > Details page > Overview max lines (`screens/detail/mod.rs` `overview_lines`) |
 | Always Show Detailed View Button | `pref:detailsAlwaysShowSeeMore` | on, off | off | - | exists: Settings > Details page > Always show Show more (the pill is there only for a clamped overview by default, `screens/detail/mod.rs` `compute_hero_chain`) |
 | Hide Ghost Mode Button | `pref:hideGhostMode` | on, off | off | - | feature: ghost-mode |
@@ -204,8 +204,8 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 | Show Filler & Canon Badges | `pref:detailsShowAnimeContentBadges` | on, off | off | - | out: owner |
 | Show Subbed & Dubbed Badges | `pref:detailsShowAudioBadges` | on, off | off | - | out: owner |
 | Rich Metadata Display | `pref:richMetadataStyle` | all, genres-studios-writers, genres-writers, genres-only, none | genres-studios-writers | - | exists: Settings > Details page > Rich metadata display (`screens/detail/about.rs` `rows_of`; JellyRust has genres, directors, writers and studios rows and no Tags row, so all reads as genres-studios-writers) |
-| Include Current Episode in More From Season | `pref:includeCurrentEpisodeInMoreFromSeason` | on, off | off | - | feature: details-sections |
-| Hide Next Up | `pref:hideNextUpSection` | on, off | off | - | feature: details-sections |
+| Include Current Episode in More From Season | `pref:includeCurrentEpisodeInMoreFromSeason` | on, off | off | - | exists: Settings > Details page > Current episode in More from Season (off: an episode page's More from Season N row, above its cast, lists its season's other episodes as a shelf of stills, read with the page in one `/Shows/{series}/Episodes?SeasonId=` read as Litefin's, beside `/related` and without the media sources Litefin also asks (the row plays nothing); on, the open one too, the row still starting at its first card where Litefin's opens centred on the open one; OK opens the episode's page, `screens/detail/season_rows.rs`) |
+| Hide Next Up | `pref:hideNextUpSection` | on, off | off | - | exists: Settings > Details page > Hide Next Up (off: a series page lists Next Up above its seasons, the episode the server says is next, from the `/Shows/NextUp` read the page makes for its hero, as one card in the Episode Layout's form; OK opens the episode's page; Litefin also lists it on a season page, which JellyRust does not have) |
 | Hide Cast & Guest Stars | `pref:hideCastSection` | on, off | off | - | exists: Settings > Details page > Hide cast and guest stars (`screens/detail/mod.rs` `sections`) |
 | Hide More Like This | `pref:hideSimilarSection` | on, off | off | - | exists: Settings > Details page > Hide More Like This (`screens/detail/mod.rs` `sections`) |
 | Show streaming services | `pref:showWatchProviders` | on, off | off | - | exists: Settings > Details page > Show streaming services, listed while Seerr is connected (`screens/detail/seerr.rs` `watch_rows`: Stream and Buy rows of the metadata table, the chosen country only) |
@@ -406,7 +406,7 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 | Only Use BlurHash for Details Backdrop | `litefin:onlyBlurHashBackdrop` | on, off | off | - | exists: Performance > Only use BlurHash for details backdrop (`screens/detail/mod.rs` `draw_backdrop`: the BlurHash's four colours; the picture is not fetched) |
 | Light Music Player | `pref:lightMusicPlayer` | on, off | off | - | none: JellyRust plays no music |
 | Low VRAM Mode | `litefin:lowVramMode` | on, off | off | - | none: a CSS GPU-layer switch |
-| Disable Card Scaling | `litefin:disableCardScaling` | on, off | off | - | feature: card-scaling |
+| Disable Card Scaling | `litefin:disableCardScaling` | on, off | off | - | exists: Performance > Disable card scaling (off; on, no focused card pops on Home, the Library, a details page, a person, a collection or Search, and each keeps its place and its ring: every card surface reads one focus-scale input, `ui/card_row.rs` `card_pop` and `RowStyle::focus_scale`; the episode list's focused plate still brightens) |
 | Reduce Motion (Large Scrolls) | `pref:snapLargeScrolls` | on, off | off | - | feature: scroll-snap |
 | Disable BlurHash | `litefin:disableBlurhash` | on, off | off | - | exists: Performance > Disable BlurHash (`jf/images.rs` `ultra_blur`): no colours from BlurHashes, from the next fetch of each page, nor from the hero recorded for the screens before Home (`screens/family.rs` `stored_hero`) |
 | Disable BlurHash in Library | `pref:disableLibraryBlurhash` | on, off | on | - | feature: card-blurhash |
@@ -535,16 +535,6 @@ have (My Media lists only the libraries it opens, `jf/convert.rs` `view_item_typ
   and an editor page; Favorite libraries covers library rows only.
 - `library-tiles`: Library Thumbnails (random backdrop, static or dynamic), Regenerate
   Thumbnails. Needs per-library random art for My Media tiles.
-- `details-layouts`: Movies & Series Details Layout, Seasons & Episodes Details Layout, Episode
-  Layout. Needs posterRight, the two cinematic backdrop layouts and an episode grid.
-- `details-sections`: Hide Next Up, Include Current Episode in More From Season. Needs a Next Up
-  row and a "more from this season" row on details pages.
-- `details-title-style`: Title and Icon Style. Its logo-only value draws the clear logo large in
-  the title's place (and swaps an episode's subtitle to its own name); JellyRust draws the logo
-  box and the text title together, Litefin's `both`.
-- `ghost-mode`: Hide Ghost Mode Button. Needs incognito playback (no progress reports) and its
-  button.
-- `card-badges`: Show Version Counts. Needs a media version count badge on cards.
 - `theme-songs`: Play Theme Songs, Play Theme Songs Once, Theme Song Volume. Needs audio playback
   of an item's theme song outside the video player.
 - `hdr-dimming`: OSD HDR Darker White, HDR Text Color, HDR Text Opacity, PGS HDR Opacity. Needs
@@ -563,9 +553,6 @@ have (My Media lists only the libraries it opens, `jf/convert.rs` `view_item_typ
   ladder, at the 2 s segments its rung changes and reserve budgets are built around
   (`route/decision.rs` `FixedHls`, `abr/`); a fixed quality is one progressive Matroska stream with
   no segments. Needs the adaptive ladder measured at other lengths.
-- `card-scaling`: Disable Card Scaling. Needs a focus-scale input through every card surface:
-  Home, Library, Details, Person and Collection read `RowStyle::focus_scale` for both the pop and
-  focus placement (`ui/card_row.rs`).
 - `scroll-snap`: Reduce Motion (Large Scrolls). Needs a distance rule on the page scrolls: Home's
   rows, the shelves and the Library grid step through `ui/scroll_motion.rs`, and Details steps its
   own spring (`screens/detail/mod.rs`).
@@ -715,10 +702,10 @@ Rows per status, across all sixteen tables (361 rows):
 
 | Status | Rows |
 |---|---|
-| `exists` | 257 |
+| `exists` | 265 |
 | `fixed` | 1 |
 | `new: S1` | 1 |
-| `feature` | 43 |
+| `feature` | 35 |
 | `out` | 16 |
 | `none` | 43 |
 
@@ -727,14 +714,14 @@ Per category:
 | Category | Rows | exists | fixed | new | feature | out | none |
 |---|---|---|---|---|---|---|---|
 | 1. Display | 40 | 30 | 1 | 1 | 3 | 0 | 5 |
-| 2. Layout | 26 | 17 | 0 | 0 | 7 | 2 | 0 |
+| 2. Layout | 26 | 18 | 0 | 0 | 6 | 2 | 0 |
 | 3. Home | 39 | 30 | 0 | 0 | 6 | 2 | 1 |
-| 4. Details Page | 25 | 15 | 0 | 0 | 8 | 2 | 0 |
+| 4. Details Page | 25 | 21 | 0 | 0 | 2 | 2 | 0 |
 | 5. Sidebar | 19 | 17 | 0 | 0 | 1 | 0 | 1 |
 | 6. Player OSD | 30 | 28 | 0 | 0 | 2 | 0 | 0 |
 | 7. Playback | 62 | 42 | 0 | 0 | 4 | 0 | 16 |
 | 8. Subtitles | 44 | 36 | 0 | 0 | 5 | 0 | 3 |
-| 9. Performance | 22 | 12 | 0 | 0 | 4 | 1 | 5 |
+| 9. Performance | 22 | 13 | 0 | 0 | 3 | 1 | 5 |
 | 10. Controls | 8 | 8 | 0 | 0 | 0 | 0 | 0 |
 | 11. Plugins | 7 | 3 | 0 | 0 | 1 | 1 | 2 |
 | 12. Account | 6 | 4 | 0 | 0 | 2 | 0 | 0 |
@@ -749,13 +736,8 @@ Rows per feature group:
 |---|---|
 | `alpha-filter` | 1 |
 | `alpha-picker-right` | 1 |
-| `card-badges` | 1 |
 | `card-blurhash` | 1 |
-| `card-scaling` | 1 |
 | `content-edge` | 1 |
-| `details-layouts` | 3 |
-| `details-sections` | 2 |
-| `details-title-style` | 1 |
 | `fmp4-hls` | 2 |
 | `ghost-mode` | 1 |
 | `hdr-dimming` | 4 |

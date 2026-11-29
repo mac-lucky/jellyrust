@@ -187,6 +187,11 @@ pub struct PmsMovie {
     /// The quality badge's words ([`quality_label`]), empty when the row knows no resolution.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub(crate) quality: String,
+    /// details-features slice: the item's versions (Jellyfin `MediaSourceCount`, else its listed
+    /// `MediaSources`; Plex `Media[]`), the card's version count; 0 when the row does not say, and
+    /// then off the wire.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub(crate) versions: i64,
 }
 
 fn no_score(score: &f32) -> bool {
@@ -413,6 +418,7 @@ pub(crate) fn parse_item(it: &crate::catalog::Metadata, sid: ServerId) -> PmsMov
     m.score = it.audience_rating as f32;
     m.critic = it.rating as f32;
     m.favorite = it.favorite;
+    m.versions = it.media_source_count.max(it.media.len() as i64); // details-features slice
     m.dur_ns = if it.duration > 0 {
         it.duration * 1_000_000
     } else {

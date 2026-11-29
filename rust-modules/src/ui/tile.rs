@@ -82,6 +82,9 @@ pub struct CardLook {
     pub season_badges: bool,
     /// A favourite's heart, bottom left.
     pub favorite_badges: bool,
+    /// details-features slice: an item with more than one version counts them, bottom left
+    /// (Show Version Counts, on by default as Litefin's).
+    pub version_counts: bool,
 }
 
 /// Card Label Alignment, inside the card's own column.
@@ -118,7 +121,7 @@ impl Default for CardLook {
     fn default() -> Self {
         Self { labels: CardLabels::TitleAndSubtitle, swap_episode_titles: false, loop_titles: true, episode_counts: true,
             progress_bar: true, episode_badges: true, label_align: LabelAlign::Start, dark_badges: false, rating: None,
-            quality: false, season_badges: false, favorite_badges: false }
+            quality: false, season_badges: false, favorite_badges: false, version_counts: true }
     }
 }
 
@@ -184,6 +187,9 @@ pub struct TileFacts<'a> {
     pub favorite: bool,
     /// The quality badge's words (`4K`, `1080p HDR`), empty when the row knows no resolution.
     pub quality: &'a str,
+    /// details-features slice: how many versions (media sources) the item has, 0 when the row
+    /// does not say.
+    pub versions: i64,
 }
 
 impl Tile for TileFacts<'_> {

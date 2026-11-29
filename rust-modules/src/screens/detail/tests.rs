@@ -123,6 +123,8 @@ fn bare(_guard: &nj_base::testlock::Serial, sid: ServerId, rk: &str) -> DetailSc
         collection: CardRow::new(),
         extras: CardRow::new(),
         cast: CardRow::new(),
+        next_up: CardRow::new(),
+        more: CardRow::new(),
         tabs: TabStrip::new(),
         season_pop: CtlPop::new(),
         ctl_pop: CtlPop::new(),
@@ -252,6 +254,57 @@ fn released_episode_cards_land_at_exact_rest() {
     clear();
 }
 
+/// details-features slice: ui/CLAUDE.md's host half of the two-tests rule for the rows that
+/// animate. On a page settled at rest, focusing Next Up's card (a series page) or a More From This
+/// Season card (an episode page) wakes the panel on that very frame, and it is that row's card that
+/// moved; once focus leaves, the card lands at exact rest and the page reports nothing. Disable
+/// Card Scaling holds either card in its box.
+#[test]
+fn the_season_rows_animate_while_focused_and_go_quiet_at_rest() {
+    fn tick(screen: &mut DetailScreen, frame: &mut u32, focus: Option<u32>) -> bool {
+        *frame += 1;
+        let ms = *frame * 17;
+        nj_machine::idle::scoped_motion(|| {
+            step(screen, &ScreenEvent::Tick(nj_machine::machine::Tick { ms, dt_us: 16_667 }), focus);
+        }).1
+    }
+    fn settle(screen: &mut DetailScreen, frame: &mut u32, focus: Option<u32>) -> bool {
+        let mut quiet = false;
+        for _ in 0..300 {
+            quiet = !tick(screen, frame, focus);
+        }
+        quiet
+    }
+    let mut show = detail(ServerId::UNSET, "show");
+    show.on_deck = Some(episode("e2", 2));
+    let page = Detail { sid: ServerId::UNSET, rk: "e2".into(), kind: "episode".into(), season: 1,
+        season_episodes: vec![episode("e1", 1), episode("e2", 2), episode("e3", 3)], ..Default::default() };
+    // the More shelf's second card is the season's third episode: the open one is left out
+    let rows: [(Detail, &str, u32, fn(&DetailScreen) -> f32); 2] = [
+        (show, "show", season_rows::NEXT_UP_ELEM, |s| s.next_up.scale(0)),
+        (page, "e2", season_rows::more_elem(1).unwrap(), |s| s.more.scale(1)),
+    ];
+    for (d, rk, card, scale) in rows {
+        let guard = install(d);
+        let mut screen = bare(&guard, ServerId::UNSET, rk);
+        let mut frame = 0;
+        assert!(settle(&mut screen, &mut frame, None), "{rk}: the page rests before the card is focused");
+        assert!(tick(&mut screen, &mut frame, Some(card)), "{rk}: the pop reports while it runs");
+        assert!(scale(&screen) > 1.0, "{rk}: it is this row's card that moved");
+        assert!(settle(&mut screen, &mut frame, Some(card)), "{rk}: the popped card rests too");
+        assert!(scale(&screen) > 1.0, "{rk}: at its peak");
+        assert!(tick(&mut screen, &mut frame, None), "{rk}: letting go reports");
+        assert!(settle(&mut screen, &mut frame, None), "{rk}: at rest nothing is requested");
+        assert_eq!(scale(&screen), 1.0, "{rk}: the card is back in its box");
+        let off = crate::ui::card_row::no_card_scaling_for_test();
+        settle(&mut screen, &mut frame, Some(card));
+        assert_eq!(scale(&screen), 1.0, "{rk}: Disable Card Scaling, no pop");
+        drop(off);
+        clear();
+        drop(guard);
+    }
+}
+
 /// `DetailScreen::pump_restore` now takes the same `fx: &mut Effects<'_, H>` every other
 /// dispatch path does; this test file drives it with a throwaway sink, mirroring `step`'s own
 /// scaffold, since none of the call sites below inspect the pushed effects.
@@ -284,7 +337,7 @@ fn logical_hash_names_the_full_restore_target() {
         section: 2,
         col: 1,
         ep_text: true,
-        saved_col: [0, 1, 2, 3, 4, 5, 0, 0, 0],
+        saved_col: [0, 1, 2, 3, 4, 5, 0, 0, 0, 0, 0],
         season: Some(2),
     };
     let right = left.clone();
@@ -1239,7 +1292,8 @@ fn hero_action_row_hit_matches_the_drawn_controls_at_every_set_size() {
                                 let placed = Focusable::<TestHost>::place(&screen, &key.elem, &context, At::Drawn).expect("every drawn control places");
                                 // Same primitive geometry used by draw_buttons; its painter scroll
                                 // translation must match the screen-space hit placement exactly.
-                                let mut painted = hero::hero_btn_rect_at(set, i, screen.hero_chain(&crate::ui::fixture::FixtureMeasure, test_store().view()).btn_y, widths);
+                                let chain = screen.hero_chain(&crate::ui::fixture::FixtureMeasure, test_store().view());
+                                let mut painted = hero::hero_btn_rect_at(set, i, hero::row_x0(set, &chain, widths), chain.btn_y, widths);
                                 painted.y -= scroll;
                                 assert_eq!((placed.rect.x, placed.rect.y, placed.rect.w, placed.rect.h),
                                     (painted.x, painted.y, painted.w, painted.h),
@@ -2707,7 +2761,7 @@ fn cached_section_tops_match_the_stacking_walk() {
     // carries its own label band, so what follows it is `UNDER_LABEL_AIR` and not a second full
     // region gap stacked on top of it. Hard-coding `SECTION_GAP` here is what made this test read
     // the layout as 42px out when the shelves stopped double-spacing.
-    let gap = |above: i32, below: i32| DetailScreen::section_gap(above, Some(below));
+    let gap = |above: i32, below: i32| screen.section_gap(above, Some(below));
     assert_eq!(gap(4, 3), crate::ui::consts::UNDER_LABEL_AIR, "a shelf brings its own band");
     assert_eq!(gap(2, 4), episodes::LIST_BOTTOM, "the episode list keeps Litefin's 80 below it");
 
@@ -4087,10 +4141,12 @@ fn hide_unfocused_borders_takes_the_idle_ring_off_play_alone() {
         let screen = bare(&guard, sid, "106");
         let set = screen.hero_set(test_store().view());
         assert_eq!(set.restart, resume_ms > 0);
-        let play = hero::hero_btn_rect_at(set, 0, 500.0, hero::hero_pill_w(&measure, false, set.restart));
+        let chain = screen.hero_chain(&measure, test_store().view());
+        let pill = hero::hero_pill_w(&measure, false, set.restart);
+        let play = hero::hero_btn_rect_at(set, 0, hero::row_x0(set, &chain, pill), chain.btn_y, pill);
         // the idle action rings, and whether one is Play's
         let rings = || {
-            let prims = capture_prims(|| screen.draw_buttons(crate::ui::Painter::recording(), &context, 500.0));
+            let prims = capture_prims(|| screen.draw_buttons(crate::ui::Painter::recording(), &context, chain));
             let idle: Vec<_> = prims.iter().filter(|p| p.tag == 3 && f32::from_bits(p.values[1] as u32) == theme::ACTION_BORDER_W)
                 .map(|p| p.at).collect();
             let on_play = idle.iter().any(|r| r.x < play.x + play.w);

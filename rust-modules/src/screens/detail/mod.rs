@@ -16,6 +16,8 @@ mod season;
 mod section;
 // seerr-discover slice: the Seerr recommendations shelf and streaming rows
 mod seerr;
+// details-features slice: Next Up and More From This Season
+mod season_rows;
 mod trailer;
 #[cfg(test)]
 mod tests;
@@ -47,6 +49,8 @@ use crate::ui::screen::{
     Step, Stop,
 };
 use crate::ui::detail_layout::PosterShape;
+// details-features slice
+use crate::catalog::session::ui_prefs::TitleStyle;
 use crate::ui::widgets::{Button, CtlPop, PosterMark, TabStrip};
 use crate::ui::{theme, Env, Painter, Rect, Spring, View};
 use std::borrow::Cow;
@@ -62,7 +66,7 @@ const EP_SCALE_MAX: usize = 40;
 const K_SCROLL: f32 = crate::ui::consts::K_SCROLL;
 const K_STRIP_SCROLL: f32 = 240.0;
 
-pub(crate) const SHAPE: &str = "DetailScreen{return_pending:bool,next_elem:u32,keys:[DetailKey{identity:DetailIdentity,elem:u32}],sid:u32,rk:str,pending_season:opt<u32>,season_settle:f32,refresh:u32,restore:opt<RestoreIntent{spot:Spot{section:u32,col:u32,ep_text:bool,saved_col:[u32;9],season:opt<u64>},episode:opt<str>,season_requested:bool}>}";
+pub(crate) const SHAPE: &str = "DetailScreen{return_pending:bool,next_elem:u32,keys:[DetailKey{identity:DetailIdentity,elem:u32}],sid:u32,rk:str,pending_season:opt<u32>,season_settle:f32,refresh:u32,restore:opt<RestoreIntent{spot:Spot{section:u32,col:u32,ep_text:bool,saved_col:[u32;11],season:opt<u64>},episode:opt<str>,season_requested:bool}>}";
 
 const _: () = assert!(hero::HERO_ELEM_RANGE_END == season::SEASON_ELEM_RANGE_START);
 const _: () = assert!(season::SEASON_ELEM_RANGE_END == episodes::EPISODES_ELEM_RANGE_START);
@@ -72,7 +76,9 @@ const _: () = assert!(cast::CAST_ELEM_RANGE_END == about::ABOUT_ELEM_RANGE_START
 const _: () = assert!(about::ABOUT_ELEM_RANGE_END == extras::EXTRAS_ELEM_RANGE_START);
 const _: () = assert!(extras::EXTRAS_ELEM_RANGE_END == collection::COLLECTION_ELEM_RANGE_START);
 const _: () = assert!(collection::COLLECTION_ELEM_RANGE_END == seerr::SEERR_ELEM_RANGE_START);
-const _: () = assert!(seerr::SEERR_ELEM_RANGE_END <= FIRST_ITEM_ELEM);
+const _: () = assert!(seerr::SEERR_ELEM_RANGE_END <= season_rows::NEXT_UP_ELEM);
+const _: () = assert!(season_rows::NEXT_UP_ELEM < season_rows::MORE_ELEM_RANGE_START);
+const _: () = assert!(season_rows::MORE_ELEM_RANGE_END <= FIRST_ITEM_ELEM);
 
 #[derive(Clone)]
 struct RestoreIntent {
@@ -187,6 +193,9 @@ pub(crate) struct DetailScreen {
     collection: CardRow,
     extras: CardRow,
     cast: CardRow,
+    /// details-features slice: Next Up's card pop and More From This Season's shelf.
+    next_up: CardRow,
+    more: CardRow,
     tabs: TabStrip,
     season_pop: CtlPop<1>,
     ctl_pop: CtlPop<7>,
@@ -311,6 +320,8 @@ struct LayoutStamp {
     n_extras: u32,
     n_sea: u32,
     flags: u8,
+    /// details-features slice: More From This Season's episodes.
+    n_more: u32,
 }
 
 impl LayoutStamp {
@@ -338,6 +349,10 @@ impl LayoutStamp {
         if !d.ratings.is_empty() {
             flags |= 2;
         }
+        // details-features slice: a Next Up episode (bits 2 and 3 are mdblist's)
+        if d.on_deck.is_some() {
+            flags |= 16;
+        }
         Self {
             episodes: d.episodes.as_ptr() as usize,
             n_ep: d.episodes.len() as u32,
@@ -350,6 +365,7 @@ impl LayoutStamp {
             n_extras: d.extras.len() as u32,
             n_sea: d.seasons.len() as u32,
             flags,
+            n_more: d.season_episodes.len() as u32,
         }
     }
 }
@@ -412,6 +428,8 @@ impl DetailScreen {
             collection: CardRow::new(),
             extras: CardRow::new(),
             cast: CardRow::new(),
+            next_up: CardRow::new(),
+            more: CardRow::new(),
             tabs: TabStrip::new(),
             season_pop: CtlPop::new(),
             ctl_pop: CtlPop::new(),
@@ -448,9 +466,11 @@ impl DetailScreen {
         }
         let lookup = mdb_subject(d).filter(|_| self.prefs.score_visibility.shows(d.watched))
             .map_or(Lookup::Off, |s| crate::mdblist::cache::lookup(&s));
+        // details-features slice: measured across the column the page's layout draws it in
+        let (column_x, column_r) = self.hero_look(Some(d)).0.column();
         let lines = match lookup {
             Lookup::Pending => crate::appkit::mdb_ratings::MAX_LINES,
-            other => crate::appkit::mdb_ratings::lines(other.marks(), crate::ui::detail_layout::INFO_W, measure),
+            other => crate::appkit::mdb_ratings::lines(other.marks(), column_r - column_x, measure),
         };
         self.mdb_row.set(Some((key, lines)));
         lines
@@ -530,6 +550,8 @@ impl DetailScreen {
             || local >= about::ABOUT_ELEM_RANGE_START && local < about::ABOUT_ELEM_RANGE_END
             || local == collection::HEADING_ELEM
             || seerr::locate(local).is_some()
+            || local == season_rows::NEXT_UP_ELEM
+            || season_rows::more_locate(local).is_some()
         {
             Some(local)
         } else {
@@ -737,6 +759,13 @@ impl DetailScreen {
                 self.tab_scroll.pos,
                 self.season_pop.scale(0),
             ),
+            Some(Located::Episode(i, _)) if self.episode_grid() => {
+                if let Some(ep) = d.episodes.get(i) {
+                    let p = f.painter.alpha(if meta.season_loading() { episodes::STALE_ALPHA } else { 1.0 });
+                    episodes::draw_grid_cell(p, d, ep, episodes::grid_rect(i, self.section_top(2, d, measure) - self.scroll.pos),
+                        self.episode_scale.get(i).map(|s| s.pos).unwrap_or(1.0) * f.press.scale, true, f.measure);
+                }
+            }
             Some(Located::Episode(i, row)) => episodes::draw_focused(
                 f.painter,
                 d,
@@ -777,6 +806,23 @@ impl DetailScreen {
                 f.press.scale,
                 f.measure,
             ),
+            // details-features slice
+            Some(Located::NextUp) => {
+                if let Some(ep) = season_rows::next_up(d, self.prefs.hide_next_up) {
+                    season_rows::draw_next_up_card(f.painter, d, ep, &self.next_up, self.section_top(9, d, measure) - self.scroll.pos,
+                        self.episode_grid(), true, f.press.scale, f.measure, !self.prefs.hide_progress_bar);
+                }
+            }
+            Some(Located::More(i)) => season_rows::draw_more_focused(
+                f.painter,
+                d,
+                self.prefs.include_current_episode,
+                &self.more,
+                i,
+                self.section_top(10, d, measure) - self.scroll.pos,
+                f.press.scale,
+                f.measure,
+            ),
             _ => {}
         }
     }
@@ -812,17 +858,23 @@ impl DetailScreen {
             .unwrap_or(nj_platform::i18n::msg::browse_library_loading());
         let overview = hero_blurb(d, self.selected());
         let lines = self.overview_lines();
+        // details-features slice: the overview spans the layout's column
+        let (column_x, column_r) = self.hero_look(d).0.column();
+        let column_w = column_r - column_x;
         let overview_h = if overview.is_empty() {
             0.0
         } else {
-            hero_overview(overview, lines, measure).measure_h(lay::INFO_W)
+            hero_overview(overview, lines, measure).measure_h(column_w)
         };
         // Litefin shows its detailed-view button only for an overview the clamp cut, unless
         // Always Show Detailed View Button says otherwise.
-        let cut = lines > 0 && !overview.is_empty() && hero_overview(overview, 0, measure).measure_h(lay::INFO_W) > overview_h;
+        let cut = lines > 0 && !overview.is_empty() && hero_overview(overview, 0, measure).measure_h(column_w) > overview_h;
         let (_, shape) = Self::poster_of(d, self.selected());
+        // details-features slice: the layout and title style the item's page wears
+        let (layout, style) = self.hero_look(d);
+        let logo_title = style == TitleStyle::LogoOnly && d.is_some_and(|d| d.has_logo);
         lay::split_chain(lay::HeroInput {
-            title_h: hero_title(title, measure).measure_h(lay::TITLE_W),
+            title_h: hero_title(title, layout, measure).measure_h(layout.title_w(style == TitleStyle::TextOnly)),
             original: d.is_some_and(|d| hero::original_title(d, &self.prefs).is_some()),
             episode: d.is_some_and(|d| hero::episode_line(d).is_some()),
             meta: d.is_some_and(|d| !hero::meta_runs(d, None, &SCORE_ART, &self.prefs).is_empty()),
@@ -833,7 +885,35 @@ impl DetailScreen {
             ratings_h: crate::appkit::mdb_ratings::block_h(d.map_or(0, |d| self.mdb_lines(d, measure))),
             poster_h: shape.h(),
             unnamed: self.unnamed(),
+            layout,
+            logo_title,
         })
+    }
+
+    /// details-features slice: how many cards More From This Season lists for `d`.
+    fn more_len(&self, d: &Detail) -> usize {
+        season_rows::more_len(d, self.prefs.include_current_episode)
+    }
+
+    /// details-features slice: Episode Layout's grid draws a series' episodes as stills.
+    fn episode_grid(&self) -> bool {
+        self.prefs.episode_layout == crate::catalog::session::ui_prefs::EpisodeLayout::Grid
+    }
+
+    /// details-features slice: the details layout and title style this page wears: an episode's
+    /// are the Seasons & Episodes layout's (a season opens its series' page, which wears the
+    /// movies layout), and a backdrop layout sets the logo as the title.
+    fn hero_look(&self, d: Option<&Detail>) -> (crate::ui::detail_layout::Layout, TitleStyle) {
+        use crate::catalog::session::ui_prefs::DetailsLayout as L;
+        use crate::ui::detail_layout::Layout;
+        let episode = d.map_or_else(|| self.selected().is_some_and(|m| m.kind == 3), |d| d.kind == "episode");
+        let layout = match self.prefs.details_layout_for(episode) {
+            L::PosterLeft => Layout::PosterLeft,
+            L::PosterRight => Layout::PosterRight,
+            L::BackdropMinimal => Layout::BackdropMinimal,
+            L::BackdropLeft => Layout::BackdropLeft,
+        };
+        (layout, self.prefs.title_style_for(episode))
     }
 
     /// Pin [`layout`](Self::layout) for one walk ([`LayoutPin`]). Validates first, so a pinned
@@ -876,6 +956,7 @@ impl DetailScreen {
     fn section_block_h(&self, section: i32, d: &Detail) -> f32 {
         match section {
             1 => season::ROW_H,
+            2 if self.episode_grid() => episodes::grid_h(d.episodes.len().min(episodes::MAX_ITEMS)),
             2 => episodes::block_h(d),
             3 => related::block_h(0.0),
             7 => collection::block_h(0.0),
@@ -883,6 +964,8 @@ impl DetailScreen {
             5 => about::block_h(d, self.prefs.rich_metadata, self.about_rows.extra_len()),
             6 => extras::block_h(0.0),
             8 => related::block_h(0.0),
+            9 => season_rows::next_up_h(self.episode_grid()),
+            10 => season_rows::more_h(0.0),
             _ => 0.0,
         }
     }
@@ -900,6 +983,9 @@ impl DetailScreen {
             6 => &self.extras,
             7 => &self.collection,
             8 => &self.seerr.row,
+            // details-features slice: Next Up's grid still is a one-card shelf
+            9 if self.episode_grid() => &self.next_up,
+            10 => &self.more,
             _ => return 0.0,
         };
         card_row::BAND_OPEN * row.band_expand().clamp(0.0, 1.0)
@@ -924,8 +1010,12 @@ impl DetailScreen {
     /// this page's `SECTION_GAP` on top of it. Stacking the two is what made every gap below the
     /// hero read as a hole: 18px of collapsed band plus 64 of region gap, 42px looser than the same
     /// two objects anywhere else in the app.
-    fn section_gap(section: i32, next: Option<i32>) -> f32 {
+    fn section_gap(&self, section: i32, next: Option<i32>) -> f32 {
         match section {
+            // details-features slice: the episode grid, Next Up's grid still and More From This
+            // Season end on their cards' label band, as a shelf does
+            2 | 9 if self.episode_grid() => crate::ui::consts::UNDER_LABEL_AIR,
+            10 => crate::ui::consts::UNDER_LABEL_AIR,
             1 if next == Some(2) => TAB_EP_GAP,
             5 => about::GAP_BELOW,
             2 => episodes::LIST_BOTTOM,
@@ -960,7 +1050,7 @@ impl DetailScreen {
             }
             // An empty block (a rich-metadata table with no rows) takes no gap either.
             if h > 0.0 {
-                y += h + Self::section_gap(sec, live.get(pos + 1).copied());
+                y += h + self.section_gap(sec, live.get(pos + 1).copied());
             }
         }
         LayoutCache {
@@ -989,6 +1079,16 @@ impl DetailScreen {
             // Litefin's rich-metadata table sits directly under the split (5).
             out[n] = section::SectionId::About.raw();
             n += 1;
+            // details-features slice: Next Up above the seasons, More From This Season above the
+            // guest stars (Litefin's `_loadSecondaryContent` order)
+            if season_rows::next_up(d, self.prefs.hide_next_up).is_some() {
+                out[n] = section::SectionId::NextUp.raw();
+                n += 1;
+            }
+            if season_rows::more_len(d, self.prefs.include_current_episode) > 0 {
+                out[n] = section::SectionId::MoreFromSeason.raw();
+                n += 1;
+            }
             if d.is_show && !d.seasons.is_empty() {
                 out[n] = section::SectionId::Season.raw();
                 n += 1;
@@ -1120,6 +1220,13 @@ impl DetailScreen {
         if let Some(i) = seerr::locate(elem) {
             return Some(Located::Seerr(i));
         }
+        // details-features slice
+        if elem == season_rows::NEXT_UP_ELEM {
+            return Some(Located::NextUp);
+        }
+        if let Some(i) = season_rows::more_locate(elem) {
+            return Some(Located::More(i));
+        }
         about::locate(elem, tracks).map(Located::About)
     }
 
@@ -1193,6 +1300,9 @@ impl DetailScreen {
             }
             4 if self.cast_len(d) > 0 => cast::elem(clamp(intent.spot.col, d.credits_len())),
             8 if self.seerr_len() > 0 => seerr::elem(clamp(intent.spot.col, self.seerr_len())),
+            // details-features slice
+            9 if season_rows::next_up(d, self.prefs.hide_next_up).is_some() => Some(season_rows::NEXT_UP_ELEM),
+            10 if self.more_len(d) > 0 => season_rows::more_elem(clamp(intent.spot.col, self.more_len(d))),
             5 => {
                 let more = self.layout.get().is_none_or(|c| c.chain.more);
                 let tracks = self.tracks_available(meta);
@@ -1217,8 +1327,8 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
         let (_, hero_n) = hero::visible_ctls(set, self.full_trailer());
         let chain = self.hero_chain(measure, meta);
         let hero_y = chain.btn_y;
-        let hero_last = hero::hero_btn_rect_at(set, hero_n.saturating_sub(1), hero_y, pill);
-        let info_x = crate::ui::detail_layout::INFO_X;
+        let info_x = hero::row_x0(set, &chain, pill);
+        let hero_last = hero::hero_btn_rect_at(set, hero_n.saturating_sub(1), info_x, hero_y, pill);
         out.push(GroupSpec {
             id: hero::HERO_GROUP,
             kind: GroupKind::Row { wrap: false },
@@ -1260,10 +1370,36 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
                     len: d.seasons.len().min(64),
                     elem: ElemKind::Card,
                 }),
+                // details-features slice: Next Up's lone card, More From This Season's shelf
+                9 => out.push(GroupSpec {
+                    id: season_rows::NEXT_UP_GROUP,
+                    kind: GroupKind::Row { wrap: false },
+                    seat: Seat::First,
+                    reachable: AxisMask::BOTH,
+                    edge: [EdgeRule::Geometric, EdgeRule::Geometric, EdgeRule::Stop, EdgeRule::Stop],
+                    extent: Rect::new(section::ROW_X, top, crate::ui::detail_layout::INFO_R - section::ROW_X, self.block_h(9, d, measure)),
+                    len: 1,
+                    elem: ElemKind::Card,
+                }),
+                10 => out.push(GroupSpec {
+                    id: season_rows::MORE_GROUP,
+                    kind: GroupKind::Row { wrap: false },
+                    seat: Seat::Remembered,
+                    reachable: AxisMask::BOTH,
+                    edge: [EdgeRule::Geometric, EdgeRule::Geometric, EdgeRule::Stop, EdgeRule::Stop],
+                    extent: Rect::new(
+                        crate::ui::consts::MARGIN_X,
+                        top,
+                        crate::ui::consts::SCR_W - 2.0 * crate::ui::consts::MARGIN_X,
+                        self.block_h(10, d, measure),
+                    ),
+                    len: self.more_len(d),
+                    elem: ElemKind::Card,
+                }),
                 2 => out.push(GroupSpec {
                     id: episodes::EPISODES_GROUP,
-                    // One row per episode, its card then its round button.
-                    kind: GroupKind::Grid { cols: 2, holes: &[] },
+                    // One row per episode, its card then its round button; the grid's cards alone.
+                    kind: GroupKind::Grid { cols: if self.episode_grid() { episodes::GRID_COLS } else { 2 }, holes: &[] },
                     seat: Seat::Nearest,
                     reachable: AxisMask::BOTH,
                     edge: [EdgeRule::Geometric, EdgeRule::Geometric, EdgeRule::Stop, EdgeRule::Stop],
@@ -1273,7 +1409,7 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
                         crate::ui::detail_layout::INFO_R - section::ROW_X,
                         self.block_h(2, d, measure),
                     ),
-                    len: d.episodes.len().min(episodes::MAX_ITEMS) * 2,
+                    len: d.episodes.len().min(episodes::MAX_ITEMS) * if self.episode_grid() { 1 } else { 2 },
                     elem: ElemKind::Card,
                 }),
                 6 => out.push(GroupSpec {
@@ -1425,6 +1561,11 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
             }
             // The list: UP/DOWN walk the episodes in the same column, RIGHT goes from a card to
             // its round button and LEFT back.
+            // details-features slice: the grid walks its cards in three columns
+            Located::Episode(i, _) if self.episode_grid() => {
+                let n = self.detail(meta).map_or(0, |d| d.episodes.len().min(episodes::MAX_ITEMS));
+                crate::ui::poster_grid::neighbour(i, n, episodes::GRID_COLS, dir).and_then(|j| episodes::elem(j, episodes::Row::Still))
+            }
             Located::Episode(i, row) => match dir {
                 Dir::Up if i > 0 => episodes::elem(i - 1, row),
                 Dir::Down if self.detail(meta).is_some_and(|d| i + 1 < d.episodes.len().min(episodes::MAX_ITEMS)) => {
@@ -1443,6 +1584,9 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
                     .and_then(extras::elem)
             }
             Located::Seerr(i) => row_move(i, self.seerr_len(), dir).and_then(seerr::elem),
+            // details-features slice
+            Located::NextUp => None,
+            Located::More(i) => row_move(i, self.detail(meta).map_or(0, |d| self.more_len(d)), dir).and_then(season_rows::more_elem),
             Located::Collection(i) => {
                 row_move(i, self.detail(meta).map(collection::len).unwrap_or(0), dir)
                     .and_then(collection::elem)
@@ -1485,8 +1629,8 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
                 let set = self.hero_set(meta);
                 let i = hero::index_of(set, ctl)?;
                 let pill = hero::hero_pill_w(cx.measure, self.unnamed(), set.restart);
-                let base =
-                    hero::hero_btn_rect_at(set, i, self.hero_chain(measure, meta).btn_y - vertical, pill);
+                let chain = self.hero_chain(measure, meta);
+                let base = hero::hero_btn_rect_at(set, i, hero::row_x0(set, &chain, pill), chain.btn_y - vertical, pill);
                 let peak = hero::ctl_peak(ctl);
                 (
                     base.scaled(crate::ui::widgets::action_scale(self.ctl_pop.scale(i), peak)),
@@ -1511,9 +1655,13 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
                 let top = self.section_top_at(2, d, measure, at) - vertical;
                 d.episodes.get(i)?;
                 let (drawn, rest) = match row {
+                    episodes::Row::Still if self.episode_grid() => {
+                        let base = episodes::grid_rect(i, top);
+                        (base.scaled(self.episode_scale.get(i).map(|s| s.pos).unwrap_or(1.0)), base.scaled(episodes::focus_scale()))
+                    }
                     episodes::Row::Still => {
                         let base = episodes::still_rect(i, top);
-                        (base.scaled(self.episode_scale.get(i).map(|s| s.pos).unwrap_or(1.0)), base.scaled(episodes::FOCUS_SCALE))
+                        (base.scaled(self.episode_scale.get(i).map(|s| s.pos).unwrap_or(1.0)), base.scaled(episodes::focus_scale()))
                     }
                     episodes::Row::Text => {
                         let base = episodes::button_rect(i, top);
@@ -1527,6 +1675,20 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
                 (
                     related::rect(&self.related, i, top, at == At::Drawn),
                     related::rect(&self.related, i, top, false),
+                    Some(i as u32),
+                )
+            }
+            // details-features slice
+            Located::NextUp => {
+                let base = season_rows::next_up_rect(self.section_top_at(9, d?, measure, at) - vertical, self.episode_grid());
+                let s = if at == At::Drawn { self.next_up.scale(0) } else { season_rows::STYLE.focus_scale() };
+                (base.scaled(s), base.scaled(season_rows::STYLE.focus_scale()), Some(0))
+            }
+            Located::More(i) => {
+                let top = self.section_top_at(10, d?, measure, at) - vertical;
+                (
+                    season_rows::more_rect(&self.more, i, top, at == At::Drawn),
+                    season_rows::more_rect(&self.more, i, top, false),
                     Some(i as u32),
                 )
             }
@@ -1687,7 +1849,8 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
         // An episode row is one full-width object: leaving the list from its round button seats
         // the next shelf where leaving from its card does, under the row's leading edge.
         let mut from = from;
-        if let Some(Located::Episode(i, _)) = cx.focus.current.filter(|k| k.entry == self.entry).and_then(|k| self.locate(k.elem, meta)) {
+        if let Some(Located::Episode(i, _)) = cx.focus.current.filter(|k| k.entry == self.entry).and_then(|k| self.locate(k.elem, meta))
+            .filter(|_| !self.episode_grid()) {
             let card = episodes::still_rect(i, from.rect.y);
             from.rect = Rect::new(card.x, from.rect.y, section::POSTERS.w, from.rect.h);
         }
@@ -1708,7 +1871,9 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
                 .min(episodes::MAX_ITEMS);
             // The row under the line focus came in on: the first from above, the last from below.
             let top = d.map_or(0.0, |d| self.section_top_settled(2, d, measure) - self.scroll_target);
-            let i = episodes::row_near_y(from.rect.cy(), top, n);
+            // details-features slice: the grid's card under the point focus came in on
+            let i = if self.episode_grid() { episodes::grid_near(from.rect.cx(), from.rect.cy(), top, n) }
+                else { episodes::row_near_y(from.rect.cy(), top, n) };
             episodes::elem(i, episodes::Row::Still).unwrap_or(episodes::EPISODES_ELEM_RANGE_START)
         } else if group == extras::EXTRAS_GROUP {
             let n = d.map(extras::len).unwrap_or(0);
@@ -1771,6 +1936,21 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
                 from_i,
             ))
             .unwrap_or(cast::CAST_ELEM_RANGE_START)
+        } else if group == season_rows::NEXT_UP_GROUP {
+            // details-features slice: Next Up's one card, and the More shelf's card under the line
+            season_rows::NEXT_UP_ELEM
+        } else if group == season_rows::MORE_GROUP {
+            let n = d.map_or(0, |d| self.more_len(d));
+            season_rows::more_elem(card_row::column_near_x(
+                from.rect.cx(),
+                section::CARD_X,
+                season_rows::STYLE.w + season_rows::STYLE.gap,
+                season_rows::STYLE.w,
+                self.more.scroll_x(),
+                n,
+                from_i,
+            ))
+            .unwrap_or(season_rows::MORE_ELEM_RANGE_START)
         } else if self.hero_chain(measure, meta).more {
             about::CARD_ELEM
         } else {
@@ -1796,12 +1976,15 @@ impl DetailScreen {
                 hero::focusable(c, self.full_trailer()) && hero::index_of(self.hero_set(meta), c).is_some()
             }
             Located::Season(i) => d.is_some_and(|d| i < d.seasons.len().min(64)),
+            Located::Episode(_, episodes::Row::Text) if self.episode_grid() => false,
             Located::Episode(i, _) => {
                 d.is_some_and(|d| i < d.episodes.len().min(episodes::MAX_ITEMS))
             }
             Located::Related(i) => d.is_some_and(|d| i < self.related_len(d).min(512)),
             Located::Extras(i) => d.is_some_and(|d| i < extras::len(d)),
             Located::Seerr(i) => d.is_some() && i < self.seerr_len(),
+            Located::NextUp => d.is_some_and(|d| season_rows::next_up(d, self.prefs.hide_next_up).is_some()),
+            Located::More(i) => d.is_some_and(|d| i < self.more_len(d)),
             Located::Collection(i) => d.is_some_and(|d| i < collection::len(d)),
             Located::CollectionHeading => d.is_some_and(|d| collection::len(d) > 0),
             Located::Cast(i) => d.is_some_and(|d| i < self.cast_len(d).min(512)),
@@ -2318,6 +2501,18 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Screen<H> for Deta
                         self.tab_scroll.pos,
                         self.season_pop.scale(0),
                     ),
+                    2 if self.episode_grid() => episodes::draw_grid(
+                        below_hero,
+                        d,
+                        top,
+                        match focus {
+                            Some(Located::Episode(i, _)) => Some(i),
+                            _ => None,
+                        },
+                        |i| self.episode_scale.get(i).map(|s| s.pos).unwrap_or(1.0),
+                        f.measure,
+                        meta,
+                    ),
                     2 => {
                         episodes::draw(
                             below_hero,
@@ -2390,6 +2585,25 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Screen<H> for Deta
                         f.measure,
                     ),
                     5 => self.about_rows.draw(below_hero, top, self.about_lang_lift.factor(), f.measure),
+                    // details-features slice
+                    9 => {
+                        if let Some(ep) = season_rows::next_up(d, self.prefs.hide_next_up) {
+                            season_rows::draw_next_up(below_hero, d, ep, &self.next_up, top, self.episode_grid(),
+                                focus == Some(Located::NextUp), f.measure, !self.prefs.hide_progress_bar);
+                        }
+                    }
+                    10 => season_rows::draw_more(
+                        below_hero,
+                        d,
+                        self.prefs.include_current_episode,
+                        &self.more,
+                        top,
+                        match focus {
+                            Some(Located::More(i)) => Some(i),
+                            _ => None,
+                        },
+                        f.measure,
+                    ),
                     8 => seerr::draw(
                         below_hero,
                         self.seerr.cards(&self.prefs, self.seerr_on),
@@ -2595,8 +2809,9 @@ impl DetailScreen {
         (self.preview_art > 0.01).then_some(self.preview_art)
     }
 
-    /// The posterLeft split (5): the poster, then the info column — the clear logo in its top-right
-    /// box, the title, the episode line, the meta row, the tech pills, the actions row with the
+    /// The split in the page's details layout (5; posterLeft by default, `detail_layout::Layout`):
+    /// the poster, then the info column: the clear logo in its top-right box (or in the title's
+    /// place), the title, the episode line, the meta row, the tech pills, the actions row with the
     /// focused control's floating name, the tagline, the overview and its Show more pill.
     fn draw_hero<H: ContentLike + crate::screens::registry::MetadataLike>(&self, p: Painter, cx: &Cx<'_, H>, d: Option<&Detail>) {
         use crate::ui::detail_layout as lay;
@@ -2614,18 +2829,21 @@ impl DetailScreen {
         let chain = self.hero_chain(measure, meta);
 
         let (path, shape) = Self::poster_of(d, self.selected());
-        let poster = Rect::new(lay::SPLIT_X, lay::SPLIT_TOP, lay::POSTER_W, shape.h());
-        prose.rrect(poster, theme::radius::base(), theme::radius::base(), theme::card_bg());
         let sid = d.map(|d| d.sid).unwrap_or(self.sid);
-        let (tex, tw, th) = if path.is_empty() {
-            (0, 0.0, 0.0)
-        } else {
-            crate::ui::tex::on_surface(crate::ui::tex::Surface::Details,
-                || crate::ui::widgets::resolve_tex_wh_on(sid.raw(), &path, lay::POSTER_W as i32, shape.h() as i32, 0))
-        };
-        if tex != 0 {
-            prose.tex_uv(tex, poster.cover_uv(tw, th, crate::ui::Crop::Centre), poster, theme::radius::base(), theme::TINT_WHITE);
+        // details-features slice: the backdrop layouts draw no poster
+        if let Some(poster) = chain.layout.poster(shape.h()) {
+            prose.rrect(poster, theme::radius::base(), theme::radius::base(), theme::card_bg());
+            let (tex, tw, th) = if path.is_empty() {
+                (0, 0.0, 0.0)
+            } else {
+                crate::ui::tex::on_surface(crate::ui::tex::Surface::Details,
+                    || crate::ui::widgets::resolve_tex_wh_on(sid.raw(), &path, lay::POSTER_W as i32, shape.h() as i32, 0))
+            };
+            if tex != 0 {
+                prose.tex_uv(tex, poster.cover_uv(tw, th, crate::ui::Crop::Centre), poster, theme::radius::base(), theme::TINT_WHITE);
+            }
         }
+        let (_, style) = self.hero_look(d);
 
         // The clear logo, top-right of the column, `contain`ed in its 280x100 box — and, while a
         // trailer plays in the background, carried to the top-left corner by `preview_logo`.
@@ -2635,62 +2853,86 @@ impl DetailScreen {
             .unwrap_or_else(|| self.art_identity(d).1);
         let t = self.preview_logo.pos;
         let compact_band = crate::ui::hero_logo::band_h(LogoRung::Compact);
-        let band = lay::logo_band(t, compact_band);
+        let band = lay::logo_band_from(chain.logo, chain.info_x, t, compact_band);
         let hero_extent = (chain.content_top - lay::TOP_MARGIN).max(1.0);
         let logo_alpha = p.alpha(self.preview_chrome * preview_logo_scroll_alpha(self.scroll.pos, hero_extent, t));
         // Drawn left-aligned in a band narrowed to the contained logo, which `logo_slide` places.
-        crate::ui::tex::on_surface(crate::ui::tex::Surface::Details, || {
-            let logo_w = crate::ui::tex::logo_src(sid.raw(), &logo_rk)
-                .map_or(band.w, |(_, sw, sh)| crate::ui::hero_logo::contain(sw, sh, band.w, band.h).0);
-            HeroLogo::new(sid.raw(), &logo_rk, title, LogoRung::Hero)
-                .align(HAlign::Left)
-                .contained()
-                .draw(logo_alpha, lay::logo_slide(band, logo_w, t), measure);
-        });
+        // details-features slice: Text Only draws none; set as the title, it stands at its box's
+        // bottom (`align-items: flex-end`)
+        if style != TitleStyle::TextOnly {
+            crate::ui::tex::on_surface(crate::ui::tex::Surface::Details, || {
+                let (logo_w, logo_h) = crate::ui::tex::logo_src(sid.raw(), &logo_rk)
+                    .map_or((band.w, band.h), |(_, sw, sh)| crate::ui::hero_logo::contain(sw, sh, band.w, band.h));
+                let mut at = lay::logo_slide(band, logo_w, t, chain.logo_align);
+                if chain.logo_title {
+                    at = Rect::new(at.x, at.y + at.h - logo_h, at.w, logo_h);
+                }
+                HeroLogo::new(sid.raw(), &logo_rk, title, LogoRung::Hero)
+                    .align(HAlign::Left)
+                    .contained()
+                    .draw(logo_alpha, at, measure);
+            });
+        }
 
-        hero_title(title, measure).draw(prose, Rect::new(lay::INFO_X, chain.title_y, lay::TITLE_W, 0.0));
+        let title_w = chain.layout.title_w(style == TitleStyle::TextOnly);
+        let text_x = |w: f32| chain.run_x(w);
+        if !chain.logo_title {
+            let view = hero_title(title, chain.layout, measure);
+            if chain.layout.centred() {
+                view.h(HAlign::Center).draw(prose, Rect::new(chain.run_x(title_w), chain.title_y, title_w, 0.0));
+            } else {
+                view.draw(prose, Rect::new(chain.info_x, chain.title_y, title_w, 0.0));
+            }
+        }
         if let Some(d) = d {
             if let Some(original) = hero::original_title(d, &self.prefs) {
                 let sz = theme::size::lf::S28;
-                let run = measure.fit_line(original, lay::TITLE_W, sz, false);
+                let run = measure.fit_line(original, title_w, sz, false);
                 let ty = nj_gfx::text::text_vcenter_y(sz, 0, chain.original_y + lay::ORIGINAL_H * 0.5);
-                prose.text(run.as_ptr(), lay::INFO_X, ty, sz, theme::text_secondary(), 0, 0);
+                prose.text(run.as_ptr(), text_x(measure.width(&run, sz, false)), ty, sz, theme::text_secondary(), 0, 0);
             }
-            if let Some(line) = hero::episode_line(d) {
+            // logo as the title: the episode line names the episode, which no title names now
+            if let Some(line) = hero::episode_line_for(d, chain.logo_title) {
                 if let Ok(c) = std::ffi::CString::new(line) {
                     let sz = theme::size::lf::S29;
                     let ty = nj_gfx::text::text_vcenter_y(sz, 0, chain.episode_y + crate::ui::detail_layout::EPISODE_H * 0.5);
-                    prose.text(c.as_ptr(), lay::INFO_X, ty, sz, hero::episode_ink(&self.prefs), 0, 0);
+                    prose.text(c.as_ptr(), text_x(measure.width(&c, sz, false)), ty, sz, hero::episode_ink(&self.prefs), 0, 0);
                 }
             }
             let ends_at = hero::ends_at(d);
             let runs = hero::meta_runs(d, ends_at.as_deref(), &SCORE_ART, &self.prefs);
-            hero::draw_meta(prose, &runs, lay::INFO_X, chain.meta_cy(), lay::INFO_R, measure);
-            hero::draw_pills(prose, &self.tech_pills(d), lay::INFO_X, chain.pills_cy(), lay::INFO_R, measure);
+            let span = chain.info_r - chain.info_x;
+            hero::draw_meta(prose, &runs, text_x(hero::meta_w(&runs, span, measure)), chain.meta_cy(), chain.info_r, measure);
+            let pills = self.tech_pills(d);
+            hero::draw_pills(prose, &pills, text_x(hero::pills_w(&pills, span, measure)), chain.pills_cy(), chain.info_r, measure);
             // mdblist slice: the row is held from the first layout; it fills when the answer lands
             if chain.ratings_h > 0.0 {
                 if let Some(marks) = self.mdb_marks_shown(d) {
-                    crate::appkit::mdb_ratings::draw_row(prose, &marks, lay::INFO_X, chain.ratings_y, lay::INFO_R, measure);
+                    // details-features slice: one line stands centred in the centred layout (a
+                    // wrapped row fills the column from its left, as Litefin's flex row does)
+                    let x = crate::appkit::mdb_ratings::one_line_w(&marks, span, measure)
+                        .map_or(chain.info_x, |w| chain.run_x(w));
+                    crate::appkit::mdb_ratings::draw_row(prose, &marks, x, chain.ratings_y, chain.info_r, measure);
                 }
             }
         }
         // Full-trailer mode takes the action row with the rest of the page: the transport drawn
         // over the top (`trailer::Transport::draw`) is the only control that state has. The row
         // still ANCHORS focus there (`hero::focusable` keeps Play legitimate).
-        self.draw_buttons(chrome, cx, chain.btn_y);
+        self.draw_buttons(chrome, cx, chain);
 
         let synopsis = p.alpha(self.preview_synopsis);
         if let Some(d) = d.filter(|d| !d.tagline.is_empty()) {
             if let Ok(c) = std::ffi::CString::new(d.tagline.as_str()) {
                 let sz = theme::size::lf::S22;
                 let ty = nj_gfx::text::text_vcenter_y(sz, 0, chain.tagline_y + crate::ui::detail_layout::TAGLINE_H * 0.5);
-                synopsis.text(c.as_ptr(), lay::INFO_X, ty, sz, theme::text_secondary(), 0, 0);
+                synopsis.text(c.as_ptr(), chain.info_x, ty, sz, theme::text_secondary(), 0, 0);
             }
         }
         let overview = hero_blurb(d, self.selected());
         if !overview.is_empty() {
             hero_overview(overview, self.overview_lines(), measure)
-                .draw(synopsis, Rect::new(lay::INFO_X, chain.overview_y, lay::INFO_W, 0.0));
+                .draw(synopsis, Rect::new(chain.info_x, chain.overview_y, chain.info_r - chain.info_x, 0.0));
         }
         if chain.more {
             let focused = cx.focus.current.is_some_and(|k| self.locate(k.elem, meta) == Some(Located::About(0)));
@@ -2715,10 +2957,12 @@ impl DetailScreen {
             .draw(&Env::inert(), p);
     }
 
-    fn draw_buttons<H: ContentLike + crate::screens::registry::MetadataLike>(&self, p: Painter, cx: &Cx<'_, H>, y: f32) {
+    fn draw_buttons<H: ContentLike + crate::screens::registry::MetadataLike>(&self, p: Painter, cx: &Cx<'_, H>,
+        chain: crate::ui::detail_layout::HeroChain) {
         let meta = H::metadata(cx);
         let set = self.hero_set(meta);
         let pill = hero::hero_pill_w(cx.measure, self.unnamed(), set.restart);
+        let (x0, y) = (hero::row_x0(set, &chain, pill), chain.btn_y);
         let current = cx.focus.current.map(|k| k.elem);
         // Deliberately `hero_ctls`, not `hero::visible_ctls`: the row's FOCUSABLE extent narrows
         // to Play the instant `full_trailer()` flips, but what's DRAWN must not narrow in the same
@@ -2727,7 +2971,7 @@ impl DetailScreen {
         let (controls, n) = hero::hero_ctls(set);
         let mut named = None;
         for (i, ctl) in controls[..n].iter().copied().enumerate() {
-            let rect = hero::hero_btn_rect_at(set, i, y, pill);
+            let rect = hero::hero_btn_rect_at(set, i, x0, y, pill);
             let focused = current == Some(ctl.elem());
             let scale = crate::ui::widgets::action_scale(self.ctl_pop.scale(i), hero::ctl_peak(ctl));
             let label = if ctl == hero::HeroCtl::Play && self.play_pill(set) {
@@ -2784,7 +3028,7 @@ impl DetailScreen {
                 if let Some(e) = episodes::elem(i, episodes::Row::Still) {
                     elems.push((e, Activate::Press));
                 }
-                if let Some(e) = episodes::elem(i, episodes::Row::Text) {
+                if let Some(e) = episodes::elem(i, episodes::Row::Text).filter(|_| !self.episode_grid()) {
                     elems.push((e, Activate::Immediate));
                 }
             }
@@ -2792,6 +3036,11 @@ impl DetailScreen {
                 (0..extras::len(d))
                     .filter_map(|i| extras::elem(i).map(|e| (e, Activate::Press))),
             );
+            // details-features slice
+            if season_rows::next_up(d, self.prefs.hide_next_up).is_some() {
+                elems.push((season_rows::NEXT_UP_ELEM, Activate::Press));
+            }
+            elems.extend((0..self.more_len(d)).filter_map(|i| season_rows::more_elem(i).map(|e| (e, Activate::Press))));
             elems.extend(
                 (0..collection::len(d))
                     .filter_map(|i| collection::elem(i).map(|e| (e, Activate::Press))),
@@ -2902,13 +3151,17 @@ fn hero_blurb<'a>(
 /// The Show more pill's label size (5: 17.6/600).
 const SHOW_MORE_SZ: std::os::raw::c_int = theme::size::lf::S18;
 
-/// The posterLeft title: 56/700, line-height 1.1, at most two lines in 60% of the column (5).
-fn hero_title<'a>(title: &'a str, measure: &'a dyn nj_machine::machine::Measure) -> crate::ui::text_view::TextView<'a> {
-    crate::ui::text_view::TextView::new(title, theme::size::lf::S56, theme::text_primary())
+/// The posterLeft title: 56/700, line-height 1.1, at most two lines in 60% of the column (5); over
+/// a cinematic backdrop, Litefin's 4rem (details-features slice).
+fn hero_title<'a>(title: &'a str, layout: crate::ui::detail_layout::Layout, measure: &'a dyn nj_machine::machine::Measure)
+    -> crate::ui::text_view::TextView<'a> {
+    use crate::ui::detail_layout as lay;
+    let (sz, lead) = if layout.cinematic() { (lay::BACKDROP_TITLE_SZ, lay::BACKDROP_TITLE_LEAD) } else { (theme::size::lf::S56, lay::TITLE_LEAD) };
+    crate::ui::text_view::TextView::new(title, sz, theme::text_primary())
         .with_measure(measure)
         .bold()
-        .leading(crate::ui::detail_layout::TITLE_LEAD)
-        .max_lines(crate::ui::detail_layout::TITLE_LINES)
+        .leading(lead)
+        .max_lines(lay::TITLE_LINES)
 }
 
 /// The overview: 24px secondary, line-height 1.5, clamped to `lines` (Overview Max Lines, six by
@@ -2924,7 +3177,7 @@ fn hero_overview<'a>(overview: &'a str, lines: usize, measure: &'a dyn nj_machin
 fn show_more_rect(chain: crate::ui::detail_layout::HeroChain, measure: &dyn nj_machine::machine::Measure) -> Rect {
     let w = measure.width(nj_platform::i18n::msg::details_show_more_c(), SHOW_MORE_SZ, true) + 24.0;
     Rect::new(
-        crate::ui::detail_layout::INFO_X,
+        chain.info_x,
         chain.more_y,
         w,
         crate::ui::widgets::LfPlate::Chip { focused: false }.h(),
@@ -3010,7 +3263,7 @@ fn rating_mark(art: crate::metadata::RatingArt) -> &'static [crate::ui::widgets:
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Located {
     Hero(hero::HeroCtl),
     Season(usize),
@@ -3023,6 +3276,9 @@ enum Located {
     CollectionHeading,
     /// A Seerr recommendation (seerr-discover slice).
     Seerr(usize),
+    /// details-features slice: Next Up's card, and a card of More From This Season.
+    NextUp,
+    More(usize),
 }
 
 impl Located {
@@ -3037,6 +3293,8 @@ impl Located {
             Self::CollectionHeading => Some(collection::HEADING_ELEM),
             Self::Cast(index) => cast::elem(index),
             Self::Seerr(index) => seerr::elem(index),
+            Self::NextUp => Some(season_rows::NEXT_UP_ELEM),
+            Self::More(index) => season_rows::more_elem(index),
             Self::About(0) => Some(about::CARD_ELEM),
             Self::About(_) => Some(about::LANGUAGES_ELEM),
         }
@@ -3052,6 +3310,8 @@ impl Located {
             Self::Cast(_) => 4,
             Self::About(_) => 5,
             Self::Seerr(_) => 8,
+            Self::NextUp => 9,
+            Self::More(_) => 10,
         }
     }
 
@@ -3067,6 +3327,8 @@ impl Located {
             Self::Cast(_) => cast::CAST_GROUP,
             Self::About(_) => about::ABOUT_GROUP,
             Self::Seerr(_) => seerr::SEERR_GROUP,
+            Self::NextUp => season_rows::NEXT_UP_GROUP,
+            Self::More(_) => season_rows::MORE_GROUP,
         }
     }
 
@@ -3074,8 +3336,8 @@ impl Located {
         match self {
             Self::Hero(c) => c.elem() as usize,
             Self::Season(i) | Self::Episode(i, _) | Self::Related(i) | Self::Extras(i) | Self::Cast(i)
-            | Self::Collection(i) | Self::Seerr(i) => i,
-            Self::CollectionHeading => 0,
+            | Self::Collection(i) | Self::Seerr(i) | Self::More(i) => i,
+            Self::CollectionHeading | Self::NextUp => 0,
             Self::About(0) => 0,
             // Legacy Spot/focusprobe vocabulary keeps the four visual About columns numbered
             // Card=0, Information=1, Languages=2, Accessibility=3 even though only two are stops.
@@ -3193,6 +3455,10 @@ impl DetailScreen {
         } else if sec == SectionId::Seerr.raw() {
             let n = self.seerr_len();
             self.seerr.row.glide(dx, n, &section::POSTERS);
+        } else if sec == SectionId::MoreFromSeason.raw() {
+            // details-features slice
+            let n = self.more_len(d);
+            self.more.glide(dx, n, &season_rows::STYLE);
         }
     }
 
@@ -3212,7 +3478,8 @@ impl DetailScreen {
         let Some(detail) = self.detail(meta) else { return };
         if let Located::Episode(i, _) = located {
             let top = self.section_top_settled(located.section(), detail, measure);
-            self.scroll_target = (episodes::row_top(i, top) - crate::ui::detail_layout::TOP_MARGIN).max(0.0);
+            let y = if self.episode_grid() { episodes::grid_rect(i, top).y } else { episodes::row_top(i, top) };
+            self.scroll_target = (y - crate::ui::detail_layout::TOP_MARGIN).max(0.0);
             return;
         }
         self.scroll_target = if located.section() == 0 || located == Located::About(0) { 0.0 } else {
@@ -3342,7 +3609,7 @@ impl DetailScreen {
         for (i, spring) in self.episode_scale.iter_mut().enumerate() {
             spring.step(
                 if episode_focus == Some(i) {
-                    episodes::FOCUS_SCALE
+                    episodes::focus_scale()
                 } else {
                     1.0
                 },
@@ -3397,6 +3664,14 @@ impl DetailScreen {
             };
             let n = self.seerr_len();
             self.seerr.row.update(n, seerr_focus, &section::POSTERS, dt);
+            // details-features slice
+            self.next_up.update(1, (focused == Some(Located::NextUp)).then_some(0), &season_rows::STYLE, dt);
+            let more_focus = match focused {
+                Some(Located::More(i)) => Some(i),
+                _ => None,
+            };
+            let n = self.more_len(d);
+            self.more.update(n, more_focus, &season_rows::STYLE, dt);
 
             let tab_focus = match focused {
                 Some(Located::Season(i)) => Some(i),
@@ -3831,9 +4106,11 @@ impl DetailScreen {
                 self.season_settle = season::SETTLE_S;
             }
             Some(Located::Episode(_, _)) => {
+                // details-features slice: a grid card opens its episode's page, as Litefin's
+                let grid = self.episode_grid();
                 let action = self
                     .detail(meta)
-                    .map(|d| episodes::action(d, local, meta.season_loading()))
+                    .map(|d| if grid { episodes::grid_action(d, local, meta.season_loading()) } else { episodes::action(d, local, meta.season_loading()) })
                     .unwrap_or(episodes::Action::None);
                 match action {
                     episodes::Action::Play(i) => {
@@ -3866,6 +4143,19 @@ impl DetailScreen {
             Some(Located::CollectionHeading) => {
                 if let Some(target) = self.detail(meta).and_then(collection::target) {
                     self.content(fx, ContentReq::Push(target));
+                }
+            }
+            // details-features slice: either row opens the episode's page, as Litefin's do
+            Some(Located::NextUp) => {
+                let Some(d) = self.detail(meta) else { return };
+                if let Some(ep) = season_rows::next_up(d, self.prefs.hide_next_up) {
+                    self.content(fx, ContentReq::Push(ContentArg::Detail { sid: d.sid, rk: ep.rk.clone() }));
+                }
+            }
+            Some(Located::More(i)) => {
+                let Some(d) = self.detail(meta) else { return };
+                if let Some(ep) = season_rows::more_at(d, self.prefs.include_current_episode, i) {
+                    self.content(fx, ContentReq::Push(ContentArg::Detail { sid: d.sid, rk: ep.rk.clone() }));
                 }
             }
             Some(Located::Seerr(i)) => {
@@ -3951,7 +4241,8 @@ impl DetailScreen {
                 let set = self.hero_set(meta);
                 if let Some(i) = hero::index_of(set, ctl) {
                     let pill = hero::hero_pill_w(cx.measure, self.unnamed(), set.restart);
-                    let mut rect = hero::hero_btn_rect_at(set, i, self.hero_chain(measure, meta).btn_y, pill);
+                    let chain = self.hero_chain(measure, meta);
+                    let mut rect = hero::hero_btn_rect_at(set, i, hero::row_x0(set, &chain, pill), chain.btn_y, pill);
                     rect.y -= self.scroll.pos;
                     // The ANCHOR travels on the argument, bit for bit, so the surface places
                     // itself off the pill without the page or a static holding a `Rect` for it.

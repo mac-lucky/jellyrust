@@ -10,7 +10,7 @@
 //! the rows that need them.
 use std::collections::{HashMap, HashSet};
 
-use super::api::{Jf, JfShelf, Q, LIST_FIELDS};
+use super::api::{list_fields, Jf, JfShelf, Q};
 use super::ids;
 use super::models::{BaseItemDto, QueryResult};
 use crate::catalog::session::ui_prefs::{CollectionPick, TrendingCollection};
@@ -377,7 +377,7 @@ fn trending_match(listed: &[BaseItemDto], series: bool) -> Option<&BaseItemDto> 
 
 /// What a card draws, as Home's other rows ask for it.
 fn cards(q: Q) -> Q {
-    q.s("Fields", LIST_FIELDS).s("ImageTypeLimit", "1").s("EnableImageTypes", "Primary,Backdrop,Logo,Thumb")
+    q.s("Fields", list_fields()).s("ImageTypeLimit", "1").s("EnableImageTypes", "Primary,Backdrop,Logo,Thumb")
 }
 
 /// The viewer's recently played films and episodes, newest first.

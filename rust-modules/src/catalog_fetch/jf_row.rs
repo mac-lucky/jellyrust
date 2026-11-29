@@ -92,6 +92,8 @@ pub(crate) fn row(it: &BaseItemDto, sid: ServerId, sec: i64) -> PmsMovie {
     m.score = it.community_rating.unwrap_or(0.0) as f32;
     m.critic = it.critic_rating.map(|c| c / 10.0).unwrap_or(0.0) as f32;
     m.favorite = ud.is_favorite;
+    // details-features slice: the version count, as `parse_item` counts it
+    m.versions = it.media_source_count.unwrap_or(0).max(it.media_sources.len() as i64);
     m.dur_ns = ticks::to_ms(it.run_time_ticks.unwrap_or(0)) * 1_000_000;
     m.resume_ms = if kind == KIND_COLLECTION { 0 } else { ticks::to_ms(ud.playback_position_ticks) };
     // Poster: an episode wears its series' poster (its own image is a 16:9 still, kept in `still`
@@ -251,6 +253,22 @@ mod tests {
         for (w, h, range, want) in [(3840, 2160, "", "4K"), (1920, 1080, "HDR10", "1080p HDR"), (1280, 720, "HDR10Plus", "720p HDR10+"),
             (720, 480, "HLG", "SD HDR"), (0, 0, "HDR10", "")] {
             assert_eq!(super::super::quality_label(w, h, range), want);
+        }
+    }
+
+    /// details-features slice: a row counts its versions from the listing's `MediaSourceCount`, else
+    /// from the `MediaSources` a playable row lists, as `parse_item` counts the converted item.
+    #[test]
+    fn a_row_counts_its_versions() {
+        let sid = ServerId::from_raw(2);
+        let listed = dto(r#"{"Id":"46edf81507b5c8eda566778b2a316c29","Name":"F","Type":"Movie","MediaSourceCount":3}"#);
+        assert_eq!(row(&listed, sid, 0).versions, 3);
+        let played = dto(r#"{"Id":"36edf81507b5c8eda566778b2a316c29","Name":"P","Type":"Movie",
+            "MediaSources":[{"Id":"36edf81507b5c8eda566778b2a316c29"},{"Id":"36edf81507b5c8eda566778b2a316c2a"}]}"#);
+        assert_eq!(row(&played, sid, 0).versions, 2);
+        assert_eq!(row(&dto(r#"{"Id":"46edf81507b5c8eda566778b2a316c29","Name":"F","Type":"Movie"}"#), sid, 0).versions, 0);
+        for it in [listed, played] {
+            same_as_converted(&it, 0);
         }
     }
 

@@ -109,8 +109,16 @@ pub const SEARCH_GROUPS: [(&str, &str, &str); 4] = [
 /// `Fields=` for list endpoints: what a poster grid and a shelf draw, without the per-item
 /// `MediaSources` a detail page needs (those make a 50-row page ~40x larger). `Width,Height` are
 /// the item's own size, which the card's quality badge reads (`jf_row::quality`).
-pub(super) const LIST_FIELDS: &str =
+const LIST_FIELDS: &str =
     "PrimaryImageAspectRatio,Overview,Genres,DateCreated,ChildCount,RecursiveItemCount,ProviderIds,Taglines,Width,Height";
+/// details-features slice: [`LIST_FIELDS`] with `MediaSourceCount`, the card's version count.
+const LIST_FIELDS_COUNTED: &str =
+    "PrimaryImageAspectRatio,Overview,Genres,DateCreated,ChildCount,RecursiveItemCount,ProviderIds,Taglines,Width,Height,MediaSourceCount";
+/// The list endpoints' `Fields=`: with `MediaSourceCount` while Show Version Counts is on (its
+/// default), as Litefin asks it, and today's fields without it once it is off.
+pub(super) fn list_fields() -> &'static str {
+    if crate::catalog::session::peek().ui_prefs.version_counts_off { LIST_FIELDS } else { LIST_FIELDS_COUNTED }
+}
 /// …and for rows that may be PLAYED straight from the list (episodes, Up Next, Continue
 /// Watching): those need their media sources so the route can pick a part without a detail read.
 const PLAYABLE_FIELDS: &str =
@@ -534,7 +542,7 @@ impl<'a> Jf<'a> {
             .b("Recursive", true)
             .s("SortBy", &sort)
             .s("SortOrder", order)
-            .s("Fields", if jf_type == "Episode" { PLAYABLE_FIELDS } else { LIST_FIELDS })
+            .s("Fields", if jf_type == "Episode" { PLAYABLE_FIELDS } else { list_fields() })
             .s("ImageTypeLimit", "1")
             .s("EnableImageTypes", "Primary,Backdrop,Logo,Thumb")
             .b("EnableTotalRecordCount", true)
@@ -670,12 +678,21 @@ impl<'a> Jf<'a> {
         let uid = self.user_id()?;
         let it: BaseItemDto = self.get(&Q::new(format!("/Items/{guid}")).s("userId", &uid).s("Fields", "ChildCount").build())?;
         let q = match it.kind.as_str() {
-            "Series" => Q::new(format!("/Shows/{guid}/Seasons")).s("Fields", LIST_FIELDS),
+            "Series" => Q::new(format!("/Shows/{guid}/Seasons")).s("Fields", list_fields()),
             "Season" => Q::new(format!("/Shows/{}/Episodes", ids::normalize(it.series_id.as_deref().unwrap_or(""))))
                 .s("SeasonId", &guid).s("Fields", PLAYABLE_FIELDS),
-            _ => Q::new("/Items").s("ParentId", &guid).s("Fields", LIST_FIELDS).s("SortBy", "SortName"),
+            _ => Q::new("/Items").s("ParentId", &guid).s("Fields", list_fields()).s("SortBy", "SortName"),
         };
         self.items_container(q.s("ImageTypeLimit", "1").s("EnableImageTypes", "Primary,Backdrop,Logo,Thumb"), 0)
+    }
+
+    /// details-features slice: an episode page's season, for its More From This Season row, in one
+    /// read: Litefin's `/Shows/{series}/Episodes?SeasonId=`, with the list fields where Litefin also
+    /// asks `MediaSources` (the row opens pages and plays nothing, so it needs none).
+    pub fn season_episodes(&self, show_rk: &str, season_rk: &str) -> Option<MediaContainer> {
+        let (series, season) = (self.guid(show_rk)?, self.guid(season_rk)?);
+        self.items_container(Q::new(format!("/Shows/{series}/Episodes")).s("SeasonId", &season).s("Fields", list_fields())
+            .s("ImageTypeLimit", "1").s("EnableImageTypes", "Primary,Backdrop,Logo,Thumb"), 0)
     }
 
     pub fn all_leaves(&self, rk: &str) -> Option<MediaContainer> {
@@ -686,7 +703,7 @@ impl<'a> Jf<'a> {
     /// "More Like This": `/Items/{id}/Similar`.
     pub fn similar_items(&self, rk: &str) -> Option<Vec<BaseItemDto>> {
         let guid = self.guid(rk)?;
-        Some(self.items(Q::new(format!("/Items/{guid}/Similar")).i("Limit", 20).s("Fields", LIST_FIELDS))?.items)
+        Some(self.items(Q::new(format!("/Items/{guid}/Similar")).i("Limit", 20).s("Fields", list_fields()))?.items)
     }
 
     /// The collections (box sets) holding an item: `/Items/{id}/Collections`, new in 12.x. `None`
@@ -702,7 +719,7 @@ impl<'a> Jf<'a> {
         let guid = self.guid_or_raw(person_id)?;
         Some(self.items(Q::new("/Items").s("PersonIds", &guid).b("Recursive", true)
             .s("IncludeItemTypes", "Movie,Series,Episode").s("SortBy", "PremiereDate,SortName")
-            .s("SortOrder", "Descending").s("Fields", LIST_FIELDS))?.items)
+            .s("SortOrder", "Descending").s("Fields", list_fields()))?.items)
     }
 
     /// `find_by_guid`: does this server hold the item a portable guid names (`imdb://tt…`)? Only
@@ -808,7 +825,7 @@ impl<'a> Jf<'a> {
                 Some((sec, nj_base::task::beside(s, "home-latest", move || -> Option<Vec<BaseItemDto>> {
                     self.get(&Q::new("/Items/Latest").s("userId", uid)
                         .s("ParentId", &parent).i("Limit", count).b("GroupItems", true)
-                        .s("Fields", LIST_FIELDS).s("ImageTypeLimit", "1")
+                        .s("Fields", list_fields()).s("ImageTypeLimit", "1")
                         .s("EnableImageTypes", "Primary,Backdrop,Logo,Thumb").build())
                 })))
             }).collect();
@@ -885,7 +902,7 @@ impl<'a> Jf<'a> {
                     let guid = guid.as_str();
                     nj_base::task::beside(s, "library-genre", move || self.items(Q::new("/Items").s("ParentId", guid)
                         .s("IncludeItemTypes", jf_type).b("Recursive", true).s("GenreIds", &genre.id)
-                        .s("SortBy", "SortName").s("SortOrder", "Ascending").i("Limit", count).s("Fields", LIST_FIELDS)
+                        .s("SortBy", "SortName").s("SortOrder", "Ascending").i("Limit", count).s("Fields", list_fields())
                         .s("ImageTypeLimit", "1").s("EnableImageTypes", "Primary,Backdrop,Logo,Thumb")))
                 }).collect();
                 asks.into_iter().map(|ask| ask.finish()).collect::<Vec<_>>()
@@ -955,7 +972,7 @@ impl<'a> Jf<'a> {
             let asks: Vec<_> = SEARCH_GROUPS.iter().map(|&(t, _, _)| {
                 (t, nj_base::task::beside(s, "search-group", move || if hints { self.search_hints(query, t, limit) } else {
                     Some(self.items(Q::new("/Items").s("searchTerm", query).b("Recursive", true).s("IncludeItemTypes", t)
-                        .i("Limit", limit).s("Fields", LIST_FIELDS))?.items)
+                        .i("Limit", limit).s("Fields", list_fields()))?.items)
                 }))
             }).collect();
             let people: Option<QueryResult<BaseItemDto>> = self.get(&Q::new("/Persons").s("searchTerm", query)
@@ -1001,7 +1018,7 @@ impl<'a> Jf<'a> {
     pub(crate) fn section_collections(&self, section: i64, start: i64, size: i64) -> CollectionOutcome {
         let parent = ids::guid_of(section).unwrap_or_default();
         let q = Q::new("/Items").s("IncludeItemTypes", "BoxSet").s("ParentId", &parent).b("Recursive", true).s("SortBy", "SortName")
-            .s("Fields", LIST_FIELDS).b("EnableTotalRecordCount", true).i("StartIndex", start).i("Limit", size);
+            .s("Fields", list_fields()).b("EnableTotalRecordCount", true).i("StartIndex", start).i("Limit", size);
         self.collection_page(q, section)
     }
 
@@ -1016,7 +1033,7 @@ impl<'a> Jf<'a> {
     /// sorts a box set's children itself, and only when the query names no `SortBy`.
     pub(crate) fn collection_members(&self, rk: &str, start: i64, size: i64) -> CollectionOutcome<QueryResult<BaseItemDto>> {
         let Some(guid) = self.guid(rk) else { return CollectionOutcome::Missing };
-        let mut q = Q::new("/Items").s("ParentId", &guid).s("Fields", LIST_FIELDS)
+        let mut q = Q::new("/Items").s("ParentId", &guid).s("Fields", list_fields())
             .b("EnableTotalRecordCount", true).i("StartIndex", start);
         if size > 0 {
             q = q.i("Limit", size);
@@ -1108,7 +1125,7 @@ fn with_listing_filters(mut b: Q, filters: &[(String, String)]) -> Q {
 /// the server's comma-delimited binder silently drops anything else.
 fn hero_query(count: i64, unplayed: bool) -> Q {
     Q::new("/Items").s("SortBy", "Random").b("Recursive", true).i("Limit", count)
-        .s("IncludeItemTypes", "Movie,Series").s("ImageTypes", "Backdrop").s("Fields", LIST_FIELDS)
+        .s("IncludeItemTypes", "Movie,Series").s("ImageTypes", "Backdrop").s("Fields", list_fields())
         .s("Filters", if unplayed { "IsUnplayed" } else { "" })
         .s("ImageTypeLimit", "1").s("EnableImageTypes", "Primary,Backdrop,Logo")
 }
@@ -1572,6 +1589,18 @@ mod tests {
         let reads: Vec<_> = fake.paths().into_iter().filter(|p| p.starts_with("/Items?")).collect();
         assert_eq!(reads.len(), 4, "{reads:?}");
         assert!(reads.iter().all(|p| param(p, "Limit") == Some("12") && param(p, "searchTerm") == Some("love")), "{reads:?}");
+    }
+
+    /// details-features slice: the list reads ask `MediaSourceCount` while Show Version Counts is on
+    /// (its default, as Litefin's), and today's fields once it is off.
+    #[test]
+    fn the_version_count_rides_the_list_reads_only_while_shown() {
+        let _g = nj_base::testlock::serial();
+        let _session = crate::catalog::session::TempSession::new("details-features-list-fields");
+        assert_eq!(list_fields(), LIST_FIELDS_COUNTED);
+        assert!(crate::catalog::session::ui_prefs::save(|p| p.version_counts_off = true));
+        assert_eq!(list_fields(), LIST_FIELDS);
+        assert_eq!(LIST_FIELDS_COUNTED, format!("{LIST_FIELDS},MediaSourceCount"));
     }
 
     /// performance-fixed slice: **Use Items API for Search off asks `/Search/Hints`**, one read per

@@ -204,6 +204,8 @@ pub mod size {
         pub const S40: c_int = super::TITLE;
         pub const S51: c_int = 51;
         pub const S56: c_int = 56;
+        /// Litefin's 4rem title of its cinematic backdrop details layouts (details-features slice).
+        pub const S64: c_int = 64;
         pub const S72: c_int = super::HERO;
     }
 }

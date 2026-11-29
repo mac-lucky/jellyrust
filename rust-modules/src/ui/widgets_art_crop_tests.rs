@@ -27,7 +27,7 @@ fn texel_scale(uv: [f32; 4], tw: f32, th: f32, r: Rect) -> (f32, f32) {
 /// height and loses its sides, a photo taller than the card keeps its width and rides high.
 #[test]
 fn a_headshot_on_the_cast_row_is_cropped_not_squashed() {
-    for scale in [1.0, RowStyle::HOME.focus_scale] {
+    for scale in [1.0, RowStyle::HOME.focus_scale()] {
         let r = cast_card(scale);
         for (tw, th) in [(300.0, 300.0), (300.0, 600.0)] {
             let uv = art_uv(&headshot("/library/metadata/1/thumb"), tw, th, r);

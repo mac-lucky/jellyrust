@@ -367,16 +367,28 @@ pub(crate) fn hero_pill_w(measure: &dyn Measure, unnamed: bool, has_restart: boo
     }
 }
 
-/// The drawn frame of control `i` in `set`, the row starting at the info column's left edge.
-/// PURE: `pill` is [`hero_pill_w`]'s answer, the only width in the row that is not [`CD`].
-pub(crate) fn hero_btn_rect_at(set: HeroSet, i: usize, y: f32, pill: f32) -> Rect {
+/// The drawn frame of control `i` in `set`, the row starting at `x0` (the info column's left edge,
+/// or [`row_x0`]'s centred start). PURE: `pill` is [`hero_pill_w`]'s answer, the only width in the
+/// row that is not [`CD`].
+pub(crate) fn hero_btn_rect_at(set: HeroSet, i: usize, x0: f32, y: f32, pill: f32) -> Rect {
     let (v, n) = hero_ctls(set);
-    let mut x = crate::ui::detail_layout::INFO_X;
+    let mut x = x0;
     for c in &v[..i.min(n)] {
         x += if *c == HeroCtl::Play { pill } else { CD } + crate::ui::widgets::ACTION_GAP;
     }
     let w = if v.get(i) == Some(&HeroCtl::Play) { pill } else { CD };
     Rect::new(x, y, w, CD)
+}
+
+/// details-features slice: where the actions row starts in `chain`'s column: its left edge, or
+/// centred on it in the centred layout (`justify-content: center`).
+pub(crate) fn row_x0(set: HeroSet, chain: &crate::ui::detail_layout::HeroChain, pill: f32) -> f32 {
+    if !chain.layout.centred() {
+        return chain.info_x;
+    }
+    let (_, n) = hero_ctls(set);
+    let last = hero_btn_rect_at(set, n.saturating_sub(1), 0.0, 0.0, pill);
+    chain.run_x(last.x + last.w)
 }
 
 /// The glyph each control wears. The watched toggle wears the check on both faces: the face that
@@ -446,11 +458,18 @@ pub(crate) fn episode_ink(prefs: &UiPrefs) -> [f32; 4] {
 }
 
 pub(crate) fn episode_line(d: &Detail) -> Option<String> {
+    episode_line_for(d, false)
+}
+
+/// [`episode_line`], naming the episode itself rather than its show on an episode page whose clear
+/// logo stands in the title's place (details-features slice, Litefin's logo-only subtitle).
+pub(crate) fn episode_line_for(d: &Detail, logo_title: bool) -> Option<String> {
     if d.kind == "episode" {
+        let name = if logo_title { d.title.as_str() } else { d.show_title.as_str() };
         let ordinal = (d.season > 0 && d.index > 0)
             .then(|| crate::ui::fmt::episode_ordinal(d.season, d.index))
             .unwrap_or_default();
-        let parts: Vec<&str> = [d.show_title.as_str(), ordinal.as_str()]
+        let parts: Vec<&str> = [name, ordinal.as_str()]
             .into_iter()
             .filter(|s| !s.is_empty())
             .collect();
@@ -613,17 +632,42 @@ fn meta_run_w(run: &MetaRun, measure: &dyn Measure) -> f32 {
     }
 }
 
+/// details-features slice: of the runs of widths `ws`, `gap` apart from `x`, how many stand before
+/// the first that would cross `right` (whole runs only), and where the last one ends. The one rule
+/// [`draw_meta`] and [`draw_pills`] draw by and [`meta_w`] and [`pills_w`] measure by, so the
+/// centred layout centres exactly what is drawn.
+fn fit(ws: impl Iterator<Item = f32>, gap: f32, x: f32, right: f32) -> (usize, f32) {
+    let (mut n, mut bx, mut end) = (0, x, x);
+    for w in ws {
+        if bx + w > right {
+            break;
+        }
+        end = bx + w;
+        bx += w + gap;
+        n += 1;
+    }
+    (n, end)
+}
+
+/// details-features slice: the width [`draw_meta`] fills with `runs` in a `span`-wide column, so
+/// the centred layout can centre it.
+pub(crate) fn meta_w(runs: &[MetaRun], span: f32, measure: &dyn Measure) -> f32 {
+    fit(runs.iter().map(|r| meta_run_w(r, measure)), META_ITEM_GAP, 0.0, span).1
+}
+
+/// ...and the one [`draw_pills`] fills.
+pub(crate) fn pills_w(pills: &[(String, crate::ui::widgets::PillTone)], span: f32, measure: &dyn Measure) -> f32 {
+    fit(pills.iter().map(|(label, tone)| crate::ui::widgets::LfPlate::Tech(*tone).w(label, measure)), PILL_GAP, 0.0, span).1
+}
+
 /// Draw the meta row centred on `cy` from `x`, items 20 apart, dropping whole runs that would
 /// cross `right`. Returns how many runs it drew.
 pub(crate) fn draw_meta(p: Painter, runs: &[MetaRun], x: f32, cy: f32, right: f32, measure: &dyn Measure) -> usize {
     let ty = nj_gfx::text::text_vcenter_y(META_SZ, 0, cy);
+    let (n, _) = fit(runs.iter().map(|r| meta_run_w(r, measure)), META_ITEM_GAP, x, right);
     let mut bx = x;
-    let mut drawn = 0;
-    for run in runs {
+    for run in &runs[..n] {
         let w = meta_run_w(run, measure);
-        if bx + w > right {
-            break;
-        }
         let text = |p: Painter, s: &str, at: f32, ink| {
             if let Ok(c) = CString::new(s) {
                 p.text(c.as_ptr(), at, ty, META_SZ, ink, 0, 0);
@@ -647,9 +691,8 @@ pub(crate) fn draw_meta(p: Painter, runs: &[MetaRun], x: f32, cy: f32, right: f3
             }
         }
         bx += w + META_ITEM_GAP;
-        drawn += 1;
     }
-    drawn
+    n
 }
 
 /// The tech pills (5 Tech pills row): resolution, HDR or Dolby Vision, the video codec, the
@@ -721,19 +764,14 @@ pub(crate) fn draw_pills(
     right: f32,
     measure: &dyn Measure,
 ) -> usize {
+    let (n, _) = fit(pills.iter().map(|(label, tone)| crate::ui::widgets::LfPlate::Tech(*tone).w(label, measure)), PILL_GAP, x, right);
     let mut bx = x;
-    let mut drawn = 0;
-    for (label, tone) in pills {
+    for (label, tone) in &pills[..n] {
         let plate = crate::ui::widgets::LfPlate::Tech(*tone);
-        let w = plate.w(label, measure);
-        if bx + w > right {
-            break;
-        }
         plate.draw(p, bx, cy, label, measure);
-        bx += w + PILL_GAP;
-        drawn += 1;
+        bx += plate.w(label, measure) + PILL_GAP;
     }
-    drawn
+    n
 }
 
 #[cfg(test)]
@@ -925,7 +963,7 @@ mod tests {
                         let pill = if restart { 200.0 } else { CD };
                         let mut prev_right = crate::ui::detail_layout::INFO_X - crate::ui::widgets::ACTION_GAP;
                         for i in 0..n {
-                            let r = hero_btn_rect_at(s, i, 0.0, pill);
+                            let r = hero_btn_rect_at(s, i, crate::ui::detail_layout::INFO_X, 0.0, pill);
                             assert_eq!(r.x, prev_right + crate::ui::widgets::ACTION_GAP, "set={s:?} i={i}");
                             assert_eq!(r.w, if i == 0 { pill } else { CD });
                             prev_right = r.x + r.w;
@@ -1462,4 +1500,19 @@ mod tests {
         assert_eq!(trailer_play(&untitled).unwrap().1, "Parent");
     }
 
+    /// details-features slice: the meta row draws whole runs up to the first that would cross the
+    /// column, and [`meta_w`] ends where the last drawn run does, so the centred layout centres
+    /// exactly what it draws.
+    #[test]
+    fn the_meta_row_measures_what_it_draws() {
+        let measure = crate::ui::fixture::FixtureMeasure;
+        let runs: Vec<MetaRun> = (0..6).map(|i| MetaRun::Text(format!("Run number {i}"), theme::text_secondary())).collect();
+        let w0 = meta_run_w(&runs[0], &measure);
+        for (span, want) in [(0.0, 0), (w0, 1), (w0 * 2.5, 2), (w0 * 6.0 + 5.0 * META_ITEM_GAP + 1.0, 6)] {
+            let n = draw_meta(Painter::recording(), &runs, 100.0, 0.0, 100.0 + span, &measure);
+            assert_eq!(n, want, "span {span}");
+            let end = runs[..n].iter().map(|r| meta_run_w(r, &measure)).sum::<f32>() + n.saturating_sub(1) as f32 * META_ITEM_GAP;
+            assert!((meta_w(&runs, span, &measure) - end).abs() < 0.01, "span {span}: {n} runs end at {end}");
+        }
+    }
 }

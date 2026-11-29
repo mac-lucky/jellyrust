@@ -183,6 +183,10 @@ PROVIDER_IDS = False  # `--provider-ids`: demo films and series carry the ids te
 # for the card rating and favourite badges (the demo catalog states no scores, so a title without
 # mock_pms's own gets a fixed one from its ratingKey)
 CARD_BADGES = False
+# details-features slice: `--versions` lists every demo film's and episode's MediaSourceCount, and
+# gives Charge (104, in Home's first row) a second version, for the cards' version count
+VERSIONS = False
+VERSIONED_RKS = (104,)
 # A demo film's or series' TMDB id is this plus its ratingKey (synthetic, not TMDB's own):
 # tests/mock_seerr.py --demo serves the same ids, so a detail page's Seerr rows find their title.
 DEMO_TMDB = 900_000
@@ -478,6 +482,10 @@ class DemoJf:
             d.update(SeasonId=gid(int(it["parentRatingKey"])), SeasonName=it.get("parentTitle", ""))
         if kind in ("movie", "episode"):
             d["MediaSources"] = self.sources(it)
+            if VERSIONS and rk in VERSIONED_RKS and d["MediaSources"]:
+                d["MediaSources"].append(dict(d["MediaSources"][0], Id=gid(rk)[:-1] + "1", Name=f'{it["title"]} (4K)'))
+            if VERSIONS:
+                d["MediaSourceCount"] = len(d["MediaSources"])
             d["Chapters"] = [{"StartPositionTicks": c["startTimeOffset"] * TICKS_PER_MS, "Name": c["tag"]}
                              for c in it.get("Chapter", [])]
             if CHAPTER_SEGMENTS and int(it["ratingKey"]) in CHAPTERED:
@@ -1020,6 +1028,8 @@ def main():
                    help="list this font file as one of the server's fallback fonts (/FallbackFont/Fonts) and serve it")
     p.add_argument("--retitle", action="append", default=[], metavar="RK=NAME",
                    help="with --demo: rename the item with this ratingKey (a title the bundled fonts lack)")
+    p.add_argument("--versions", action="store_true",
+                   help="with --demo: every film and episode lists MediaSourceCount, and Charge two versions")
     p.add_argument("--expect-header", action="append", default=[], metavar="NAME",
                    help="log, per request, whether it carried this reverse proxy header (by name; values never)")
     args = p.parse_args()
@@ -1031,6 +1041,8 @@ def main():
     PROVIDER_IDS = args.provider_ids
     global CARD_BADGES
     CARD_BADGES = args.card_badges
+    global VERSIONS
+    VERSIONS = args.versions
     global HOME_ROWS
     HOME_ROWS = args.home_rows
     global CHAPTER_SEGMENTS

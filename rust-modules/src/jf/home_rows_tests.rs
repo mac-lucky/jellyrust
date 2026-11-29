@@ -299,7 +299,12 @@ fn path(q: Q) -> String {
 
 #[test]
 fn each_request_goes_out_as_litefin_sends_it() {
-    let cards = "Fields=PrimaryImageAspectRatio%2COverview%2CGenres%2CDateCreated%2CChildCount%2CRecursiveItemCount%2CProviderIds%2CTaglines%2CWidth%2CHeight&ImageTypeLimit=1&EnableImageTypes=Primary%2CBackdrop%2CLogo%2CThumb";
+    // details-features slice: `MediaSourceCount` rides every card read while Show Version Counts
+    // is on, its default, as Litefin asks it (`jf::api::list_fields`). That reads the session, so
+    // the test holds it at its defaults while no other test can switch the counts off.
+    let _serial = nj_base::testlock::serial();
+    let _session = crate::catalog::session::TempSession::new("home-rows-wire");
+    let cards = "Fields=PrimaryImageAspectRatio%2COverview%2CGenres%2CDateCreated%2CChildCount%2CRecursiveItemCount%2CProviderIds%2CTaglines%2CWidth%2CHeight%2CMediaSourceCount&ImageTypeLimit=1&EnableImageTypes=Primary%2CBackdrop%2CLogo%2CThumb";
     assert_eq!(path(played_query("u1")), "/Items?userId=u1&Filters=IsPlayed&SortBy=DatePlayed&SortOrder=Descending\
         &IncludeItemTypes=Movie%2CEpisode&Fields=SeriesId%2CSeriesName&Limit=60&Recursive=true");
     assert_eq!(path(similar_query("u1", "a1", 12)), format!("/Items/a1/Similar?userId=u1&Limit=18&IncludeItemTypes=Movie%2CSeries&{cards}"));

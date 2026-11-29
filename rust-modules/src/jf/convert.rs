@@ -510,6 +510,9 @@ pub fn item(it: &BaseItemDto, section_id: i64) -> Metadata {
         original_title: it.original_title.clone().unwrap_or_default(),
         added_at: it.date_created.as_deref().map(iso_to_unix).unwrap_or(0),
         favorite: ud.is_favorite,
+        // details-features slice
+        media_source_count: it.media_source_count.unwrap_or(0),
+        has_logo: it.image_tags.contains_key("Logo") || it.parent_logo_image_tag.is_some(),
         originally_available_at: it.premiere_date.as_deref().and_then(|d| d.get(..10)).unwrap_or("").to_string(),
         duration,
         view_offset: ticks::to_ms(ud.playback_position_ticks),
@@ -882,6 +885,18 @@ mod tests {
         assert!(m.grandparent_thumb.ends_with("/thumb/bbbbbbbbbbbbb000000000000000000c-sp"), "{}", m.grandparent_thumb);
         let logo = jf_image_path(&format!("/library/metadata/{}/clearLogo", m.rating_key), 1, 1, true).unwrap();
         assert!(logo.starts_with("/Items/bbbbbbbbbbbbb000000000000000000c/Images/Logo"), "{logo}");
+    }
+
+    /// details-features slice: `has_logo` (Title and Icon Style's logo as the title) is the item's
+    /// own `ImageTags.Logo` or its series' `ParentLogoImageTag`, and no other picture.
+    #[test]
+    fn has_logo_reads_the_items_logo_or_its_series() {
+        let logo = |json: &str| item(&serde_json::from_str::<BaseItemDto>(json).unwrap(), 0).has_logo;
+        assert!(logo(r#"{"Id":"d1f0a7e5e0001000000000000000000a","Type":"Movie","Name":"M","ImageTags":{"Logo":"l"}}"#));
+        assert!(logo(r#"{"Id":"d1f0a7e5e0002000000000000000000b","Type":"Episode","Name":"E","ParentLogoImageTag":"l"}"#));
+        assert!(!logo(r#"{"Id":"d1f0a7e5e0003000000000000000000c","Type":"Movie","Name":"M","ImageTags":{"Primary":"p","Thumb":"t"}}"#));
+        assert!(!logo(r#"{"Id":"d1f0a7e5e0004000000000000000000d","Type":"Episode","Name":"E","ParentThumbImageTag":"t",
+            "ParentBackdropImageTags":["b"]}"#));
     }
 
     #[test]

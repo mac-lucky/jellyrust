@@ -86,3 +86,52 @@ fn a_series_pages_episode_rows_read_on_a_light_canvas() {
     }
     clear();
 }
+
+/// details-features slice: **Next Up and More From This Season read on every ground.** Under Black,
+/// Frost, Paper and Light Classic, a series page's Next Up heading and its card's words (in the grid
+/// layout and in the list) and an episode page's More from Season heading are drawn in the mode's
+/// role inks, each holding 3:1 on the page, none left in a dark mode's white on a light canvas.
+#[test]
+fn the_season_rows_read_on_every_ground() {
+    let sid = ServerId::UNSET;
+    let mut show = detail(sid, "show");
+    show.on_deck = Some(crate::metadata::Episode { rk: "e2".into(), index: 2, season: 1, title: "Across the hall".into(), ..Default::default() });
+    let draw = |screen: &mut DetailScreen| {
+        let measure = crate::ui::fixture::FixtureMeasure;
+        let context = cx(&measure, None);
+        crate::ui::draw_census::capture_runs(|| {
+            let mut f = DrawFrame::new(&context, crate::ui::Painter::recording());
+            nj_gfx::gfx::without_frame_clear(|| Screen::<TestHost>::draw(screen, &mut f));
+        })
+    };
+    let _language = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
+    for mode in [Mode::Black, Mode::Frost, Mode::Paper, Mode::ClassicLight] {
+        let _worn = theme::wear_mode_for_test(theme::DEFAULT_ACCENT, true, mode, false, false);
+        let g = theme::Ground::of(mode, theme::DEFAULT_ACCENT, false);
+        let check = |runs: &[crate::ui::draw_census::TextRun], want: &[&str]| {
+            for w in want {
+                let r = runs.iter().find(|r| r.text.contains(w)).unwrap_or_else(|| panic!("{mode:?}: {w:?} drawn"));
+                let c = contrast(r.ink, g.page);
+                assert!(c >= 3.0, "{mode:?}: {:?} inked {:?} reads {c:.2}:1 on the page", r.text, r.ink);
+            }
+        };
+        {
+            let guard = install(show.clone());
+            for grid in [false, true] {
+                let mut screen = bare(&guard, sid, "show");
+                if grid {
+                    screen.prefs.episode_layout = crate::catalog::session::ui_prefs::EpisodeLayout::Grid;
+                }
+                let runs = draw(&mut screen);
+                check(&runs, &["Next Up", "Across the hall"]);
+            }
+            clear();
+        }
+        let page = Detail { sid, rk: "e1".into(), kind: "episode".into(), season: 1, index: 1, title: "Episode 1".into(),
+            season_episodes: vec![episode("e1", 1), episode("e2", 2)], ..Default::default() };
+        let guard = install(page);
+        let mut screen = bare(&guard, sid, "e1");
+        check(&draw(&mut screen), &["More from Season 1"]);
+        clear();
+    }
+}

@@ -1,5 +1,6 @@
 //! The season's episode list for [`super::DetailScreen`]: Litefin's season page in its default
-//! `list` layout (`docs/litefin-look.md` 5, `styles/season.css`).
+//! `list` layout (`docs/litefin-look.md` 5, `styles/season.css`), or its `grid` (Episode Layout,
+//! details-features slice: [`grid_rect`]).
 //!
 //! Each episode is one 250-tall row on an accent-dark card: the still on the left, the index,
 //! title, meta and four lines of overview beside it, and a round button at the right. A row owns
@@ -51,6 +52,10 @@ fn card_radius() -> f32 {
     theme::radius::base()
 }
 pub(crate) const FOCUS_SCALE: f32 = 1.02;
+/// The focused card's pop this frame: [`FOCUS_SCALE`], or none under Disable Card Scaling.
+pub(crate) fn focus_scale() -> f32 {
+    crate::ui::card_row::card_pop(FOCUS_SCALE)
+}
 /// The round button's focus pop.
 const BTN_FOCUS_SCALE: f32 = 1.1;
 pub(crate) const STALE_ALPHA: f32 = 0.35;
@@ -104,6 +109,15 @@ pub(crate) fn action(d: &Detail, key: u32, loading: bool) -> Action {
         Row::Still if ep.missing => Action::None,
         Row::Still => Action::Play(i),
         Row::Text => Action::OpenDetail(d.sid, ep.rk.clone()),
+    }
+}
+
+/// details-features slice: what OK on grid card `key` does: open its episode's page, missing
+/// episode or not (Litefin's grid navigates; it plays nothing).
+pub(crate) fn grid_action(d: &Detail, key: u32, loading: bool) -> Action {
+    match locate(key).filter(|_| !loading).and_then(|(i, _)| d.episodes.get(i)) {
+        Some(ep) => Action::OpenDetail(d.sid, ep.rk.clone()),
+        None => Action::None,
     }
 }
 
@@ -209,7 +223,7 @@ pub(crate) fn draw(
         if y > crate::ui::consts::SCR_H || y + ROW_H < 0.0 {
             continue;
         }
-        draw_row(p, d, i, ep, top, focused, scale(i), &lift(i), measure, bar);
+        draw_row(p, d, i, ep, top, focused, scale(i), &lift(i), measure, bar, true);
     }
 }
 
@@ -229,7 +243,20 @@ pub(crate) fn draw_focused(
 ) {
     let Some(episode) = d.episodes.get(index) else { return };
     let stale = if meta.season_loading() { STALE_ALPHA } else { 1.0 };
-    draw_row(p.alpha(stale), d, index, episode, top, Some((index, row)), scale, lift, measure, bar);
+    draw_row(p.alpha(stale), d, index, episode, top, Some((index, row)), scale, lift, measure, bar, true);
+}
+
+/// details-features slice: a lone list row with no round button whose top edge is at `top`: Next
+/// Up's card in the list Episode Layout.
+pub(crate) fn lone_rect(top: f32) -> Rect {
+    still_rect(0, top - LIST_TOP)
+}
+
+/// ...and the row itself, popped by `scale`.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn draw_lone(p: Painter, d: &Detail, ep: &Episode, top: f32, focused: bool, scale: f32,
+    measure: &dyn nj_machine::machine::Measure, bar: bool) {
+    draw_row(p, d, 0, ep, top - LIST_TOP, focused.then_some((0, Row::Still)), scale, &TextLift::default(), measure, bar, false);
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -244,9 +271,11 @@ fn draw_row(
     lift: &TextLift,
     measure: &dyn nj_machine::machine::Measure,
     bar: bool,
+    button: bool,
 ) {
     let card_focused = focused == Some((i, Row::Still));
-    let pop = ((scale - 1.0) / (FOCUS_SCALE - 1.0)).clamp(0.0, 1.0);
+    // Without the pop (Disable Card Scaling) the focused plate still brightens, as Litefin's does.
+    let pop = if focus_scale() > 1.0 { ((scale - 1.0) / (FOCUS_SCALE - 1.0)).clamp(0.0, 1.0) } else { f32::from(card_focused) };
     let card = still_rect(i, top).scaled(scale);
     p.rrect(card, card_radius(), card_radius(), theme::details_lf::episode_row(pop));
     let s = card.w / LIST_W;
@@ -304,6 +333,9 @@ fn draw_row(
             .draw(p, Rect::new(x, y + LINE_GAP, TEXT_W, 0.0));
     }
 
+    if !button {
+        return;
+    }
     let btn_focused = focused == Some((i, Row::Text));
     let btn = button_rect(i, top).scaled(1.0 + (BTN_FOCUS_SCALE - 1.0) * lift.factor());
     widgets::Button::new(c"".as_ptr(), theme::size::lf::S20, btn)
@@ -330,6 +362,106 @@ fn overview_lines(top: f32) -> usize {
     (((ROW_H - top) / lead).floor().max(1.0) as usize).min(OVERVIEW_LINES)
 }
 
+// ---- details-features slice: Litefin's Episode Layout grid (`.person-grid.landscape-grid` on
+// its season page): three stills a row across the list's width, each card box 26 narrower than a
+// third (12 either side and its border), its picture 225 tall over the card's label, 24 between
+// rows and 16 above the first. The grid's cards are catalog cards: OK opens the episode's page, as
+// Litefin's grid does, and the still wears no play mark (a card that navigates).
+
+/// The grid's columns.
+pub(crate) const GRID_COLS: usize = 3;
+const GRID_TOP: f32 = 16.0;
+const GRID_BOX: f32 = LIST_W / GRID_COLS as f32 - 26.0;
+const GRID_PITCH_X: f32 = GRID_BOX + 24.0;
+const GRID_ROW_GAP: f32 = 24.0;
+/// The grid's card style: a picture 225 tall in its card box, the shared pop and motion.
+pub(crate) const GRID: crate::ui::card_row::RowStyle = crate::ui::card_row::RowStyle {
+    w: crate::ui::consts::card_image(GRID_BOX, 0.0).0,
+    h: 225.0,
+    gap: GRID_PITCH_X - crate::ui::consts::card_image(GRID_BOX, 0.0).0,
+    margin_x: LIST_X + 12.0 + crate::ui::consts::CARD_INSET,
+    ..super::section::STILLS
+};
+const GRID_PITCH_Y: f32 = GRID.h + crate::ui::card_row::LABEL_BAND_COLLAPSED + GRID_ROW_GAP;
+
+/// Episode `i`'s grid card at rest, its section top at `top`.
+pub(crate) fn grid_rect(i: usize, top: f32) -> Rect {
+    let (col, row) = (i % GRID_COLS, i / GRID_COLS);
+    Rect::new(GRID.margin_x + col as f32 * GRID_PITCH_X, top + GRID_TOP + row as f32 * GRID_PITCH_Y, GRID.w, GRID.h)
+}
+
+/// The grid's height for `n` episodes: its rows, the last one's label band and no gap under it.
+pub(crate) fn grid_h(n: usize) -> f32 {
+    if n == 0 { 0.0 } else { GRID_TOP + n.div_ceil(GRID_COLS) as f32 * GRID_PITCH_Y - GRID_ROW_GAP }
+}
+
+/// The grid card nearest screen point (`x`, `y`) of a grid of `n` whose section top is `top`:
+/// the seat focus takes when it enters the grid.
+pub(crate) fn grid_near(x: f32, y: f32, top: f32, n: usize) -> usize {
+    let row = ((y - top - GRID_TOP) / GRID_PITCH_Y).floor().max(0.0) as usize;
+    let col = ((x - GRID.margin_x) / GRID_PITCH_X).floor().clamp(0.0, (GRID_COLS - 1) as f32) as usize;
+    (row.min(n.saturating_sub(1) / GRID_COLS) * GRID_COLS + col).min(n.saturating_sub(1))
+}
+
+/// An episode as the plain card facts `ui` draws a still from (`ui::tile::TileFacts`), dressed by
+/// the viewer's card settings: its code, its name under its show, its resume bar or watched mark.
+pub(crate) fn tile_facts<'a>(d: &'a Detail, ep: &'a Episode) -> crate::ui::tile::TileFacts<'a> {
+    let st = state(ep);
+    crate::ui::tile::TileFacts {
+        owner: std::ptr::from_ref(ep) as usize,
+        src: d.sid.raw(),
+        kind: crate::ui::tile::TileKind::Episode,
+        title: &ep.title,
+        show_title: if d.kind == "episode" { &d.show_title } else { &d.title },
+        still: &ep.thumb,
+        thumb: &ep.thumb,
+        season_index: ep.season as i32,
+        ep_index: ep.index as i32,
+        resume: st.progress.map(|frac| crate::ui::tile::Resume { frac, left_ms: ep.dur_ms - ep.resume_ms }),
+        watched: st.glyph == Glyph::Watched,
+        unwatched: !ep.watched && ep.resume_ms == 0,
+        look: crate::screens::registry::tile_facts::look(),
+        ..Default::default()
+    }
+}
+
+/// Episode `i`'s grid card, popped by `scale`.
+pub(crate) fn draw_grid_cell(p: Painter, d: &Detail, ep: &Episode, rest: Rect, scale: f32, focused: bool,
+    measure: &dyn nj_machine::machine::Measure) {
+    let facts = tile_facts(d, ep);
+    let resume = facts.resume.map(|r| r.frac);
+    crate::ui::card_row::draw_cell(p, widgets::Art::Still(Some(facts)), rest.scaled(scale), scale, &GRID, resume,
+        &crate::ui::card_row::TileLabel::default(), focused, measure);
+}
+
+/// The grid's cards on screen, the focused one last, over its neighbours.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn draw_grid(
+    p: Painter,
+    d: &Detail,
+    top: f32,
+    focused: Option<usize>,
+    scale: impl Fn(usize) -> f32,
+    measure: &dyn nj_machine::machine::Measure,
+    meta: crate::metadata::MetadataView<'_>,
+) {
+    let stale = if meta.season_loading() { STALE_ALPHA } else { 1.0 };
+    let p = p.alpha(stale);
+    for (i, ep) in d.episodes.iter().take(MAX_ITEMS).enumerate() {
+        let r = grid_rect(i, top);
+        if focused == Some(i) || r.y > crate::ui::consts::SCR_H || r.y + GRID_PITCH_Y < 0.0 {
+            continue;
+        }
+        draw_grid_cell(p, d, ep, r, scale(i), false, measure);
+    }
+    if let Some(i) = focused {
+        if let Some(ep) = d.episodes.get(i) {
+            draw_grid_cell(p, d, ep, grid_rect(i, top), scale(i), true, measure);
+        }
+    }
+}
+// ---- end details-features slice
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -350,7 +482,7 @@ mod tests {
             let _look = theme::wear_look_for_test(theme::Look { text_scale: pct, ..theme::Look::DEFAULT });
             let mut runs = crate::ui::draw_census::capture_runs(|| {
                 draw_row(Painter::recording(), &d, 0, &ep, 0.0, None, 1.0, &TextLift::default(),
-                    &crate::ui::fixture::FixtureMeasure, false);
+                    &crate::ui::fixture::FixtureMeasure, false, true);
             });
             runs.retain(|r| !r.text.is_empty());
             runs.sort_by(|a, b| a.at.y.total_cmp(&b.at.y));

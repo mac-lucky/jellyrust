@@ -481,7 +481,7 @@ impl<H: ContentLike> Focusable<H> for OffsetShelf<'_> {
             At::Drawn => self.row.scale(i),
             At::SpringTarget => {
                 if self.row.focus() == i as i32 {
-                    SHELF_STYLE.focus_scale
+                    SHELF_STYLE.focus_scale()
                 } else {
                     1.0
                 }
@@ -2444,6 +2444,32 @@ mod tests {
         assert!(frame.stops().iter().all(|stop| stop.key.elem != ENTRY_ELEM),
             "an entry wholly above the viewport registers no pointer stop");
         store.run(PersonCmd::Close);
+    }
+
+    /// details-features slice: under Disable Card Scaling a focused filmography card neither pops
+    /// nor moves, drawn or at its spring target, where scaling on grows it about its centre.
+    #[test]
+    fn disable_card_scaling_keeps_a_focused_filmography_card_in_its_box() {
+        let _serial = nj_base::testlock::serial();
+        let measure = FixtureMeasure;
+        let placed = |off: bool| {
+            let _off = off.then(crate::ui::card_row::no_card_scaling_for_test);
+            let (mut store, mut s) = seed(3, 0);
+            for _ in 0..120 {
+                s.shelves[0].update(3, Some(1), &SHELF_STYLE, 0.016);
+            }
+            let key = focus_of(&s, &store, 0, 1);
+            let context = cx(&measure, store.view());
+            let rects = [At::Drawn, At::SpringTarget]
+                .map(|at| Focusable::<PersonHost>::place(&s, &key.elem, &context, at).expect("the focused card places").rect);
+            store.run(PersonCmd::Close);
+            rects
+        };
+        for (on, off) in placed(false).into_iter().zip(placed(true)) {
+            assert!(on.w > SHELF_STYLE.w + 0.1, "scaling on pops the card: {on:?}");
+            assert!((off.w - SHELF_STYLE.w).abs() < 0.01 && (off.h - SHELF_STYLE.h).abs() < 0.01, "no pop: {off:?}");
+            assert!((off.cx() - on.cx()).abs() < 0.01 && (off.cy() - on.cy()).abs() < 0.01, "the card keeps its place");
+        }
     }
 
     /// **Header pending vs answered-with-nothing vs answered-fully** — `header_flow`'s three
