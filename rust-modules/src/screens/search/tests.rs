@@ -474,21 +474,21 @@ fn the_fields_hit_rect_rides_the_scroll_and_stops_at_the_track() {
     let mut screen = fixture.screen();
     let floor = 0.0; // the page's floor is the screen top: no top bar covers it any more
     let at_rest = stop_of(&screen, &fixture, None, FIELD).unwrap();
-    assert_eq!((at_rest.rect.y, at_rest.rect.h), (layout::FIELD.y, layout::FIELD.h),
+    assert_eq!((at_rest.rect.y, at_rest.rect.h), (layout::field().y, layout::field().h),
         "an unscrolled screen must cost nothing: this is FIELD itself");
 
     // Whatever the floor, the stop takes the field's part below it and nothing above it.
-    for scroll in [0.0, -40.0, layout::FIELD.y + layout::FIELD.h - floor + 0.5] {
+    for scroll in [0.0, -40.0, layout::field().y + layout::field().h - floor + 0.5] {
         screen.scroll.jump(scroll);
         let stop = stop_of(&screen, &fixture, None, FIELD).unwrap();
-        assert_eq!(stop.rect.y, layout::FIELD.y - scroll, "the hit rect rides the scroll");
+        assert_eq!(stop.rect.y, layout::field().y - scroll, "the hit rect rides the scroll");
         let visible = stop.rect.intersect(stop.clip);
         let below = (stop.rect.y + stop.rect.h - floor).clamp(0.0, stop.rect.h);
         assert!((visible.h.max(0.0) - below).abs() < 0.001, "scroll {scroll}: {visible:?}");
         if below > 1.0 {
-            assert_eq!(hit(&screen, &fixture, &[FIELD], layout::FIELD.cx(), stop.rect.y + stop.rect.h - 0.5), Some(FIELD));
+            assert_eq!(hit(&screen, &fixture, &[FIELD], layout::field().cx(), stop.rect.y + stop.rect.h - 0.5), Some(FIELD));
         }
-        assert_eq!(hit(&screen, &fixture, &[FIELD], layout::FIELD.cx(), floor - 1.0), None,
+        assert_eq!(hit(&screen, &fixture, &[FIELD], layout::field().cx(), floor - 1.0), None,
             "above the floor is chrome the standing strip owns");
     }
 }
@@ -506,17 +506,17 @@ fn revealing_the_second_shelf_carries_the_query_field_under_the_track() {
 
     step_dir(&mut screen, &fixture, &mut engine, Dir::Down);
     assert_eq!(screen.scroll_target, 0.0, "the first shelf is already on screen");
-    assert_eq!(hit(&screen, &fixture, &[FIELD], layout::FIELD.cx(), layout::FIELD.cy()), Some(FIELD));
+    assert_eq!(hit(&screen, &fixture, &[FIELD], layout::field().cx(), layout::field().cy()), Some(FIELD));
 
     step_dir(&mut screen, &fixture, &mut engine, Dir::Down);
     assert!(screen.scroll_target > 0.0, "the second shelf is below the fold and must be revealed");
     for i in 0..120 { frame(&mut screen, &fixture, &engine, i); }
     let floor = 0.0; // the page's floor is the screen top: no top bar covers it any more
-    assert!(screen.scroll.pos > layout::FIELD.y + layout::FIELD.h - floor,
+    assert!(screen.scroll.pos > layout::field().y + layout::field().h - floor,
         "the field must end up wholly under the track (scroll {})", screen.scroll.pos);
     assert!(stop_of(&screen, &fixture, None, FIELD)
         .is_some_and(|stop| stop.rect.intersect(stop.clip).h <= 0.0));
-    assert_eq!(hit(&screen, &fixture, &[FIELD], layout::FIELD.cx(), floor), None,
+    assert_eq!(hit(&screen, &fixture, &[FIELD], layout::field().cx(), floor), None,
         "a query box carried into the chrome is not something a click can raise the keyboard on");
 }
 
@@ -1029,3 +1029,32 @@ fn a_text_scale_change_measures_the_query_again() {
     assert!(at_140.0 > at_100.0 * 1.3 && at_140.1 > at_100.1 * 1.3, "140% type is wider: {at_100:?} -> {at_140:?}");
 }
 // ---- end display-look slice
+
+// ---- content-edge slice
+/// With the rail hidden Search starts at the screen's edge plus its 60: the field from there to
+/// its right keep-out, each result row's first card on that line, and the pointer hits a card
+/// where it is drawn.
+#[test]
+fn search_starts_at_the_hidden_edge() {
+    let _serial = nj_base::testlock::serial();
+    let _session = crate::catalog::session::TempSession::new("owned-search-edge");
+    let shown = {
+        let _edge = crate::ui::consts::wear_edge_for_test(false);
+        layout::field()
+    };
+    let _edge = crate::ui::consts::wear_edge_for_test(true);
+    let field = layout::field();
+    assert_eq!((field.x, field.x + field.w), (60.0, shown.x + shown.w), "the field widens to its right edge");
+    assert_eq!(shown.x, 160.0);
+    for kind in [Kind::Movie, Kind::Episode, Kind::Person] {
+        assert_eq!(layout::style(kind).margin_x, 60.0, "{kind:?}");
+    }
+    let mut fixture = Fixture::new();
+    fixture.query("edge").shelves(vec![shelf(Kind::Movie, "m", 8)]);
+    let screen = fixture.screen();
+    let first = screen.rows[0].elems[0];
+    let stop = stop_of(&screen, &fixture, None, first).expect("the first card is drawn");
+    assert_eq!(stop.rest_rect.x, 60.0, "the first card on the row's line");
+    assert_eq!(hit(&screen, &fixture, &screen.rows[0].elems, stop.rest_rect.cx(), stop.rest_rect.cy()), Some(first));
+}
+// ---- end content-edge slice

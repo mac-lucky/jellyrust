@@ -30,7 +30,7 @@ use crate::ui::hero_logo::{HeroLogo, LogoRung};
 use crate::ui::label::{Label, VAlign};
 use crate::ui::linked_heading::{self, LinkedHeading};
 use crate::ui::landing_hero::{
-    self, LOGO_GAP, LOGO_H, LOGO_W, META_GAP, META_LH, SYN_LH, SYN_LINES, SYN_W, TEXT_X,
+    self, LOGO_GAP, LOGO_H, LOGO_W, META_GAP, META_LH, SYN_LH, SYN_LINES, SYN_W, text_x,
 };
 use nj_machine::machine::{
     Canon, Cx, Delivery, Edge, Effects, EntryId, FocusKey, Fx, GroupId, Handled, InputEvent,
@@ -119,7 +119,9 @@ const META_STAR_GAP: f32 = 6.0;
 /// The hero's focus rect ([`HomeScreen::hero_rect`]): its logo box over a full synopsis (the
 /// default hero's: `HomeScreen::hero_seat`).
 #[cfg(test)]
-const HERO_SEAT: Rect = Rect::new(TEXT_X, landing_hero::logo_top(SYN_LINES), LOGO_W, LOGO_H);
+fn hero_seat_rect() -> Rect {
+    Rect::new(text_x(), landing_hero::logo_top(SYN_LINES), LOGO_W, LOGO_H)
+}
 const SOURCE_PAD: f32 = theme::space::XS;
 
 // ---- Litefin's classic rows (`docs/litefin-look.md` 4.2) ----
@@ -133,8 +135,11 @@ const ROW_FOCUS_TOP: f32 = 40.0;
 /// `HomeScreen::page_lift`).
 #[cfg(test)]
 const PAGE_LIFT: f32 = ROWS_TOP - ROW_FOCUS_TOP;
-/// The row title: the rail plus the row's 60 of side padding, in a 48 px line box (32 at 1.5).
-const ROW_TITLE_X: f32 = CONTENT_LEFT + 60.0;
+/// The row title: the content edge (the rail's, when it shows) plus the row's 60 of side padding,
+/// in a 48 px line box (32 at 1.5).
+fn row_title_x() -> f32 {
+    content_left() + 60.0
+}
 const ROW_TITLE_LH: f32 = 48.0;
 /// The pictures: 14 under the title, 24 of room above the card boxes for the focus pop, and the
 /// box's own border and ring ([`CARD_INSET`]); under their labels the box's bottom border, 38 and
@@ -448,6 +453,9 @@ pub(crate) struct HomeScreen {
     prefs: crate::catalog::session::UiPrefs,
     /// home-layouts slice: the hero `prefs`' Hero Style and Compact Mode draw. Derived, not canon.
     hero: landing_hero::Geom,
+    /// content-edge slice: the content edge the rows and the hero were last laid at. Derived, not
+    /// canon: a new one lays them again once ([`Self::follow_edge`]).
+    edge: f32,
 }
 
 impl HomeScreen {
@@ -497,6 +505,7 @@ impl HomeScreen {
             backdrop: Backdrop::new(),
             grid: Grid::new(),
             hero: hero_geom(&prefs),
+            edge: crate::ui::consts::content_left(),
             prefs,
         }
     }
@@ -535,7 +544,7 @@ impl HomeScreen {
         // home-layouts slice: a row scrolled under the old layout or card size keeps its viewport
         // inside the cards the new one draws (an unfocused row's scroll is frozen until it is focused)
         for row in 0..self.rows.len() {
-            let (n, sty) = (self.rows[row].elems.len(), self.style(row));
+            let (n, sty) = (self.rows[row].elems.len(), &self.style(row));
             if let Some(shelf) = self.grid.shelves.get_mut(row) {
                 let x = shelf.scroll_x();
                 shelf.restore_scroll(x, n, sty);
@@ -843,7 +852,7 @@ impl HomeScreen {
         // each row's saved viewport, clamped by the cards its Media Rows Layout draws
         for row in 0..self.rows.len() {
             let Some(&(_, scroll)) = self.restored_scroll.iter().find(|(group, _)| *group == self.rows[row].group.0) else { continue };
-            let (n, sty) = (self.rows[row].elems.len(), self.style(row));
+            let (n, sty) = (self.rows[row].elems.len(), &self.style(row));
             if let Some(shelf) = self.grid.shelves.get_mut(row) { shelf.restore_scroll(scroll, n, sty); }
         }
         self.restored_scroll.retain(|(group, _)| {
@@ -1129,7 +1138,7 @@ impl HomeScreen {
             At::Drawn => self.grid.shelf(row).base_y,
             At::SpringTarget => ROW_FOCUS_TOP + self.flow(row) - self.grid.scroll_target,
         };
-        Some(heading.face_rect(ROW_TITLE_X, title_cap_top(line, measure), f32::from(focused), &m))
+        Some(heading.face_rect(row_title_x(), title_cap_top(line, measure), f32::from(focused), &m))
     }
 
     fn visible_focus(&self, focus: Option<FocusKey<u32>>) -> Option<FocusKey<u32>> {
@@ -1156,13 +1165,13 @@ impl HomeScreen {
 
     /// The style row `row` draws its cards with: Media Rows Layout's for the row's cards, the
     /// classic one at the viewer's Card Size Scale.
-    fn style(&self, row: usize) -> &'static RowStyle {
+    fn style(&self, row: usize) -> RowStyle {
         use crate::catalog::session::ui_prefs::MediaRowsLayout as L;
         let wide = self.cards(row) != Cards::Poster;
         match self.prefs.media_rows_layout {
             L::Classic => style(wide, self.prefs.card_size),
-            L::Modern | L::Expanded | L::ModernPosters => if wide { &MODERN_WIDE } else { &MODERN_POSTER },
-            L::Expanding => if wide { &EXPANDING_WIDE } else { &EXPANDING_POSTER },
+            L::Modern | L::Expanded | L::ModernPosters => if wide { modern_wide() } else { modern_poster() },
+            L::Expanding => if wide { expanding_wide() } else { expanding_poster() },
         }
     }
 
@@ -1203,7 +1212,7 @@ impl HomeScreen {
     /// Cell `col` of row `row` at rest, unscaled: its left edge moved along by the cells before it
     /// that have grown (Expanding Posters), and its width with its own growth.
     fn card_box(&self, row: usize, col: usize, top: f32) -> Rect {
-        let (sty, shelf) = (self.style(row), self.grid.shelf(row));
+        let (sty, shelf) = (&self.style(row), self.grid.shelf(row));
         let e = shelf.expansion(col, sty);
         let x = card_x(sty, col, shelf.scroll_x()) + shelf.expansion_shift(col, sty);
         Rect::new(x, top + self.cards_dy(row) - self.focus_lift(row, col), sty.w + e * sty.expand, sty.h)
@@ -1212,7 +1221,7 @@ impl HomeScreen {
     /// Expanding Posters' focused picture rises 8 (`translateY(-8px)`) as it opens, on its poster
     /// rows and its 16:9 rows alike ([`CardRow::expansion`]).
     fn focus_lift(&self, row: usize, col: usize) -> f32 {
-        let (sty, shelf) = (self.style(row), self.grid.shelf(row));
+        let (sty, shelf) = (&self.style(row), self.grid.shelf(row));
         EXPANDING_LIFT * shelf.expansion(col, sty)
     }
 
@@ -1251,7 +1260,7 @@ impl HomeScreen {
         self.rows_top() - ROW_FOCUS_TOP
     }
 
-    /// The hero's focus rect: its logo box over a full synopsis ([`HERO_SEAT`] in the default hero).
+    /// The hero's focus rect: its logo box over a full synopsis ([`hero_seat_rect`] in the default hero).
     fn hero_seat(&self) -> Rect {
         let g = &self.hero;
         Rect::new(g.text_x, g.logo_top(g.syn_lines), LOGO_W, g.logo_h)
@@ -1288,7 +1297,28 @@ impl HomeScreen {
         }
     }
 
+    // ---- content-edge slice
+    /// The content edge moved (Sidebar Mode hid or showed the rail): the hero is laid at the new
+    /// edge and every row rests where its style now puts it, once, so nothing glides into place.
+    fn follow_edge(&mut self, view: HubsView<'_>) {
+        let edge = crate::ui::consts::content_left();
+        if self.edge == edge {
+            return;
+        }
+        self.edge = edge;
+        self.hero = hero_geom(&self.prefs);
+        for row in 0..self.grid.shelves.len() {
+            let count = self.hub(view, row).map_or(0, |h| h.items.len().min(MAX_ITEMS));
+            let sty = self.style(row);
+            if let Some(shelf) = self.grid.shelves.get_mut(row) {
+                shelf.settle_at_edge(count, &sty);
+            }
+        }
+    }
+    // ---- end content-edge slice
+
     fn update_grid<H: HomeLike>(&mut self, view: HubsView<'_>, cx: &Cx<'_, H>, dt: f32) {
+        self.follow_edge(view); // content-edge slice
         let focused = self.focused_grid(cx.focus.current);
         let grid_live = self.snap.pos > 0.5;
         for row in 0..self.grid.shelves.len() {
@@ -1298,7 +1328,7 @@ impl HomeScreen {
             let col = focused
                 .filter(|&(r, _)| grid_live && r == row)
                 .map(|(_, c)| c);
-            let sty = self.style(row);
+            let sty = &self.style(row);
             let Some(shelf) = self.grid.shelves.get_mut(row) else { continue };
             // A row at exact rest is a fixed point of `update`: skipping it changes no bit.
             if col.is_none() && shelf.at_exact_rest() {
@@ -1834,11 +1864,11 @@ impl HomeScreen {
             if let Some(linked) = self.heading_widget(view, row) {
                 let m = linked.measure(measure);
                 let focus_t = f32::from(heading == Some(row) && env.sp > 0.5);
-                linked.draw(p, ROW_TITLE_X, cap_top, focus_t, &m, measure);
+                linked.draw(p, row_title_x(), cap_top, focus_t, &m, measure);
             } else {
-                card_row::draw_heading(p, hub.title, hub.source, ROW_TITLE_X, cap_top, f32::INFINITY, measure);
+                card_row::draw_heading(p, hub.title, hub.source, row_title_x(), cap_top, f32::INFINITY, measure);
             }
-            let sty = self.style(row);
+            let sty = &self.style(row);
             for (col, item) in hub.items.iter().take(MAX_ITEMS).enumerate() {
                 if focused == Some((row, col)) && env.sp > 0.5 {
                     continue;
@@ -1874,7 +1904,7 @@ impl HomeScreen {
         };
         let (rect, scale) = self.drawn_card_geometry(row, col, press_scale);
         let count = hub.items.len().min(MAX_ITEMS);
-        let sty = self.style(row);
+        let sty = &self.style(row);
         // the card names itself from its row; its label's width is judged where the glide rests it
         let label = self.row_label(row).settling(self.grid.shelf(row).settle_lag(count, col, sty));
         self.draw_card(p, row, col, item, rect, scale, label, true, measure);
@@ -1886,7 +1916,7 @@ impl HomeScreen {
     #[allow(clippy::too_many_arguments)]
     fn draw_card(&self, p: Painter, row: usize, col: usize, item: &PmsMovie, rect: Rect, scale: f32, label: card_row::TileLabel,
         focused: bool, measure: &dyn Measure) {
-        let sty = self.style(row);
+        let sty = &self.style(row);
         if sty.expand <= 0.0 {
             return card_row::draw_cell(p, self.art(row, item), rect, scale, sty, item.resume_frac(), &label, focused, measure);
         }
@@ -1910,7 +1940,7 @@ impl HomeScreen {
 
     /// One drawn rectangle for the tile painter and the input map, including the press bounce.
     fn drawn_card_geometry(&self, row: usize, col: usize, press_scale: f32) -> (Rect, f32) {
-        let sty = self.style(row);
+        let sty = &self.style(row);
         // home-layouts slice: an expanding card grows rather than pops
         let pop = if sty.expand > 0.0 || sty.face == CardFace::Inside { 1.0 } else { self.grid.shelf(row).scale(col) };
         let scale = pop * if press_scale > 0.0 { press_scale } else { 1.0 };
@@ -2125,7 +2155,9 @@ impl LogicalState for HomeScreen {
             exit_prompt: _, exit_return: _,
             // The session's settings: what they change is the groups and the snap, encoded below.
             // home-layouts slice: the hero is derived from them.
-            prefs: _, hero: _ } = self;
+            prefs: _, hero: _,
+            // content-edge slice: derived from the published edge, which lays the page again
+            edge: _ } = self;
         c.f32(self.snap_target)
             .f32(self.snap.pos).f32(self.snap.vel)
             .f32(self.hero_flip_cd)
@@ -2202,7 +2234,7 @@ impl<H: HomeLike> Focusable<H> for HomeScreen {
         });
         for (row, projection) in self.rows.iter().enumerate() {
             let top = ROW_FOCUS_TOP + self.flow(row) - self.grid.scroll_target;
-            let sty = self.style(row);
+            let sty = &self.style(row);
             let linked = self.linked(row).is_some();
             if linked {
                 if let Some(rect) =
@@ -2312,7 +2344,7 @@ impl<H: HomeLike> Focusable<H> for HomeScreen {
             }
             Located::Item(row, col) => {
                 let shelf = self.grid.shelves.get(row)?;
-                let sty = self.style(row);
+                let sty = &self.style(row);
                 let y = match at {
                     At::Drawn => shelf.base_y,
                     At::SpringTarget => ROW_FOCUS_TOP + self.flow(row) - self.grid.scroll_target,
@@ -2416,7 +2448,7 @@ impl<H: HomeLike> Focusable<H> for HomeScreen {
                 elem: HERO_ELEM,
             };
         };
-        let sty = self.style(row_index);
+        let sty = &self.style(row_index);
         let col = card_row::column_near_x(
             from.rect.cx(),
             sty.margin_x,
@@ -2518,7 +2550,7 @@ impl<H: HomeLike> Machine<H> for HomeScreen {
                         self.shelf_on_screen(row) && *y >= top && *y < top + self.pitch(row)
                     });
                     if let (Some(row), Some(n)) = (under, under.and_then(|row| self.rows.get(row)).map(|hub| hub.elems.len())) {
-                        let sty = self.style(row);
+                        let sty = &self.style(row);
                         if let Some(shelf) = self.grid.shelves.get_mut(row) {
                             shelf.glide(*dx, n, sty);
                             fx.invalidate(Provenance::Input);
@@ -2629,7 +2661,7 @@ impl<H: HomeLike> Machine<H> for HomeScreen {
                         // The saved viewport is a preference, not an assertion about today's
                         // catalog order. Rest the reconciled item where its row centres it before
                         // first draw.
-                        let sty = self.style(row);
+                        let sty = &self.style(row);
                         if let (Some(hub), Some(shelf)) =
                             (self.rows.get(row), self.grid.shelves.get_mut(row))
                         {
@@ -2934,29 +2966,21 @@ fn status_overlay<'a>(view: HubsView<'_>, plaintext: &'a OfferWatch, clock: &Clo
 
 
 /// Where a row rests its focused card's centre: the middle of the page beside the rail, x 100..1920
-/// (`docs/litefin-look.md` 4.2 Scrolling), clamped at the row's ends by its [`RowStyle`].
-const ROW_CENTRE_X: f32 = (CONTENT_LEFT + SCR_W) * 0.5;
-const POSTER_ROW: RowStyle = RowStyle { centre_x: Some(ROW_CENTRE_X), ..RowStyle::HOME };
-const LANDSCAPE_ROW: RowStyle = RowStyle { centre_x: Some(ROW_CENTRE_X), ..RowStyle::EPISODE };
-
-/// The card style of a landscape row (Litefin's 16:9 box) or a poster row, at the viewer's Card
-/// Size Scale.
-fn style(landscape: bool, size: crate::catalog::session::ui_prefs::CardSize) -> &'static RowStyle {
-    let step = card_row::CARD_SIZE_STEPS.iter().position(|s| *s == size.0).unwrap_or(0);
-    if landscape { &LANDSCAPE_ROWS[step] } else { &POSTER_ROWS[step] }
+/// (`docs/litefin-look.md` 4.2 Scrolling; 0..1920 with the rail hidden), clamped at the row's ends
+/// by its [`RowStyle`].
+fn row_centre_x() -> f32 {
+    (content_left() + SCR_W) * 0.5
+}
+fn poster_row() -> RowStyle {
+    RowStyle { centre_x: Some(row_centre_x()), ..RowStyle::home() }
 }
 
-/// browse-look slice: both shapes at every Card Size Scale step, built once.
-static POSTER_ROWS: [RowStyle; 11] = sized_rows(POSTER_ROW, false);
-static LANDSCAPE_ROWS: [RowStyle; 11] = sized_rows(LANDSCAPE_ROW, true);
-const fn sized_rows(base: RowStyle, landscape: bool) -> [RowStyle; 11] {
-    let mut out = [base; 11];
-    let mut i = 1;
-    while i < out.len() {
-        out[i] = base.card_sized(landscape, i);
-        i += 1;
-    }
-    out
+/// The card style of a landscape row (Litefin's 16:9 box) or a poster row, at the viewer's Card
+/// Size Scale (browse-look slice), at this frame's content edge.
+fn style(landscape: bool, size: crate::catalog::session::ui_prefs::CardSize) -> RowStyle {
+    let step = card_row::CARD_SIZE_STEPS.iter().position(|s| *s == size.0).unwrap_or(0);
+    let base = if landscape { RowStyle::episode() } else { RowStyle::home() };
+    RowStyle { centre_x: Some(row_centre_x()), ..base }.card_sized(landscape, step)
 }
 
 // ---- home-layouts slice: Litefin's modern rows (`styles/modern/home.css`, `VirtualCardRow.js`),
@@ -2971,14 +2995,21 @@ enum Cards {
 }
 /// Modern, Modern Cards and Modern Posters at their 1.2: a 254 x 382 poster, a 475 x 267 16:9
 /// card, 31 apart, the first at the row's 60 of padding, a 1.05 pop.
-const MODERN_POSTER: RowStyle = RowStyle { w: 254.0, h: 382.0, gap: 31.0, margin_x: CONTENT_LEFT + 60.0, pop: 1.05,
-    face: CardFace::Modern, ..POSTER_ROW };
-const MODERN_WIDE: RowStyle = RowStyle { w: 475.0, h: 267.0, ..MODERN_POSTER };
+fn modern_poster() -> RowStyle {
+    RowStyle { w: 254.0, h: 382.0, gap: 31.0, margin_x: content_left() + 60.0, pop: 1.05, face: CardFace::Modern, ..poster_row() }
+}
+fn modern_wide() -> RowStyle {
+    RowStyle { w: 475.0, h: 267.0, ..modern_poster() }
+}
 /// Expanding Posters at 1.0: a 176 x 263 poster growing by 292 into its 468 x 263 picture, the
 /// 16:9 rows 468 wide, 31 apart; nothing pops.
-const EXPANDING_POSTER: RowStyle = RowStyle { w: 176.0, h: 263.0, gap: 31.0, margin_x: CONTENT_LEFT + 60.0, pop: 1.0,
-    face: CardFace::Inside, expand: 292.0, ..POSTER_ROW };
-const EXPANDING_WIDE: RowStyle = RowStyle { w: 468.0, expand: 0.0, ..EXPANDING_POSTER };
+fn expanding_poster() -> RowStyle {
+    RowStyle { w: 176.0, h: 263.0, gap: 31.0, margin_x: content_left() + 60.0, pop: 1.0, face: CardFace::Inside, expand: 292.0,
+        ..poster_row() }
+}
+fn expanding_wide() -> RowStyle {
+    RowStyle { w: 468.0, expand: 0.0, ..expanding_poster() }
+}
 /// An Expanding Posters card's picture rises this far when focused.
 const EXPANDING_LIFT: f32 = 8.0;
 
@@ -3230,7 +3261,7 @@ fn hero_mdb_marks(item: &PmsMovie, prefs: &crate::catalog::session::UiPrefs) -> 
 /// are in (Litefin's `HeroCarousel._renderMetaHtml` drops the star for them), so an answer landing
 /// changes that last slot alone. Returns where the shared-by run starts and where the line ends.
 fn draw_meta_line(p: Painter, hero: &PmsMovie, source: &str, mdb: Option<&[crate::mdblist::Mark]>, top: f32, measure: &dyn Measure) -> (f32, f32) {
-    draw_meta_line_at(p, hero, source, mdb, top, measure, TEXT_X, SYN_W)
+    draw_meta_line_at(p, hero, source, mdb, top, measure, text_x(), SYN_W)
 }
 
 /// [`draw_meta_line`] at the content block's `x`, its pills held to its `w` (home-layouts slice).
@@ -3238,17 +3269,17 @@ fn draw_meta_line(p: Painter, hero: &PmsMovie, source: &str, mdb: Option<&[crate
 fn draw_meta_line_at(p: Painter, hero: &PmsMovie, source: &str, mdb: Option<&[crate::mdblist::Mark]>, top: f32, measure: &dyn Measure,
     x: f32, w: f32) -> (f32, f32) {
     // the source run's budget is the default block's width: another block shifts it as a whole
-    let p = p.translate(x - TEXT_X, 0.0);
+    let p = p.translate(x - text_x(), 0.0);
     let mut runs = meta_runs(hero);
     let star = mdb.and_then(|_| runs.pop_if(|run| matches!(run, MetaItem::Star(_))));
-    let facts_w = draw_meta(p, &runs, TEXT_X, top, measure);
-    let mut end = draw_meta_source(p, source, TEXT_X, top, facts_w, measure);
+    let facts_w = draw_meta(p, &runs, text_x(), top, measure);
+    let mut end = draw_meta_source(p, source, text_x(), top, facts_w, measure);
     if let Some(marks) = mdb {
         let at = if end > 0.0 { end + META_ITEM_GAP } else { 0.0 };
         let w = if marks.is_empty() {
-            star.map_or(0.0, |star| draw_meta(p, &[star], TEXT_X + at, top, measure))
+            star.map_or(0.0, |star| draw_meta(p, &[star], text_x() + at, top, measure))
         } else {
-            crate::appkit::mdb_ratings::draw_pills(p, marks, TEXT_X + at, top, META_LH, TEXT_X + w, measure)
+            crate::appkit::mdb_ratings::draw_pills(p, marks, text_x() + at, top, META_LH, text_x() + w, measure)
         };
         if w > 0.0 {
             end = at + w;
@@ -3285,12 +3316,12 @@ fn hero_content(hero: &PmsMovie, source: &str, text_title: bool, mdb: Option<&[c
     // display-misc slice: the hero's logo follows Hero Background Quality, as Litefin's `hero-logo`
     crate::ui::tex::on_surface(crate::ui::tex::Surface::Hero, || HeroLogo::new(hero.sid.raw(), hero_logo_rk(hero), title, HERO_LOGO)
         .text_only(text_title)
-        .draw(p, Rect::new(TEXT_X, top, LOGO_W, LOGO_H), measure));
+        .draw(p, Rect::new(text_x(), top, LOGO_W, LOGO_H), measure));
     let meta_top = top + LOGO_H + LOGO_GAP;
     draw_meta_line(p, hero, source, mdb, meta_top, measure);
     if lines > 0 {
         let syn_top = meta_top + META_LH + META_GAP;
-        synopsis.draw(p, Rect::new(TEXT_X, line_cap_top(syn_top, SYN_LH, theme::size::lf::S20, measure), SYN_W, 0.0));
+        synopsis.draw(p, Rect::new(text_x(), line_cap_top(syn_top, SYN_LH, theme::size::lf::S20, measure), SYN_W, 0.0));
     }
 }
 

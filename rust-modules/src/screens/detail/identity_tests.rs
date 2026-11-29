@@ -92,6 +92,7 @@ fn body(entry: EntryId, rk: &str) -> DetailScreen {
         prewarmed: None,
         suspended: false,
         prewarm_after: None,
+        edge: crate::ui::consts::CONTENT_LEFT_SHOWN,
     }
 }
 struct Mount;

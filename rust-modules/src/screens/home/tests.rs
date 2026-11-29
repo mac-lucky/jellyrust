@@ -439,7 +439,7 @@ fn the_status_screen_takes_ok_but_never_the_top_band() {
 
 #[test]
 fn pointer_hit_column_matches_the_drawn_card_for_both_card_styles() {
-    for sty in [&RowStyle::HOME, &RowStyle::EPISODE] {
+    for sty in [&RowStyle::home(), &RowStyle::episode()] {
         for scroll in [0.0, 415.0, 830.0] {
             for col in 0..24 {
                 assert_eq!(col_at(sty, card_x(sty, col, scroll) + sty.w * 0.5, scroll, 24), Some(col));
@@ -466,8 +466,8 @@ fn the_hero_rides_the_page_and_takes_the_pointer_over_its_face() {
             context.press.scale = press;
             let drawn = Focusable::<TestHost>::place(&s, &key.elem, &context, At::Drawn).unwrap();
             let target = Focusable::<TestHost>::place(&s, &key.elem, &context, At::SpringTarget).unwrap();
-            assert_eq!(drawn.rect, Rect::new(HERO_SEAT.x, HERO_SEAT.y - snap * PAGE_LIFT, HERO_SEAT.w, HERO_SEAT.h));
-            assert_eq!(target.rect, HERO_SEAT, "the hero rests where it is with the hero up");
+            assert_eq!(drawn.rect, Rect::new(hero_seat_rect().x, hero_seat_rect().y - snap * PAGE_LIFT, hero_seat_rect().w, hero_seat_rect().h));
+            assert_eq!(target.rect, hero_seat_rect(), "the hero rests where it is with the hero up");
         }
     }
     s.snap.jump(0.3);
@@ -513,7 +513,7 @@ fn drawn_card_geometry_includes_press_but_its_rest_anchor_does_not() {
     let snapshot = crate::catalog_fetch::hubs_snapshot(&state);
     let mut s = screen(snapshot.view());
     s.snap.jump(1.0);
-    let sty = s.style(0);
+    let sty = &s.style(0);
     for _ in 0..80 { s.grid.shelves[0].update(3, Some(0), sty, 0.016); }
     s.layout_grid();
     let key = first_card(&s);
@@ -542,7 +542,7 @@ fn disable_card_scaling_keeps_a_focused_home_card_in_its_box() {
         let _off = off.then(crate::ui::card_row::no_card_scaling_for_test);
         let mut s = screen(snapshot.view());
         s.snap.jump(1.0);
-        let sty = s.style(0);
+        let sty = &s.style(0);
         for _ in 0..80 { s.grid.shelves[0].update(3, Some(0), sty, 0.016); }
         s.layout_grid();
         let key = first_card(&s);
@@ -558,7 +558,7 @@ fn disable_card_scaling_keeps_a_focused_home_card_in_its_box() {
 
 #[test]
 fn the_card_anchor_rect_tracks_the_drawn_card_through_scroll() {
-    for sty in [&RowStyle::HOME, &RowStyle::EPISODE] {
+    for sty in [&RowStyle::home(), &RowStyle::episode()] {
         for &scroll in &[0.0f32, 415.0, 830.0] {
             for c in 0..8usize {
                 for &focus in &[1.0f32, sty.focus_scale()] {
@@ -763,8 +763,8 @@ fn a_focused_row_rests_40_below_the_top_unless_the_rows_end() {
 fn the_rows_keep_litefins_measures() {
     let _guard = nj_base::testlock::serial();
     let s = settled_on(3, 1);
-    assert_eq!(ROW_TITLE_X, 160.0);
-    for sty in [&RowStyle::HOME, &RowStyle::EPISODE] {
+    assert_eq!(row_title_x(), 160.0);
+    for sty in [&RowStyle::home(), &RowStyle::episode()] {
         assert_eq!(card_x(sty, 0, 0.0) - CARD_INSET, 172.0);
         assert_eq!(card_x(sty, 1, 0.0) - card_x(sty, 0, 0.0), sty.w + sty.gap);
     }
@@ -1294,7 +1294,7 @@ fn the_home_census_covers_input_motion_and_current_projection() {
         |s| s.hero_band.pos = 0.4,
         |s| s.hero_band.vel = 1.0,
         |s| s.hero_zoom = 3.0,
-        |s| s.grid.shelves[0].update(3, Some(1), &RowStyle::HOME, 0.016),
+        |s| s.grid.shelves[0].update(3, Some(1), &RowStyle::home(), 0.016),
     ];
     for (i, change) in changes.iter().enumerate() {
         let mut s = screen(snapshot.view());
@@ -1354,7 +1354,7 @@ fn shelf_viewports_follow_identity_across_a_catalog_reorder() {
     let snapshot = crate::catalog_fetch::hubs_snapshot(&state);
     let mut s = screen(snapshot.view());
     let identity = s.rows[0].identity.clone();
-    s.grid.shelves[0].restore_scroll(900.0, 24, &RowStyle::HOME);
+    s.grid.shelves[0].restore_scroll(900.0, 24, &RowStyle::home());
     crate::catalog_fetch::reverse_test_hubs(&mut state);
     let changed = crate::catalog_fetch::hubs_snapshot(&state);
     s.sync_catalog(&cx(changed.view(), None));
@@ -1374,7 +1374,7 @@ fn the_grid_holds_one_motion_row_per_published_row() {
     assert_eq!(s.rows.len(), 5);
     assert_eq!(s.grid.shelves.len(), s.rows.len());
     let kept = s.rows[1].identity.clone();
-    s.grid.shelves[1].restore_scroll(900.0, 24, &RowStyle::HOME);
+    s.grid.shelves[1].restore_scroll(900.0, 24, &RowStyle::home());
     crate::catalog_fetch::seed_grid_for_test(&mut state, &adapter, 3, 24);
     let three = crate::catalog_fetch::hubs_snapshot(&state);
     s.sync_catalog(&cx(three.view(), None));
@@ -1394,7 +1394,7 @@ fn an_empty_loading_publication_does_not_consume_restored_viewports() {
     crate::catalog_fetch::seed_grid_for_test(&mut state, &adapter, 2, 24);
     let snapshot = crate::catalog_fetch::hubs_snapshot(&state);
     let mut original = screen(snapshot.view());
-    original.grid.shelves[1].restore_scroll(900.0, 24, &RowStyle::HOME);
+    original.grid.shelves[1].restore_scroll(900.0, 24, &RowStyle::home());
     let PageMemory::Home(memory) = <HomeScreen as Screen<TestHost>>::memory(&original) else { unreachable!() };
     crate::catalog_fetch::seed_for_test(&mut state, &adapter, 0, crate::catalog_fetch::HubState::Loading);
     let loading = crate::catalog_fetch::hubs_snapshot(&state);
@@ -1519,7 +1519,7 @@ fn a_partially_visible_focused_row_allows_hover_to_its_neighbors_only() {
     let snapshot = crate::catalog_fetch::hubs_snapshot(&state);
     let mut s = screen(snapshot.view());
     s.snap.jump(1.0);
-    s.grid.shelves[0].update(2, Some(0), &RowStyle::HOME, 1.0);
+    s.grid.shelves[0].update(2, Some(0), &RowStyle::home(), 1.0);
     s.layout_grid();
     s.grid.shelves[0].base_y = -20.0 - ROW_CARDS_DY;
     let first = first_card(&s);
@@ -1546,7 +1546,7 @@ fn drawn_stops_feed_the_real_hit_map_with_scoped_card_keys() {
     let card = first_card(&s);
     s.snap.jump(1.0);
     s.snap_target = 1.0;
-    s.grid.shelves[0].update(2, Some(0), &RowStyle::HOME, 1.0);
+    s.grid.shelves[0].update(2, Some(0), &RowStyle::home(), 1.0);
     s.layout_grid();
     let context = cx(snapshot.view(), Some(card));
     let mut frame = DrawFrame::new(&context, Painter::root());
@@ -3313,7 +3313,7 @@ fn with_the_carousel_off_home_stands_on_its_rows() {
     assert_eq!(Focusable::<TestHost>::reconcile(&s, hero, &context), card, "a remembered hero seat lands on the rows");
 
     // the pointer: the cards are hit where they are drawn, and the hero's old face is no target
-    s.grid.shelves[0].update(3, Some(0), &RowStyle::HOME, 1.0);
+    s.grid.shelves[0].update(3, Some(0), &RowStyle::home(), 1.0);
     s.layout_grid();
     let mut frame = DrawFrame::new(&context, Painter::root());
     s.record_stops(&mut frame, view);
@@ -3322,7 +3322,7 @@ fn with_the_carousel_off_home_stands_on_its_rows() {
     map.swap();
     let placed = Focusable::<TestHost>::place(&s, &card.elem, &context, At::Drawn).unwrap();
     assert_eq!(map.resolve(Some(card.entry), PointerKind::Click, placed.rect.cx(), placed.rect.cy(), Some(card)).hit, Some(card));
-    let face = map.resolve(Some(card.entry), PointerKind::Click, HERO_SEAT.cx(), 10.0, Some(card)).hit;
+    let face = map.resolve(Some(card.entry), PointerKind::Click, hero_seat_rect().cx(), 10.0, Some(card)).hit;
     assert!(face.is_none_or(|k| k.elem != HERO_ELEM), "{face:?}");
 
     // ten seconds on the rows flip nothing, and BACK goes to the root
@@ -3558,19 +3558,19 @@ fn the_hero_meta_line_keeps_its_shared_by_run_still_when_mdblist_lands() {
     let runs = meta_runs(&film);
     let (facts, star) = runs.split_at(3);
     assert!(matches!(star, [MetaItem::Star(_)]));
-    let facts_w = draw_meta(p, facts, TEXT_X, 0.0, &measure);
-    let star_w = draw_meta(p, star, TEXT_X, 0.0, &measure);
+    let facts_w = draw_meta(p, facts, text_x(), 0.0, &measure);
+    let star_w = draw_meta(p, star, text_x(), 0.0, &measure);
     let marks = [Mark { source: "imdb".into(), score: Score::Tenths(71) },
         Mark { source: "tomatoes".into(), score: Score::Percent(91) }];
     let line = |source: &str, mdb: Option<&[Mark]>| draw_meta_line(p, &film, source, mdb, 0.0, &measure);
 
-    assert_eq!(line("Alex", None).0, draw_meta(p, &runs, TEXT_X, 0.0, &measure), "off: the star before the shared-by run");
+    assert_eq!(line("Alex", None).0, draw_meta(p, &runs, text_x(), 0.0, &measure), "off: the star before the shared-by run");
     let (pending, landed) = (line("Alex", Some(&[])), line("Alex", Some(&marks)));
     assert_eq!(pending.0, facts_w, "on: the shared-by run right after the facts");
     assert_eq!(landed.0, pending.0, "the answer landing leaves the shared-by run where it was");
-    let at = draw_meta_source(p, "Alex", TEXT_X, 0.0, facts_w, &measure) + META_ITEM_GAP;
+    let at = draw_meta_source(p, "Alex", text_x(), 0.0, facts_w, &measure) + META_ITEM_GAP;
     assert_eq!(pending.1, at + star_w, "until the answer, the star after the shared-by run");
-    let pills = crate::appkit::mdb_ratings::draw_pills(p, &marks, TEXT_X + at, 0.0, META_LH, TEXT_X + SYN_W, &measure);
+    let pills = crate::appkit::mdb_ratings::draw_pills(p, &marks, text_x() + at, 0.0, META_LH, text_x() + SYN_W, &measure);
     assert!(pills > 0.0);
     assert_eq!(landed.1, at + pills, "then the pills in its place, and no star");
     assert_eq!(line("", Some(&[])).1, line("", None).1, "our own server's slide, unanswered: today's line");
@@ -3708,15 +3708,15 @@ fn card_label_scale_grows_homes_labels_and_rows() {
 fn card_size_scale_grows_homes_rows() {
     let _guard = nj_base::testlock::serial();
     let mut s = settled_on(3, 1);
-    let (sty, pitch) = (*s.style(1), s.pitch(1));
-    assert_eq!((sty.w, sty.h, sty.gap, sty.margin_x), (POSTER_ROW.w, POSTER_ROW.h, POSTER_ROW.gap, POSTER_ROW.margin_x));
+    let (sty, pitch) = (&s.style(1), s.pitch(1));
+    assert_eq!((sty.w, sty.h, sty.gap, sty.margin_x), (poster_row().w, poster_row().h, poster_row().gap, poster_row().margin_x));
     assert_eq!(pitch, ROW_PITCH);
     s.prefs.card_size = crate::catalog::session::ui_prefs::CardSize(150);
-    let big = *s.style(1);
+    let big = &s.style(1);
     assert!(big.w > sty.w * 1.4 && big.h > sty.h * 1.4, "{} x {}", big.w, big.h);
     assert!(s.pitch(1) > pitch + 0.4 * sty.h, "the row grows with its cards");
-    assert!(s.style(0).w > LANDSCAPE_ROW.w * 1.4, "the landscape rows grow too");
-    assert_eq!(big.centre_x, POSTER_ROW.centre_x, "and still centre their focus");
+    assert!(s.style(0).w > RowStyle::episode().w * 1.4, "the landscape rows grow too");
+    assert_eq!(big.centre_x, poster_row().centre_x, "and still centre their focus");
     assert_eq!(card_row::CARD_SIZE_STEPS.len(), crate::catalog::session::ui_prefs::CardSize::LADDER.len());
     assert!(card_row::CARD_SIZE_STEPS.iter().zip(crate::catalog::session::ui_prefs::CardSize::LADDER).all(|(a, b)| a == b));
 }
@@ -3771,7 +3771,7 @@ fn a_recommendation_row_keeps_its_identity_across_reloads() {
     let (identity, group) = (s.rows[3].identity.clone(), s.rows[3].group);
     assert!(matches!(&identity, HomeHubIdentity::Identifier { id, .. } if &**id == "home.because.1"), "{identity:?}");
     assert!(!landscape(&identity), "a poster row, as Litefin draws it");
-    s.grid.shelves[3].restore_scroll(900.0, 24, &RowStyle::HOME);
+    s.grid.shelves[3].restore_scroll(900.0, 24, &RowStyle::home());
     // the next load: the row is drawn from another title, so its cards and heading change
     crate::catalog_fetch::edit_test_hub_card(&mut state, 3, 0, "other", "Because you watched Other");
     let snapshot = crate::catalog_fetch::hubs_snapshot(&state);
@@ -3815,7 +3815,7 @@ fn every_scroll_setting_moves_homes_rows_and_a_shelf_and_rests() {
         presents(&mut s, view, focus, 1);
         let (rows, row_to) = (s.grid.scroll_y.pos, s.row_scroll(3));
         let n = s.rows[3].elems.len();
-        let (shelf, shelf_to) = (s.grid.shelves[3].scroll_x(), s.grid.shelves[3].scroll_target(15, n, s.style(3)));
+        let (shelf, shelf_to) = (s.grid.shelves[3].scroll_x(), s.grid.shelves[3].scroll_target(15, n, &s.style(3)));
         assert!(row_to > 0.0 && shelf_to > 0.0, "the row and the card are both off where Home opens");
         if jumps(m, Axis::Vertical) {
             assert_eq!(rows, row_to, "{name}: the rows arrive in one frame");
@@ -3859,14 +3859,14 @@ fn reduce_motion_jumps_homes_long_scrolls_and_glides_its_short_ones() {
         (s, focus)
     };
     let (mut s, focus) = open(3, 15);
-    let (row_to, shelf_to) = (s.row_scroll(3), s.grid.shelves[3].scroll_target(15, s.rows[3].elems.len(), s.style(3)));
+    let (row_to, shelf_to) = (s.row_scroll(3), s.grid.shelves[3].scroll_target(15, s.rows[3].elems.len(), &s.style(3)));
     assert!(row_to > LARGE_SCROLL * SCR_H && shelf_to > LARGE_SCROLL * SCR_W, "both scrolls are long ({row_to}, {shelf_to})");
     presents(&mut s, view, focus, 1);
     assert_eq!((s.grid.scroll_y.pos, s.grid.shelves[3].scroll_x()), (row_to, shelf_to), "both arrive in one frame");
     presents(&mut s, view, focus, 120);
     assert_eq!(presents(&mut s, view, focus, 30), 0, "and Home rests once the card's pop has");
     // a classic row's pitch is past the threshold, so the short scroll is a shelf's
-    let target = |s: &HomeScreen, col| s.grid.shelves[0].scroll_target(col, s.rows[0].elems.len(), s.style(0));
+    let target = |s: &HomeScreen, col| s.grid.shelves[0].scroll_target(col, s.rows[0].elems.len(), &s.style(0));
     let near = (1..20).find(|&c| { let (s, _) = open(0, c); target(&s, c) > 0.0 && target(&s, c) < LARGE_SCROLL * SCR_W })
         .expect("a card a short scroll away");
     let (mut s, focus) = open(0, near);

@@ -354,10 +354,17 @@ sections 4, 10, 11 and 13, `components/Sidebar.js`; drawn by `ui/widgets_rail_la
   accent under focus (1.06). Both name focus in the label pill and use the Libraries popover.
 - Always Hidden (and Hidden in Details on a detail or collection page, Litefin's `/details`)
   translates the rail -100% until focus is on it, on the expanded ground; Litefin's page container
-  then starts at x 0, which JellyRust does not follow yet (`docs/litefin-settings.md`
-  `content-edge`).
+  then starts at x 0 (`styles/layout.css` `body.sidebar-mode-hidden #page-container`), so every
+  page keeps its own padding from the screen's edge and widens into the rail's column: the rows'
+  headings at 60 and first picture at 78, the Library's first card box at 50, the details split
+  at 60 (its top padding 5% of 1920, 96), the hero copy at 80, Search's field at 60, the Settings
+  list at 0. The revealed rail overlays the page, which does not move. JellyRust lays every page
+  out from the content edge it publishes once a frame and on each navigation's commit
+  (`ui/consts.rs` `content_left`; Settings from its own beside its own rail, `panel_left`, so the
+  page under it keeps its edge); the Collection page keeps its overscan frame at every edge.
 - An open Classic or Modern sidebar is the pointer's across its 350 width: each control's name is
-  its hit target and the page's controls under the sidebar are not.
+  its hit target and the page's controls under the sidebar are not. A revealed hidden rail is the
+  pointer's across its 100 column the same way.
 - Litefin Logo as Settings or Home makes the logo header a control (the squircle, plate or capsule
   of its layout, its name in the pill); Sidebar Back Button All adds a 52 row under the header with
   a 36 back circle (white .08 inside 1px .12, glyph .85; focused .18 inside .28 at 1.08 with a soft

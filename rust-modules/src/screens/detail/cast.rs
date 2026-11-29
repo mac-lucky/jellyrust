@@ -16,9 +16,12 @@ pub(crate) const CAST_GROUP: GroupId = GroupId(4);
 /// Heading cap top to card top — the SHARED shelf pitch, stated as the sum, so the detail shelves
 /// move together (see [`super::related::LABEL_H`]).
 pub(crate) const LABEL_H: f32 = crate::ui::consts::TITLE_DY + crate::ui::consts::CARD_DY;
-/// The Home poster shelf with the detail rows' left edge ([`super::section::POSTERS`]).
-const STYLE: RowStyle = super::section::POSTERS;
-const SLOT: f32 = STYLE.w + STYLE.gap;
+/// The Home poster shelf with the detail rows' left edge ([`super::section::posters()`]).
+fn style() -> RowStyle {
+    super::section::posters()
+}
+/// The shelf's pitch, the same at every content edge.
+const SLOT: f32 = crate::ui::consts::CARD_W + crate::ui::consts::GAP;
 
 pub(crate) fn elem(index: usize) -> Option<u32> {
     (index < (CAST_ELEM_RANGE_END - CAST_ELEM_RANGE_START) as usize)
@@ -61,18 +64,18 @@ pub(crate) fn action(d: &Detail, key: u32) -> Action {
 }
 
 pub(crate) fn rect(row: &CardRow, index: usize, top: f32, at_drawn: bool) -> Rect {
-    let base = card_row::tile_rect(index, STYLE.margin_x, SLOT, row.scroll_x(), top + LABEL_H, (STYLE.w, STYLE.h));
+    let base = card_row::tile_rect(index, style().margin_x, SLOT, row.scroll_x(), top + LABEL_H, (style().w, style().h));
     if at_drawn {
         base.scaled(row.scale(index))
     } else {
-        base.scaled(STYLE.focus_scale())
+        base.scaled(style().focus_scale())
     }
 }
 
 /// The cast row's under-band is FIXED: every card wears its name and credit (4.2), so the room is
 /// the shared label block's whole height on every frame.
 pub(crate) fn block_h() -> f32 {
-    LABEL_H + STYLE.h + card_row::UNDER_LABEL_H
+    LABEL_H + style().h + card_row::UNDER_LABEL_H
 }
 
 /// Credit `i` as the facts its card is worded from: the name over the actor's character or the
@@ -99,14 +102,14 @@ pub(crate) fn draw(
         d.credits_len(),
         focused.map(|i| i as i32).unwrap_or(-1),
         top + LABEL_H,
-        (STYLE.w, STYLE.h),
+        (style().w, style().h),
         SLOT,
-        &STYLE,
+        &style(),
         crate::ui::consts::SCR_W,
         |i| Art::Person {
             sid: d.sid.raw(),
             key: d.credit(i).map(|c| c.thumb.as_str()).unwrap_or(""),
-            res: (STYLE.w as i32, STYLE.h as i32),
+            res: (style().w as i32, style().h as i32),
         },
         |_| None,
         |i| facts(d, i).map(|m| card_row::tile_label(&m, false)).unwrap_or_default(),
@@ -160,8 +163,8 @@ mod tests {
     /// shared label band under every card.
     #[test]
     fn the_cast_row_is_the_home_poster_shelf_with_its_label_band() {
-        assert_eq!((STYLE.w, STYLE.h, STYLE.gap, STYLE.focus_scale()), (RowStyle::HOME.w, RowStyle::HOME.h, RowStyle::HOME.gap, RowStyle::HOME.focus_scale()));
-        assert_eq!(block_h() - LABEL_H - STYLE.h, card_row::TileLabel::height(true));
+        assert_eq!((style().w, style().h, style().gap, style().focus_scale()), (RowStyle::home().w, RowStyle::home().h, RowStyle::home().gap, RowStyle::home().focus_scale()));
+        assert_eq!(block_h() - LABEL_H - style().h, card_row::TileLabel::height(true));
     }
 
     #[test]

@@ -27,7 +27,9 @@ pub(crate) const MORE_GROUP: GroupId = GroupId(11);
 const MAX_MORE: usize = (MORE_ELEM_RANGE_END - MORE_ELEM_RANGE_START) as usize;
 /// Heading cap top to card top: the shared shelf pitch, as on the other rows.
 pub(crate) const LABEL_H: f32 = super::extras::LABEL_H;
-pub(crate) const STYLE: RowStyle = super::section::STILLS;
+pub(crate) fn style() -> RowStyle {
+    super::section::stills()
+}
 
 /// The Next Up episode a series page lists, none under Hide Next Up.
 pub(crate) fn next_up(d: &Detail, hide: bool) -> Option<&Episode> {
@@ -42,7 +44,7 @@ pub(crate) fn next_up_h(grid: bool) -> f32 {
 
 /// Next Up's card at rest, its section top at `top`.
 pub(crate) fn next_up_rect(top: f32, grid: bool) -> Rect {
-    if grid { Rect::new(STYLE.margin_x, top + LABEL_H, STYLE.w, STYLE.h) } else { super::episodes::lone_rect(top + LABEL_H) }
+    if grid { Rect::new(style().margin_x, top + LABEL_H, style().w, style().h) } else { super::episodes::lone_rect(top + LABEL_H) }
 }
 
 /// The More From This Season row's episodes: the season's in its order, the open one only when
@@ -72,19 +74,19 @@ pub(crate) fn more_locate(key: u32) -> Option<usize> {
 /// `currentIndex` `_loadMoreFromSeason` hands it; otherwise the row starts at its first card.
 pub(crate) fn seat_more(row: &mut CardRow, d: &Detail, include: bool) {
     let Some(i) = more(d, include).position(|e| e.rk == d.rk).filter(|_| include) else { return };
-    let centred = STYLE.margin_x + i as f32 * (STYLE.w + STYLE.gap) + STYLE.w * 0.5 - crate::ui::consts::SCR_W * 0.5;
-    row.restore_scroll(centred, more_len(d, include), &STYLE);
+    let centred = style().margin_x + i as f32 * (style().w + style().gap) + style().w * 0.5 - crate::ui::consts::SCR_W * 0.5;
+    row.restore_scroll(centred, more_len(d, include), &style());
 }
 
 /// The row's height, as the other shelves of stills measure theirs.
 pub(crate) fn more_h(band: f32) -> f32 {
-    LABEL_H + STYLE.h + card_row::under_band(band)
+    LABEL_H + style().h + card_row::under_band(band)
 }
 
 /// Card `index` of the row, drawn (`at_drawn`) or at its spring target.
 pub(crate) fn more_rect(row: &CardRow, index: usize, top: f32, at_drawn: bool) -> Rect {
-    let base = card_row::tile_rect(index, STYLE.margin_x, STYLE.w + STYLE.gap, row.scroll_x(), top + LABEL_H, (STYLE.w, STYLE.h));
-    base.scaled(if at_drawn { row.scale(index) } else { STYLE.focus_scale() })
+    let base = card_row::tile_rect(index, style().margin_x, style().w + style().gap, row.scroll_x(), top + LABEL_H, (style().w, style().h));
+    base.scaled(if at_drawn { row.scale(index) } else { style().focus_scale() })
 }
 
 /// The row's heading: Litefin's `More from Season N` (`MoreFromValue`), the Specials' own words.
@@ -115,9 +117,9 @@ pub(crate) fn draw_more(p: Painter, d: &Detail, include: bool, row: &CardRow, to
         eps.len(),
         focused.map_or(-1, |i| i as i32),
         top + LABEL_H,
-        (STYLE.w, STYLE.h),
-        STYLE.w + STYLE.gap,
-        &STYLE,
+        (style().w, style().h),
+        style().w + style().gap,
+        &style(),
         crate::ui::consts::SCR_W,
         |i| still(d, eps[i]),
         |i| super::episodes::tile_facts(d, eps[i]).resume.map(|r| r.frac),
@@ -130,12 +132,12 @@ pub(crate) fn draw_more(p: Painter, d: &Detail, include: bool, row: &CardRow, to
 pub(crate) fn draw_more_focused(p: Painter, d: &Detail, include: bool, row: &CardRow, index: usize, top: f32, press: f32,
     measure: &dyn nj_machine::machine::Measure) {
     let Some(ep) = more_at(d, include, index) else { return };
-    let base = card_row::tile_rect(index, STYLE.margin_x, STYLE.w + STYLE.gap, row.scroll_x(), top + LABEL_H, (STYLE.w, STYLE.h));
+    let base = card_row::tile_rect(index, style().margin_x, style().w + style().gap, row.scroll_x(), top + LABEL_H, (style().w, style().h));
     let scale = row.scale(index) * press;
     let facts = super::episodes::tile_facts(d, ep);
     let resume = facts.resume.map(|r| r.frac);
-    card_row::draw_focused(p, Art::Still(Some(facts)), base.scaled(scale), scale, &STYLE, resume,
-        &TileLabel::default().settling(row.settle_lag(more_len(d, include), index, &STYLE)), measure);
+    card_row::draw_focused(p, Art::Still(Some(facts)), base.scaled(scale), scale, &style(), resume,
+        &TileLabel::default().settling(row.settle_lag(more_len(d, include), index, &style())), measure);
 }
 
 /// Next Up: its heading (risen over a popped still, as a shelf's) and its card.
@@ -154,7 +156,7 @@ pub(crate) fn draw_next_up_card(p: Painter, d: &Detail, ep: &Episode, row: &Card
     if grid {
         let facts = super::episodes::tile_facts(d, ep);
         let resume = facts.resume.map(|r| r.frac);
-        card_row::draw_cell(p, Art::Still(Some(facts)), next_up_rect(top, true).scaled(scale), scale, &STYLE, resume,
+        card_row::draw_cell(p, Art::Still(Some(facts)), next_up_rect(top, true).scaled(scale), scale, &style(), resume,
             &TileLabel::default(), focused, measure);
     } else {
         super::episodes::draw_lone(p, d, ep, top + LABEL_H, focused, scale, measure, bar);
@@ -202,7 +204,7 @@ mod tests {
         for language in nj_platform::i18n::SHIPPED {
             let _guard = nj_platform::i18n::language_on_this_thread_for_test(language);
             let measure = nj_base::fontcov::advances::ShippedMeasure;
-            let row_w = crate::ui::detail_layout::INFO_R - super::super::section::ROW_X;
+            let row_w = crate::ui::detail_layout::INFO_R - super::super::section::row_x();
             for heading in [more_heading(&Detail { season: 12, ..Default::default() }), more_heading(&Detail::default()),
                 nj_platform::i18n::msg::details_features_next_up_c().to_owned()] {
                 let w = measure.width(&heading, super::super::section::HEADING_SZ, true);

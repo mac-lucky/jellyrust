@@ -8,32 +8,50 @@
 //! plus 40 to the right padding, which stops at the overscan keep-out ([`MARGIN_X`]) rather than at
 //! Litefin's 60: 36px narrower than the web client, and every logo, title and control stays inside
 //! [`crate::ui::consts::SAFE`].
-use super::consts::{CONTENT_LEFT, MARGIN_X, SCR_W};
+use super::consts::{content_left, MARGIN_X, SCR_W};
 use super::theme;
 use super::widgets::{LfPlate, PillTone, ACTION_D};
 use super::Rect;
 #[cfg(test)]
 use super::consts::{MARGIN_Y, SCR_H};
 
-/// The split's side padding and its left edge, x=160 (5 Split).
+/// The split's side padding and its left edge, x=160 beside the rail (5 Split). content-edge
+/// slice: the split, the column and the title's measure follow this frame's content edge, so they
+/// are functions; the column's right edge stays at the keep-out.
 pub(crate) const SPLIT_PAD: f32 = 60.0;
-pub(crate) const SPLIT_X: f32 = CONTENT_LEFT + SPLIT_PAD;
-/// The split's top padding: 5% of the page width right of the rail (5 Split, "91").
-pub(crate) const SPLIT_TOP: f32 = 0.05 * (SCR_W - CONTENT_LEFT);
+#[inline]
+pub(crate) fn split_x() -> f32 {
+    content_left() + SPLIT_PAD
+}
+/// The split's top padding: 5% of the page width right of the rail (5 Split, "91"; 96 with the
+/// rail hidden, the page then the screen's width).
+#[inline]
+pub(crate) fn split_top() -> f32 {
+    0.05 * (SCR_W - content_left())
+}
 /// Air under the split before the first section (5 Split, 40 below).
 pub(crate) const SPLIT_BOTTOM: f32 = 40.0;
 /// The poster's width and its gap to the info column (5 Poster).
 pub(crate) const POSTER_W: f32 = 420.0;
 pub(crate) const POSTER_GAP: f32 = 40.0;
 /// The info column's left and right edges.
-pub(crate) const INFO_X: f32 = SPLIT_X + POSTER_W + POSTER_GAP;
+#[inline]
+pub(crate) fn info_x() -> f32 {
+    split_x() + POSTER_W + POSTER_GAP
+}
 pub(crate) const INFO_R: f32 = SCR_W - MARGIN_X;
-pub(crate) const INFO_W: f32 = INFO_R - INFO_X;
+#[inline]
+pub(crate) fn info_w() -> f32 {
+    INFO_R - info_x()
+}
 /// The clear logo's box at the column's top-right corner, `contain`ed (5 Info column).
 pub(crate) const LOGO_W: f32 = 280.0;
 pub(crate) const LOGO_H: f32 = 100.0;
 /// The title's measure: 60% of the column (5, `.details-title` max-width).
-pub(crate) const TITLE_W: f32 = INFO_W * 0.6;
+#[inline]
+pub(crate) fn title_w() -> f32 {
+    info_w() * 0.6
+}
 /// Line boxes: the title's 1.1, the overview's 1.5 (5, 2.2).
 pub(crate) const TITLE_LEAD: f32 = theme::size::lf::S56 as f32 * 1.1;
 pub(crate) const TITLE_LINES: usize = 2;
@@ -64,10 +82,12 @@ const MORE_GAP: f32 = 12.0;
 /// held at the overscan keep-out.
 pub(crate) const TOP_MARGIN: f32 = if 40.0 > super::consts::MARGIN_Y { 40.0 } else { super::consts::MARGIN_Y };
 
-/// Top-left anchor for the hero logo while a trailer plays in the background — independent of
-/// scroll. Sits inside the safe-area margins.
-pub(crate) const PREVIEW_LOGO_X: f32 = INFO_X;
-pub(crate) const PREVIEW_LOGO_Y: f32 = SPLIT_TOP;
+/// The top of the hero logo's spot while a trailer plays in the background (its left is the
+/// column's, [`info_x`]), independent of scroll. Sits inside the safe-area margins.
+#[inline]
+pub(crate) fn preview_logo_y() -> f32 {
+    split_top()
+}
 /// Keeps a wide wordmark from reaching toward the center of the screen once it has shrunk.
 pub(crate) const PREVIEW_LOGO_MAX_W: f32 = 480.0;
 
@@ -75,14 +95,14 @@ pub(crate) const PREVIEW_LOGO_MAX_W: f32 = 480.0;
 /// top-left spot (1), whose band is `compact_h` tall.
 #[cfg(test)]
 pub(crate) fn logo_band(t: f32, compact_h: f32) -> Rect {
-    logo_band_from(Rect::new(INFO_R - LOGO_W, SPLIT_TOP, LOGO_W, LOGO_H), PREVIEW_LOGO_X, t, compact_h)
+    logo_band_from(Rect::new(INFO_R - LOGO_W, split_top(), LOGO_W, LOGO_H), info_x(), t, compact_h)
 }
 
 /// The clear logo's band at `t` of its travel from its box at rest, `start` (0, the chain's
 /// [`HeroChain::logo`]), to the preview's top-left spot at the column's left edge `to_x` (1).
 pub(crate) fn logo_band_from(start: Rect, to_x: f32, t: f32, compact_h: f32) -> Rect {
     let lerp = |a: f32, b: f32| a + (b - a) * t;
-    Rect::new(lerp(start.x, to_x), lerp(start.y, PREVIEW_LOGO_Y), lerp(start.w, PREVIEW_LOGO_MAX_W), lerp(start.h, compact_h))
+    Rect::new(lerp(start.x, to_x), lerp(start.y, preview_logo_y()), lerp(start.w, PREVIEW_LOGO_MAX_W), lerp(start.h, compact_h))
 }
 
 /// `band` narrowed to a logo `w` wide, at the logo's place at `t` of the travel: aligned in its box
@@ -144,21 +164,21 @@ impl Layout {
     }
     /// The split's top edge.
     pub(crate) fn top(self) -> f32 {
-        if self.cinematic() { BACKDROP_TOP } else { SPLIT_TOP }
+        if self.cinematic() { BACKDROP_TOP } else { split_top() }
     }
     /// The info column's left and right edges.
     pub(crate) fn column(self) -> (f32, f32) {
         match self {
-            Self::PosterLeft => (INFO_X, INFO_R),
-            Self::PosterRight => (SPLIT_X, SPLIT_X + INFO_W),
-            Self::BackdropMinimal | Self::BackdropLeft => (SPLIT_X, INFO_R),
+            Self::PosterLeft => (info_x(), INFO_R),
+            Self::PosterRight => (split_x(), split_x() + info_w()),
+            Self::BackdropMinimal | Self::BackdropLeft => (split_x(), INFO_R),
         }
     }
     /// The poster's frame for a `poster_h`-tall poster, none in the backdrop layouts.
     pub(crate) fn poster(self, poster_h: f32) -> Option<Rect> {
         match self {
-            Self::PosterLeft => Some(Rect::new(SPLIT_X, SPLIT_TOP, POSTER_W, poster_h)),
-            Self::PosterRight => Some(Rect::new(INFO_R - POSTER_W, SPLIT_TOP, POSTER_W, poster_h)),
+            Self::PosterLeft => Some(Rect::new(split_x(), split_top(), POSTER_W, poster_h)),
+            Self::PosterRight => Some(Rect::new(INFO_R - POSTER_W, split_top(), POSTER_W, poster_h)),
             Self::BackdropMinimal | Self::BackdropLeft => None,
         }
     }
@@ -166,7 +186,7 @@ impl Layout {
     /// Litefin's title spans the column without the logo), 90% in the backdrop layouts.
     pub(crate) fn title_w(self, text_only: bool) -> f32 {
         let (l, r) = self.column();
-        if self.cinematic() { (r - l) * 0.9 } else if text_only { r - l } else { TITLE_W }
+        if self.cinematic() { (r - l) * 0.9 } else if text_only { r - l } else { title_w() }
     }
 }
 // ---- end details-features slice
@@ -312,7 +332,7 @@ pub(crate) fn split_chain(i: HeroInput) -> HeroChain {
     if i.more {
         top = more_y + LfPlate::Chip { focused: false }.h();
     }
-    let content_top = if g.cinematic() { top + BACKDROP_BOTTOM } else { (SPLIT_TOP + i.poster_h).max(top) + SPLIT_BOTTOM };
+    let content_top = if g.cinematic() { top + BACKDROP_BOTTOM } else { (split_top() + i.poster_h).max(top) + SPLIT_BOTTOM };
     let (info_x, info_r) = g.column();
     let (logo, logo_align) = match (i.logo_title, g) {
         (false, _) => (Rect::new(info_r - LOGO_W, title_y, LOGO_W, LOGO_H), 1.0),
@@ -325,10 +345,10 @@ pub(crate) fn split_chain(i: HeroInput) -> HeroChain {
 
 #[cfg(test)]
 pub(crate) fn overscan_rects(out: &mut Vec<(&'static str, Rect)>) {
-    out.push(("detail poster", Rect::new(SPLIT_X, SPLIT_TOP, POSTER_W, PosterShape::Portrait.h())));
-    out.push(("detail info column", Rect::new(INFO_X, SPLIT_TOP, INFO_W, 600.0)));
-    out.push(("detail clear logo", Rect::new(INFO_R - LOGO_W, SPLIT_TOP, LOGO_W, LOGO_H)));
-    out.push(("detail below-hero flow, at rest", Rect::new(SPLIT_X, TOP_MARGIN, INFO_R - SPLIT_X, 100.0)));
+    out.push(("detail poster", Rect::new(split_x(), split_top(), POSTER_W, PosterShape::Portrait.h())));
+    out.push(("detail info column", Rect::new(info_x(), split_top(), info_w(), 600.0)));
+    out.push(("detail clear logo", Rect::new(INFO_R - LOGO_W, split_top(), LOGO_W, LOGO_H)));
+    out.push(("detail below-hero flow, at rest", Rect::new(split_x(), TOP_MARGIN, INFO_R - split_x(), 100.0)));
 }
 
 #[cfg(test)]
@@ -373,11 +393,11 @@ mod tests {
     #[test]
     fn each_layout_places_its_column_and_poster_where_litefin_does() {
         let left = split_chain(full());
-        assert_eq!((left.info_x, left.info_r, left.logo), (INFO_X, INFO_R, Rect::new(INFO_R - LOGO_W, SPLIT_TOP, LOGO_W, LOGO_H)));
-        assert_eq!(Layout::PosterLeft.poster(630.0), Some(Rect::new(SPLIT_X, SPLIT_TOP, POSTER_W, 630.0)));
+        assert_eq!((left.info_x, left.info_r, left.logo), (info_x(), INFO_R, Rect::new(INFO_R - LOGO_W, split_top(), LOGO_W, LOGO_H)));
+        assert_eq!(Layout::PosterLeft.poster(630.0), Some(Rect::new(split_x(), split_top(), POSTER_W, 630.0)));
         let right = split_chain(HeroInput { layout: Layout::PosterRight, ..full() });
         let poster = Layout::PosterRight.poster(630.0).unwrap();
-        assert_eq!((right.info_x, right.info_r - right.info_x), (SPLIT_X, INFO_W));
+        assert_eq!((right.info_x, right.info_r - right.info_x), (split_x(), info_w()));
         assert_eq!(poster.x - right.info_r, POSTER_GAP, "the poster 40 right of the column");
         assert_eq!(poster.x + poster.w, INFO_R, "its right edge on the safe area");
         assert_eq!(right.logo.x + right.logo.w, right.info_r, "the logo box at the column's top right");
@@ -386,7 +406,7 @@ mod tests {
             let c = split_chain(HeroInput { layout: g, logo_title: true, ..full() });
             assert!(g.poster(630.0).is_none());
             assert_eq!(c.title_y, 0.16 * SCR_H);
-            assert_eq!((c.info_x, c.info_r), (SPLIT_X, INFO_R));
+            assert_eq!((c.info_x, c.info_r), (split_x(), INFO_R));
             assert_eq!(c.meta_y, c.title_y + BACKDROP_LOGO_TITLE.1 + LOGO_TITLE_GAP, "the logo band, then 24");
             assert_eq!(c.btn_y, c.pills_y + LfPlate::Tech(PillTone::Plain).h() + ACTIONS_GAP + BACKDROP_ACTIONS_GAP);
             let bare = split_chain(HeroInput { layout: g, logo_title: true, overview_h: 0.0, more: false, tagline: false, ..full() });
@@ -394,10 +414,10 @@ mod tests {
             assert!(c.info_r <= SCR_W - MARGIN_X && c.title_y >= MARGIN_Y);
         }
         let minimal = split_chain(HeroInput { layout: Layout::BackdropMinimal, logo_title: true, ..full() });
-        assert_eq!(minimal.logo.cx(), (SPLIT_X + INFO_R) * 0.5, "the logo centred on the column");
+        assert_eq!(minimal.logo.cx(), (split_x() + INFO_R) * 0.5, "the logo centred on the column");
         assert_eq!(minimal.run_x(100.0) + 50.0, minimal.logo.cx(), "and every run");
         let backdrop_left = split_chain(HeroInput { layout: Layout::BackdropLeft, logo_title: true, ..full() });
-        assert_eq!((backdrop_left.logo.x, backdrop_left.logo_align, backdrop_left.run_x(100.0)), (SPLIT_X, 0.0, SPLIT_X));
+        assert_eq!((backdrop_left.logo.x, backdrop_left.logo_align, backdrop_left.run_x(100.0)), (split_x(), 0.0, split_x()));
         assert_eq!(minimal.overview_y - backdrop_left.overview_y, 20.0, "Litefin's 44 under the centred actions, 24 under the left ones");
     }
 
@@ -408,12 +428,12 @@ mod tests {
     fn the_logo_as_title_takes_the_titles_place() {
         let text = split_chain(full());
         let logo = split_chain(HeroInput { logo_title: true, ..full() });
-        assert_eq!(logo.logo, Rect::new(INFO_X, SPLIT_TOP, LOGO_TITLE.0, LOGO_TITLE.1));
+        assert_eq!(logo.logo, Rect::new(info_x(), split_top(), LOGO_TITLE.0, LOGO_TITLE.1));
         assert_eq!(logo.logo_align, 0.0);
         assert_eq!(logo.meta_y - text.meta_y, (LOGO_TITLE.1 + LOGO_TITLE_GAP) - (TITLE_LEAD + TITLE_GAP));
-        assert_eq!(Layout::PosterLeft.title_w(false), TITLE_W);
-        assert_eq!(Layout::PosterLeft.title_w(true), INFO_W);
-        assert_eq!(Layout::BackdropLeft.title_w(false), (INFO_R - SPLIT_X) * 0.9);
+        assert_eq!(Layout::PosterLeft.title_w(false), title_w());
+        assert_eq!(Layout::PosterLeft.title_w(true), info_w());
+        assert_eq!(Layout::BackdropLeft.title_w(false), (INFO_R - split_x()) * 0.9);
     }
 
     /// mdblist slice: MDBList's ratings sit a meta gap under the tech pills (or the meta row) and
@@ -435,11 +455,11 @@ mod tests {
     /// right edge on the safe area rather than past it.
     #[test]
     fn the_split_sits_where_litefin_puts_it_inside_the_safe_area() {
-        assert_eq!(SPLIT_X, 160.0);
-        assert_eq!(SPLIT_TOP.round(), 91.0);
-        assert_eq!(INFO_X, 620.0);
+        assert_eq!(split_x(), 160.0);
+        assert_eq!(split_top().round(), 91.0);
+        assert_eq!(info_x(), 620.0);
         assert!(INFO_R <= SCR_W - MARGIN_X);
-        assert!(SPLIT_TOP >= MARGIN_Y);
+        assert!(split_top() >= MARGIN_Y);
         assert!(TOP_MARGIN >= MARGIN_Y);
     }
 
@@ -469,7 +489,7 @@ mod tests {
         let c = split_chain(full());
         assert_eq!(c.btn_y, c.pills_y + LfPlate::Tech(PillTone::Plain).h() + ACTIONS_GAP);
         let short = split_chain(HeroInput { overview_h: 0.0, more: false, tagline: false, ..full() });
-        assert_eq!(short.content_top, SPLIT_TOP + PosterShape::Portrait.h() + SPLIT_BOTTOM);
+        assert_eq!(short.content_top, split_top() + PosterShape::Portrait.h() + SPLIT_BOTTOM);
         let tall = split_chain(HeroInput {
             overview_h: 6.0 * OVERVIEW_LEAD,
             poster_h: PosterShape::Landscape.h(),
@@ -488,7 +508,7 @@ mod tests {
         // A square logo, contained: as wide as its band is tall.
         let at = |t: f32| { let band = logo_band(t, compact); logo_slide(band, band.h, t, 1.0) };
         assert_eq!(at(0.0).x + at(0.0).w, INFO_R, "right-aligned in the top-right box");
-        assert_eq!(at(1.0).x, PREVIEW_LOGO_X, "left-aligned in the preview spot");
+        assert_eq!(at(1.0).x, info_x(), "left-aligned in the preview spot");
         let steps = 100;
         let worst = (0..steps).map(|i| (at((i + 1) as f32 / steps as f32).x - at(i as f32 / steps as f32).x).abs())
             .fold(0.0, f32::max);

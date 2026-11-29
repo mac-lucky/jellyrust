@@ -129,7 +129,7 @@ fn the_genres_tab_shows_the_genre_rows_and_the_type_tabs_the_other_shelves() {
     assert!(!groups.iter().any(|group| group.id == page.pair.groups_config().detail || group.id == page.toolbar),
         "no grid or controls are reachable behind the rows");
     let face = page.heading_rect(0, &fixture.cx(None), At::Drawn).unwrap();
-    assert_eq!(face.x, layout::LEFT - 16.0, "Litefin's 16px header padding");
+    assert_eq!(face.x, layout::left() - 16.0, "Litefin's 16px header padding");
 
     let movies = TAB_BASE;
     fixture.step(&mut page, Some(key(movies)), ScreenEvent::Activate(movies));
@@ -338,8 +338,8 @@ fn the_head_rows_fit_the_content_band_in_every_shipped_language() {
             let count = nj_machine::machine::Measure::width(&measure, &count, LibraryScreen::count_rung(), false);
             for (name, (start, spans)) in [("tabs", toolbar::centred(0.0, &tabs)), ("controls", toolbar::centred(count, &controls))] {
                 let end = spans.last().map_or(start, |(x, w)| x + w);
-                assert!(start >= layout::LEFT && end <= layout::RIGHT,
-                    "{} {kind:?} {name}: {start}..{end} leaves the band {}..{}", language.tag(), layout::LEFT, layout::RIGHT);
+                assert!(start >= layout::left() && end <= layout::RIGHT,
+                    "{} {kind:?} {name}: {start}..{end} leaves the band {}..{}", language.tag(), layout::left(), layout::RIGHT);
             }
         }
     }

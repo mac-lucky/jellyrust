@@ -42,6 +42,8 @@ pub(super) struct Resources {
     owner: CString,
     /// display-look slice: the Text scale the runs above were measured at (0 before the first).
     text_scale: u8,
+    /// content-edge slice: the content edge the runs above were elided across.
+    text_edge: f32,
 }
 
 impl Resources {
@@ -54,8 +56,9 @@ impl Resources {
     ) {
         // display-look slice: a new Text scale measures and elides every run again
         let scale = nj_gfx::text::scale_pct();
-        if self.text_scale != scale {
-            *self = Self { text_scale: scale, ..Self::default() };
+        let edge = crate::ui::consts::content_left(); // content-edge slice: a new edge elides again
+        if self.text_scale != scale || self.text_edge != edge {
+            *self = Self { text_scale: scale, text_edge: edge, ..Self::default() };
         }
         let q = query.split('\0').next().unwrap_or("");
         let mut caret = caret.min(q.len());
@@ -88,7 +91,7 @@ impl Resources {
             self.scope_line = scope_text(scope.sources()).map(|line| {
                 cstring(&elide(
                     &line,
-                    layout::FIELD.w,
+                    layout::field().w,
                     theme::size::CAPTION,
                     false,
                     cx.measure,
@@ -200,7 +203,7 @@ pub(super) fn draw<H: SearchLike>(screen: &SearchScreen, f: &mut DrawFrame<'_, '
                     } else {
                         p
                     },
-                    Rect::new(layout::ROW_X + dx, top - row.motion.lift(), 0.0, cap),
+                    Rect::new(layout::row_x() + dx, top - row.motion.lift(), 0.0, cap),
                 );
                 f.cx.measure.width(run, size, bold != 0)
             },
@@ -226,10 +229,10 @@ pub(super) fn draw<H: SearchLike>(screen: &SearchScreen, f: &mut DrawFrame<'_, '
 fn field<H: SearchLike>(screen: &SearchScreen, f: &mut DrawFrame<'_, '_, H>, p: Painter) {
     let data = &screen.render;
     let rect = Rect::new(
-        layout::FIELD.x,
-        layout::FIELD.y - screen.scroll.pos,
-        layout::FIELD.w,
-        layout::FIELD.h,
+        layout::field().x,
+        layout::field().y - screen.scroll.pos,
+        layout::field().w,
+        layout::field().h,
     );
     let blank = data.query.trim().is_empty();
     // Two draws: a rim in the same pass as this white film would be added to its white ink.
@@ -299,7 +302,7 @@ fn recents<H: SearchLike>(screen: &SearchScreen, f: &mut DrawFrame<'_, '_, H>, p
     .draw(
         p,
         Rect::new(
-            layout::ROW_X,
+            layout::row_x(),
             layout::CONTENT_TOP - screen.scroll.pos,
             0.0,
             crate::ui::table::HDR_H,

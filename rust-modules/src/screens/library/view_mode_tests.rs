@@ -1,7 +1,7 @@
 //! library-modes slice: Litefin's library view modes through the shared grid machinery: each
 //! view's geometry, its D-pad walk, its page window and scroll, its pointer hit columns, and the
 //! alphabet bar or column beside it in every view.
-use super::layout::{Layout, LibraryView, CARD_LEFT, CARD_RIGHT, COLUMN_X, CONTENT_TOP};
+use super::layout::{Layout, LibraryView, card_left, CARD_RIGHT, COLUMN_X, CONTENT_TOP};
 use crate::ui::consts::{MARGIN_Y, SCR_H};
 use crate::ui::screen::Dir;
 
@@ -29,7 +29,7 @@ fn each_view_lays_its_cards_across_the_content_box() {
             let lay = grid(view, cols, 40, alpha_right);
             let want = if view == LibraryView::List { 1 } else { cols };
             assert_eq!(lay.cols(), want, "{view:?} {cols}");
-            assert_eq!(lay.cell_x(0), CARD_LEFT);
+            assert_eq!(lay.cell_x(0), card_left());
             assert!((lay.grid_right() - lay.card_right()).abs() < 0.01, "{view:?} {cols}: the last card ends at the band");
             if want > 1 {
                 let pitch = lay.cell_x(1) - lay.cell_x(0);
@@ -161,7 +161,7 @@ fn a_wide_landscape_card_asks_for_its_own_size() {
     for (view, cols) in views() {
         for alpha_right in [false, true] {
             let lay = grid(view, cols, 40, alpha_right);
-            let wide = matches!(view, LibraryView::Thumb | LibraryView::Banner) && lay.card_w() > 1.25 * crate::ui::card_row::RowStyle::EPISODE.w;
+            let wide = matches!(view, LibraryView::Thumb | LibraryView::Banner) && lay.card_w() > 1.25 * crate::ui::card_row::RowStyle::episode().w;
             assert_eq!(lay.still_box().is_some(), wide, "{view:?} {cols}");
             let asked = card_art_request(&super::parts::view_art(&lay, &item, false), lay.card_w()).map(|(_, _, w, h)| (w, h)).unwrap();
             if let Some(own) = lay.still_box() {

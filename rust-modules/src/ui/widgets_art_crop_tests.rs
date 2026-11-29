@@ -9,7 +9,7 @@ const SRC: u16 = 0;
 /// The cast row's poster card (Litefin's 2:3 classic card), at rest and popped. The shape is what
 /// matters; the position is not.
 fn cast_card(scale: f32) -> Rect {
-    Rect::new(172.0, 700.0, RowStyle::HOME.w, RowStyle::HOME.h).scaled(scale)
+    Rect::new(172.0, 700.0, RowStyle::home().w, RowStyle::home().h).scaled(scale)
 }
 
 fn headshot(key: &str) -> Art<'_> {
@@ -27,7 +27,7 @@ fn texel_scale(uv: [f32; 4], tw: f32, th: f32, r: Rect) -> (f32, f32) {
 /// height and loses its sides, a photo taller than the card keeps its width and rides high.
 #[test]
 fn a_headshot_on_the_cast_row_is_cropped_not_squashed() {
-    for scale in [1.0, RowStyle::HOME.focus_scale()] {
+    for scale in [1.0, RowStyle::home().focus_scale()] {
         let r = cast_card(scale);
         for (tw, th) in [(300.0, 300.0), (300.0, 600.0)] {
             let uv = art_uv(&headshot("/library/metadata/1/thumb"), tw, th, r);
@@ -62,7 +62,7 @@ fn every_person_photo_takes_the_headshot_crop_and_other_art_is_even() {
 fn art_at_its_tiles_aspect_is_untouched_and_a_poster_in_a_landscape_tile_is_cropped() {
     let poster = Rect::new(0.0, 0.0, 250.0, 375.0);
     assert_eq!(art_uv(&Art::Poster(None), 250.0, 375.0, poster), nj_gfx::gfx::UV_FULL);
-    let still = Rect::new(0.0, 0.0, RowStyle::EPISODE.w, RowStyle::EPISODE.h);
+    let still = Rect::new(0.0, 0.0, RowStyle::episode().w, RowStyle::episode().h);
     let uv = art_uv(&Art::Still(None), 250.0, 375.0, still);
     let (sx, sy) = texel_scale(uv, 250.0, 375.0, still);
     assert!((sx - sy).abs() < 1e-4, "poster fallback drawn with uneven scale {sx} x {sy}");

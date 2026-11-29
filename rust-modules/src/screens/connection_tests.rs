@@ -420,3 +420,19 @@ fn the_crumbs_and_parents_are_display_and_account() {
     assert_eq!(SettingsPage::boot_target("proxy-headers"), Some(SettingsPage::ProxyHeaders));
     assert_eq!(SettingsPage::boot_target("wol-mac"), Some(SettingsPage::WolMac));
 }
+
+// ---- content-edge slice
+/// The sign-in page's Proxy Headers wears no rail, so it is the same panel whatever content edge
+/// the last rail page published (a hidden rail's edge outlives sign-out).
+#[test]
+fn the_sign_in_headers_page_lays_out_beside_no_rail_at_every_edge() {
+    let rect = |r: crate::ui::Rect| (r.x, r.y, r.w, r.h);
+    let shape = |l: RouteLayout| [rect(l.narrative), rect(l.content), rect(l.action)];
+    let shown = {
+        let _edge = crate::ui::consts::wear_edge_for_test(false);
+        shape(alone_layout())
+    };
+    let _edge = crate::ui::consts::wear_edge_for_test(true);
+    assert_eq!(shape(alone_layout()), shown);
+}
+// ---- end content-edge slice

@@ -42,8 +42,12 @@ fn row_h() -> f32 {
     LfPlate::Chip { focused: false }.h() + 2.0 * ROW_PAD
 }
 
-const TABLE_X: f32 = crate::ui::detail_layout::SPLIT_X;
-const TABLE_W: f32 = crate::ui::detail_layout::INFO_R - TABLE_X;
+fn table_x() -> f32 {
+    crate::ui::detail_layout::split_x()
+}
+fn table_w() -> f32 {
+    crate::ui::detail_layout::INFO_R - table_x()
+}
 
 pub(crate) fn locate(key: u32, tracks_available: bool) -> Option<usize> {
     match key {
@@ -140,7 +144,7 @@ impl Rows {
 
     /// The table's frame below a section top `top` (its margin is above it).
     pub(crate) fn languages_rect(&self, top: f32) -> Rect {
-        Rect::new(TABLE_X, top + MARGIN_TOP, TABLE_W, self.rows.len() as f32 * row_h())
+        Rect::new(table_x(), top + MARGIN_TOP, table_w(), self.rows.len() as f32 * row_h())
     }
 
     /// Draw the table at section top `top`; `focus` is its focus progress (0 idle, 1 focused).

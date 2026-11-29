@@ -145,10 +145,10 @@ impl LibraryScreen {
                 } else if let Some(heading) = self.heading_widget(index, f.cx) {
                     let focused = f.focus.current.is_some_and(|key| key.entry == self.entry
                         && Some(key.elem) == row.heading_elem());
-                    heading.draw(p, LEFT, heading_y, f32::from(focused), &heading.measure(f.measure), f.measure);
+                    heading.draw(p, left(), heading_y, f32::from(focused), &heading.measure(f.measure), f.measure);
                 } else {
-                    card_row::draw_heading(p, &shelf.title, "", LEFT,
-                        heading_y, layout::RIGHT - LEFT, f.measure);
+                    card_row::draw_heading(p, &shelf.title, "", left(),
+                        heading_y, layout::RIGHT - left(), f.measure);
                 }
                 let focused = f.focus.current.and_then(|key| row.elems.iter().position(|elem| *elem == key.elem));
                 for col in 0..row.elems.len() {
@@ -196,7 +196,7 @@ impl LibraryScreen {
         }
         let title = std::ffi::CString::new(title).unwrap_or_default();
         crate::ui::label::Label::new(title.as_ptr(), theme::size::lf::S30, theme::text_primary()).bold()
-            .v(crate::ui::label::VAlign::CapTop).draw(p, Rect::new(LEFT, cap_y, face.w, 0.0));
+            .v(crate::ui::label::VAlign::CapTop).draw(p, Rect::new(left(), cap_y, face.w, 0.0));
     }
 
     /// The page title (32px bold at x=150) and, outside one genre, the centred tab pills.
@@ -206,7 +206,7 @@ impl LibraryScreen {
         if !document_band_visible(p, y, layout::TOP_H, crate::ui::widgets::CTRL_FOCUS_SCALE) { return; }
         let title = std::ffi::CString::new(self.title(f.cx)).unwrap_or_default();
         crate::ui::label::Label::new(title.as_ptr(), theme::size::lf::S32, theme::text_primary()).bold()
-            .draw(p, Rect::new(LEFT, y, layout::RIGHT - LEFT, layout::TITLE_H));
+            .draw(p, Rect::new(left(), y, layout::RIGHT - left(), layout::TITLE_H));
         if !self.layout.tabs() { return; }
         for (i, tab) in self.tabs().into_iter().enumerate() {
             let elem = TAB_BASE + i as u32;
@@ -276,7 +276,7 @@ impl LibraryScreen {
         let Some(shelf) = self.hub(row, f.cx) else { return };
         let Some(item) = shelf.items.get(col) else { return };
         let model = &self.shelves[row];
-        let style = row_style(model);
+        let style = &row_style(model);
         let mut rect = self.shelf_rect(row, col);
         let scale = model.motion.scale(col) * if focused && f.press.scale > 0.0 { f.press.scale } else { 1.0 };
         if focused && f.press.scale > 0.0 { rect = rect.scaled(f.press.scale); }

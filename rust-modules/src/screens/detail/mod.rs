@@ -259,6 +259,9 @@ pub(crate) struct DetailScreen {
     /// for; until that refetch has landed the page prewarms nothing, so the cached copy it replaces
     /// (an old resume, an old next episode) is never what is negotiated. Never hashed.
     prewarm_after: Option<u32>,
+    /// content-edge slice: the content edge the page was last laid at; a new one re-reveals the
+    /// focused section once and rests every row where its style now puts it. Never hashed.
+    edge: f32,
 }
 
 /// Snapshot of every metadata-dependent read [`DetailScreen::spot`] needs, taken while a real
@@ -329,6 +332,9 @@ struct LayoutStamp {
     flags: u8,
     /// details-features slice: More From This Season's episodes.
     n_more: u32,
+    /// content-edge slice: the content edge the flow was laid at (its bits): the column it wraps
+    /// across and the split's top follow it, so a layout from another edge is never reused.
+    edge: u32,
 }
 
 impl LayoutStamp {
@@ -373,6 +379,7 @@ impl LayoutStamp {
             n_sea: d.seasons.len() as u32,
             flags,
             n_more: d.season_episodes.len() as u32,
+            edge: crate::ui::consts::content_left().to_bits(), // content-edge slice
         }
     }
 }
@@ -457,6 +464,7 @@ impl DetailScreen {
             prewarmed: None,
             suspended: false,
             prewarm_after: None,
+            edge: crate::ui::consts::content_left(),
         }
     }
 
@@ -468,7 +476,8 @@ impl DetailScreen {
         use crate::mdblist::cache::Lookup;
         use std::hash::{Hash, Hasher};
         let mut h = std::collections::hash_map::DefaultHasher::new();
-        (d.sid.raw(), d.rk.as_str(), nj_gfx::text::scale_pct()).hash(&mut h);
+        // content-edge slice: the column it is measured across follows the content edge
+        (d.sid.raw(), d.rk.as_str(), nj_gfx::text::scale_pct(), crate::ui::consts::content_left().to_bits()).hash(&mut h);
         let key = h.finish();
         if let Some((_, lines)) = self.mdb_row.get().filter(|(k, _)| *k == key) {
             return lines;
@@ -1386,7 +1395,7 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
                     seat: Seat::First,
                     reachable: AxisMask::BOTH,
                     edge: [EdgeRule::Geometric, EdgeRule::Geometric, EdgeRule::Stop, EdgeRule::Stop],
-                    extent: Rect::new(section::ROW_X, top, crate::ui::detail_layout::INFO_R - section::ROW_X, self.block_h(9, d, measure)),
+                    extent: Rect::new(section::row_x(), top, crate::ui::detail_layout::INFO_R - section::row_x(), self.block_h(9, d, measure)),
                     len: 1,
                     elem: ElemKind::Card,
                 }),
@@ -1413,9 +1422,9 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
                     reachable: AxisMask::BOTH,
                     edge: [EdgeRule::Geometric, EdgeRule::Geometric, EdgeRule::Stop, EdgeRule::Stop],
                     extent: Rect::new(
-                        section::ROW_X,
+                        section::row_x(),
                         top,
-                        crate::ui::detail_layout::INFO_R - section::ROW_X,
+                        crate::ui::detail_layout::INFO_R - section::row_x(),
                         self.block_h(2, d, measure),
                     ),
                     len: d.episodes.len().min(episodes::MAX_ITEMS) * if self.episode_grid() { 1 } else { 2 },
@@ -1526,9 +1535,9 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
                             EdgeRule::Stop,
                         ],
                         extent: Rect::new(
-                            crate::ui::detail_layout::SPLIT_X,
+                            crate::ui::detail_layout::split_x(),
                             pill_y,
-                            crate::ui::detail_layout::INFO_R - crate::ui::detail_layout::SPLIT_X,
+                            crate::ui::detail_layout::INFO_R - crate::ui::detail_layout::split_x(),
                             (bottom - pill_y).max(pill.h),
                         ),
                         len: usize::from(chain.more) + usize::from(tracks),
@@ -1690,8 +1699,8 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
             // details-features slice
             Located::NextUp => {
                 let base = season_rows::next_up_rect(self.section_top_at(9, d?, measure, at) - vertical, self.episode_grid());
-                let s = if at == At::Drawn { self.next_up.scale(0) } else { season_rows::STYLE.focus_scale() };
-                (base.scaled(s), base.scaled(season_rows::STYLE.focus_scale()), Some(0))
+                let s = if at == At::Drawn { self.next_up.scale(0) } else { season_rows::style().focus_scale() };
+                (base.scaled(s), base.scaled(season_rows::style().focus_scale()), Some(0))
             }
             Located::More(i) => {
                 let top = self.section_top_at(10, d?, measure, at) - vertical;
@@ -1861,7 +1870,7 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
         if let Some(Located::Episode(i, _)) = cx.focus.current.filter(|k| k.entry == self.entry).and_then(|k| self.locate(k.elem, meta))
             .filter(|_| !self.episode_grid()) {
             let card = episodes::still_rect(i, from.rect.y);
-            from.rect = Rect::new(card.x, from.rect.y, section::POSTERS.w, from.rect.h);
+            from.rect = Rect::new(card.x, from.rect.y, section::posters().w, from.rect.h);
         }
         let elem = if group == hero::HERO_GROUP {
             hero::HeroCtl::Play.elem()
@@ -1888,9 +1897,9 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
             let n = d.map(extras::len).unwrap_or(0);
             extras::elem(card_row::column_near_x(
                 from.rect.cx(),
-                section::CARD_X,
-                section::STILLS.w + section::STILLS.gap,
-                section::STILLS.w,
+                section::card_x(),
+                section::stills().w + section::stills().gap,
+                section::stills().w,
                 self.extras.scroll_x(),
                 n,
                 from_i,
@@ -1899,9 +1908,9 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
         } else if group == seerr::SEERR_GROUP {
             seerr::elem(card_row::column_near_x(
                 from.rect.cx(),
-                section::CARD_X,
-                section::POSTERS.w + section::POSTERS.gap,
-                section::POSTERS.w,
+                section::card_x(),
+                section::posters().w + section::posters().gap,
+                section::posters().w,
                 self.seerr.row.scroll_x(),
                 self.seerr_len(),
                 from_i,
@@ -1911,9 +1920,9 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
             let n = d.map(|d| d.related.len()).unwrap_or(0).min(512);
             related::elem(card_row::column_near_x(
                 from.rect.cx(),
-                section::CARD_X,
-                section::POSTERS.w + section::POSTERS.gap,
-                section::POSTERS.w,
+                section::card_x(),
+                section::posters().w + section::posters().gap,
+                section::posters().w,
                 self.related.scroll_x(),
                 n,
                 from_i,
@@ -1925,9 +1934,9 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
             let n = d.map(collection::len).unwrap_or(0);
             collection::elem(card_row::column_near_x(
                 from.rect.cx(),
-                section::CARD_X,
-                section::POSTERS.w + section::POSTERS.gap,
-                section::POSTERS.w,
+                section::card_x(),
+                section::posters().w + section::posters().gap,
+                section::posters().w,
                 self.collection.scroll_x(),
                 n,
                 from_i,
@@ -1937,9 +1946,9 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
             let n = d.map(|d| d.credits_len()).unwrap_or(0).min(512);
             cast::elem(card_row::column_near_x(
                 from.rect.cx(),
-                section::CARD_X,
-                section::POSTERS.w + section::POSTERS.gap,
-                section::POSTERS.w,
+                section::card_x(),
+                section::posters().w + section::posters().gap,
+                section::posters().w,
                 self.cast.scroll_x(),
                 n,
                 from_i,
@@ -1952,9 +1961,9 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
             let n = d.map_or(0, |d| self.more_len(d));
             season_rows::more_elem(card_row::column_near_x(
                 from.rect.cx(),
-                section::CARD_X,
-                season_rows::STYLE.w + season_rows::STYLE.gap,
-                season_rows::STYLE.w,
+                section::card_x(),
+                season_rows::style().w + season_rows::style().gap,
+                season_rows::style().w,
                 self.more.scroll_x(),
                 n,
                 from_i,
@@ -2950,7 +2959,7 @@ impl DetailScreen {
         // The hint that UP is there, on the row the preview-shrunk logo occupies.
         self.trailer_ctl.draw_hint(
             chrome,
-            trailer::hint_cy(crate::ui::detail_layout::PREVIEW_LOGO_Y, compact_band),
+            trailer::hint_cy(crate::ui::detail_layout::preview_logo_y(), compact_band),
             measure,
         );
     }
@@ -3454,20 +3463,20 @@ impl DetailScreen {
             y >= top && y < top + self.block_h(sec, d, measure)
         }) else { return };
         if sec == SectionId::Related.raw() {
-            self.related.glide(dx, d.related.len(), &section::POSTERS);
+            self.related.glide(dx, d.related.len(), &section::posters());
         } else if sec == SectionId::Collections.raw() {
-            self.collection.glide(dx, collection::len(d), &section::POSTERS);
+            self.collection.glide(dx, collection::len(d), &section::posters());
         } else if sec == SectionId::Extras.raw() {
-            self.extras.glide(dx, extras::len(d), &section::STILLS);
+            self.extras.glide(dx, extras::len(d), &section::stills());
         } else if sec == SectionId::Cast.raw() {
-            self.cast.glide(dx, d.credits_len(), &section::POSTERS);
+            self.cast.glide(dx, d.credits_len(), &section::posters());
         } else if sec == SectionId::Seerr.raw() {
             let n = self.seerr_len();
-            self.seerr.row.glide(dx, n, &section::POSTERS);
+            self.seerr.row.glide(dx, n, &section::posters());
         } else if sec == SectionId::MoreFromSeason.raw() {
             // details-features slice
             let n = self.more_len(d);
-            self.more.glide(dx, n, &season_rows::STYLE);
+            self.more.glide(dx, n, &season_rows::style());
         }
     }
 
@@ -3480,6 +3489,30 @@ impl DetailScreen {
             (self.section_top_settled(sections[n - 1], d, measure) - crate::ui::detail_layout::TOP_MARGIN).max(0.0)
         })
     }
+
+    // ---- content-edge slice
+    /// Whether the content edge moved since the page was last laid; if so every row rests where
+    /// its style at the new edge puts its focused card, and the season strip's marks move with its
+    /// pills (`season::Metrics` lays them again from the new edge).
+    fn follow_edge(&mut self, d: Option<&Detail>) -> bool {
+        let edge = crate::ui::consts::content_left();
+        if self.edge == edge {
+            return false;
+        }
+        self.tabs.shift(edge - std::mem::replace(&mut self.edge, edge));
+        if let Some(d) = d {
+            let (posters, stills, more) = (section::posters(), section::stills(), season_rows::style());
+            self.related.settle_at_edge(d.related.len(), &posters);
+            self.collection.settle_at_edge(collection::len(d), &posters);
+            self.extras.settle_at_edge(extras::len(d), &stills);
+            self.cast.settle_at_edge(d.credits_len(), &posters);
+            self.seerr.row.settle_at_edge(self.seerr_len(), &posters);
+            self.next_up.settle_at_edge(1, &more);
+            self.more.settle_at_edge(self.more_len(d), &more);
+        }
+        true
+    }
+    // ---- end content-edge slice
 
     fn reveal_focus(&mut self, focus: Option<FocusKey<u32>>, measure: &dyn nj_machine::machine::Measure, meta: crate::metadata::MetadataView<'_>) {
         if self.return_waiting(meta) { return; }
@@ -3581,7 +3614,10 @@ impl DetailScreen {
         self.seerr_on = crate::seerr::live::connected();
         let landed = self.seerr.update(d, &self.prefs, self.seerr_on, fx);
         self.about_rows.set_extra(self.seerr.watch(&self.prefs, self.seerr_on));
-        if landed || before != (self.seerr_len(), self.about_rows.extra_len()) {
+        // content-edge slice: a new content edge widens or narrows the column and the rows, so the
+        // flow under the split moves as a landing moves it, and the rows rest in their new places
+        let edge_moved = self.follow_edge(d);
+        if landed || edge_moved || before != (self.seerr_len(), self.about_rows.extra_len()) {
             self.layout.set(None);
             let held = self.scroll_target;
             if self.free {
@@ -3649,33 +3685,33 @@ impl DetailScreen {
                 _ => None,
             };
             self.related
-                .update(d.related.len(), related_focus, &section::POSTERS, dt);
+                .update(d.related.len(), related_focus, &section::posters(), dt);
             let collection_focus = match focused {
                 Some(Located::Collection(i)) => Some(i),
                 _ => None,
             };
             self.collection
-                .update(collection::len(d), collection_focus, &section::POSTERS, dt);
+                .update(collection::len(d), collection_focus, &section::posters(), dt);
             let extras_focus = match focused {
                 Some(Located::Extras(i)) => Some(i),
                 _ => None,
             };
             self.extras
-                .update(extras::len(d), extras_focus, &section::STILLS, dt);
+                .update(extras::len(d), extras_focus, &section::stills(), dt);
             let cast_focus = match focused {
                 Some(Located::Cast(i)) => Some(i),
                 _ => None,
             };
             self.cast
-                .update(d.credits_len(), cast_focus, &section::POSTERS, dt);
+                .update(d.credits_len(), cast_focus, &section::posters(), dt);
             let seerr_focus = match focused {
                 Some(Located::Seerr(i)) => Some(i),
                 _ => None,
             };
             let n = self.seerr_len();
-            self.seerr.row.update(n, seerr_focus, &section::POSTERS, dt);
+            self.seerr.row.update(n, seerr_focus, &section::posters(), dt);
             // details-features slice
-            self.next_up.update(1, (focused == Some(Located::NextUp)).then_some(0), &season_rows::STYLE, dt);
+            self.next_up.update(1, (focused == Some(Located::NextUp)).then_some(0), &season_rows::style(), dt);
             let more_focus = match focused {
                 Some(Located::More(i)) => Some(i),
                 _ => None,
@@ -3686,7 +3722,7 @@ impl DetailScreen {
                 self.more_seated = true;
                 season_rows::seat_more(&mut self.more, d, self.prefs.include_current_episode);
             }
-            self.more.update(n, more_focus, &season_rows::STYLE, dt);
+            self.more.update(n, more_focus, &season_rows::style(), dt);
 
             let tab_focus = match focused {
                 Some(Located::Season(i)) => Some(i),

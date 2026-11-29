@@ -79,7 +79,7 @@ pub(crate) fn heading_rect(
 ) -> Rect {
     let h = heading(c);
     let m = h.measure(measure);
-    h.face_rect(super::section::ROW_X, top - lift, f32::from(focused), &m)
+    h.face_rect(super::section::row_x(), top - lift, f32::from(focused), &m)
 }
 
 pub(crate) fn rect(row: &CardRow, index: usize, top: f32, at_drawn: bool) -> Rect {
@@ -104,7 +104,7 @@ pub(crate) fn draw(
     let m = h.measure(measure);
     h.draw(
         p,
-        super::section::ROW_X,
+        super::section::row_x(),
         top - row.lift(),
         f32::from(heading_focused),
         &m,

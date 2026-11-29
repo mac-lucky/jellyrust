@@ -311,23 +311,27 @@ impl Art<'_> {
     }
 }
 
-/// The size a landscape still is transcoded at — [`crate::ui::card_row::RowStyle::EPISODE`]'s
+/// The size a landscape still is transcoded at - [`crate::ui::card_row::RowStyle::episode`]'s
 /// 388 x 221.6 picture, rounded, so the server scales once and the texture is 1:1 on the panel.
 /// A still at a Card Size Scale step asks for its own box ([`still_res`]).
 const STILL_RES: (c_int, c_int) = (388, 222);
 /// The box a portrait poster card asks the transcoder for: the classic poster's 228 x 351 picture
-/// (`consts::CARD_W`/`CARD_H`); the Library grid's seven-column poster samples it down, and a
-/// wider poster asks for its own box ([`poster_res`]). The collection fan baker requests its
+/// (`consts::CARD_W`/`CARD_H`); the Library grid's seven-column poster shares it at either content
+/// edge (about 231 px wide when the rail is hidden), and a clearly wider poster asks for its own
+/// box ([`poster_res`]). The collection fan baker requests its
 /// members at this box too, so a member already fetched for a card is a disk hit, not a refetch.
 pub(crate) const POSTER_RES: (c_int, c_int) = (228, 351);
+/// How much wider than [`POSTER_RES`] a poster may be and still share its key ([`poster_res`]).
+const POSTER_RES_SLACK: f32 = 1.02;
 
-/// The box a portrait poster whose picture is `w` wide AT REST asks for: [`POSTER_RES`] up to the
-/// classic poster's width, so every such card shares that one key; a wider one (the Library grid
+/// The box a portrait poster whose picture is `w` wide AT REST asks for: [`POSTER_RES`] up to 2%
+/// past the classic poster's width (an upscale that small is invisible at couch distance, and the
+/// shared key saves a transcode and a cache entry per poster), so every such card shares that one key; a wider one (the Library grid
 /// at four to six posters a row, Items per row) its own width at the classic box's aspect, so the
 /// texture is never stretched onto the panel. The resting width, not the popped one, so focusing
 /// a card never asks for another key.
 pub(crate) fn poster_res(w: f32) -> (c_int, c_int) {
-    if w <= POSTER_RES.0 as f32 + 0.5 {
+    if w <= POSTER_RES.0 as f32 * POSTER_RES_SLACK + 0.5 {
         return POSTER_RES;
     }
     // A card reads its resting width back through `rect.scaled(s).scaled(1/s)` (`draw_cell`), so a
@@ -342,7 +346,7 @@ pub(crate) fn poster_res(w: f32) -> (c_int, c_int) {
 pub(crate) fn still_res(w: f32) -> (c_int, c_int) {
     use crate::ui::card_row::{RowStyle, CARD_SIZE_STEPS};
     // the steps' widths are 20 apart; 0.5 absorbs the f32 noise a popped card reads its width with
-    if !(1..CARD_SIZE_STEPS.len()).any(|step| (RowStyle::EPISODE.card_sized(true, step).w - w).abs() < 0.5) {
+    if !(1..CARD_SIZE_STEPS.len()).any(|step| (RowStyle::episode().card_sized(true, step).w - w).abs() < 0.5) {
         return STILL_RES;
     }
     let w = (w - 0.01).ceil() as c_int;
@@ -5319,6 +5323,17 @@ impl TabStrip {
             sel: Capsule::new(),
             foc: Capsule::new(),
         }
+    }
+    /// content-edge slice: the strip's pills were laid again `dx` along (a new content edge);
+    /// both capsules move with them at once rather than glide across to them.
+    pub(crate) fn shift(&mut self, dx: f32) {
+        self.sel.x.pos += dx;
+        self.foc.x.pos += dx;
+    }
+    /// The focus capsule's content-space `(x, w)` as drawn this frame.
+    #[cfg(test)]
+    pub(crate) fn focus_span(&self) -> (f32, f32) {
+        self.foc.span()
     }
     /// Step both capsules. `span(i)` resolves pill `i`'s content-space `(x, w)` and MUST be the same
     /// function the caller lays its pills out with — that is what keeps a capsule from ever landing

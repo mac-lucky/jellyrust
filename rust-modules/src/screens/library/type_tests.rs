@@ -44,7 +44,7 @@ fn every_library_kind_offers_the_type_selector_and_it_opens_its_own_menu() {
     let fixture = tv_fixture(LibraryType::Primary, 36);
     let mut page = tv_page(&fixture);
     assert_eq!(page.toolbar_elems(), [SHUFFLE, SORT, FILTER, TYPE]);
-    let mut right = layout::LEFT;
+    let mut right = layout::left();
     for &elem in page.toolbar_elems() {
         let rect = page.toolbar_chip_rect(elem, &fixture.cx(None), At::Drawn);
         assert!(rect.x >= right);
@@ -74,7 +74,7 @@ fn episode_navigation_and_page_jumps_follow_four_columns() {
     assert_eq!(engine.current(OWNER).unwrap().elem, page.pair.detail.elems[4]);
     let focused = engine.current(OWNER).unwrap();
     let rect = <LibraryScreen as Focusable<HostFixture>>::place(&page, &focused.elem, &fixture.cx(Some(focused)), At::SpringTarget).unwrap().rect;
-    assert!((rect.w / rect.h - RowStyle::EPISODE.w / RowStyle::EPISODE.h).abs() < 0.001, "Litefin's 388 x 221.6 landscape picture");
+    assert!((rect.w / rect.h - RowStyle::episode().w / RowStyle::episode().h).abs() < 0.001, "Litefin's 388 x 221.6 landscape picture");
     let mut output = Vec::new();
     let mut present = nj_machine::present::Present::new();
     page.command(LibraryCmd::Page(1), &fixture.cx(Some(focused)),

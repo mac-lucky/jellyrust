@@ -3,7 +3,7 @@
 //! Filter and View Mode. One pill model supplies both focus geometry and paint.
 use std::ffi::CString;
 use super::*;
-use super::layout::{CENTRE_X, CONTROL_H, TAB_H};
+use super::layout::{centre_x, CONTROL_H, TAB_H};
 use crate::browse::LibraryType;
 use crate::ui::icons::Icon;
 use crate::ui::theme;
@@ -92,7 +92,7 @@ impl Pill {
 pub(super) fn centred(lead: f32, widths: &[f32]) -> (f32, Vec<(f32, f32)>) {
     let pills = widths.iter().sum::<f32>() + PILL_GAP * widths.len().saturating_sub(1) as f32;
     let total = pills + if lead > 0.0 { lead + PILL_GAP } else { 0.0 };
-    let start = CENTRE_X - total * 0.5;
+    let start = centre_x() - total * 0.5;
     let mut x = start + if lead > 0.0 { lead + PILL_GAP } else { 0.0 };
     let spans = widths.iter().map(|&w| { let span = (x, w); x += w + PILL_GAP; span }).collect();
     (start, spans)
@@ -279,11 +279,11 @@ mod tests {
         let (start, spans) = centred(0.0, &[100.0, 200.0]);
         assert_eq!(start, spans[0].0);
         let right = spans[1].0 + spans[1].1;
-        assert!((start + right - 2.0 * CENTRE_X).abs() < 0.01, "the row is centred on {CENTRE_X}");
+        assert!((start + right - 2.0 * centre_x()).abs() < 0.01, "the row is centred on {}", centre_x());
         assert_eq!(spans[1].0 - (spans[0].0 + spans[0].1), PILL_GAP);
         let (lead, led) = centred(80.0, &[100.0, 200.0]);
         assert_eq!(led[0].0 - lead, 80.0 + PILL_GAP, "the count stands a gap before the first pill");
-        assert!((lead + led[1].0 + led[1].1 - 2.0 * CENTRE_X).abs() < 0.01);
+        assert!((lead + led[1].0 + led[1].1 - 2.0 * centre_x()).abs() < 0.01);
     }
 
     // ---- display-look slice

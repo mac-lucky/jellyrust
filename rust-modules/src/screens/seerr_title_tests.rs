@@ -422,7 +422,7 @@ fn the_pages_text_fits_in_every_language() {
             msg::seerr_error_not_found(), msg::seerr_error_server()];
         for t in lines {
             let w = m.width_str(t, NOTE_SZ, false);
-            if w > lay::INFO_W { out.push(format!("{}: {t:?} is {w:.0}px", lang.tag())); }
+            if w > lay::info_w() { out.push(format!("{}: {t:?} is {w:.0}px", lang.tag())); }
         }
     }
     assert!(out.is_empty(), "{out:#?}");
@@ -461,7 +461,7 @@ fn hidden_button_names_say_each_controls_word_on_its_pill() {
     let (a, b) = (s.ctl_rect(0, &m), s.ctl_rect(1, &m));
     assert_eq!(a.w, action_word_pill_w(m.width(Ctl::Open.name(), PILL_SZ, true)));
     assert_eq!(b.w, action_word_pill_w(m.width(Ctl::RequestSeasons.name(), PILL_SZ, true)));
-    assert_eq!((a.x, b.x), (lay::INFO_X, a.x + a.w + ACTION_GAP), "16 apart from the column's edge");
+    assert_eq!((a.x, b.x), (lay::info_x(), a.x + a.w + ACTION_GAP), "16 apart from the column's edge");
     let at = Focusable::<Fixture>::place(&s, &(FIRST_CTL + 1), &cx(None), At::SpringTarget).unwrap();
     assert_eq!(at.rest_rect, b, "focus lands on the drawn pill");
     assert_eq!(drawn(&s), [open, seasons], "each control says its word, and none floats under it");
@@ -470,8 +470,8 @@ fn hidden_button_names_say_each_controls_word_on_its_pill() {
     use nj_base::fontcov::advances::ShippedMeasure;
     for lang in nj_platform::i18n::SHIPPED {
         let _guard = nj_platform::i18n::language_on_this_thread_for_test(lang);
-        let w = s.ctl_rect(1, &ShippedMeasure).x + s.ctl_rect(1, &ShippedMeasure).w - lay::INFO_X;
-        assert!(w <= lay::INFO_W, "{}: the row is {w:.0} of {}", lang.tag(), lay::INFO_W);
+        let w = s.ctl_rect(1, &ShippedMeasure).x + s.ctl_rect(1, &ShippedMeasure).w - lay::info_x();
+        assert!(w <= lay::info_w(), "{}: the row is {w:.0} of {}", lang.tag(), lay::info_w());
     }
 }
 // ---- end sidebar-features slice

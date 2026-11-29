@@ -29,8 +29,12 @@ pub(crate) const ROW_H: f32 = 250.0;
 pub(crate) const ROW_GAP: f32 = 24.0;
 pub(crate) const PITCH: f32 = ROW_H + ROW_GAP;
 pub(crate) const LIST_BOTTOM: f32 = 80.0;
-const LIST_X: f32 = super::section::ROW_X;
-const LIST_W: f32 = crate::ui::detail_layout::INFO_R - LIST_X;
+fn list_x() -> f32 {
+    super::section::row_x()
+}
+fn list_w() -> f32 {
+    crate::ui::detail_layout::INFO_R - list_x()
+}
 /// The still: 390 wide, the row's full height, on the card's left.
 const THUMB_W: f32 = 390.0;
 /// The text block's padding (18 x 24) and its runs: index 24/700, title 22.4/600 on one line,
@@ -60,7 +64,9 @@ pub(crate) fn focus_scale() -> f32 {
 const BTN_FOCUS_SCALE: f32 = 1.1;
 pub(crate) const STALE_ALPHA: f32 = 0.35;
 const TEXT_X: f32 = THUMB_W + PAD_X;
-const TEXT_W: f32 = LIST_W - TEXT_X - PAD_X - BTN_D - PAD_X;
+fn text_w() -> f32 {
+    list_w() - TEXT_X - PAD_X - BTN_D - PAD_X
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum Row {
@@ -128,7 +134,7 @@ pub(crate) fn row_top(i: usize, top: f32) -> f32 {
 
 /// Row `i`'s card at rest.
 pub(crate) fn still_rect(i: usize, top: f32) -> Rect {
-    Rect::new(LIST_X, row_top(i, top), LIST_W, ROW_H)
+    Rect::new(list_x(), row_top(i, top), list_w(), ROW_H)
 }
 
 /// Row `i`'s round button at rest.
@@ -278,7 +284,7 @@ fn draw_row(
     let pop = if focus_scale() > 1.0 { ((scale - 1.0) / (FOCUS_SCALE - 1.0)).clamp(0.0, 1.0) } else { f32::from(card_focused) };
     let card = still_rect(i, top).scaled(scale);
     p.rrect(card, card_radius(), card_radius(), theme::details_lf::episode_row(pop));
-    let s = card.w / LIST_W;
+    let s = card.w / list_w();
     let thumb = Rect::new(card.x, card.y, THUMB_W * s, card.h);
     p.rrect(thumb, card_radius(), card_radius(), theme::card_placeholder());
     let (tex, tw, th) = if ep.thumb.is_empty() {
@@ -303,7 +309,7 @@ fn draw_row(
     let mut y = card.y + PAD_Y;
     // One line each, elided to the block: index, title, meta. Each run is centred in its 1.5 line.
     let run = |text: &str, y: f32, sz: i32, ink: [f32; 4], bold: bool| -> f32 {
-        let line = nj_gfx::text::elide_by(text, TEXT_W, false, |t| measure.width_str(t, sz, bold));
+        let line = nj_gfx::text::elide_by(text, text_w(), false, |t| measure.width_str(t, sz, bold));
         let line_h = run_h(sz);
         if let Ok(c) = CString::new(line) {
             let ty = nj_gfx::text::text_vcenter_y(sz, i32::from(bold), y + line_h * 0.5);
@@ -330,7 +336,7 @@ fn draw_row(
             .with_measure(measure)
             .leading(OVERVIEW_LEAD)
             .max_lines(overview_lines(y + LINE_GAP - card.y))
-            .draw(p, Rect::new(x, y + LINE_GAP, TEXT_W, 0.0));
+            .draw(p, Rect::new(x, y + LINE_GAP, text_w(), 0.0));
     }
 
     if !button {
@@ -371,23 +377,32 @@ fn overview_lines(top: f32) -> usize {
 /// The grid's columns.
 pub(crate) const GRID_COLS: usize = 3;
 const GRID_TOP: f32 = 16.0;
-const GRID_BOX: f32 = LIST_W / GRID_COLS as f32 - 26.0;
-const GRID_PITCH_X: f32 = GRID_BOX + 24.0;
+fn grid_box() -> f32 {
+    list_w() / GRID_COLS as f32 - 26.0
+}
+fn grid_pitch_x() -> f32 {
+    grid_box() + 24.0
+}
 const GRID_ROW_GAP: f32 = 24.0;
+/// The grid card's picture height, the same at every content edge (the grid widens, its rows
+/// keep their pitch).
+const GRID_H: f32 = 225.0;
 /// The grid's card style: a picture 225 tall in its card box, the shared pop and motion.
-pub(crate) const GRID: crate::ui::card_row::RowStyle = crate::ui::card_row::RowStyle {
-    w: crate::ui::consts::card_image(GRID_BOX, 0.0).0,
-    h: 225.0,
-    gap: GRID_PITCH_X - crate::ui::consts::card_image(GRID_BOX, 0.0).0,
-    margin_x: LIST_X + 12.0 + crate::ui::consts::CARD_INSET,
-    ..super::section::STILLS
-};
-const GRID_PITCH_Y: f32 = GRID.h + crate::ui::card_row::LABEL_BAND_COLLAPSED + GRID_ROW_GAP;
+pub(crate) fn grid() -> crate::ui::card_row::RowStyle {
+    crate::ui::card_row::RowStyle {
+        w: crate::ui::consts::card_image(grid_box(), 0.0).0,
+        h: GRID_H,
+        gap: grid_pitch_x() - crate::ui::consts::card_image(grid_box(), 0.0).0,
+        margin_x: list_x() + 12.0 + crate::ui::consts::CARD_INSET,
+        ..super::section::stills()
+    }
+}
+const GRID_PITCH_Y: f32 = GRID_H + crate::ui::card_row::LABEL_BAND_COLLAPSED + GRID_ROW_GAP;
 
 /// Episode `i`'s grid card at rest, its section top at `top`.
 pub(crate) fn grid_rect(i: usize, top: f32) -> Rect {
     let (col, row) = (i % GRID_COLS, i / GRID_COLS);
-    Rect::new(GRID.margin_x + col as f32 * GRID_PITCH_X, top + GRID_TOP + row as f32 * GRID_PITCH_Y, GRID.w, GRID.h)
+    Rect::new(grid().margin_x + col as f32 * grid_pitch_x(), top + GRID_TOP + row as f32 * GRID_PITCH_Y, grid().w, grid().h)
 }
 
 /// The grid's height for `n` episodes: its rows, the last one's label band and no gap under it.
@@ -399,7 +414,7 @@ pub(crate) fn grid_h(n: usize) -> f32 {
 /// the seat focus takes when it enters the grid.
 pub(crate) fn grid_near(x: f32, y: f32, top: f32, n: usize) -> usize {
     let row = ((y - top - GRID_TOP) / GRID_PITCH_Y).floor().max(0.0) as usize;
-    let col = ((x - GRID.margin_x) / GRID_PITCH_X).floor().clamp(0.0, (GRID_COLS - 1) as f32) as usize;
+    let col = ((x - grid().margin_x) / grid_pitch_x()).floor().clamp(0.0, (GRID_COLS - 1) as f32) as usize;
     (row.min(n.saturating_sub(1) / GRID_COLS) * GRID_COLS + col).min(n.saturating_sub(1))
 }
 
@@ -430,7 +445,7 @@ pub(crate) fn draw_grid_cell(p: Painter, d: &Detail, ep: &Episode, rest: Rect, s
     measure: &dyn nj_machine::machine::Measure) {
     let facts = tile_facts(d, ep);
     let resume = facts.resume.map(|r| r.frac);
-    crate::ui::card_row::draw_cell(p, widgets::Art::Still(Some(facts)), rest.scaled(scale), scale, &GRID, resume,
+    crate::ui::card_row::draw_cell(p, widgets::Art::Still(Some(facts)), rest.scaled(scale), scale, &grid(), resume,
         &crate::ui::card_row::TileLabel::default(), focused, measure);
 }
 
@@ -592,7 +607,7 @@ mod tests {
     #[test]
     fn the_text_block_sits_between_the_still_and_the_button() {
         assert!(TEXT_X > THUMB_W);
-        assert!(TEXT_X + TEXT_W < LIST_W - PAD_X - BTN_D);
-        assert!(TEXT_W > 600.0);
+        assert!(TEXT_X + text_w() < list_w() - PAD_X - BTN_D);
+        assert!(text_w() > 600.0);
     }
 }

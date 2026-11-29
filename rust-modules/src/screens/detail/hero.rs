@@ -981,9 +981,9 @@ mod tests {
                         let s = set_full(restart, alt, mark, trailer);
                         let (_, n) = hero_ctls(s);
                         let pill = if restart { 200.0 } else { CD };
-                        let mut prev_right = crate::ui::detail_layout::INFO_X - crate::ui::widgets::ACTION_GAP;
+                        let mut prev_right = crate::ui::detail_layout::info_x() - crate::ui::widgets::ACTION_GAP;
                         for i in 0..n {
-                            let r = hero_btn_rect_at(s, i, crate::ui::detail_layout::INFO_X, 0.0, pill);
+                            let r = hero_btn_rect_at(s, i, crate::ui::detail_layout::info_x(), 0.0, pill);
                             assert_eq!(r.x, prev_right + crate::ui::widgets::ACTION_GAP, "set={s:?} i={i}");
                             assert_eq!(r.w, if i == 0 { pill } else { CD });
                             prev_right = r.x + r.w;

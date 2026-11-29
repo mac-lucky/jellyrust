@@ -438,7 +438,7 @@ mod tests {
         let v = FixtureView::default();
         let cx = cx(&m, &v);
         let row = card_row::CardRow::new();
-        let sty = card_row::RowStyle::HOME;
+        let sty = card_row::RowStyle::home();
         let pitch = sty.w + sty.gap;
         let shelf = Shelf {
             row: &row,
@@ -473,7 +473,7 @@ mod tests {
         let v = FixtureView::default();
         let cx = cx(&m, &v);
         let rows = [card_row::CardRow::new(), card_row::CardRow::new()];
-        let sty = card_row::RowStyle::HOME;
+        let sty = card_row::RowStyle::home();
         fn mk<'a>(r: &'a card_row::CardRow, sty: &'a card_row::RowStyle, n: usize, y: f32, g: u32) -> Shelf<'a> {
             let pitch = sty.w + sty.gap;
             Shelf {

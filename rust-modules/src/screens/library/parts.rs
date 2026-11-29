@@ -19,7 +19,7 @@ use crate::ui::{Rect, Spring};
 
 use super::identity::KeyRegistry;
 use super::layout::{
-    GridBand, Layout, LibraryView, LEFT, MAX_GRID_BANDS,
+    GridBand, Layout, LibraryView, left, MAX_GRID_BANDS,
 };
 use crate::ui::tile::TileFacts;
 use crate::ui::poster_grid::GridBands;
@@ -166,7 +166,7 @@ pub(super) struct GridPart {
     scroll: f32,
     target_layout: Layout,
     scroll_target: f32,
-    /// The focused cell's pop — the spring that carries a tile toward `RowStyle::HOME.focus_scale`,
+    /// The focused cell's pop - the spring that carries a tile toward `RowStyle::home().focus_scale()`,
     /// the legacy grid's `FOCUS_S` — and the cell it belongs to. It only starts from REST when a
     /// deliberate MOVE arms it ([`pop_from_rest`](Self::pop_from_rest), from the `FocusMoved` arm
     /// for `By::Dir` / `By::Pointer`); every other way a cell becomes focused — a restore, a
@@ -615,7 +615,7 @@ impl<H: LibraryLike> Focusable<H> for GridPart {
             seat: Seat::Remembered,
             reachable: AxisMask::BOTH,
             edge: [EdgeRule::Geometric; 4],
-            extent: Rect::new(LEFT, self.target_layout.row_y(0, self.scroll_target), self.target_layout.grid_right() - LEFT, self.target_layout.card_h()),
+            extent: Rect::new(left(), self.target_layout.row_y(0, self.scroll_target), self.target_layout.grid_right() - left(), self.target_layout.card_h()),
             len: self.elems.len(),
             elem: ElemKind::Card,
         });
@@ -647,7 +647,7 @@ impl<H: LibraryLike> Focusable<H> for GridPart {
         Some(Placed {
             rect,
             rest_rect,
-            clip: Rect::new(LEFT - 32.0, 0.0, self.layout.grid_right() - LEFT + 64.0, SCR_H),
+            clip: Rect::new(left() - 32.0, 0.0, self.layout.grid_right() - left() + 64.0, SCR_H),
             index: Some(index as u32),
         })
     }
@@ -771,7 +771,7 @@ mod pop_tests {
     fn a_newly_focused_grid_tile_grows_over_frames_and_the_old_one_lets_go() {
         let mut g = GridPart::new(EntryId(7), GroupId(3));
         g.elems = (1..=12).collect();
-        let full = CARD().0 * RowStyle::HOME.focus_scale();
+        let full = CARD().0 * RowStyle::home().focus_scale();
         let dt = 1.0 / 60.0;
         g.pop_from_rest(3);
         g.tick(Some(3), dt);
@@ -831,7 +831,7 @@ mod pop_tests {
         g.pop_from_rest(4); // focus leaves 3 for 4: 3 now shrinks back toward rest
         g.tick(Some(4), dt);
         let scale = g.tile_scale(3, false, 1.0);
-        assert!(scale > 1.0 && scale < RowStyle::HOME.focus_scale(),
+        assert!(scale > 1.0 && scale < RowStyle::home().focus_scale(),
             "mid-shrink, the outgoing tile's own scale sits strictly between rest and full: {scale}");
         let rect = g.rect_at(3, false, 1.0);
         assert!((rect.w - CARD().0 * scale).abs() < 0.001,
@@ -855,7 +855,7 @@ mod pop_tests {
     fn a_cell_focused_without_a_move_is_adopted_at_full_scale() {
         let mut g = GridPart::new(EntryId(7), GroupId(3));
         g.elems = (1..=12).collect();
-        let full = CARD().0 * RowStyle::HOME.focus_scale();
+        let full = CARD().0 * RowStyle::home().focus_scale();
         let dt = 1.0 / 60.0;
         assert_eq!(g.rect_at(5, true, 1.0).w, full, "the frame BEFORE the tick already draws it whole");
         g.tick(Some(5), dt);
@@ -900,7 +900,7 @@ mod pop_tests {
             assert!((rect.h / s - CARD().1).abs() < 0.01,
                 "a press never moves the label: rect.h/s={} (rest {})", rect.h / s, CARD().1);
         }
-        let ring = |press: f32| (g.treatment_scale(3, press) - 1.0) / (RowStyle::HOME.focus_scale() - 1.0);
+        let ring = |press: f32| (g.treatment_scale(3, press) - 1.0) / (RowStyle::home().focus_scale() - 1.0);
         assert!(ring(1.0) > 0.99, "a resting focused tile wears the whole shadow and sheen");
         assert!(ring(0.918) < 0.1,
             "…and lets go of them under a full press, as Home's does: {}", ring(0.918));

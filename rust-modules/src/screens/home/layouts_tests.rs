@@ -69,12 +69,15 @@ fn every_rows_layout_draws_litefins_cards_and_classic_is_todays_rows() {
     let (posters, deck) = (Fixture::grid(2, 12), Fixture::deck(12));
     let (posters, deck) = (posters.snapshot(), deck.snapshot());
     let classic = screen(posters.view());
-    assert!(std::ptr::eq(classic.style(0), style(false, Default::default())), "classic is today's poster row");
+    // every field: the classic row wears the poster row's style whole
+    let fields = |s: crate::ui::card_row::RowStyle| (s.w, s.h, s.gap, s.margin_x, s.pop, s.k_scale, s.k_scroll, s.circular,
+        s.right_reserve, s.centre_x, s.face, s.expand);
+    assert_eq!(fields(classic.style(0)), fields(style(false, Default::default())), "classic is today's poster row");
     assert_eq!(classic.cards_dy(0), ROW_CARDS_DY);
     assert_eq!(classic.pitch(0), ROW_CARDS_DY + classic.style(0).h + classic.label_h(0) + row_foot(100));
     let dims = |view: HubsView<'_>, layout| {
         let s = screen_with(view, |p| p.media_rows_layout = layout);
-        let sty = s.style(0);
+        let sty = &s.style(0);
         (sty.w, sty.h, sty.expand, s.cards(0))
     };
     use MediaRowsLayout as L;
@@ -88,9 +91,9 @@ fn every_rows_layout_draws_litefins_cards_and_classic_is_todays_rows() {
     assert_eq!(dims(deck.view(), L::Expanding), (468.0, 263.0, 0.0, Cards::Landscape));
     for layout in [L::Modern, L::Expanded, L::ModernPosters, L::Expanding] {
         let s = screen_with(posters.view(), |p| p.media_rows_layout = layout);
-        let sty = s.style(0);
+        let sty = &s.style(0);
         let (a, b) = (s.card_box(0, 0, 0.0), s.card_box(0, 1, 0.0));
-        assert_eq!((a.x, b.x - a.x), (CONTENT_LEFT + 60.0, sty.w + 31.0), "{layout:?}: from the row's padding, 31 apart");
+        assert_eq!((a.x, b.x - a.x), (content_left() + 60.0, sty.w + 31.0), "{layout:?}: from the row's padding, 31 apart");
         let label = if layout == L::Expanding { 0.0 } else { card_row::modern_label_h(true) };
         assert_eq!(s.label_h(0), label, "{layout:?}: the label block under the picture, or inside it");
         assert_eq!(s.pitch(0), ROW_TITLE_LH + 14.0 + 24.0 + sty.h + label + 38.0 + ROW_GAP, "{layout:?}");
@@ -115,7 +118,7 @@ fn an_expanding_poster_grows_moves_its_neighbours_and_rests() {
     let focus = card(&s, 0, 2);
     assert!(presents(&mut s, view, focus, 1) > 0, "the growth reports");
     let shelf = s.grid.shelf(0);
-    let e = shelf.expansion(2, s.style(0));
+    let e = shelf.expansion(2, &s.style(0));
     assert!(e > 0.0 && e < 1.0, "mid-growth after one frame ({e})");
     let (grown, _) = s.drawn_card_geometry(0, 2, 1.0);
     assert!((grown.w - (176.0 + e * 292.0)).abs() < 1e-3);
@@ -132,10 +135,10 @@ fn an_expanding_poster_grows_moves_its_neighbours_and_rests() {
     assert!((target.rect.x - (rest.x + 292.0)).abs() < 0.5, "the engine sees the next card where it rests");
     let after = card(&s, 0, 3);
     presents(&mut s, view, after, 1);
-    let (closing, opening) = (s.grid.shelf(0).expansion(2, s.style(0)), s.grid.shelf(0).expansion(3, s.style(0)));
+    let (closing, opening) = (s.grid.shelf(0).expansion(2, &s.style(0)), s.grid.shelf(0).expansion(3, &s.style(0)));
     assert!(closing < 1.0 && opening > 0.0, "one closes as the next opens ({closing}, {opening})");
     presents(&mut s, view, after, 120);
-    assert_eq!(s.grid.shelf(0).expansion(2, s.style(0)), 0.0, "the old card is a poster again");
+    assert_eq!(s.grid.shelf(0).expansion(2, &s.style(0)), 0.0, "the old card is a poster again");
     assert_eq!(presents(&mut s, view, after, 30), 0);
 }
 
@@ -176,11 +179,11 @@ fn a_restored_modern_home_opens_its_rows_where_they_were() {
     let view = snapshot.view();
     let modern = |p: &mut crate::catalog::session::UiPrefs| p.media_rows_layout = MediaRowsLayout::Modern;
     let mut a = on_rows(view, modern);
-    let end = a.grid.shelves[0].scroll_target(11, 12, a.style(0));
-    assert!(end > CardRow::new().scroll_target(11, 12, style(false, Default::default())),
+    let end = a.grid.shelves[0].scroll_target(11, 12, &a.style(0));
+    assert!(end > CardRow::new().scroll_target(11, 12, &style(false, Default::default())),
         "premise: a modern row scrolls farther than a classic one ({end})");
     let sty = a.style(0);
-    a.grid.shelves[0].restore_scroll(end, 12, sty);
+    a.grid.shelves[0].restore_scroll(end, 12, &sty);
     let memory = match <HomeScreen as Screen<TestHost>>::memory(&a) {
         PageMemory::Home(m) => m,
         _ => unreachable!(),
@@ -192,8 +195,8 @@ fn a_restored_modern_home_opens_its_rows_where_they_were() {
     assert_eq!(b.grid.shelves[0].scroll_x(), end, "the row reopens at its modern end");
     let focus = FocusKey { entry: b.entry, elem: b.rows[1].elems[6] };
     step(&mut b, view, Some(focus), &ScreenEvent::FocusMoved { from: None, to: focus, by: By::Restore });
-    let want = b.grid.shelves[1].scroll_target(6, 12, b.style(1));
-    assert!(want != CardRow::new().scroll_target(6, 12, style(false, Default::default())), "premise: the classic row rests it elsewhere");
+    let want = b.grid.shelves[1].scroll_target(6, 12, &b.style(1));
+    assert!(want != CardRow::new().scroll_target(6, 12, &style(false, Default::default())), "premise: the classic row rests it elsewhere");
     assert_eq!(b.grid.shelves[1].scroll_x(), want, "the restored card rests where its row centres it");
     presents(&mut b, view, Some(focus), 1);
     assert_eq!(b.grid.shelves[1].scroll_x(), want, "with nothing to glide");
@@ -209,12 +212,12 @@ fn a_layout_switch_keeps_every_row_inside_its_new_end() {
     let snapshot = fixture.snapshot();
     let view = snapshot.view();
     let mut s = on_rows(view, |_| {});
-    let classic_end = s.grid.shelves[0].scroll_target(23, 24, s.style(0));
-    let sty = s.style(0);
+    let classic_end = s.grid.shelves[0].scroll_target(23, 24, &s.style(0));
+    let sty = &s.style(0);
     s.grid.shelves[0].restore_scroll(classic_end, 24, sty);
     assert!(crate::catalog::session::ui_prefs::save(|p| p.media_rows_layout = MediaRowsLayout::Expanding));
     step(&mut s, view, None, &ScreenEvent::Uncover);
-    let new_end = s.grid.shelves[0].scroll_target(23, 24, s.style(0));
+    let new_end = s.grid.shelves[0].scroll_target(23, 24, &s.style(0));
     assert!(new_end < classic_end, "premise: Expanding's row ends sooner ({new_end} vs {classic_end})");
     assert!(s.grid.shelves[0].scroll_x() <= new_end + 0.01, "the row is pulled inside its new end: {}", s.grid.shelves[0].scroll_x());
 }
@@ -360,7 +363,7 @@ fn a_modern_row_walks_right_and_centres_its_focus() {
     let middle = card(&s, 0, 6);
     presents(&mut s, view, middle, 240);
     let at = s.drawn_card_geometry(0, 6, 1.0).0;
-    assert!((at.cx() - ROW_CENTRE_X).abs() < 0.5, "the focused card rests on the rows' centre ({})", at.cx());
+    assert!((at.cx() - row_centre_x()).abs() < 0.5, "the focused card rests on the rows' centre ({})", at.cx());
 }
 
 /// Each Hero Style seats Home's rows under the hero it draws, 24 into them (18 on modern rows):
@@ -372,7 +375,7 @@ fn each_hero_style_seats_homes_rows_under_it() {
     let snapshot = fixture.snapshot();
     let view = snapshot.view();
     let default = screen(view);
-    assert_eq!((default.rows_top(), default.page_lift(), default.hero_seat()), (ROWS_TOP, PAGE_LIFT, HERO_SEAT));
+    assert_eq!((default.rows_top(), default.page_lift(), default.hero_seat()), (ROWS_TOP, PAGE_LIFT, hero_seat_rect()));
     assert_eq!(default.grid.shelves[0].base_y, ROWS_TOP);
     for (style, compact, top) in [(HeroStyle::Banner, false, 776.0), (HeroStyle::Banner, true, 550.0),
         (HeroStyle::SemiImmersive, false, 756.0), (HeroStyle::SemiImmersive, true, 540.0), (HeroStyle::Immersive, false, 522.0),
@@ -415,3 +418,66 @@ fn reduce_motion_glides_two_quick_row_hops() {
     presents(&mut s, view, second, 1);
     assert!(s.grid.scroll_y.pos < one, "and so does the second ({} of {two})", s.grid.scroll_y.pos);
 }
+
+// ---- content-edge slice
+/// With the rail hidden Home starts at the screen's edge plus its padding: the headings at 60, the
+/// classic rows' first picture at 78 on the 264 pitch, every other Media Rows Layout's first card
+/// at the row's 60, the hero copy at 80; the pointer hits each card where it is drawn.
+#[test]
+fn home_lays_its_rows_and_hero_at_the_hidden_edge() {
+    use crate::ui::hit::{HitMap, PointerKind};
+    let _g = nj_base::testlock::serial();
+    let _edge = crate::ui::consts::wear_edge_for_test(true);
+    let fixture = Fixture::grid(2, 12);
+    let snapshot = fixture.snapshot();
+    let view = snapshot.view();
+    let mut s = on_rows(view, |_| {});
+    assert_eq!(row_title_x(), 60.0);
+    assert_eq!((s.card_box(0, 0, 0.0).x, s.card_box(0, 1, 0.0).x - s.card_box(0, 0, 0.0).x), (78.0, 264.0));
+    assert_eq!((s.hero.text_x, s.hero_seat().x), (80.0, 80.0), "the hero's copy");
+    use MediaRowsLayout as L;
+    for layout in [L::Modern, L::Expanded, L::ModernPosters, L::Expanding] {
+        assert_eq!(on_rows(view, |p| p.media_rows_layout = layout).card_box(0, 0, 0.0).x, 60.0, "{layout:?}");
+    }
+    let focus = card(&s, 0, 2);
+    presents(&mut s, view, focus, 120);
+    let context = cx(view, focus);
+    let mut frame = DrawFrame::new(&context, Painter::root());
+    s.record_stops(&mut frame, view);
+    let mut map = HitMap::new();
+    map.fill(frame.into_stops());
+    map.swap();
+    for col in [0, 2, 4] {
+        let key = card(&s, 0, col).unwrap();
+        let (drawn, _) = s.drawn_card_geometry(0, col, 1.0);
+        assert!(drawn.x < 1920.0, "card {col} is on screen");
+        assert_eq!(map.resolve(Some(key.entry), PointerKind::Click, drawn.cx(), drawn.cy(), focus).hit, Some(key), "card {col}");
+    }
+}
+
+/// Moving the content edge under Home keeps its focus where it was (the page reseats nothing) and
+/// rests the focused card on the rows' new centre at once, the middle of the page beside the rail
+/// or of the screen without it, and back.
+#[test]
+fn an_edge_change_rests_home_s_focused_card_on_the_new_centre_at_once() {
+    let _g = nj_base::testlock::serial();
+    let _shown = crate::ui::consts::wear_edge_for_test(false);
+    let fixture = Fixture::grid(2, 12);
+    let snapshot = fixture.snapshot();
+    let view = snapshot.view();
+    let mut s = on_rows(view, |_| {});
+    let focus = card(&s, 0, 5);
+    presents(&mut s, view, focus, 120);
+    let centre = |s: &HomeScreen| s.drawn_card_geometry(0, 5, 1.0).0.cx();
+    assert!((centre(&s) - 1010.0).abs() < 0.5, "beside the rail ({})", centre(&s));
+    let hidden = crate::ui::consts::wear_edge_for_test(true);
+    let (_, out, _) = step(&mut s, view, focus, &ScreenEvent::Tick(Tick { ms: 5000, dt_us: 16_000 }));
+    assert!(!out.iter().any(|e| matches!(&e.fx, Fx::Deliver(_, Delivery::Screen(ScreenEvent::Enter(_))))), "nothing reseats");
+    assert!((centre(&s) - 960.0).abs() < 0.5, "the screen's middle, at once ({})", centre(&s));
+    let placed = Focusable::<TestHost>::place(&s, &focus.unwrap().elem, &cx(view, focus), At::Drawn).unwrap();
+    assert_eq!(placed.rect, s.drawn_card_geometry(0, 5, 1.0).0, "the engine's card is the drawn one");
+    drop(hidden);
+    step(&mut s, view, focus, &ScreenEvent::Tick(Tick { ms: 5016, dt_us: 16_000 }));
+    assert!((centre(&s) - 1010.0).abs() < 0.5, "and back ({})", centre(&s));
+}
+// ---- end content-edge slice

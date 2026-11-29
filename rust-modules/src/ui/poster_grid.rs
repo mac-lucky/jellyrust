@@ -12,7 +12,7 @@
 //! with its own column count from Items per row ([`style_for`]); the free functions stay at seven.
 
 use crate::ui::card_row::{self, RowStyle, LABEL_BAND_COLLAPSED, UNDER_LABEL_H};
-use crate::ui::consts::{card_image, CARD_INSET, CONTENT_LEFT, MARGIN_X, MARGIN_Y, SCR_H, SCR_W};
+use crate::ui::consts::{card_image, content_left, CARD_INSET, CONTENT_LEFT_SHOWN, MARGIN_X, MARGIN_Y, SCR_H, SCR_W};
 use crate::ui::{Rect, Spring};
 
 pub(crate) const COLS: usize = 7;
@@ -20,31 +20,41 @@ pub(crate) const COLS: usize = 7;
 const BOX_GAP: f32 = 20.0;
 /// The library page's side padding (`.library-content` `20 50 40 50`).
 const PAGE_PAD_X: f32 = 50.0;
-/// One card box: `(1720 + 20) / 7 - 20` = 228.6.
-const BOX_W: f32 = (SCR_W - CONTENT_LEFT - 2.0 * PAGE_PAD_X + BOX_GAP) / COLS as f32 - BOX_GAP;
+/// One card box beside the shown rail: `(1720 + 20) / 7 - 20` = 228.6. The free functions' cells
+/// keep it at every content edge: the Collection page frames its grid in the overscan keep-out on
+/// every side, not at the content edge.
+const BOX_W: f32 = (SCR_W - CONTENT_LEFT_SHOWN - 2.0 * PAGE_PAD_X + BOX_GAP) / COLS as f32 - BOX_GAP;
 /// The grid poster's picture, 216.6 x 333.9 (spec 6: "about 216.6 x 334").
 pub(crate) const CARD_W: f32 = card_image(BOX_W, 1.5).0;
 pub(crate) const CARD_H: f32 = card_image(BOX_W, 1.5).1;
 /// Picture to picture across a row: the box gap plus both cards' insets.
 pub(crate) const GAP: f32 = BOX_GAP + 2.0 * CARD_INSET;
-/// The first column's picture on Litefin's library page: the box at `CONTENT_LEFT + 50` = 150, its
-/// picture [`CARD_INSET`] in. The Library places its grid here; [`cell`] keeps the Collection page's
-/// own content edge, [`MARGIN_X`].
-pub(crate) const LEFT: f32 = CONTENT_LEFT + PAGE_PAD_X + CARD_INSET;
-pub(crate) const STYLE: RowStyle = RowStyle { w: CARD_W, h: CARD_H, gap: GAP, margin_x: LEFT, ..RowStyle::HOME };
+/// The first column's picture on Litefin's library page: the box at `content_left() + 50` (150
+/// beside the rail), its picture [`CARD_INSET`] in. The Library places its grid here; [`cell`]
+/// keeps the Collection page's own content edge, [`MARGIN_X`].
+#[inline]
+pub(crate) fn left() -> f32 {
+    content_left() + PAGE_PAD_X + CARD_INSET
+}
+/// The Library's seven-column grid at this frame's content edge ([`style_for`]).
+#[inline]
+pub(crate) fn style() -> RowStyle {
+    style_for(COLS)
+}
 
-/// [`STYLE`] at `cols` columns across the same content box and gap (the Library's Items per row):
-/// `(1720 + 20) / cols - 20` boxes, so the last picture's right edge stays where seven put it.
-pub(crate) const fn style_for(cols: usize) -> RowStyle {
+/// [`style`] at `cols` columns across the same content box and gap (the Library's Items per row):
+/// `(1720 + 20) / cols - 20` boxes beside the rail, so the last picture's right edge stays where
+/// seven put it; with the rail hidden the box is the page's 1820 and every card widens.
+pub(crate) fn style_for(cols: usize) -> RowStyle {
     style_within(cols, 0.0)
 }
 
 /// profiles-library slice: [`style_for`] across a content box `reserve` narrower at its right (the
 /// Library beside its right-hand alphabet column), so the last picture's right edge moves in by it.
-pub(crate) const fn style_within(cols: usize, reserve: f32) -> RowStyle {
-    let box_w = (SCR_W - CONTENT_LEFT - 2.0 * PAGE_PAD_X - reserve + BOX_GAP) / cols as f32 - BOX_GAP;
+pub(crate) fn style_within(cols: usize, reserve: f32) -> RowStyle {
+    let box_w = (SCR_W - content_left() - 2.0 * PAGE_PAD_X - reserve + BOX_GAP) / cols as f32 - BOX_GAP;
     let (w, h) = card_image(box_w, 1.5);
-    RowStyle { w, h, ..STYLE }
+    RowStyle { w, h, gap: GAP, margin_x: left(), ..RowStyle::home() }
 }
 /// Label block bottom → the next row's picture: the card's bottom border, the 20 gap, then the
 /// next card's border and ring.
@@ -143,6 +153,12 @@ pub(crate) fn cell(index: usize, top: f32, scroll: f32, bands: &[GridBand]) -> R
         CARD_W, CARD_H)
 }
 
+/// content-edge slice: the style [`cell`]'s cards are drawn with, [`CARD_W`] x [`CARD_H`] at every
+/// content edge as the cells are (a label is placed and sized from the style's width).
+pub(crate) fn cell_style() -> RowStyle {
+    RowStyle { w: CARD_W, h: CARD_H, ..style() }
+}
+
 pub(crate) fn max_scroll(len: usize, top: f32, bands: &[GridBand]) -> f32 {
     let rows = rows(len);
     (row_top(rows, top, bands) - (SCR_H - MARGIN_Y)).max(0.0)
@@ -212,15 +228,15 @@ mod tests {
         let next = cell(COLS, 400.0, 0.0, &[]);
         assert!((a.w - 216.571).abs() < 0.01 && (a.h - 333.857).abs() < 0.01, "{a:?}");
         assert_eq!(a.x, MARGIN_X, "the Collection page's content edge");
-        assert_eq!(LEFT - CARD_INSET, CONTENT_LEFT + 50.0, "the library's first box at x = 150");
-        let last_box_end = LEFT + (COLS - 1) as f32 * (CARD_W + GAP) + CARD_W + CARD_INSET;
+        assert_eq!(left() - CARD_INSET, CONTENT_LEFT_SHOWN + 50.0, "the library's first box at x = 150");
+        let last_box_end = left() + (COLS - 1) as f32 * (CARD_W + GAP) + CARD_W + CARD_INSET;
         assert!((last_box_end - (SCR_W - 50.0)).abs() < 0.01, "and its last box ends 50 from the edge");
         assert!(b.x + b.w <= SCR_W - MARGIN_X, "the Collection page's grid stays inside the margin");
         assert!((cell(1, 400.0, 0.0, &[]).x - a.x - 248.571).abs() < 0.01);
         assert_eq!(next.x, a.x);
         assert!((next.y - a.y - ROW_PITCH).abs() < 0.01);
         assert!((ROW_PITCH - (CARD_H + UNDER_LABEL_H + 29.0)).abs() < 1e-3);
-        assert_eq!((STYLE.w, STYLE.h, STYLE.margin_x), (CARD_W, CARD_H, LEFT));
+        assert_eq!((style().w, style().h, style().margin_x), (CARD_W, CARD_H, left()));
     }
 
     /// C2: a row focused below the first scrolls the page so a row's top rests exactly on the
@@ -261,7 +277,7 @@ mod tests {
         let mut bands = GridBands::new();
         bands.focus(Some(0), false);
         bands.focus(Some(1), true);
-        let k = RowStyle::HOME.k_scroll;
+        let k = RowStyle::home().k_scroll;
         let (_, moving) = nj_machine::idle::scoped_motion(|| bands.tick(k, 1.0 / 60.0));
         assert!(moving, "caption motion keeps the presenter awake");
         let geometry = bands.geometry();
@@ -287,11 +303,11 @@ mod tests {
         bands.focus(Some(0), false);
         for row in 1..200 {
             bands.focus(Some(row), true);
-            bands.tick(RowStyle::EPISODE.k_scroll, 1.0 / 240.0);
+            bands.tick(RowStyle::episode().k_scroll, 1.0 / 240.0);
             assert!(bands.slots.iter().any(|(r, _)| *r == Some(row)));
             assert!(bands.slots.iter().filter(|(r, _)| r.is_some()).count() <= MAX_GRID_BANDS);
         }
-        for _ in 0..120 { bands.tick(RowStyle::EPISODE.k_scroll, 1.0 / 60.0); }
+        for _ in 0..120 { bands.tick(RowStyle::episode().k_scroll, 1.0 / 60.0); }
         assert_eq!(bands.slots.iter().filter(|(r, _)| r.is_some()).count(), 1);
         assert!(bands.geometry().iter().find(|b| b.row == 199).unwrap().expansion > 0.999);
         let before = bands.geometry();

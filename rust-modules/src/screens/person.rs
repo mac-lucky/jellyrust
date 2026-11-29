@@ -101,12 +101,15 @@ const LIFE_GAP: f32 = theme::space::MD;
 const BIO_GAP: f32 = theme::space::MD + HL_PAD_Y;
 const SHELF_COUNT_GAP: f32 = theme::space::SM;
 /// The page's left edge: Litefin's content edge beside the rail plus a row's 60 of padding, the
-/// line the detail page's split and rows stand on (`docs/litefin-look.md` 2.4, 4.2).
-const LEFT: f32 = crate::ui::detail_layout::SPLIT_X;
-const fn text_w_const(d: f32) -> f32 {
-    SCR_W - MARGIN_X - (LEFT + d + BAND_GAP)
+/// line the detail page's split and rows stand on (`docs/litefin-look.md` 2.4, 4.2); the content
+/// edge is this frame's (content-edge slice), so the page's edge, the bio's measure and the shelf
+/// are functions.
+fn left() -> f32 {
+    crate::ui::detail_layout::split_x()
 }
-const BIO_W: f32 = text_w_const(PORTRAIT_EXP);
+fn bio_w() -> f32 {
+    text_w(PORTRAIT_EXP)
+}
 const BIO_LINES: usize = 3;
 const BIO_LEAD: f32 = 40.0;
 const HL_PAD_X: f32 = 26.0;
@@ -118,7 +121,9 @@ const BIO_MORE_GAP: f32 = theme::space::LG;
 const BAND_GAP_TO_SHELF: f32 = theme::space::MD;
 const SHELF_GAP: f32 = UNDER_LABEL_AIR;
 const SHELF_LABEL_H: f32 = TITLE_DY + CARD_DY;
-const SHELF_STYLE: RowStyle = RowStyle { margin_x: LEFT + 12.0, ..RowStyle::HOME };
+fn shelf_style() -> RowStyle {
+    RowStyle { margin_x: left() + 12.0, ..RowStyle::home() }
+}
 const TOP_MARGIN: f32 = HEADER_TOP;
 const BOTTOM_PAD: f32 = crate::ui::consts::MARGIN_Y;
 
@@ -252,8 +257,8 @@ fn header_flow(
             BIO_LEAD * BIO_LINES as f32
         } else {
             let view = bio_view(bio, 1.0, measure);
-            f.bio_truncated = view.truncates(BIO_W);
-            view.measure_h(BIO_W)
+            f.bio_truncated = view.truncates(bio_w());
+            view.measure_h(bio_w())
         };
     }
     if has_entry {
@@ -300,7 +305,7 @@ fn text_w(d: f32) -> f32 {
 }
 
 fn col_x(d: f32) -> f32 {
-    LEFT + d + BAND_GAP
+    left() + d + BAND_GAP
 }
 
 fn cstr_elide(s: &str, w: f32, sz: std::os::raw::c_int, bold: std::os::raw::c_int, measure: &dyn Measure) -> CString {
@@ -468,20 +473,20 @@ impl<H: ContentLike> Focusable<H> for OffsetShelf<'_> {
     }
     fn place(&self, key: &u32, _cx: &Cx<'_, H>, at: At) -> Option<Placed> {
         let i = self.col_of(*key)?;
-        let pitch = SHELF_STYLE.w + SHELF_STYLE.gap;
+        let pitch = shelf_style().w + shelf_style().gap;
         let rest = card_row::tile_rect(
             i,
-            SHELF_STYLE.margin_x,
+            shelf_style().margin_x,
             pitch,
             self.row.scroll_x(),
             self.row_y,
-            (SHELF_STYLE.w, SHELF_STYLE.h),
+            (shelf_style().w, shelf_style().h),
         );
         let s = match at {
             At::Drawn => self.row.scale(i),
             At::SpringTarget => {
                 if self.row.focus() == i as i32 {
-                    SHELF_STYLE.focus_scale()
+                    shelf_style().focus_scale()
                 } else {
                     1.0
                 }
@@ -508,15 +513,15 @@ impl<H: ContentLike> Focusable<H> for OffsetShelf<'_> {
         from: Placed,
         _cx: &Cx<'_, H>,
     ) -> nj_machine::machine::FocusKey<u32> {
-        let pitch = SHELF_STYLE.w + SHELF_STYLE.gap;
+        let pitch = shelf_style().w + shelf_style().gap;
         let cx_ = from.rect.x + from.rect.w * 0.5;
-        let guess = ((cx_ - SHELF_STYLE.margin_x + self.row.scroll_x()) / pitch).max(0.0) as usize;
+        let guess = ((cx_ - shelf_style().margin_x + self.row.scroll_x()) / pitch).max(0.0) as usize;
         let from_i = from.index.map_or(guess, |i| i as usize);
         let i = card_row::column_near_x(
             cx_,
-            SHELF_STYLE.margin_x,
+            shelf_style().margin_x,
             pitch,
-            SHELF_STYLE.w,
+            shelf_style().w,
             self.row.scroll_x(),
             self.keys.len(),
             from_i,
@@ -591,6 +596,8 @@ pub(crate) struct PersonScreen {
     header_dirty: bool,
     /// display-look slice: the Text scale `header` and `name_c` were measured at.
     header_scale: u8,
+    /// content-edge slice: the content edge the header was measured at (its bio wraps across it).
+    header_edge: f32,
     links_c: Vec<Link>,
     covered_ready_c: bool,
     /// The biography's focus lift ([`Self::bio_marked`]). Presentation, not logical state.
@@ -666,6 +673,7 @@ impl PersonScreen {
             header: HeaderFlow::default(),
             header_dirty: true,
             header_scale: 100,
+            header_edge: crate::ui::consts::content_left(),
             links_c: Vec::new(),
             covered_ready_c: false,
             bio_lift: crate::ui::text_lift::TextLift::new(),
@@ -854,6 +862,7 @@ impl PersonScreen {
         );
         self.header_dirty = false;
         self.header_scale = nj_gfx::text::scale_pct();
+        self.header_edge = crate::ui::consts::content_left();
     }
 
     /// Which flow child (0 = band, i+1 = the i'th present shelf) the given element sits in — the
@@ -891,7 +900,7 @@ impl PersonScreen {
     /// The zero-area geometric anchor. Keeping this separate from [`Self::header_rect`] lets DOWN
     /// project to the first shelf tile without making the drawn biography impossible to click.
     fn header_anchor(&self) -> Rect {
-        Rect::new(LEFT, HEADER_TOP, 0.0, self.header.exp_h.max(1.0))
+        Rect::new(left(), HEADER_TOP, 0.0, self.header.exp_h.max(1.0))
     }
 
     /// The actual drawn/clickable header band. `place` and the hit-map stop both return this exact
@@ -899,9 +908,9 @@ impl PersonScreen {
     /// therefore win z.
     fn header_rect(&self) -> Rect {
         Rect::new(
-            LEFT,
+            left(),
             HEADER_TOP,
-            SCR_W - MARGIN_X - LEFT,
+            SCR_W - MARGIN_X - left(),
             self.header.exp_h.max(1.0),
         )
     }
@@ -1000,8 +1009,11 @@ impl PersonScreen {
             // rather than advance-and-report for no visible reason.
             return;
         };
-        // a Text scale change measures the header again too (display-look slice)
-        if self.header_dirty || self.header_scale != nj_gfx::text::scale_pct() {
+        // a Text scale change measures the header again too (display-look slice), and so does a
+        // new content edge (content-edge slice), which lays the page out once at it: its shelves
+        // rest where their style now puts them and the scroll stands at its new target at once
+        let edge_moved = self.header_edge != crate::ui::consts::content_left();
+        if self.header_dirty || self.header_scale != nj_gfx::text::scale_pct() || edge_moved {
             self.remeasure_header(p, cx.measure);
         }
 
@@ -1017,12 +1029,18 @@ impl PersonScreen {
                     Located::Shelf(kk, col) if kk == kind => Some(col),
                     _ => None,
                 });
-            self.shelves[kind].update(n, shelf_focus, &SHELF_STYLE, dt);
+            if edge_moved {
+                self.shelves[kind].settle_at_edge(n, &shelf_style());
+            }
+            self.shelves[kind].update(n, shelf_focus, &shelf_style(), dt);
         }
 
         let live = self.live_flow(p, cur);
         let settled = self.settled_flow(p, cur);
         let want = scroll_target(&self.scroll, &live, &settled);
+        if edge_moved {
+            self.scroll.scroll.jump(want);
+        }
         self.scroll.scroll.step(want, K_SCROLL, dt);
 
         let settling =
@@ -1172,13 +1190,13 @@ impl PersonScreen {
         };
         let scale = self.shelves[kind].scale(col) * press_scale;
         let label = card_row::TileLabel::default()
-            .settling(self.shelves[kind].settle_lag(person.shelf(kind).len(), col, &SHELF_STYLE));
+            .settling(self.shelves[kind].settle_lag(person.shelf(kind).len(), col, &shelf_style()));
         card_row::draw_focused(
             f.painter.alpha(f.page_alpha),
             Art::Poster(Some(credited(item, person.role(kind, col)))),
             placed.rest_rect.scaled(scale),
             scale,
-            &SHELF_STYLE,
+            &shelf_style(),
             item.resume_frac(),
             &label,
             f.measure,
@@ -1190,7 +1208,7 @@ impl PersonScreen {
     fn draw_header(&self, p: Painter, person: &Person, focus_elem: Option<u32>, measure: &dyn nj_machine::machine::Measure) {
         let flow = self.header;
         let d = flow.exp_d;
-        let portrait = Rect::new(LEFT, flow.portrait_y, d, d);
+        let portrait = Rect::new(left(), flow.portrait_y, d, d);
         crate::ui::widgets::card(
             p,
             portrait,
@@ -1214,11 +1232,11 @@ impl PersonScreen {
         // measures for a plate: the lift block is skipped until the lift has a factor.
         if let Some(by) = flow.bio_y.filter(|_| !pending) {
             let bio = bio_view(&person.bio, 1.0, measure);
-            let bh = bio.measure_h(BIO_W);
+            let bh = bio.measure_h(bio_w());
             let draw_bio = |p: Painter| {
-                bio.draw(p, Rect::new(col_x_, by, BIO_W, 0.0));
+                bio.draw(p, Rect::new(col_x_, by, bio_w(), 0.0));
                 if truncated {
-                    bio.draw_more(p, col_x_, by, BIO_W, bh, marked);
+                    bio.draw_more(p, col_x_, by, bio_w(), bh, marked);
                 }
             };
             if self.bio_lift.factor() > 0.0 {
@@ -1226,7 +1244,7 @@ impl PersonScreen {
                 let plate = Rect::new(
                     col_x_ - HL_PAD_X,
                     by - HL_PAD_Y,
-                    BIO_W + 2.0 * HL_PAD_X,
+                    bio_w() + 2.0 * HL_PAD_X,
                     ink + 2.0 * HL_PAD_Y,
                 );
                 crate::ui::text_lift::draw_focused(
@@ -1264,7 +1282,7 @@ impl PersonScreen {
             let Some(y) = y else { continue };
             if pending {
                 let h = measure.cap_h(sz);
-                crate::ui::widgets::skeleton_bar(p, Rect::new(col_x_, y, BIO_W * w, h), phase);
+                crate::ui::widgets::skeleton_bar(p, Rect::new(col_x_, y, bio_w() * w, h), phase);
             } else {
                 let refs: Vec<&str> = parts.iter().map(String::as_str).collect();
                 let (cap_top, _) = nj_gfx::text::text_cap_band(sz, 0);
@@ -1284,7 +1302,7 @@ impl PersonScreen {
                 let h = measure.cap_h(theme::size::BODY);
                 for (i, w) in [1.0, 1.0, 0.58].into_iter().enumerate() {
                     let ly = by + i as f32 * BIO_LEAD;
-                    crate::ui::widgets::skeleton_bar(p, Rect::new(col_x_, ly, BIO_W * w, h), phase);
+                    crate::ui::widgets::skeleton_bar(p, Rect::new(col_x_, ly, bio_w() * w, h), phase);
                 }
             }
         }
@@ -1340,7 +1358,7 @@ impl PersonScreen {
         )
         .bold()
         .v(VAlign::CapTop)
-        .draw(p, Rect::new(LEFT, hy, SCR_W, 0.0));
+        .draw(p, Rect::new(left(), hy, SCR_W, 0.0));
         if !self.shelf_count_c[kind].as_bytes().is_empty() {
             let tw = measure.width(shelf_title()[kind], theme::size::HEADLINE, true);
             Label::new(
@@ -1352,23 +1370,23 @@ impl PersonScreen {
             .draw(
                 p,
                 Rect::new(
-                    LEFT + tw + SHELF_COUNT_GAP,
+                    left() + tw + SHELF_COUNT_GAP,
                     hy,
                     0.0,
                     measure.cap_h(theme::size::HEADLINE),
                 ),
             );
         }
-        let pitch = SHELF_STYLE.w + SHELF_STYLE.gap;
+        let pitch = shelf_style().w + shelf_style().gap;
         card_row::strip(
             p,
             row,
             items.len(),
             cur_col,
             SHELF_LABEL_H,
-            (SHELF_STYLE.w, SHELF_STYLE.h),
+            (shelf_style().w, shelf_style().h),
             pitch,
-            &SHELF_STYLE,
+            &shelf_style(),
             SCR_W,
             |i| Art::Poster(items.get(i).map(|m| credited(m, person.role(kind, i)))),
             |i| items.get(i).and_then(|m| m.resume_frac()),
@@ -1388,12 +1406,12 @@ impl PersonScreen {
             let phase = crate::ui::widgets::skeleton_phase(self.spin_ms as u32);
             crate::ui::widgets::skeleton_bar(
                 p,
-                Rect::new(LEFT, y + TITLE_DY - 32.0, 214.0, 32.0),
+                Rect::new(left(), y + TITLE_DY - 32.0, 214.0, 32.0),
                 phase,
             );
             let cy = y + TITLE_DY + CARD_DY;
             for i in 0..5 {
-                let cx_ = SHELF_STYLE.margin_x + i as f32 * (SHELF_STYLE.w + SHELF_STYLE.gap);
+                let cx_ = shelf_style().margin_x + i as f32 * (shelf_style().w + shelf_style().gap);
                 crate::ui::widgets::skeleton_sheet(
                     p,
                     Rect::new(cx_, cy, CARD_W, CARD_H),
@@ -2357,8 +2375,8 @@ mod tests {
             let entry_y = flow.entry_y.expect("credits offer the entry");
             let biography_top = flow.bio_y.expect("biography or its placeholder is present");
             let biography_h = if pending { BIO_LEAD * BIO_LINES as f32 }
-                else { bio_view(bio, 1.0, &measure).measure_h(BIO_W) };
-            assert!(col_x(flow.exp_d) >= LEFT + flow.exp_d + BAND_GAP,
+                else { bio_view(bio, 1.0, &measure).measure_h(bio_w()) };
+            assert!(col_x(flow.exp_d) >= left() + flow.exp_d + BAND_GAP,
                 "the action must sit under the text, not the portrait");
             assert!((entry_y - biography_top - biography_h - ENTRY_GAP).abs() < 0.01);
             assert!(flow.exp_h >= entry_y + LinkedHeading::HEIGHT, "the next shelf clears the action");
@@ -2409,7 +2427,7 @@ mod tests {
         s.remeasure_header(store.view().current().unwrap(), &measure);
         s.header.exp_d = PORTRAIT_BARE;
         for _ in 0..120 {
-            s.shelves[0].update(2, Some(1), &SHELF_STYLE, 0.016);
+            s.shelves[0].update(2, Some(1), &shelf_style(), 0.016);
         }
 
         let key = focus_of(&s, &store, 0, 1);
@@ -2456,7 +2474,7 @@ mod tests {
             let _off = off.then(crate::ui::card_row::no_card_scaling_for_test);
             let (mut store, mut s) = seed(3, 0);
             for _ in 0..120 {
-                s.shelves[0].update(3, Some(1), &SHELF_STYLE, 0.016);
+                s.shelves[0].update(3, Some(1), &shelf_style(), 0.016);
             }
             let key = focus_of(&s, &store, 0, 1);
             let context = cx(&measure, store.view());
@@ -2466,8 +2484,8 @@ mod tests {
             rects
         };
         for (on, off) in placed(false).into_iter().zip(placed(true)) {
-            assert!(on.w > SHELF_STYLE.w + 0.1, "scaling on pops the card: {on:?}");
-            assert!((off.w - SHELF_STYLE.w).abs() < 0.01 && (off.h - SHELF_STYLE.h).abs() < 0.01, "no pop: {off:?}");
+            assert!(on.w > shelf_style().w + 0.1, "scaling on pops the card: {on:?}");
+            assert!((off.w - shelf_style().w).abs() < 0.01 && (off.h - shelf_style().h).abs() < 0.01, "no pop: {off:?}");
             assert!((off.cx() - on.cx()).abs() < 0.01 && (off.cy() - on.cy()).abs() < 0.01, "the card keeps its place");
         }
     }
@@ -2505,7 +2523,7 @@ mod tests {
     /// person-page stack profile (2026-09-19) caught `draw_header` asking `bio_is_truncated` —
     /// a fresh `TextView` wrap of the whole bio, `TTF_SizeUTF8` per word — on every frame. The
     /// mark, OK's gate and `bio_available` now all read `bio_more`, which is `header_flow`'s
-    /// `bio.truncates(BIO_W)` from the last remeasure, and it takes no measure capability at all.
+    /// `bio.truncates(bio_w())` from the last remeasure, and it takes no measure capability at all.
     #[test]
     fn the_more_gate_reads_the_header_measure_not_a_fresh_wrap() {
         let _serial = nj_base::testlock::serial();
@@ -2514,7 +2532,7 @@ mod tests {
         let long = "A biography far longer than the header's three lines can hold. ".repeat(40);
         for (bio, want) in [(long.as_str(), true), ("One short line.", false)] {
             let flow = header_flow(false, bio, false, false, false, false, &m);
-            assert_eq!(flow.bio_truncated, bio_view(bio, 1.0, &m).truncates(BIO_W));
+            assert_eq!(flow.bio_truncated, bio_view(bio, 1.0, &m).truncates(bio_w()));
             assert_eq!(flow.bio_truncated, want, "fixture sanity for {:.20}", bio);
             s.header = flow;
             s.header_dirty = false;
@@ -3437,7 +3455,7 @@ mod tests {
         let (mut store, s) = seed(1, 0);
         let anchor = s.header_anchor();
         let hit = s.header_rect();
-        assert_eq!(anchor.x, LEFT);
+        assert_eq!(anchor.x, left());
         assert_eq!(anchor.w, 0.0, "the navigation projection stays left-pinned");
         assert!(
             hit.w > 0.0 && hit.h > 0.0,
@@ -3550,4 +3568,40 @@ mod tests {
         store.run(PersonCmd::Close);
     }
     // ---- end display-look slice
+
+    // ---- content-edge slice
+    /// A new content edge lays the page out once at it: the header's text column and the shelves
+    /// move with the edge, the focused card keeps its key and its row, and it rests at once where
+    /// its style now puts it, so nothing glides into place.
+    #[test]
+    fn an_edge_change_lays_the_person_page_out_once_at_the_new_edge() {
+        let _serial = nj_base::testlock::serial();
+        let _shown = wear_edge_for_test(false);
+        let (mut store, mut s) = seed(12, 3);
+        let m = FixtureMeasure;
+        let focus = focus_of(&s, &store, 0, 1);
+        let mut present = nj_machine::present::Present::new();
+        let mut buf: Vec<nj_machine::machine::Stamped<PersonHost>> = Vec::new();
+        let mut ms = 0;
+        let mut tick = |s: &mut PersonScreen, store: &crate::stores::person::PersonStore| {
+            ms += 17;
+            let mut fx = Effects::new(&mut buf,
+                nj_machine::machine::MachineId::Instance(nj_machine::machine::InstanceId(0)), &mut present);
+            s.tick(Tick { ms, dt_us: 16_667 }, &cx_at(&m, store.view(), focus), &mut fx);
+        };
+        for _ in 0..240 { tick(&mut s, &store); }
+        let at = |s: &PersonScreen, store: &crate::stores::person::PersonStore, at| {
+            Focusable::<PersonHost>::place(s, &focus.elem, &cx_at(&m, store.view(), focus), at).unwrap().rest_rect
+        };
+        let (before, column) = (at(&s, &store, At::Drawn), col_x(PORTRAIT_EXP));
+        let _hidden = wear_edge_for_test(true);
+        tick(&mut s, &store);
+        let (after, rest) = (at(&s, &store, At::Drawn), at(&s, &store, At::SpringTarget));
+        assert_eq!(col_x(PORTRAIT_EXP), column - 100.0, "the text column follows the edge");
+        assert!((after.x - (before.x - 100.0)).abs() < 0.01 && (after.y - before.y).abs() < 0.01,
+            "the card follows the edge on its row ({}, {}) -> ({}, {})", before.x, before.y, after.x, after.y);
+        assert!((after.x - rest.x).abs() < 0.01 && (after.y - rest.y).abs() < 0.01, "and rests there at once");
+        store.run(PersonCmd::Close);
+    }
+    // ---- end content-edge slice
 }

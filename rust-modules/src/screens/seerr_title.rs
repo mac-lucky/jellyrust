@@ -250,9 +250,9 @@ impl SeerrTitleScreen {
 
     fn chain(&self, measure: &dyn nj_machine::machine::Measure) -> lay::HeroChain {
         let t = self.title();
-        let title_h = t.map_or(lay::TITLE_LEAD, |t| title_view(&t.title, measure).measure_h(lay::TITLE_W));
+        let title_h = t.map_or(lay::TITLE_LEAD, |t| title_view(&t.title, measure).measure_h(lay::title_w()));
         let overview_h = t.filter(|t| !t.overview.is_empty())
-            .map_or(0.0, |t| overview_view(&t.overview, measure).measure_h(lay::INFO_W));
+            .map_or(0.0, |t| overview_view(&t.overview, measure).measure_h(lay::info_w()));
         lay::split_chain(lay::HeroInput { title_h, meta: true, pills: true, tagline: true, overview_h,
             poster_h: lay::PosterShape::Portrait.h(), unnamed: unnamed(), ..Default::default() })
     }
@@ -263,7 +263,7 @@ impl SeerrTitleScreen {
         let unnamed = unnamed();
         let x: f32 = ctls.iter().take(i).map(|c| ctl_w(*c, unnamed, measure) + crate::ui::widgets::ACTION_GAP).sum();
         let w = ctls.get(i).map_or(crate::ui::widgets::ACTION_D, |c| ctl_w(*c, unnamed, measure));
-        Rect::new(lay::INFO_X + x, y, w, crate::ui::widgets::ACTION_D)
+        Rect::new(lay::info_x() + x, y, w, crate::ui::widgets::ACTION_D)
     }
 
     fn index(&self, elem: u32) -> Option<usize> {
@@ -367,7 +367,7 @@ impl SeerrTitleScreen {
         let measure = f.measure;
         let chain = self.chain(measure);
         Self::draw_backdrop(p, t);
-        let poster = Rect::new(lay::SPLIT_X, lay::SPLIT_TOP, lay::POSTER_W, lay::PosterShape::Portrait.h());
+        let poster = Rect::new(lay::split_x(), lay::split_top(), lay::POSTER_W, lay::PosterShape::Portrait.h());
         p.rrect(poster, theme::radius::base(), theme::radius::base(), theme::card_bg());
         if let Some(url) = &t.poster {
             let (tex, w, h) = crate::ui::widgets::resolve_tex_wh_on(crate::seerr::ART_SRV, url, lay::POSTER_W as i32, poster.h as i32, 0);
@@ -375,10 +375,10 @@ impl SeerrTitleScreen {
                 p.tex_uv(tex, poster.cover_uv(w, h, crate::ui::Crop::Centre), poster, theme::radius::base(), theme::TINT_WHITE);
             }
         }
-        title_view(&t.title, measure).draw(p, Rect::new(lay::INFO_X, chain.title_y, lay::TITLE_W, 0.0));
+        title_view(&t.title, measure).draw(p, Rect::new(lay::info_x(), chain.title_y, lay::title_w(), 0.0));
         // The meta line: its runs 20 apart.
         let ty = nj_gfx::text::text_vcenter_y(META_SZ, 0, chain.meta_cy());
-        let mut x = lay::INFO_X;
+        let mut x = lay::info_x();
         for run in meta_runs(self.kind, t) {
             if let Ok(c) = std::ffi::CString::new(run) {
                 x += p.text(c.as_ptr(), x, ty, META_SZ, theme::text_secondary(), 0, 0) + 20.0;
@@ -386,7 +386,7 @@ impl SeerrTitleScreen {
         }
         // Seerr's status, then the genres.
         let cy = chain.pills_cy();
-        let mut x = lay::INFO_X;
+        let mut x = lay::info_x();
         for chip in std::iter::once(status_word(t.status())).chain(t.genres.iter().map(String::as_str)) {
             let plate = LfPlate::Chip { focused: false };
             if x + plate.w(chip, measure) > lay::INFO_R { break; }
@@ -394,12 +394,12 @@ impl SeerrTitleScreen {
         }
         self.draw_controls(f, p);
         if let Some(line) = outcome_line(self.outcome, self.viewer) {
-            let run = measure.fit_line(line, lay::INFO_W, NOTE_SZ, false);
+            let run = measure.fit_line(line, lay::info_w(), NOTE_SZ, false);
             let ty = nj_gfx::text::text_vcenter_y(NOTE_SZ, 0, chain.tagline_y + lay::TAGLINE_H * 0.5);
-            p.text(run.as_ptr(), lay::INFO_X, ty, NOTE_SZ, theme::text_primary(), 0, 0);
+            p.text(run.as_ptr(), lay::info_x(), ty, NOTE_SZ, theme::text_primary(), 0, 0);
         }
         if !t.overview.is_empty() {
-            overview_view(&t.overview, measure).draw(p, Rect::new(lay::INFO_X, chain.overview_y, lay::INFO_W, 0.0));
+            overview_view(&t.overview, measure).draw(p, Rect::new(lay::info_x(), chain.overview_y, lay::info_w(), 0.0));
         }
     }
 

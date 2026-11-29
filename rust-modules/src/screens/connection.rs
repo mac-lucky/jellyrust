@@ -539,9 +539,10 @@ pub(crate) struct ProxyHeadersPage {
 }
 
 /// The page alone: Settings' content panel at its own width, centred where no category list
-/// stands beside it.
+/// stands beside it. The sign-in page wears no rail, so the panel is the one beside the shown rail
+/// whatever edge the last rail page published (content-edge slice).
 fn alone_layout() -> RouteLayout {
-    let mut l = RouteLayout::panel();
+    let mut l = RouteLayout::panel_at(crate::ui::consts::CONTENT_LEFT_SHOWN);
     let dx = (crate::ui::consts::SCR_W - l.content.w) / 2.0 - l.content.x;
     for r in [&mut l.narrative, &mut l.content, &mut l.action] {
         r.x += dx;

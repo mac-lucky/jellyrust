@@ -217,7 +217,7 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 | Setting (Litefin label) | Key | Values | Litefin default | Household | JellyRust |
 |---|---|---|---|---|---|
 | Sidebar Layout | `pref:sidebarLayoutMode` | classic, modern, modern-collapsed, floating-buttons, floating-island | modern-collapsed | - | exists: Settings > Sidebar > Sidebar layout (Modern collapsed is the rail every build drew; Classic and Modern open the 350 sidebar over the page while focus is on it, the icons standing still and each name 22.4px beside its icon, Classic with an accent bar sliding to the focused row and the libraries listed under My Media, Modern morphing each 56 capsule into a row capsule and opening Libraries inline; Floating buttons puts each icon on its own action plate, Floating island the nav icons in one 64 wide capsule with the logo and account on round plates and focus growing an icon 1.22 into the accent; every layout's geometry is `ui/widgets_rail_layouts.rs` `RailColumn`, which the focus targets and the draw share) |
-| Sidebar Mode | `pref:sidebarMode` | shown, collapsed, hidden, mixed (hidden in details) | shown | - | feature: content-edge (the row is Settings > Sidebar > Sidebar mode: Always shown, today's; Always collapsed keeps Classic and Modern shut and unnamed, and is Always shown for the other three, as Litefin's `_expand` never opens them; Always hidden rests the rail off screen until LEFT moves focus into it, then slides it in on Expanded Sidebar Color's ground, a sidebar that opens coming in open; Hidden in details does that on a detail or collection page, Litefin's `/details` route, and not beside Settings opened over one; what waits on the group is the pages widening into the hidden rail's column) |
+| Sidebar Mode | `pref:sidebarMode` | shown, collapsed, hidden, mixed (hidden in details) | shown | - | exists: Settings > Sidebar > Sidebar mode (Always shown, today's; Always collapsed keeps Classic and Modern shut and unnamed, and is Always shown for the other three, as Litefin's `_expand` never opens them; Always hidden rests the rail off screen until LEFT moves focus into it, then slides it in over the page on Expanded Sidebar Color's ground, a sidebar that opens coming in open; Hidden in details does that on a detail or collection page, Litefin's `/details` route, and not beside Settings opened over one; while the rail is hidden every page starts at the screen's edge with its own padding, as Litefin's `#page-container` then starts at x 0, and widens into the rail's column to its own right edge: Home's rows and hero copy, the Library in every view, the details split, its rows and episode grid, Person, Favorites, Discover, the Seerr title page, Search and Settings, all laid out from the content edge the app publishes once a frame, `ui/consts.rs` `content_left` (Settings from its own beside its own rail, `panel_left`, so the page under it keeps its edge); the Collection page keeps its overscan frame) |
 | Sidebar Items Alignment | `pref:sidebarItemsAlign` | top, center, bottom | center | - | exists: Settings > Sidebar > Sidebar items alignment (`ui/widgets.rs` `rail_item_rect_in`) |
 | Initial Sidebar Focus | `pref:sidebarLayout` (`defaultFocus`) | any visible item | home | - | exists: Settings > Sidebar > Initial sidebar focus (Current page, Home, Favorites, Search, Random, Settings; defaults to Current page, the current page's own item, which this rail has always entered on, where Litefin enters on Home; an item Sidebar Order hides falls back to it; `app/bridge.rs` `capture_chrome`) |
 | Sidebar Selected Color | `litefin:sidebarSelectedColor` | white, accent, grey, black | white | - | exists: Settings > Sidebar > Sidebar selected color (Grey is the secondary text ink, `--jf-text-secondary`; `ui/widgets.rs` `RailLook`) |
@@ -551,14 +551,8 @@ have (My Media lists only the libraries it opens, `jf/convert.rs` `view_item_typ
 - `card-size-scale`: Card Size Scale off Home. Litefin grows every classic row with it
   (`VirtualCardRow`, which its Details, Library, Favorites and Discover pages share); JellyRust's
   Details rows, Library shelves, Favorites and Discover build their rows and page pitches from the
-  100% box (`RowStyle::HOME`, `RowStyle::EPISODE`), so each needs both to follow the step as
+  100% box (`RowStyle::home`, `RowStyle::episode`), so each needs both to follow the step as
   Home's do (`screens/home/mod.rs` `style`).
-- `content-edge`: Sidebar Mode's Always hidden and Hidden in details, whose rail exists: Litefin's
-  `#page-container` then starts at x 0 and the page widens into the rail's column, where
-  JellyRust's pages keep their 100px edge. Every page's layout constants are built from
-  `ui/consts.rs` `CONTENT_LEFT` (the rows' `RowStyle::HOME`, the poster grid, the details split,
-  the hero copy, the Settings menu), most of them `const`, so each would have to follow a
-  published content edge instead.
 - `live-tv`: Hide Live TV from My Media. JellyRust has no Live TV page for the tile to open, so My
   Media lists only the libraries it opens (`jf/api.rs` `home_shelves`); showing it needs that page.
 
@@ -655,10 +649,10 @@ Rows per status, across all sixteen tables (361 rows):
 
 | Status | Rows |
 |---|---|
-| `exists` | 291 |
+| `exists` | 292 |
 | `fixed` | 1 |
 | `new: S1` | 1 |
-| `feature` | 5 |
+| `feature` | 4 |
 | `out` | 16 |
 | `none` | 47 |
 
@@ -670,7 +664,7 @@ Per category:
 | 2. Layout | 26 | 24 | 0 | 0 | 0 | 2 | 0 |
 | 3. Home | 39 | 35 | 0 | 0 | 1 | 2 | 1 |
 | 4. Details Page | 25 | 22 | 0 | 0 | 1 | 2 | 0 |
-| 5. Sidebar | 19 | 17 | 0 | 0 | 1 | 0 | 1 |
+| 5. Sidebar | 19 | 18 | 0 | 0 | 0 | 0 | 1 |
 | 6. Player OSD | 30 | 30 | 0 | 0 | 0 | 0 | 0 |
 | 7. Playback | 62 | 45 | 0 | 0 | 0 | 0 | 17 |
 | 8. Subtitles | 44 | 39 | 0 | 0 | 2 | 0 | 3 |
@@ -687,7 +681,6 @@ Rows per feature group:
 
 | Feature | Rows |
 |---|---|
-| `content-edge` | 1 |
 | `live-tv` | 1 |
 | `mdblist-awards` | 1 |
 | `subtitle-fonts` | 2 |

@@ -148,6 +148,7 @@ fn bare(_guard: &nj_base::testlock::Serial, sid: ServerId, rk: &str) -> DetailSc
         prewarmed: None,
         suspended: false,
         prewarm_after: None,
+        edge: crate::ui::consts::CONTENT_LEFT_SHOWN,
     };
     screen.sync_keys(test_store().view());
     screen
@@ -4109,7 +4110,7 @@ fn a_text_scale_change_holds_the_lines_the_mdblist_row_wraps_to() {
     let measure = crate::ui::fixture::FixtureMeasure;
     let at = |pct: u8, marks: &[Mark]| {
         let _look = wear_look_for_test(Look { text_scale: pct, ..Look::DEFAULT });
-        lines(marks, crate::ui::detail_layout::INFO_W, &measure)
+        lines(marks, crate::ui::detail_layout::info_w(), &measure)
     };
     let marks = (1..40)
         .map(|n| vec![Mark { source: "imdb".into(), score: Score::Tenths(71) }; n])
@@ -4619,7 +4620,7 @@ fn the_ghost_disc_plays_from_the_start_as_a_ghost() {
 #[test]
 fn more_from_this_season_opens_on_the_open_episode() {
     use crate::ui::card_row::tile_centre_x;
-    let sty = season_rows::STYLE;
+    let sty = season_rows::style();
     let pitch = sty.w + sty.gap;
     let tick = |screen: &mut DetailScreen, frame: &mut u32, focus: Option<u32>| {
         *frame += 1;
@@ -4650,3 +4651,104 @@ fn more_from_this_season_opens_on_the_open_episode() {
         drop(guard);
     }
 }
+
+// ---- content-edge slice
+mod content_edge {
+    use super::*;
+    use crate::catalog::session::ui_prefs::DetailsLayout;
+    use crate::ui::detail_layout as lay;
+    use nj_machine::machine::{Delivery, Fx};
+
+    fn tick(screen: &mut DetailScreen, frame: &mut u32, focus: Option<u32>) -> Vec<nj_machine::machine::Stamped<TestHost>> {
+        *frame += 1;
+        step(screen, &ScreenEvent::Tick(nj_machine::machine::Tick { ms: *frame * 17, dt_us: 16_667 }), focus).1
+    }
+
+    /// With the rail hidden the details page starts at the screen's edge plus its 60, in a poster
+    /// layout and a backdrop one: Poster Left's poster at 60 and its column 40 past it, Backdrop
+    /// Left's column at 60, both to the same right edge; the episode list under them on that line.
+    #[test]
+    fn the_details_page_starts_at_the_hidden_edge_in_both_layouts() {
+        let guard = install(detail(ServerId::UNSET, "show"));
+        let measure = crate::ui::fixture::FixtureMeasure;
+        let _edge = crate::ui::consts::wear_edge_for_test(true);
+        let _flat = crate::ui::card_row::no_card_scaling_for_test(); // the cards at rest, no pop
+        for (pref, poster, column) in [(DetailsLayout::PosterLeft, Some(60.0), (520.0, lay::INFO_R)),
+            (DetailsLayout::BackdropLeft, None, (60.0, lay::INFO_R))] {
+            let mut screen = bare(&guard, ServerId::UNSET, "show");
+            screen.prefs.details_layout = pref;
+            let chain = screen.hero_chain(&measure, test_store().view());
+            assert_eq!((chain.info_x, chain.info_r), column, "{pref:?}: the column");
+            assert_eq!(chain.layout.poster(630.0).map(|r| r.x), poster, "{pref:?}: the poster");
+            let ep = screen.engine_key(episodes::elem(0, episodes::Row::Still).unwrap()).unwrap();
+            let rest = Focusable::<TestHost>::place(&screen, &ep, &cx(&measure, None), At::SpringTarget).unwrap().rest_rect;
+            assert_eq!(rest.x, 60.0, "{pref:?}: the episode list on the split's line");
+        }
+        clear();
+    }
+
+    /// Moving the content edge under a details page keeps focus on its card (the page reseats
+    /// nothing) and holds the card's row where it stood on screen while the page re-lays round it:
+    /// the split's top moves with the page's width, and the scroll moves with it.
+    #[test]
+    fn an_edge_change_keeps_focus_and_holds_the_focused_row_still() {
+        let guard = install(detail(ServerId::UNSET, "show"));
+        let measure = crate::ui::fixture::FixtureMeasure;
+        let _shown = crate::ui::consts::wear_edge_for_test(false);
+        let _flat = crate::ui::card_row::no_card_scaling_for_test(); // the cards at rest, no pop
+        let mut screen = bare(&guard, ServerId::UNSET, "show");
+        let local = episodes::elem(1, episodes::Row::Still).unwrap();
+        let mut frame = 0;
+        step(&mut screen, &ScreenEvent::FocusMoved { from: None, to: FocusKey { entry: EntryId(7), elem: local }, by: By::Dir },
+            Some(local));
+        for _ in 0..240 { tick(&mut screen, &mut frame, Some(local)); }
+        let ep = screen.engine_key(local).unwrap();
+        let at = |s: &DetailScreen| Focusable::<TestHost>::place(s, &ep, &cx(&measure, Some(ep)), At::Drawn).unwrap().rest_rect;
+        let before = (at(&screen), screen.scroll_target);
+        assert!(before.1 > 0.0, "the page scrolled to its episodes");
+        let _hidden = crate::ui::consts::wear_edge_for_test(true);
+        let out = tick(&mut screen, &mut frame, Some(local));
+        assert!(!out.iter().any(|e| matches!(&e.fx, Fx::Deliver(_, Delivery::Screen(ScreenEvent::Enter(_))))), "nothing reseats");
+        let after = at(&screen);
+        assert_eq!(after.x, before.0.x - 100.0, "the card follows the edge");
+        assert!((after.y - before.0.y).abs() < 0.01, "and its row holds still ({} -> {})", before.0.y, after.y);
+        assert!((screen.scroll_target - before.1 - (lay::split_top() - 0.05 * (crate::ui::consts::SCR_W - 100.0))).abs() < 0.01,
+            "the scroll moved with the split's top");
+        clear();
+    }
+
+    /// The season strip is laid from the content edge as the rows under it are: after an edge
+    /// change its first pill's frame still starts on the rows' line, the focused pill's pointer box
+    /// is where it is drawn, and the focus capsule moves with the pills instead of gliding across.
+    #[test]
+    fn the_season_strip_follows_the_edge_with_its_capsule_and_pointer_box() {
+        let guard = install(detail(ServerId::UNSET, "show"));
+        let measure = crate::ui::fixture::FixtureMeasure;
+        let _shown = crate::ui::consts::wear_edge_for_test(false);
+        let mut screen = bare(&guard, ServerId::UNSET, "show");
+        let pill = season::elem(1).unwrap();
+        let mut frame = 0;
+        step(&mut screen, &ScreenEvent::FocusMoved { from: None, to: FocusKey { entry: EntryId(7), elem: pill }, by: By::Dir },
+            Some(pill));
+        for _ in 0..120 { tick(&mut screen, &mut frame, Some(pill)); }
+        let first = |s: &DetailScreen| s.season_metrics.rect(0, 0.0, 0.0).unwrap().x;
+        let span = |s: &DetailScreen| crate::ui::widgets::strip_span(s.season_metrics.lays(), 1, season::ROW_H).unwrap();
+        let drawn = |s: &DetailScreen| {
+            let key = s.engine_key(pill).unwrap();
+            Focusable::<TestHost>::place(s, &key, &cx(&measure, Some(key)), At::Drawn).unwrap().rest_rect.cx()
+        };
+        assert_eq!(first(&screen), section::row_x(), "the first pill on the rows' line");
+        let before = span(&screen);
+        assert!((screen.tabs.focus_span().0 - before.0).abs() < 0.01, "the capsule rests on the focused pill");
+        let _hidden = crate::ui::consts::wear_edge_for_test(true);
+        tick(&mut screen, &mut frame, Some(pill));
+        assert_eq!((first(&screen), section::row_x()), (60.0, 60.0), "laid again from the new edge");
+        let after = span(&screen);
+        assert!((after.0 - (before.0 - 100.0)).abs() < 0.01, "the pill moved with the edge ({} -> {})", before.0, after.0);
+        assert!((screen.tabs.focus_span().0 - after.0).abs() < 0.01, "the capsule moved with it, no glide");
+        assert!((drawn(&screen) - (after.0 + after.1 * 0.5 - screen.tab_scroll.pos)).abs() < 0.01,
+            "the pointer box is where the pill is drawn");
+        clear();
+    }
+}
+// ---- end content-edge slice

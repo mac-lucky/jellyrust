@@ -83,6 +83,9 @@ pub(crate) struct SearchScreen {
     /// "did a store notice reach the top screen" probes stay readable now that `Route::Search`
     /// mounts this screen unconditionally.
     notices: u32,
+    /// content-edge slice: the content edge the rows were last laid at; a new one rests each
+    /// where its style now puts it, once. Not logical state: derived from the published edge.
+    edge: f32,
 }
 
 impl SearchScreen {
@@ -93,6 +96,7 @@ impl SearchScreen {
             recent_clear_pending: false, publication: None, content_dirty: true,
             fade: crate::ui::xfade::Xfade::new(),
             owner_row: None, owner: String::new(), owner_alpha: Spring::at(0.0), restored: None, render: Default::default(),
+            edge: crate::ui::consts::content_left(),
             notices: 0 }
     }
     fn key(&self, elem: u32) -> FocusKey<u32> { FocusKey { entry: self.entry, elem } }
@@ -493,10 +497,15 @@ impl SearchScreen {
         fx.push(Fx::App(AppFx::StoreWork(crate::stores::StoreWork::BrowseDiscovery)));
         fx.push(Fx::App(AppFx::StoreWork(crate::stores::StoreWork::Search { dt_us: tick.dt_us })));
         if self.step_blink(tick.dt_us) { fx.invalidate(Provenance::Input); }
+        let edge = crate::ui::consts::content_left(); // content-edge slice
+        let edge_moved = std::mem::replace(&mut self.edge, edge) != edge;
         for row in &mut self.rows {
             let focused = if self.editing { None } else {
                 cx.focus.current.and_then(|key| row.elems.iter().position(|elem| *elem == key.elem))
             };
+            if edge_moved {
+                row.motion.settle_at_edge(row.elems.len(), &layout::style(row.kind));
+            }
             row.motion.update(row.elems.len(), focused, &layout::style(row.kind), tick.dt());
         }
         self.fade.tick(tick.dt(), !self.draft.pending() && H::search(cx).state() != crate::search::State::Searching);
@@ -547,7 +556,7 @@ fn group(id: GroupId, kind: GroupKind, len: usize, extent: Rect, elem: ElemKind,
 
 impl<H: SearchLike> Focusable<H> for SearchScreen {
     fn groups(&self, cx: &Cx<'_, H>, out: &mut Vec<GroupSpec>) {
-        let field = Rect::new(layout::FIELD.x, layout::FIELD.y - self.scroll_target, layout::FIELD.w, layout::FIELD.h);
+        let field = Rect::new(layout::field().x, layout::field().y - self.scroll_target, layout::field().w, layout::field().h);
         out.push(group(FIELD_GROUP, GroupKind::Row { wrap: false }, 1, field, ElemKind::Bare, Seat::First));
         if !self.recents.is_empty() {
             out.push(group(RECENTS_GROUP, GroupKind::Column, self.recents.len(),
@@ -575,7 +584,7 @@ impl<H: SearchLike> Focusable<H> for SearchScreen {
     fn place(&self, elem: &u32, cx: &Cx<'_, H>, at: At) -> Option<Placed> {
         let (group, index) = self.index(*elem)?;
         let scroll = if at == At::Drawn { self.scroll.pos } else { self.scroll_target };
-        let rect = if group == FIELD_GROUP { Rect::new(layout::FIELD.x, layout::FIELD.y - scroll, layout::FIELD.w, layout::FIELD.h) }
+        let rect = if group == FIELD_GROUP { Rect::new(layout::field().x, layout::field().y - scroll, layout::field().w, layout::field().h) }
         else if group == CLEAR_GROUP { layout::clear(self.recents.len(), scroll, cx.measure) }
         else if group == RECENTS_GROUP { layout::recent(index, scroll) }
         else { self.row_rect(self.rows.iter().position(|row| row.group == group)?, index, at) };

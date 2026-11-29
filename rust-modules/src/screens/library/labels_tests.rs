@@ -4,7 +4,7 @@ use crate::ui::card_row::{self, RowStyle};
 use crate::ui::consts::{self, CARD_H, CARD_W};
 use nj_machine::machine::{EntryId, InstanceId};
 use crate::ui::{Painter, Rect};
-use super::layout::{self, Layout, shelf_pitch, CARD_LEFT, CARD_RIGHT, CONTENT_TOP, LEFT, RIGHT};
+use super::layout::{self, Layout, shelf_pitch, card_left, CARD_RIGHT, CONTENT_TOP, left, RIGHT};
 use super::COLS;
 
 #[test]
@@ -55,14 +55,14 @@ fn owned_library_overscan_probe_covers_every_edge() {
     let screen = crate::screens::library::LibraryScreen::new(EntryId(1), InstanceId(1), None);
     let (bar_x, bar_w) = layout::alpha_bar(layout::ALPHABET.len());
     let safe = [
-        ("library title", Rect::new(LEFT, bare.title_y(0.0), RIGHT - LEFT, layout::TITLE_H)),
-        ("library tab row", Rect::new(LEFT, bare.tabs_y(0.0), RIGHT - LEFT, layout::TAB_H)),
-        ("library controls row", Rect::new(LEFT, bare.controls_y(0.0), RIGHT - LEFT, layout::CONTROL_H)),
+        ("library title", Rect::new(left(), bare.title_y(0.0), RIGHT - left(), layout::TITLE_H)),
+        ("library tab row", Rect::new(left(), bare.tabs_y(0.0), RIGHT - left(), layout::TAB_H)),
+        ("library controls row", Rect::new(left(), bare.controls_y(0.0), RIGHT - left(), layout::CONTROL_H)),
         ("library alphabet bar", Rect::new(bar_x, bare.alpha_y(0.0), bar_w, layout::ALPHA_H)),
         (
             "library shelf heading (first)",
             Rect::new(
-                LEFT,
+                left(),
                 CONTENT_TOP + head.shelf_origin(0) - crate::ui::consts::TITLE_DY,
                 CARD_W,
                 crate::ui::consts::TITLE_DY,
@@ -74,11 +74,11 @@ fn owned_library_overscan_probe_covers_every_edge() {
         assert!(consts::inside_safe(rect), "{name} at ({}, {}) {}x{} leaves the safe area",
             rect.x, rect.y, rect.w, rect.h);
     }
-    let content = Rect::new(LEFT, 0.0, consts::SCR_W - 50.0 - LEFT, consts::SCR_H);
+    let content = Rect::new(left(), 0.0, consts::SCR_W - 50.0 - left(), consts::SCR_H);
     let cards = [
         Rect::new(bare.cell_x(0), bare.row_y(0, 0.0), bare.card_w(), bare.card_h()),
         Rect::new(bare.cell_x(COLS - 1), bare.row_y(0, 0.0), bare.card_w(), bare.card_h()),
-        Rect::new(CARD_LEFT, CONTENT_TOP + head.shelf_origin(0) + crate::ui::consts::CARD_DY, CARD_W, CARD_H),
+        Rect::new(card_left(), CONTENT_TOP + head.shelf_origin(0) + crate::ui::consts::CARD_DY, CARD_W, CARD_H),
     ];
     for card in cards {
         assert!(card.x >= content.x + consts::CARD_INSET && card.x + card.w <= content.x + content.w - consts::CARD_INSET + 0.01,
@@ -95,7 +95,7 @@ fn owned_library_overscan_probe_covers_every_edge() {
         let landscape = shelf_pitch(true, open);
         assert_eq!(poster, ROW_PITCH);
         assert!(landscape < poster, "a landscape row is shorter");
-        assert_eq!(poster - landscape, CARD_H - RowStyle::EPISODE.h);
+        assert_eq!(poster - landscape, CARD_H - RowStyle::episode().h);
 
         // …and the document sums the ACTUAL pitches, so a mixed page puts the grid where the
         // shelves above it really end

@@ -501,6 +501,31 @@ information.
   `appkit::player_hud`'s `SCR_H`-offset geometry
   (shared with `app.rs` pointer hit-tests), and the subtitle renderer. Leave them; wrapping them in a
   `View` breaks a load-bearing contract.
+- **The content edge is the viewer's, so a page's left edge is a function.** Sidebar Mode's Always
+  hidden (and Hidden in details on a detail page) moves it from the rail's 100 to the screen's 0,
+  Litefin's `#page-container`, and the app publishes it once a frame from the rail's state
+  (`app::bridge` `capture_chrome`, `consts::publish_content_left`) as it publishes the palette,
+  and again when a navigation commits (`Rig::nav_committed`), before the new top mounts, restores
+  and is drawn (a dip captures it on that frame); a page without a rail keeps the last edge.
+  The pages' edge is the top page's. Settings, the one surface that wears the rail, has an edge of
+  its own beside its own rail (`consts::panel_left()`, read by `RouteLayout::panel()`), so the page
+  under it, drawn and captured as its host, keeps the page's: one edge for both moved that page
+  100 px on every Settings open and close under Hidden in details.
+  Lay a page out from `consts::content_left()` and what derives from it (`card_left()`,
+  `RowStyle::home()`/`episode()`, `poster_grid::left()`/`style_for`, `detail_layout::split_x()`/
+  `info_x()`/`split_top()`, `landing_hero::text_x()`) at layout and draw
+  time: a `const` or a field filled at mount leaves the page beside a rail that is gone. A page
+  that keeps what it laid out remembers the edge it used and lays out once when it moves, focus on
+  the same item: rows rest through `CardRow::settle_at_edge`, the Library reflows as a view pick
+  does, Detail and Person re-reveal as a landing does. A cache of geometry keys on the edge too
+  (Detail's `LayoutStamp`, the season strip's `Metrics`), or it keeps the old edge's x. A grid held
+  in a fixed frame (the Collection page's `poster_grid::cell`) draws with its cells' style
+  (`poster_grid::cell_style`), not `style()`: a label is placed and sized from the style's width. A
+  closing Settings keeps its edge until it has faded out. The edge
+  follows the mode, not the reveal: a hidden rail sliding in overlays the page, and its column
+  covers the page's pointer stops while it is in. At the rail's edge every function is the
+  constant it replaced (`consts::content_edge_tests`); a test wears the other edge with
+  `consts::wear_edge_for_test`.
 - **Clipping: prefer culling; use a scissor clip only for a hard-bounded panel.** Two spellings
   today. The legacy one is `Painter::clip(rect)` / `clip_clear()` (backed by `gfx::clip_set`/
   `clip_clear`) — **global GL state**, so you MUST pair set/clear inside the same frame (the panels,

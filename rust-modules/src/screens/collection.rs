@@ -264,7 +264,7 @@ impl CollectionScreen {
     }
 
     fn card_rect(&self, index: usize, focused: bool, press: f32) -> Rect {
-        let scale = if focused { crate::ui::poster_grid::STYLE.focus_scale() * if press > 0.0 { press } else { 1.0 } } else { 1.0 };
+        let scale = if focused { crate::ui::poster_grid::cell_style().focus_scale() * if press > 0.0 { press } else { 1.0 } } else { 1.0 };
         self.cell(index).scaled(scale)
     }
 
@@ -364,7 +364,7 @@ impl CollectionScreen {
         // A focus the reader did not move (a restore, a landing) adopts its band settled; a D-pad
         // move opens it with motion from `FocusMoved`, as the Library grid does.
         self.bands.focus(self.focused_row(collection, cx), false);
-        self.bands.tick(crate::ui::poster_grid::STYLE.k_scroll, t.dt());
+        self.bands.tick(crate::ui::poster_grid::cell_style().k_scroll, t.dt());
         self.scroll.step(self.scroll_target, K_SCROLL, t.dt());
         let header_focused = cx.focus.current
             .is_some_and(|key| key.entry == self.entry && key.elem == HEADER_ELEM);
@@ -472,7 +472,7 @@ impl CollectionScreen {
         let scale = rect.w / CARD_W;
         if !card_row::paint_visible(p, rect, scale, focused) { return; }
         card_row::draw_cell(p, Art::Poster(Some(tile_facts::of(item))), rect, scale,
-            &crate::ui::poster_grid::STYLE, item.resume_frac(), &TileLabel::default(), focused, measure);
+            &crate::ui::poster_grid::cell_style(), item.resume_frac(), &TileLabel::default(), focused, measure);
     }
 
     /// Whether member `index`'s row rests wholly above the content edge — the row over the one a
@@ -560,7 +560,7 @@ impl<H: ContentLike + CollectionLike> Focusable<H> for CollectionScreen {
             }
             Located::Card(index) => {
                 let rect = self.cell(index);
-                Some(Placed { rect: rect.scaled(crate::ui::poster_grid::STYLE.focus_scale()),
+                Some(Placed { rect: rect.scaled(crate::ui::poster_grid::cell_style().focus_scale()),
                     rest_rect: rect, clip: Rect::FULL, index: Some(index as u32) })
             }
         }
@@ -1075,4 +1075,33 @@ mod tests {
         }
         assert!(stray.is_empty(), "text drawn without the catalog: {stray:?}");
     }
+
+    // ---- content-edge slice
+    /// The page frames its grid in the overscan keep-out at every content edge, so with the rail
+    /// hidden each member's label still starts on its own card, where it does beside the rail
+    /// (a label is placed and sized from the style's card width, which must be the cell's).
+    #[test]
+    fn a_hidden_rail_leaves_every_member_s_label_on_its_card() {
+        let _serial = nj_base::testlock::serial();
+        let labels = |hidden: bool| {
+            let _edge = crate::ui::consts::wear_edge_for_test(hidden);
+            let (store, mut screen) = seeded();
+            let context = cx(store.view(), None);
+            let mut runs = crate::ui::draw_census::capture_runs(|| {
+                let mut f = DrawFrame::new(&context, crate::ui::Painter::recording());
+                nj_gfx::gfx::without_frame_clear(|| Screen::<CollectionHost>::draw(&mut screen, &mut f));
+            });
+            runs.retain(|run| ["a", "b", "c"].contains(&run.text.as_str()));
+            runs.sort_by(|a, b| a.text.cmp(&b.text));
+            (runs.into_iter().map(|run| run.at).collect::<Vec<_>>(), (0..3).map(|i| screen.cell(i)).collect::<Vec<_>>())
+        };
+        let (shown, cells) = labels(false);
+        let (hidden, _) = labels(true);
+        assert_eq!(shown.len(), 3, "every member is worded");
+        assert_eq!(hidden, shown, "the labels stand where they do beside the rail");
+        for (at, cell) in hidden.iter().zip(&cells) {
+            assert!(at.x >= cell.x && at.x < cell.x + 0.1 * cell.w, "{at:?} starts on its card {cell:?}");
+        }
+    }
+    // ---- end content-edge slice
 }

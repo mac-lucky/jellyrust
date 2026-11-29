@@ -231,6 +231,11 @@ fn a_wider_grid_poster_asks_for_a_box_that_covers_it() {
     let _guard = nj_base::testlock::serial();
     assert_eq!(poster_res(crate::ui::consts::CARD_W), POSTER_RES, "the classic poster");
     assert_eq!(poster_res(crate::ui::poster_grid::CARD_W), POSTER_RES, "seven a row samples it down, as before");
+    let _hidden = crate::ui::consts::wear_edge_for_test(true);
+    let seven = crate::ui::poster_grid::style_for(7).w;
+    assert!(seven > POSTER_RES.0 as f32 + 0.5, "premise: seven a row beside a hidden rail is wider ({seven})");
+    assert_eq!(poster_res(seven), POSTER_RES, "and still shares the classic box");
+    drop(_hidden);
     for cols in [4, 5, 6] {
         let style = crate::ui::poster_grid::style_for(cols);
         let (w, h) = poster_res(style.w);
@@ -263,7 +268,7 @@ fn the_episodes_grid_asks_for_the_classic_still_box() {
     let fixture = Fixture::art_listing(true);
     let mut page = fixture.screen();
     let style = page.layout.style();
-    assert!(style.w > crate::ui::card_row::RowStyle::EPISODE.w + 1.0, "the grid's still is the wider one: {}", style.w);
+    assert!(style.w > crate::ui::card_row::RowStyle::episode().w + 1.0, "the grid's still is the wider one: {}", style.w);
     let view = fixture.listing.view();
     let art = parts::grid_art(view.item(0).unwrap());
     let rect = Rect::new(0.0, 0.0, style.w, style.h);

@@ -3,7 +3,7 @@
 //! content block. Pure so the renderer (`screens::home`, `widgets::hero_backdrop`) and the
 //! legibility table (`widgets_hero_text_tests`) read one definition.
 
-use super::consts::{CONTENT_LEFT, SCR_W};
+use super::consts::{content_left, SCR_W};
 use super::Rect;
 
 /// The hero's height; Home's rows overlap its lower 450.
@@ -15,9 +15,13 @@ pub(crate) const ART: Rect = Rect::new(0.35 * SCR_W, 0.0, 0.65 * SCR_W, HEIGHT);
 pub(crate) const ZOOM_MAX: f32 = 1.08;
 pub(crate) const ZOOM_S: f32 = 12.0;
 
-/// The content block's left edge (the rail's 100 plus 80 of padding) and the line its bottom rests
-/// on (the slide's 470 of bottom padding).
-pub(crate) const TEXT_X: f32 = CONTENT_LEFT + 80.0;
+/// The content block's left edge (the content edge, the rail's 100 when it shows, plus 80 of
+/// padding; `.hero-content`'s `margin-left` is the rail's width only while the rail shows) and the
+/// line its bottom rests on (the slide's 470 of bottom padding).
+#[inline]
+pub(crate) fn text_x() -> f32 {
+    content_left() + 80.0
+}
 pub(crate) const TEXT_BOTTOM: f32 = HEIGHT - 470.0;
 /// The block, top to bottom: the logo box (a logo is contained in it, bottom-aligned), the meta
 /// line's 20.8 px at line-height 1.5, the synopsis' 20 px lines at 1.5, each with its gap below.
@@ -165,9 +169,13 @@ pub(crate) const VIGNETTE_Y_SEMI_COMPACT: [(f32, f32); 6] =
 /// The banner's bottom shade over its picture (`.banner .hero-item::after` over the slide's lower
 /// 42%: black 0.9 at the foot, 0.5 a fifth up, none from 80% up), `(v down the slide, alpha)`.
 pub(crate) const BANNER_SHADE: [(f32, f32); 4] = [(0.0, 0.0), (1.0 - 0.42 * 0.8, 0.0), (1.0 - 0.42 * 0.2, 0.5), (1.0, 0.9)];
-/// The banner card: 90 from the top, 75 from the page's sides beside the 100 rail, a 4 px border.
+/// The banner card: 90 from the top, 75 from the page's sides (beside the 100 rail when it shows),
+/// a 4 px border.
 pub(crate) const BANNER_TOP: f32 = 90.0;
-pub(crate) const BANNER_X: f32 = CONTENT_LEFT + 75.0;
+#[inline]
+pub(crate) fn banner_x() -> f32 {
+    content_left() + 75.0
+}
 pub(crate) const BANNER_BORDER: f32 = 4.0;
 
 impl Geom {
@@ -191,7 +199,7 @@ impl Geom {
             mask_x: None,
             mask_y: Some(if compact { &MASK_Y_COMPACT } else { &MASK_Y }),
             vignette_y: None,
-            text_x: TEXT_X,
+            text_x: text_x(),
             text_bottom,
             logo_h,
             logo_gap: gap,
@@ -230,8 +238,8 @@ impl Geom {
             }
             Style::Banner => {
                 let h = if compact { 432.0 } else { 648.0 };
-                let w = SCR_W - BANNER_X - 75.0 - 2.0 * BANNER_BORDER;
-                let slide = Rect::new(BANNER_X + BANNER_BORDER, BANNER_TOP + BANNER_BORDER, w, h);
+                let w = SCR_W - banner_x() - 75.0 - 2.0 * BANNER_BORDER;
+                let slide = Rect::new(banner_x() + BANNER_BORDER, BANNER_TOP + BANNER_BORDER, w, h);
                 let base = Geom {
                     slide,
                     art: slide,
@@ -325,7 +333,7 @@ mod tests {
     fn every_hero_style_lays_its_block_above_its_rows() {
         let d = Geom::of(Style::ImmersivePerformance, false);
         assert!(d.is_default() && Geom::of(Style::default(), false) == d);
-        assert_eq!((d.slide.h, d.art, d.text_x, d.text_bottom, d.logo_h, d.rows_top), (HEIGHT, ART, TEXT_X, TEXT_BOTTOM, LOGO_H, HEIGHT - 450.0));
+        assert_eq!((d.slide.h, d.art, d.text_x, d.text_bottom, d.logo_h, d.rows_top), (HEIGHT, ART, text_x(), TEXT_BOTTOM, LOGO_H, HEIGHT - 450.0));
         assert_eq!(d.logo_top(SYN_LINES), logo_top(SYN_LINES));
         assert_eq!(d.art_end(), MASK_Y[MASK_Y.len() - 1].0 * HEIGHT);
         assert_eq!(d.art_box(1.0), art_box(1.0));

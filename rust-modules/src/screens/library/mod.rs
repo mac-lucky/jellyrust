@@ -38,7 +38,7 @@ use crate::stores::{StoreCmd, StoreId, StoreWork};
 use crate::stores::browse::{BrowseCmd, LibraryWork, SectionAddress};
 use crate::ui::card_row::{CardRow, RowStyle};
 use crate::ui::consts::{MARGIN_X, SCR_W, SCR_H, K_SCROLL, CARD_DY};
-use layout::LEFT;
+use layout::left;
 use crate::ui::frame::Budget;
 use nj_machine::machine::{
     Canon, Cx, Delivery, Edge, Effects, EntryId, FocusKey, Fx, GroupId, Handled, InputKind,
@@ -319,6 +319,9 @@ pub(crate) struct LibraryScreen {
     /// re-reveal the focused row once the grid is laid again (within one step, never across).
     views: Views,
     reflow: bool,
+    /// content-edge slice: the content edge the page was last laid at; a new one reflows it once,
+    /// as a view pick does ([`Self::follow_edge`]).
+    edge: f32,
     /// The listing (its section, its type) `views` was read for.
     views_for: Option<(Option<i64>, crate::browse::LibraryType)>,
 }
@@ -344,6 +347,7 @@ impl LibraryScreen {
             head_pop: crate::ui::widgets::CtlPop::new(),
             shelves: Vec::new(), section: None, epoch: None, query: None, grid_reset_pending: false,
             shelf_publication: None, layout, target_layout: layout, views, reflow: false, views_for: None,
+            edge: crate::ui::consts::content_left(),
             scroll: Spring::at(0.0), scroll_target: 0.0, scroll_heading: 0.0, restore_scroll: None,
             viewports: Vec::new(),
             pending: PendingTransactions::default(), page_fade: Xfade::new(), grid_fade: Xfade::new(),
@@ -543,7 +547,7 @@ impl LibraryScreen {
                             let saved = self.viewports.iter().find(|view| Some(view.epoch) == epoch && view.section == *section)
                                 .and_then(|view| view.shelves.iter().find(|(id, _)| *id == shelf.id));
                             if let Some((_, x)) = saved {
-                                motion.restore_scroll(*x, shelf.items.len(), shelf_style(shelf.landscape));
+                                motion.restore_scroll(*x, shelf.items.len(), &shelf_style(shelf.landscape));
                             }
                             motion
                         });
@@ -564,7 +568,8 @@ impl LibraryScreen {
         }
         self.pair.detail.refresh(cx, &mut self.keys);
         self.relayout(cx.focus.current);
-        if std::mem::take(&mut self.reflow) {
+        let edge_moved = self.follow_edge(); // content-edge slice
+        if std::mem::take(&mut self.reflow) | edge_moved {
             let row = cx.focus.current.filter(|key| key.entry == self.entry)
                 .and_then(|key| self.pair.detail.index_of(key.elem)).map(|index| index / self.layout.cols());
             self.scroll_target = row.map_or(self.scroll_target, |row| self.target_layout.row_reveal(row))
@@ -574,6 +579,23 @@ impl LibraryScreen {
         }
         self.pair.master.refresh(cx, &mut self.keys);
     }
+
+    // ---- content-edge slice
+    /// The content edge moved (Sidebar Mode hid or showed the rail): the grid's cards widen or
+    /// narrow, so its rows change pitch, and the page reflows once to reveal the focused row in
+    /// its new place; each shelf rests where its style now puts it.
+    fn follow_edge(&mut self) -> bool {
+        let edge = crate::ui::consts::content_left();
+        if self.edge == edge {
+            return false;
+        }
+        self.edge = edge;
+        for shelf in &mut self.shelves {
+            shelf.motion.settle_at_edge(shelf.elems.len(), &shelf_style(shelf.landscape));
+        }
+        true
+    }
+    // ---- end content-edge slice
 
     fn relayout(&mut self, focus: Option<FocusKey<u32>>) {
         let grid_focus = focus.filter(|key| key.entry == self.entry)
@@ -1213,7 +1235,7 @@ impl<H: LibraryLike> Machine<H> for LibraryScreen {
                         .and_then(|key| self.head_pop_slot(key.elem)), dt);
                     for row in &mut self.shelves {
                         let col = focused.and_then(|key| row.elems.iter().position(|elem| *elem == key.elem));
-                        row.motion.update(row.elems.len(), col, shelf_style(row.landscape), dt);
+                        row.motion.update(row.elems.len(), col, &shelf_style(row.landscape), dt);
                     }
                     // performance-fixed slice: the grid scrolls with the viewer's scroll settings
                     crate::ui::scroll_motion::step(crate::ui::scroll_motion::Axis::Vertical, &mut self.scroll,
@@ -1321,7 +1343,7 @@ impl<H: LibraryLike> Machine<H> for LibraryScreen {
                             y >= top && y < top + self.layout.shelf_pitch(index)
                         });
                         if let Some(shelf) = under.and_then(|index| self.shelves.get_mut(index)) {
-                            let style = shelf_style(shelf.landscape);
+                            let style = &shelf_style(shelf.landscape);
                             shelf.motion.glide(dx, shelf.elems.len(), style);
                             fx.invalidate(Provenance::Input);
                         }
@@ -1380,7 +1402,7 @@ impl<H: LibraryLike> Focusable<H> for LibraryScreen {
             }
         }
         for (index, row) in self.shelves.iter().enumerate() {
-            let mut shelf = row_group(row.group, row.elems.len(), Rect::new(LEFT, self.target_layout.shelf_y(index, self.scroll_target) + CARD_DY, layout::RIGHT - LEFT, row_style(row).h), ElemKind::Card);
+            let mut shelf = row_group(row.group, row.elems.len(), Rect::new(left(), self.target_layout.shelf_y(index, self.scroll_target) + CARD_DY, layout::RIGHT - left(), row_style(row).h), ElemKind::Card);
             if let Some((group, elem)) = row.heading {
                 if let Some(rect) = self.heading_rect(index, cx, At::SpringTarget) {
                     out.push(crate::ui::linked_heading::group_spec(group, rect));
@@ -1497,7 +1519,7 @@ impl LibraryScreen {
     }
     fn shelf_rect(&self, index: usize, col: usize) -> Rect {
         let row = &self.shelves[index];
-        let style = row_style(row);
+        let style = &row_style(row);
         crate::ui::card_row::tile_rect(col, style.margin_x, style.w + style.gap, row.motion.scroll_x(),
             self.layout.shelf_y(index, self.scroll.pos) + CARD_DY, (style.w, style.h)).scaled(row.motion.scale(col))
     }
@@ -1508,7 +1530,7 @@ impl LibraryScreen {
                 && cx.press.scale > 0.0 { rect.scaled(cx.press.scale) } else { rect };
         }
         let row = &self.shelves[index];
-        let style = row_style(row);
+        let style = &row_style(row);
         let focused = cx.focus.current.filter(|key| key.entry == self.entry)
             .and_then(|key| row.elems.iter().position(|elem| *elem == key.elem));
         let x = focused.map(|col| crate::ui::card_row::scroll_into_view(row.motion.scroll_x(), col,
@@ -1524,7 +1546,7 @@ impl LibraryScreen {
         // A genre row's heading is its genre's name alone (6 Genres tab); a collection's counts.
         let total = if shelf.genre.is_some() { 0 } else { shelf.total };
         Some(crate::ui::linked_heading::LinkedHeading::heading(&shelf.title, "").total(total)
-            .bounded(layout::RIGHT - LEFT))
+            .bounded(layout::RIGHT - left()))
     }
     /// The linked heading's face, cap top where an unlinked heading's would be.
     fn heading_rect<H: LibraryLike>(&self, index: usize, cx: &Cx<'_, H>, at: At) -> Option<Rect> {
@@ -1532,7 +1554,7 @@ impl LibraryScreen {
         let heading = self.heading_widget(index, cx)?;
         let row = &self.shelves[index];
         let focused = cx.focus.current.is_some_and(|key| key.entry == self.entry && Some(key.elem) == row.heading_elem());
-        Some(heading.face_rect(LEFT, self.heading_y(index, at), f32::from(focused), &heading.measure(cx.measure)))
+        Some(heading.face_rect(left(), self.heading_y(index, at), f32::from(focused), &heading.measure(cx.measure)))
     }
     /// The cap top of shelf `index`'s heading.
     fn heading_y(&self, index: usize, at: At) -> f32 {
@@ -1552,7 +1574,7 @@ impl LibraryScreen {
         let cy = self.heading_y(index, at) + cx.measure.cap_h(GENRE_HEADING) * 0.5;
         let focused = cx.focus.current.is_some_and(|key| key.entry == self.entry && Some(key.elem) == row.heading_elem());
         let scale = if focused { GENRE_POP } else { 1.0 };
-        Some(Rect::new(LEFT - GENRE_PAD_X, cy - GENRE_FACE_H * scale * 0.5, w * scale, GENRE_FACE_H * scale))
+        Some(Rect::new(left() - GENRE_PAD_X, cy - GENRE_FACE_H * scale * 0.5, w * scale, GENRE_FACE_H * scale))
     }
 }
 impl Shelf {
@@ -1566,10 +1588,10 @@ const GENRE_PAD_X: f32 = 16.0;
 const GENRE_FACE_H: f32 = 48.0;
 const GENRE_POP: f32 = 1.08;
 /// A Library shelf's card row: the shared styles, its first picture inset in the page's 150 box.
-const SHELF_HOME: RowStyle = RowStyle { margin_x: layout::CARD_LEFT, ..RowStyle::HOME };
-const SHELF_EPISODE: RowStyle = RowStyle { margin_x: layout::CARD_LEFT, ..RowStyle::EPISODE };
-fn shelf_style(landscape: bool) -> &'static RowStyle { if landscape { &SHELF_EPISODE } else { &SHELF_HOME } }
-fn row_style(row: &Shelf) -> &'static RowStyle { shelf_style(row.landscape) }
+fn shelf_style(landscape: bool) -> RowStyle {
+    RowStyle { margin_x: layout::card_left(), ..if landscape { RowStyle::episode() } else { RowStyle::home() } }
+}
+fn row_style(row: &Shelf) -> RowStyle { shelf_style(row.landscape) }
 fn row_group(id: GroupId, len: usize, extent: Rect, elem: ElemKind) -> GroupSpec {
     GroupSpec { id, kind: GroupKind::Row { wrap: false }, seat: Seat::Remembered,
         reachable: AxisMask::VERTICAL, edge: [EdgeRule::Geometric, EdgeRule::Geometric, EdgeRule::Stop, EdgeRule::Stop], extent, len, elem }

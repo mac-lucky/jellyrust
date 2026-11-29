@@ -17,7 +17,9 @@ pub(crate) const EXTRAS_GROUP: GroupId = GroupId(6);
 /// Heading cap top to card top — the SHARED shelf pitch, as on [`super::related`].
 pub(crate) const LABEL_H: f32 = crate::ui::consts::TITLE_DY + crate::ui::consts::CARD_DY;
 const MAX: usize = (EXTRAS_ELEM_RANGE_END - EXTRAS_ELEM_RANGE_START) as usize;
-const STYLE: RowStyle = super::section::STILLS;
+fn style() -> RowStyle {
+    super::section::stills()
+}
 
 pub(crate) fn elem(index: usize) -> Option<u32> {
     (index < MAX).then_some(EXTRAS_ELEM_RANGE_START + index as u32)
@@ -37,22 +39,22 @@ pub(crate) fn len(d: &Detail) -> usize {
 /// fixed `TileLabel::height(true)` is exactly `card_row::under_band(1.0)`, so a FOCUSED extras
 /// shelf is unchanged and only the unfocused one gives its room back.
 pub(crate) fn block_h(band: f32) -> f32 {
-    LABEL_H + STYLE.h + card_row::under_band(band)
+    LABEL_H + style().h + card_row::under_band(band)
 }
 
 pub(crate) fn rect(row: &CardRow, index: usize, top: f32, at_drawn: bool) -> Rect {
     let base = card_row::tile_rect(
         index,
-        STYLE.margin_x,
-        STYLE.w + STYLE.gap,
+        style().margin_x,
+        style().w + style().gap,
         row.scroll_x(),
         top + LABEL_H,
-        (STYLE.w, STYLE.h),
+        (style().w, style().h),
     );
     if at_drawn {
         base.scaled(row.scale(index))
     } else {
-        base.scaled(STYLE.focus_scale())
+        base.scaled(style().focus_scale())
     }
 }
 
@@ -74,7 +76,7 @@ fn thumb<'a>(d: &'a Detail, extra: &'a Extra) -> Art<'a> {
     Art::Thumb {
         sid: d.sid.raw(),
         key: extra.thumb.as_str(),
-        res: (STYLE.w as i32, STYLE.h as i32),
+        res: (style().w as i32, style().h as i32),
     }
 }
 
@@ -97,14 +99,14 @@ pub(crate) fn draw(
         n,
         focused.map(|i| i as i32).unwrap_or(-1),
         top + LABEL_H,
-        (STYLE.w, STYLE.h),
-        STYLE.w + STYLE.gap,
-        &STYLE,
+        (style().w, style().h),
+        style().w + style().gap,
+        &style(),
         crate::ui::consts::SCR_W,
         |i| d.extras.get(i).map(|e| thumb(d, e)).unwrap_or(Art::Thumb {
             sid: d.sid.raw(),
             key: "",
-            res: (STYLE.w as i32, STYLE.h as i32),
+            res: (style().w as i32, style().h as i32),
         }),
         |_| None,
         |i| label(&d.extras[i]),
@@ -134,11 +136,11 @@ pub(crate) fn draw_focused(
     };
     let base = card_row::tile_rect(
         index,
-        STYLE.margin_x,
-        STYLE.w + STYLE.gap,
+        style().margin_x,
+        style().w + style().gap,
         row.scroll_x(),
         top + LABEL_H,
-        (STYLE.w, STYLE.h),
+        (style().w, style().h),
     );
     let scale = row.scale(index) * press;
     card_row::draw_focused(
@@ -146,9 +148,9 @@ pub(crate) fn draw_focused(
         thumb(d, extra),
         base.scaled(scale),
         scale,
-        &STYLE,
+        &style(),
         None,
-        &label(extra).settling(row.settle_lag(d.extras.len(), index, &STYLE)),
+        &label(extra).settling(row.settle_lag(d.extras.len(), index, &style())),
         measure,
     );
 }

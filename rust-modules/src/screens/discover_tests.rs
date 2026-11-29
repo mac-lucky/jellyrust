@@ -103,7 +103,7 @@ fn the_rows_are_litefins_in_its_order_and_place() {
     assert_eq!(DiscoverList::ROWS.map(|l| title(l).to_str().unwrap()),
         ["Trending", "Popular movies", "Upcoming movies", "Popular series", "Upcoming series"]);
     let s = mounted(4);
-    assert_eq!((HEADING_X, s.row_top(0) + HEADING_CAP), (160.0, 53.0));
+    assert_eq!((heading_x(), s.row_top(0) + HEADING_CAP), (160.0, 53.0));
     let first = s.tile_rect(0, 0, At::SpringTarget);
     assert_eq!((first.x, first.y), (178.0, 132.0));
     assert_eq!(s.tile_rect(0, 1, At::SpringTarget).x, 178.0 + 264.0, "the classic 264 pitch");
@@ -263,7 +263,7 @@ fn the_discover_pages_text_fits_in_every_language() {
     use nj_machine::machine::Measure;
     use nj_platform::i18n::{language_on_this_thread_for_test, msg, SHIPPED};
     let m = ShippedMeasure;
-    let heading_room = (SCR_W - crate::ui::consts::MARGIN_X - HEADING_X) * HEADROOM;
+    let heading_room = (SCR_W - crate::ui::consts::MARGIN_X - heading_x()) * HEADROOM;
     let mut out = Vec::new();
     for language in SHIPPED {
         let _guard = language_on_this_thread_for_test(language);
@@ -282,7 +282,7 @@ fn the_discover_pages_text_fits_in_every_language() {
         // The pill and the 25px disc share the picture's top, 10 in from each side.
         for t in [msg::discover_badge_movie(), msg::discover_badge_series()] {
             let w = m.width_str(t, crate::ui::theme::size::lf::S16, true) + 20.0;
-            if w > STYLE.w - 3.0 * 10.0 - 25.0 { out.push(format!("{}: {t:?} pill is {w:.0}px", language.tag())); }
+            if w > style().w - 3.0 * 10.0 - 25.0 { out.push(format!("{}: {t:?} pill is {w:.0}px", language.tag())); }
         }
     }
     assert!(out.is_empty(), "{out:#?}");

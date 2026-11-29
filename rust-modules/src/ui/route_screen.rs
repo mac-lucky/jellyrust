@@ -807,12 +807,17 @@ impl RouteLayout {
         Self::screen_with_copy_w(NARRATIVE_W)
     }
 
-    /// **The Settings family's Litefin layout** ([`RouteKind::Panel`]): the category list from the
-    /// rail's edge ([`crate::ui::consts::CONTENT_LEFT`]), the content panel after it padded 60 a
-    /// side and held inside the safe area, its header on the safe top, the content under the
-    /// header and the action band at the panel's foot.
+    /// **The Settings family's Litefin layout** ([`RouteKind::Panel`]): the category list from this
+    /// frame's Settings edge ([`crate::ui::consts::panel_left`], beside Settings' own rail), the
+    /// content panel after it padded 60 a side and held inside the safe area, its header on the
+    /// safe top, the content under the header and the action band at the panel's foot.
     pub(crate) fn panel() -> Self {
-        let left = crate::ui::consts::CONTENT_LEFT;
+        Self::panel_at(crate::ui::consts::panel_left())
+    }
+
+    /// content-edge slice: [`Self::panel`] from content edge `left`, for a page that wears no
+    /// rail and so lays out beside none whatever the last rail page published.
+    pub(crate) fn panel_at(left: f32) -> Self {
         let menu = Rect::new(left, 0.0, panel::MENU_W, crate::ui::consts::SCR_H);
         let x = menu.x + menu.w + panel::PAD_X;
         let right = (crate::ui::consts::SCR_W - panel::PAD_X).min(SAFE.x + SAFE.w);
@@ -1192,7 +1197,7 @@ mod tests {
     fn the_settings_panel_stands_beside_its_category_list_inside_the_safe_area() {
         let l = RouteLayout::panel();
         assert_eq!(l.kind, RouteKind::Panel);
-        assert_eq!((l.menu.x, l.menu.w), (crate::ui::consts::CONTENT_LEFT, panel::MENU_W));
+        assert_eq!((l.menu.x, l.menu.w), (crate::ui::consts::CONTENT_LEFT_SHOWN, panel::MENU_W));
         for r in [l.narrative, l.content, l.action, l.menu_table()] {
             assert!(inside_safe(r), "{r:?} leaves the safe area");
         }

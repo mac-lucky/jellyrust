@@ -309,6 +309,12 @@ pub trait Rig<H: Host> {
     /// BACK at the root of the root stack (§3.4): the application decides — the platform's Home
     /// on the television (`root_back_tests`); nothing, by default, in a fixture.
     fn back_at_root(&mut self) {}
+    // ---- content-edge slice
+    /// A navigation committed, before the pages it mounts or brings back are laid out: a rig that
+    /// publishes page state for the frame from the top page (the content edge) publishes it again
+    /// here, so those pages, and this frame's draw of them, see the new top's.
+    fn nav_committed(&mut self, _nav: &Navigation<H>) {}
+    // ---- end content-edge slice
 }
 
 /// An open sidebar overlays its page: `entry`'s pointer stops left of `cover` are under it, so
@@ -2502,6 +2508,10 @@ where
             self.stage_mount(rig, parts, eid);
         }
         life.extend(self.nav.commit());
+        // content-edge slice: the new top's edge, before its mount, its restore and its draw
+        if !life.is_empty() {
+            rig.nav_committed(&self.nav);
+        }
         for step in life {
             match step {
                 Life::Mount(eid) => self.mount(rig, parts, eid, &mut post, report),

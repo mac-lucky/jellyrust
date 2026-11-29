@@ -2,7 +2,7 @@
 //! (`docs/litefin-look.md` 6) - a title and the tab pills at the head, the controls row and the
 //! alphabet bar over a poster grid, or the genre rows / one genre's grid in their place.
 
-use crate::ui::consts::{CONTENT_LEFT, MARGIN_X, MARGIN_Y, SCR_H, SCR_W};
+use crate::ui::consts::{content_left, MARGIN_X, MARGIN_Y, SCR_H, SCR_W};
 use crate::ui::card_row::RowStyle;
 pub(super) use crate::catalog::session::ui_prefs::LibraryView;
 
@@ -11,25 +11,34 @@ pub(super) use crate::catalog::session::ui_prefs::LibraryView;
 pub(super) const MAX_SHELVES: usize = 24;
 pub(super) use crate::ui::poster_grid::{GridBand, MAX_GRID_BANDS};
 /// The page's padding: `.library-header` 40 50 0 and `.library-content` 20 50 40 50 from the
-/// rail's edge, so the title and the first card's box stand at x=150 (6 Header, Grid). The head
+/// content edge, so the title and the first card's box stand at x=150 beside the rail (6 Header,
+/// Grid) and at 50 with it hidden (content-edge slice: this frame's edge, so a function). The head
 /// stops at the overscan frame instead of Litefin's 50 and 40 (`consts::SAFE`): it ends at its
 /// right keep-out and starts at its top one.
-pub(super) const LEFT: f32 = CONTENT_LEFT + 50.0;
+pub(super) fn left() -> f32 {
+    content_left() + PAD_X
+}
+const PAD_X: f32 = 50.0;
 pub(super) const RIGHT: f32 = SCR_W - MARGIN_X;
 /// The cards' pictures: the first column's [`CARD_INSET`](crate::ui::consts::CARD_INSET) inside
-/// its box at [`LEFT`] (`poster_grid::LEFT`), the last one's right edge as far from the screen's
+/// its box at [`left`] (`poster_grid::left`), the last one's right edge as far from the screen's
 /// edge, so the grid spans Litefin's content box (6 Grid) and its columns are the shared poster
-/// grid's: seven, or Items per row's count (`poster_grid::style_for`).
-pub(super) const CARD_LEFT: f32 = crate::ui::poster_grid::LEFT;
-pub(super) const CARD_RIGHT: f32 = SCR_W - (CARD_LEFT - CONTENT_LEFT);
+/// grid's: seven, or Items per row's count (`poster_grid::style_for`). The right edge is the same
+/// at every content edge: a hidden rail widens the box at its left.
+pub(super) fn card_left() -> f32 {
+    crate::ui::poster_grid::left()
+}
+pub(super) const CARD_RIGHT: f32 = SCR_W - (PAD_X + crate::ui::consts::CARD_INSET);
 /// A grid row's air under its label block: the shared poster grid's (the 20 box gap, 6 Grid).
 const ROW_AIR: f32 = crate::ui::poster_grid::ROW_PITCH - crate::ui::poster_grid::CARD_H
     - crate::ui::card_row::LABEL_BAND_COLLAPSED;
 /// Where the document starts: the header's top padding, at the overscan frame.
 pub(super) const CONTENT_TOP: f32 = MARGIN_Y;
 /// The centre line the tabs, the controls and the alphabet bar are centred on: the middle of
-/// the page beside the rail (6: "centred row").
-pub(super) const CENTRE_X: f32 = (CONTENT_LEFT + SCR_W) * 0.5;
+/// the page beside the rail (6: "centred row"), of the screen with the rail hidden.
+pub(super) fn centre_x() -> f32 {
+    (content_left() + SCR_W) * 0.5
+}
 /// The title's line box, 32px at line-height 1.2.
 pub(super) const TITLE_H: f32 = 38.0;
 /// The tab pills' top below the title's, and their height: padding 12 over a 20px label at
@@ -95,14 +104,14 @@ const BANNER_BOX_H: f32 = 155.0;
 /// The most columns any view lays (the small posters' twelve).
 pub(super) const MAX_COLS: usize = 12;
 // ---- end library-modes slice
-/// One genre's grid: card boxes of 240 (the Home poster's picture, `RowStyle::HOME`) at a 272
+/// One genre's grid: card boxes of 240 (the Home poster's picture, `RowStyle::home()`) at a 272
 /// pitch (6 Genre drill-in grid).
 const DRILL_PITCH: f32 = 272.0;
 
 /// The alphabet bar's pill, `(x, w)`, centred under the controls.
 pub(super) fn alpha_bar(letters: usize) -> (f32, f32) {
     let w = letters as f32 * LETTER + letters.saturating_sub(1) as f32 * LETTER_GAP + 2.0 * ALPHA_PAD_X;
-    (CENTRE_X - w * 0.5, w)
+    (centre_x() - w * 0.5, w)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -219,12 +228,12 @@ impl Layout {
     }
 
     /// The box a landscape card asks the transcoder for when the shared still box (the 388 of
-    /// [`RowStyle::EPISODE`]'s picture) would be stretched by more than a quarter across it (three
+    /// [`RowStyle::episode`]'s picture) would be stretched by more than a quarter across it (three
     /// thumbs a row, every banner): its own picture's. `None` keeps the shared box, which the
     /// Episodes grid's four a row has always asked for.
     pub(super) fn still_box(&self) -> Option<(i32, i32)> {
         let (w, h) = (self.card_w(), self.card_h());
-        (matches!(self.card_view(), LibraryView::Thumb | LibraryView::Banner) && w > 1.25 * RowStyle::EPISODE.w)
+        (matches!(self.card_view(), LibraryView::Thumb | LibraryView::Banner) && w > 1.25 * RowStyle::episode().w)
             .then_some((w.ceil() as i32, h.ceil() as i32))
     }
 
@@ -274,7 +283,7 @@ impl Layout {
     pub(super) fn tabs(&self) -> bool { !self.drill }
 
     pub(super) fn cols(&self) -> usize {
-        if self.drilled() { ((self.card_right() - CARD_LEFT + DRILL_PITCH - RowStyle::HOME.w) / DRILL_PITCH) as usize }
+        if self.drilled() { ((self.card_right() - card_left() + DRILL_PITCH - RowStyle::home().w) / DRILL_PITCH) as usize }
         else if self.view == LibraryView::List { 1 }
         else { self.poster_cols }
     }
@@ -287,25 +296,25 @@ impl Layout {
         let gap = crate::ui::poster_grid::GAP;
         let cols = self.poster_cols;
         // a landscape card's width at `cols` across the band, at the shared gap
-        let across = || (self.card_right() - CARD_LEFT - (cols - 1) as f32 * gap) / cols as f32;
+        let across = || (self.card_right() - card_left() - (cols - 1) as f32 * gap) / cols as f32;
         let style = if self.drilled() {
-            RowStyle { gap: DRILL_PITCH - RowStyle::HOME.w, ..RowStyle::HOME }
+            RowStyle { gap: DRILL_PITCH - RowStyle::home().w, ..RowStyle::home() }
         } else {
             match self.view {
                 LibraryView::Thumb => {
                     let w = across();
-                    RowStyle { w, h: w * RowStyle::EPISODE.h / RowStyle::EPISODE.w, gap, ..RowStyle::EPISODE }
+                    RowStyle { w, h: w * RowStyle::episode().h / RowStyle::episode().w, gap, ..RowStyle::episode() }
                 }
                 LibraryView::Banner => RowStyle { w: across(), h: BANNER_BOX_H - 2.0 * crate::ui::consts::CARD_INSET, gap,
-                    ..RowStyle::EPISODE },
-                LibraryView::List => RowStyle { w: self.card_right() - CARD_LEFT, h: crate::ui::list_card::ROW_H, gap,
-                    ..RowStyle::HOME },
+                    ..RowStyle::episode() },
+                LibraryView::List => RowStyle { w: self.card_right() - card_left(), h: crate::ui::list_card::ROW_H, gap,
+                    ..RowStyle::home() },
                 LibraryView::Poster | LibraryView::SmallPoster if self.alpha_right =>
                     crate::ui::poster_grid::style_within(cols, COLUMN_RESERVE),
                 LibraryView::Poster | LibraryView::SmallPoster => crate::ui::poster_grid::style_for(cols),
             }
         };
-        RowStyle { margin_x: CARD_LEFT, ..style }.with_right_reserve(SCR_W - self.card_right())
+        RowStyle { margin_x: card_left(), ..style }.with_right_reserve(SCR_W - self.card_right())
     }
 
     pub(super) fn card_w(&self) -> f32 { self.style().w }
@@ -324,7 +333,7 @@ impl Layout {
 
     pub(super) fn cell_x(&self, col: usize) -> f32 {
         let style = self.style();
-        CARD_LEFT + col as f32 * (style.w + style.gap)
+        card_left() + col as f32 * (style.w + style.gap)
     }
 
     /// The grid's right edge: the content band's, or the last genre column's.
@@ -466,7 +475,7 @@ impl Layout {
 }
 
 pub(super) fn shelf_pitch(landscape: bool, expanded: f32) -> f32 {
-    let art = if landscape { crate::ui::card_row::RowStyle::EPISODE.h } else { crate::ui::consts::CARD_H };
+    let art = if landscape { crate::ui::card_row::RowStyle::episode().h } else { crate::ui::consts::CARD_H };
     crate::ui::consts::TITLE_DY + crate::ui::consts::CARD_DY + art
         + crate::ui::card_row::under_band(expanded)
         + crate::ui::consts::UNDER_LABEL_AIR
@@ -558,8 +567,8 @@ mod tests {
         assert_eq!(lay.cell_x(0), 150.0 + crate::ui::consts::CARD_INSET);
         assert!(lay.alpha_y(0.0) + ALPHA_H < lay.row_y(0, 0.0));
         let (x, w) = alpha_bar(ALPHABET.len());
-        assert!((x + w * 0.5 - CENTRE_X).abs() < 0.01);
-        assert!(x >= LEFT && x + w <= RIGHT, "the 27-letter bar fits the content band");
+        assert!((x + w * 0.5 - centre_x()).abs() < 0.01);
+        assert!(x >= left() && x + w <= RIGHT, "the 27-letter bar fits the content band");
     }
 
     /// **`doc_to_grid` is the fix for this screen's sharpest geometry bug.** `browse::want` derived
@@ -640,7 +649,7 @@ mod tests {
     fn the_poster_grid_fills_litefins_content_band() {
         let layout = posters(0, 40, true);
         assert_eq!(layout.cols(), crate::ui::poster_grid::COLS);
-        assert_eq!(layout.cell_x(0), CARD_LEFT);
+        assert_eq!(layout.cell_x(0), card_left());
         assert!((layout.grid_right() - CARD_RIGHT).abs() < 0.01);
         assert!((layout.cell_x(1) - layout.cell_x(0) - layout.card_w() - crate::ui::poster_grid::GAP).abs() < 0.01);
         assert_eq!((layout.card_w(), layout.card_h()), (crate::ui::poster_grid::CARD_W, crate::ui::poster_grid::CARD_H));
@@ -659,7 +668,7 @@ mod tests {
         for cols in [4, 5, 6, 7] {
             let lay = posters(0, 40, true).with_poster_cols(cols).with_grid_focus(Some(0));
             assert_eq!(lay.cols(), cols);
-            assert_eq!(lay.cell_x(0), CARD_LEFT);
+            assert_eq!(lay.cell_x(0), card_left());
             assert!((lay.grid_right() - CARD_RIGHT).abs() < 0.01, "{cols}: the last poster ends where seven put it");
             assert!((lay.cell_x(1) - lay.cell_x(0) - lay.card_w() - crate::ui::poster_grid::GAP).abs() < 0.01);
             assert!((lay.grid_pitch() - lay.card_h() - crate::ui::poster_grid::ROW_PITCH + crate::ui::poster_grid::CARD_H).abs() < 0.01,
@@ -705,9 +714,9 @@ mod tests {
     fn episode_grid_fits_four_stills_across_the_band_and_reveals_the_last_caption() {
         let lay = posters(2, 40, true).with_episodes(true);
         assert_eq!(lay.cols(), 4);
-        assert_eq!(lay.cell_x(0), CARD_LEFT);
+        assert_eq!(lay.cell_x(0), card_left());
         assert!((lay.grid_right() - CARD_RIGHT).abs() < 0.01);
-        assert!((lay.card_w() / lay.card_h() - RowStyle::EPISODE.w / RowStyle::EPISODE.h).abs() < 0.001);
+        assert!((lay.card_w() / lay.card_h() - RowStyle::episode().w / RowStyle::episode().h).abs() < 0.001);
         assert_eq!(lay.row_reveal(8), lay.grid_top() + 8.0 * lay.grid_pitch());
         let last = lay.row_reveal(39);
         assert!(lay.row_y(39, last) + lay.grid_pitch() <= SCR_H - MARGIN_Y + 0.01);

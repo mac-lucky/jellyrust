@@ -22,7 +22,7 @@ use nj_machine::machine::{Effects, Fx, GroupId};
 
 use super::about::MetaRow;
 use super::related::LABEL_H;
-use super::section::POSTERS;
+use super::section::posters;
 
 pub(crate) const SEERR_ELEM_RANGE_START: u32 = 1792;
 pub(crate) const SEERR_ELEM_RANGE_END: u32 = 1856;
@@ -160,22 +160,22 @@ fn elem_cap() -> usize {
 }
 
 pub(crate) fn rect(row: &CardRow, index: usize, top: f32, at_drawn: bool) -> Rect {
-    let base = card_row::tile_rect(index, POSTERS.margin_x, POSTERS.w + POSTERS.gap, row.scroll_x(), top + LABEL_H, (POSTERS.w, POSTERS.h));
-    if at_drawn { base.scaled(row.scale(index)) } else { base.scaled(POSTERS.focus_scale()) }
+    let base = card_row::tile_rect(index, posters().margin_x, posters().w + posters().gap, row.scroll_x(), top + LABEL_H, (posters().w, posters().h));
+    if at_drawn { base.scaled(row.scale(index)) } else { base.scaled(posters().focus_scale()) }
 }
 
 /// The shelf: Related's heading and pitch over Seerr cards.
 pub(crate) fn draw(p: Painter, cards: &[Card], row: &CardRow, top: f32, focused: Option<usize>, measure: &dyn nj_machine::machine::Measure) {
     super::section::heading(p, nj_platform::i18n::msg::details_seerr_recommendations_c(), top - row.lift());
-    card_row::strip(p, row, cards.len(), focused.map_or(-1, |i| i as i32), top + LABEL_H, (POSTERS.w, POSTERS.h),
-        POSTERS.w + POSTERS.gap, &POSTERS, crate::ui::consts::SCR_W,
+    card_row::strip(p, row, cards.len(), focused.map_or(-1, |i| i as i32), top + LABEL_H, (posters().w, posters().h),
+        posters().w + posters().gap, &posters(), crate::ui::consts::SCR_W,
         |i| Art::Thumb { sid: crate::seerr::ART_SRV, key: cards.get(i).and_then(|c| c.poster.as_deref()).unwrap_or(""), res: POSTER_RES },
         |_| None,
         |i| cards.get(i).map_or_else(TileLabel::default, |c| TileLabel::titled(&c.title, &c.year)),
         |p, i, x, focused| {
             let Some(card) = cards.get(i) else { return };
             let s = if focused { row.scale(i) * crate::ui::press::scale() } else { row.scale(i) };
-            let r = Rect::new(x, top + LABEL_H, POSTERS.w, POSTERS.h).scaled(s);
+            let r = Rect::new(x, top + LABEL_H, posters().w, posters().h).scaled(s);
             crate::ui::widgets::seerr_marks(p, r, seerr_card::kind_word(card.kind), card.kind == MediaKind::Series,
                 seerr_card::mark(card.status));
         },

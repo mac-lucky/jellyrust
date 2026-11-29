@@ -8,7 +8,7 @@ use nj_machine::machine::GroupId;
 use crate::ui::widgets::Art;
 use crate::ui::{Painter, Rect};
 
-use super::section::POSTERS;
+use super::section::posters;
 
 pub(crate) const RELATED_ELEM_RANGE_START: u32 = 640;
 pub(crate) const RELATED_ELEM_RANGE_END: u32 = 1152;
@@ -52,16 +52,16 @@ pub(crate) fn item<'a>(d: &'a Detail, key: u32) -> Option<&'a PmsMovie> {
 pub(crate) fn rect(row: &CardRow, index: usize, top: f32, at_drawn: bool) -> Rect {
     let base = card_row::tile_rect(
         index,
-        POSTERS.margin_x,
-        POSTERS.w + POSTERS.gap,
+        posters().margin_x,
+        posters().w + posters().gap,
         row.scroll_x(),
         top + LABEL_H,
-        (POSTERS.w, POSTERS.h),
+        (posters().w, posters().h),
     );
     if at_drawn {
         base.scaled(row.scale(index))
     } else {
-        base.scaled(POSTERS.focus_scale())
+        base.scaled(posters().focus_scale())
     }
 }
 
@@ -70,7 +70,7 @@ pub(crate) fn rect(row: &CardRow, index: usize, top: f32, at_drawn: bool) -> Rec
 /// shelf that holds no focus draws no label, so it gives the room back and the next section's
 /// heading rises to the design system's own region gap behind it.
 pub(crate) fn block_h(band: f32) -> f32 {
-    LABEL_H + POSTERS.h + card_row::under_band(band)
+    LABEL_H + posters().h + card_row::under_band(band)
 }
 
 pub(crate) fn draw(
@@ -101,9 +101,9 @@ pub(crate) fn draw_strip(
         items.len(),
         focused.map(|i| i as i32).unwrap_or(-1),
         top + LABEL_H,
-        (POSTERS.w, POSTERS.h),
-        POSTERS.w + POSTERS.gap,
-        &POSTERS,
+        (posters().w, posters().h),
+        posters().w + posters().gap,
+        &posters(),
         crate::ui::consts::SCR_W,
         |i| Art::Poster(items.get(i).map(tile_facts::of)),
         |i| items.get(i).and_then(|m| m.resume_frac()),
@@ -140,11 +140,11 @@ pub(crate) fn draw_focused_in(
     };
     let base = card_row::tile_rect(
         index,
-        POSTERS.margin_x,
-        POSTERS.w + POSTERS.gap,
+        posters().margin_x,
+        posters().w + posters().gap,
         row.scroll_x(),
         top + LABEL_H,
-        (POSTERS.w, POSTERS.h),
+        (posters().w, posters().h),
     );
     let scale = row.scale(index) * press;
     card_row::draw_focused(
@@ -152,9 +152,9 @@ pub(crate) fn draw_focused_in(
         Art::Poster(Some(tile_facts::of(item))),
         base.scaled(scale),
         scale,
-        &POSTERS,
+        &posters(),
         item.resume_frac(),
-        &card_row::TileLabel::default().settling(row.settle_lag(items.len(), index, &POSTERS)),
+        &card_row::TileLabel::default().settling(row.settle_lag(items.len(), index, &posters())),
         measure,
     );
 }
@@ -174,16 +174,16 @@ mod tests {
     fn the_related_menus_anchor_is_the_tile_the_shelf_drew() {
         let mut row = CardRow::new();
         for _ in 0..120 {
-            row.update(12, Some(11), &POSTERS, 1.0 / 60.0);
+            row.update(12, Some(11), &posters(), 1.0 / 60.0);
         }
         for i in 0..12 {
             let expected = card_row::tile_rect(
                 i,
-                POSTERS.margin_x,
-                POSTERS.w + POSTERS.gap,
+                posters().margin_x,
+                posters().w + posters().gap,
                 row.scroll_x(),
                 200.0 + LABEL_H,
-                (POSTERS.w, POSTERS.h),
+                (posters().w, posters().h),
             )
             .scaled(row.scale(i));
             let actual = rect(&row, i, 200.0, true);

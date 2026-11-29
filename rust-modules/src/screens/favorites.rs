@@ -27,7 +27,7 @@ use crate::catalog_fetch::PmsMovie;
 use crate::jf::favorites::Favorite;
 use crate::screens::registry::{tile_facts, AppFx, ContentArg, ContentLike, ContentReq};
 use crate::ui::card_row::{self, CardRow, RowStyle, TileLabel};
-use crate::ui::consts::{CARD_H, CARD_INSET, CARD_W, CONTENT_LEFT, GLOW_PAD, K_SCROLL, SCR_H, SCR_W};
+use crate::ui::consts::{content_left, CARD_H, CARD_INSET, CARD_W, GLOW_PAD, K_SCROLL, SCR_H, SCR_W};
 use crate::ui::frame::Budget;
 use crate::ui::label::{Label, VAlign};
 use crate::ui::screen::{At, AxisMask, Dir, DrawFrame, EdgeRule, ElemKind, Enter, FocusTarget,
@@ -52,7 +52,9 @@ const HEADER_BELOW: f32 = 5.0;
 /// ascender above the cap (1.05 - .70) x 30.
 const TITLE_CAP_DY: f32 = HEADER_TOP + 3.0 + 6.0 + 1.5 + 10.5;
 /// The title's left edge: the header's 44 margin, the button's 3 border and 16 padding.
-const TITLE_X: f32 = CONTENT_LEFT + 44.0 + 3.0 + 16.0;
+fn title_x() -> f32 {
+    content_left() + 44.0 + 3.0 + 16.0
+}
 const TITLE_SZ: std::os::raw::c_int = theme::size::lf::S30;
 /// Row top to its pictures: the header, the track's 24 above the cards, the card's border and ring.
 const PICTURE_DY: f32 = HEADER_TOP + HEADER_BOX + HEADER_BELOW + 24.0 + CARD_INSET;
@@ -62,7 +64,9 @@ const ROW_TAIL: f32 = card_row::UNDER_LABEL_H + 3.0 + 38.0 + 28.0;
 /// Where the focused row's top rests (`ScrollController.js`).
 const SNAP_Y: f32 = 40.0;
 /// The `.page-error` box, with 40 margin round it inside the rows.
-const NOTICE: Rect = Rect::new(CONTENT_LEFT + 40.0, TOP_PAD + 40.0, SCR_W - CONTENT_LEFT - 80.0, PageError::H);
+fn notice() -> Rect {
+    Rect::new(content_left() + 40.0, TOP_PAD + 40.0, SCR_W - content_left() - 80.0, PageError::H)
+}
 fn ordinal(kind: Favorite) -> u32 {
     Favorite::ALL.iter().position(|k| *k == kind).unwrap_or(0) as u32
 }
@@ -73,7 +77,7 @@ fn group(kind: Favorite) -> GroupId {
 
 /// Episodes are the one landscape row (`isLandscape: type === 'episode'`).
 fn style(kind: Favorite) -> RowStyle {
-    if kind == Favorite::Episodes { RowStyle::EPISODE } else { RowStyle::HOME }
+    if kind == Favorite::Episodes { RowStyle::episode() } else { RowStyle::home() }
 }
 
 fn title(kind: Favorite) -> &'static std::ffi::CStr {
@@ -146,12 +150,15 @@ pub(crate) struct FavoritesScreen {
     next_elem: u32,
     scroll: Spring,
     scroll_target: f32,
+    /// content-edge slice: the content edge the rows were last laid at; a new one rests each
+    /// where its style now puts it, once. Not logical state: derived from the published edge.
+    edge: f32,
 }
 
 impl FavoritesScreen {
     pub(crate) fn new(entry: EntryId, instance: InstanceId) -> Self {
         Self { entry, instance, load: Load::Loading, pending: None, rows: Vec::new(), keys: Vec::new(),
-            next_elem: 1, scroll: Spring::at(0.0), scroll_target: 0.0 }
+            next_elem: 1, scroll: Spring::at(0.0), scroll_target: 0.0, edge: crate::ui::consts::content_left() }
     }
 
     fn key(&self, elem: u32) -> FocusKey<u32> {
@@ -279,8 +286,13 @@ impl FavoritesScreen {
         let focus = cx.focus.current.filter(|k| k.entry == self.entry).map(|k| k.elem);
         // The scroll follows the focused row whoever put focus there.
         if let Some(elem) = focus { self.reveal(elem); }
+        let edge = crate::ui::consts::content_left(); // content-edge slice
+        let edge_moved = std::mem::replace(&mut self.edge, edge) != edge;
         for row in &mut self.rows {
             let focused = focus.and_then(|e| row.elems.iter().position(|x| *x == e));
+            if edge_moved {
+                row.motion.settle_at_edge(row.elems.len(), &style(row.kind));
+            }
             if focused.is_none() && row.motion.at_exact_rest() { continue; }
             row.motion.update(row.elems.len(), focused, &style(row.kind), t.dt());
         }
@@ -406,9 +418,9 @@ impl<H: ContentLike> Screen<H> for FavoritesScreen {
         match self.load {
             Load::Loading => crate::ui::widgets::Spinner::new(SCR_W * 0.5, SCR_H * 0.5, crate::ui::widgets::Spinner::R_PAGE)
                 .phase(f.cx.tick.ms).draw(&Env::inert(), p),
-            Load::Failed => PageError { frame: NOTICE, text: nj_platform::i18n::msg::favorites_failed_c() }.draw(&Env::inert(), p),
+            Load::Failed => PageError { frame: notice(), text: nj_platform::i18n::msg::favorites_failed_c() }.draw(&Env::inert(), p),
             Load::Ready if self.rows.is_empty() =>
-                PageError { frame: NOTICE, text: nj_platform::i18n::msg::favorites_empty_c() }.draw(&Env::inert(), p),
+                PageError { frame: notice(), text: nj_platform::i18n::msg::favorites_empty_c() }.draw(&Env::inert(), p),
             Load::Ready => {}
         }
         let focus = f.cx.focus.current.filter(|k| k.entry == self.entry).and_then(|k| self.index(k.elem));
@@ -416,7 +428,7 @@ impl<H: ContentLike> Screen<H> for FavoritesScreen {
             let top = self.row_top(i) - self.scroll.pos;
             if !crate::ui::on_axis(top, row_h(self.rows[i].kind), SCR_H, 0.0) { continue; }
             Label::new(title(self.rows[i].kind).as_ptr(), TITLE_SZ, theme::text_primary()).bold().v(VAlign::CapTop)
-                .draw(p, Rect::new(TITLE_X, top + TITLE_CAP_DY, 0.0, 0.0));
+                .draw(p, Rect::new(title_x(), top + TITLE_CAP_DY, 0.0, 0.0));
             let focused = focus.filter(|(r, _)| *r == i).map(|(_, c)| c);
             for col in (0..self.rows[i].elems.len()).filter(|c| Some(*c) != focused) {
                 self.draw_tile(i, col, false, f, p);
@@ -548,19 +560,19 @@ mod tests {
         let _serial = nj_base::testlock::serial();
         let (s, _) = mounted(Some((ServerId::UNSET, lists(3, 2, 1))));
         assert_eq!(s.rows.iter().map(|r| r.kind).collect::<Vec<_>>(), [Favorite::Movies, Favorite::Episodes, Favorite::People]);
-        assert_eq!((TITLE_X, TOP_PAD + TITLE_CAP_DY), (163.0, 65.0));
+        assert_eq!((title_x(), TOP_PAD + TITLE_CAP_DY), (163.0, 65.0));
         let first = s.tile_rect(0, 0, At::SpringTarget);
         assert_eq!((first.x, first.y, first.w, first.h), (178.0, 142.0, CARD_W, CARD_H));
         assert_eq!(s.tile_rect(0, 1, At::SpringTarget).x, 178.0 + 264.0, "the classic 264 pitch");
         let poster_row = 118.0 + CARD_H + card_row::UNDER_LABEL_H + 69.0;
         assert_eq!(s.row_top(1), 24.0 + poster_row);
         let still = s.tile_rect(1, 0, At::SpringTarget);
-        assert_eq!((still.w, still.h), (RowStyle::EPISODE.w, RowStyle::EPISODE.h), "episodes are the landscape row");
+        assert_eq!((still.w, still.h), (RowStyle::episode().w, RowStyle::episode().h), "episodes are the landscape row");
         assert_eq!(s.tile_rect(1, 1, At::SpringTarget).x, 178.0 + 424.0, "the landscape 424 pitch");
-        assert_eq!(s.row_top(2), s.row_top(1) + 118.0 + RowStyle::EPISODE.h + card_row::UNDER_LABEL_H + 69.0);
+        assert_eq!(s.row_top(2), s.row_top(1) + 118.0 + RowStyle::episode().h + card_row::UNDER_LABEL_H + 69.0);
         // Litefin's box runs to 40 from the right edge; its centred text stays inside the safe
         // area (the fit test below holds it there).
-        assert!(NOTICE.x >= crate::ui::consts::SAFE.x && NOTICE.y >= crate::ui::consts::SAFE.y);
+        assert!(notice().x >= crate::ui::consts::SAFE.x && notice().y >= crate::ui::consts::SAFE.y);
     }
 
     /// A person's card wears the card settings the films above it wear (look-settings slice).
@@ -705,9 +717,9 @@ mod tests {
         use nj_machine::machine::Measure;
         use nj_platform::i18n::{language_on_this_thread_for_test, msg, SHIPPED};
         let m = ShippedMeasure;
-        let title_room = (SCR_W - crate::ui::consts::MARGIN_X - TITLE_X) * HEADROOM;
+        let title_room = (SCR_W - crate::ui::consts::MARGIN_X - title_x()) * HEADROOM;
         let safe_right = crate::ui::consts::SAFE.x + crate::ui::consts::SAFE.w;
-        let notice_room = (NOTICE.w - 2.0 * PageError::INSET).min(2.0 * (safe_right - NOTICE.cx())) * HEADROOM;
+        let notice_room = (notice().w - 2.0 * PageError::INSET).min(2.0 * (safe_right - notice().cx())) * HEADROOM;
         let mut out = Vec::new();
         for language in SHIPPED {
             let _guard = language_on_this_thread_for_test(language);

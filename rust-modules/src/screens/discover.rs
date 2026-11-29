@@ -6,7 +6,7 @@
 //! Geometry is Litefin's Home rows (`docs/litefin-look.md` 4.2) on its Discover page
 //! (`styles/discover.css`): the page's 20 of padding and the rows' own 20 put the first row's line
 //! box at y=40, the heading 32/600 at x=160 with its cap 13 into that box, the cards on the classic
-//! track (`card_row::RowStyle::HOME`, centred like Home's rows) and the shared shelf pitch
+//! track (`card_row::RowStyle::home()`, centred like Home's rows) and the shared shelf pitch
 //! ([`ROW_PITCH`]) to the next row; the focused row rests 40 below the top. Each card wears Seerr's
 //! MOVIE / SERIES pill and its status disc (`widgets::seerr_marks`). Focus walks a row with
 //! LEFT/RIGHT, steps rows with UP/DOWN, and LEFT off a row's first card enters the rail.
@@ -31,7 +31,7 @@ use crate::screens::registry::{seerr_card, AppFx, ContentLike, ContentReq, Seerr
 use crate::seerr::client::DiscoverList;
 use crate::seerr::models::Card;
 use crate::ui::card_row::{self, CardRow, RowStyle, TileLabel};
-use crate::ui::consts::{CARD_DY, CONTENT_LEFT, GLOW_PAD, K_SCROLL, ROW_PITCH, SCR_H, SCR_W, TITLE_DY};
+use crate::ui::consts::{content_left, CARD_DY, GLOW_PAD, K_SCROLL, ROW_PITCH, SCR_H, SCR_W, TITLE_DY};
 use crate::ui::frame::Budget;
 use crate::ui::screen::{At, AxisMask, Dir, DrawFrame, EdgeRule, ElemKind, Enter, FocusTarget,
     Focusable, GroupKind, GroupSpec, Link, Placed, RenderStrategy, Screen, ScreenEvent, Seat, Step};
@@ -50,11 +50,16 @@ const BOTTOM_PAD: f32 = 20.0;
 const SNAP_Y: f32 = 40.0;
 /// The 32px title's cap top inside its 48px line box (Poppins' half-leading and ascender).
 const HEADING_CAP: f32 = 13.0;
-const HEADING_X: f32 = CONTENT_LEFT + 60.0;
+fn heading_x() -> f32 {
+    content_left() + 60.0
+}
 /// Row top to its pictures.
 const PICTURE_DY: f32 = HEADING_CAP + TITLE_DY + CARD_DY;
-/// Litefin's rows rest the focused card's centre in the middle of the page beside the rail.
-const STYLE: RowStyle = RowStyle { centre_x: Some((CONTENT_LEFT + SCR_W) * 0.5), ..RowStyle::HOME };
+/// Litefin's rows rest the focused card's centre in the middle of the page beside the rail (the
+/// whole screen's with the rail hidden).
+fn style() -> RowStyle {
+    RowStyle { centre_x: Some((content_left() + SCR_W) * 0.5), ..RowStyle::home() }
+}
 /// A row asks for its next page once focus is this many cards from its end.
 pub(crate) const AHEAD: usize = 8;
 /// The most pages a row reads (Seerr's lists run to hundreds).
@@ -113,13 +118,17 @@ pub(crate) struct DiscoverScreen {
     /// The card OK last opened, and its title read again once that page closed.
     opened: Option<(usize, usize)>,
     recheck: Option<seerr_card::Recheck<(usize, usize)>>,
+    /// content-edge slice: the content edge the rows were last laid at; a new one rests each
+    /// where its style now puts it, once. Not logical state: derived from the published edge.
+    edge: f32,
 }
 
 impl DiscoverScreen {
     pub(crate) fn new(entry: EntryId, instance: InstanceId) -> Self {
         let rows = DiscoverList::ROWS.iter().map(|&list| Row { list, cards: Vec::new(), motion: CardRow::new(), page: 0,
             pages: 1, pending: None, failed: false, scroll_n: 0 }).collect();
-        Self { entry, instance, rows, scroll: Spring::at(0.0), scroll_target: 0.0, seated: false, opened: None, recheck: None }
+        Self { entry, instance, rows, scroll: Spring::at(0.0), scroll_target: 0.0, seated: false, opened: None, recheck: None,
+            edge: crate::ui::consts::content_left() }
     }
 
     fn key(&self, elem: u32) -> FocusKey<u32> {
@@ -225,8 +234,8 @@ impl DiscoverScreen {
 
     fn tile_rect(&self, r: usize, col: usize, at: At) -> Rect {
         let scroll = if at == At::Drawn { self.scroll.pos } else { self.scroll_target };
-        card_row::tile_rect(col, STYLE.margin_x, STYLE.w + STYLE.gap, self.rows[r].motion.scroll_x(),
-            self.row_top(r) + PICTURE_DY - scroll, (STYLE.w, STYLE.h))
+        card_row::tile_rect(col, style().margin_x, style().w + style().gap, self.rows[r].motion.scroll_x(),
+            self.row_top(r) + PICTURE_DY - scroll, (style().w, style().h))
     }
 
     fn reveal(&mut self, elem: u32) {
@@ -249,13 +258,18 @@ impl DiscoverScreen {
             self.scroll_target = (self.row_top(r) - SNAP_Y).clamp(0.0, self.max_scroll());
             if c + AHEAD >= self.rows[r].cards.len() { self.request(r, fx); }
         }
+        let edge = crate::ui::consts::content_left(); // content-edge slice
+        let edge_moved = std::mem::replace(&mut self.edge, edge) != edge;
         for (r, row) in self.rows.iter_mut().enumerate() {
             let focused = focus.filter(|(fr, _)| *fr == r).map(|(_, c)| c);
+            if edge_moved {
+                row.motion.settle_at_edge(row.scroll_n.max(focused.map_or(0, |c| c + 1)), &style());
+            }
             if focused.is_none() {
                 row.scroll_n = row.cards.len();
                 if row.motion.at_exact_rest() { continue; }
             }
-            row.motion.update(row.scroll_n.max(focused.map_or(0, |c| c + 1)), focused, &STYLE, t.dt());
+            row.motion.update(row.scroll_n.max(focused.map_or(0, |c| c + 1)), focused, &style(), t.dt());
         }
         let mut present = fx.present();
         nj_machine::motion::spring(&mut self.scroll.pos, &mut self.scroll.vel, self.scroll_target, K_SCROLL, t, &mut present);
@@ -271,9 +285,9 @@ impl DiscoverScreen {
         let card = &row.cards[col];
         let mut label = TileLabel::titled(&card.title, &card.year);
         if focused {
-            label = label.revealed(row.motion.band_reveal()).settling(row.motion.settle_lag(row.scroll_n.max(col + 1), col, &STYLE));
+            label = label.revealed(row.motion.band_reveal()).settling(row.motion.settle_lag(row.scroll_n.max(col + 1), col, &style()));
         }
-        seerr_card::draw(p, card, rect, scale, &STYLE, focused, label, f.measure);
+        seerr_card::draw(p, card, rect, scale, &style(), focused, label, f.measure);
         if f.records_stops() {
             use crate::ui::screen::{Activate, Hover, Stop};
             f.stop(p, Stop { key: self.key(elem(r, col)), rect, rest_rect: rest,
@@ -362,7 +376,7 @@ impl<H: ContentLike> Focusable<H> for DiscoverScreen {
     fn seat(&self, g: GroupId, from: Placed, cx: &Cx<'_, H>) -> FocusKey<u32> {
         let Some(r) = self.shown().find(|&r| group(r) == g) else { return self.reconcile(self.key(0), cx) };
         let row = &self.rows[r];
-        let col = card_row::column_near_x(from.rect.cx(), STYLE.margin_x, STYLE.w + STYLE.gap, STYLE.w,
+        let col = card_row::column_near_x(from.rect.cx(), style().margin_x, style().w + style().gap, style().w,
             row.motion.scroll_x(), row.cards.len(), from.index.unwrap_or(0) as usize);
         self.key(elem(r, col))
     }
@@ -385,7 +399,7 @@ impl<H: ContentLike> Screen<H> for DiscoverScreen {
             let top = self.row_top(r) - self.scroll.pos;
             if !crate::ui::on_axis(top, ROW_PITCH, SCR_H, 0.0) { continue; }
             let heading = title(self.rows[r].list).to_str().unwrap_or("");
-            card_row::draw_heading(p, heading, "", HEADING_X, top + HEADING_CAP - self.rows[r].motion.lift(), f32::INFINITY, f.measure);
+            card_row::draw_heading(p, heading, "", heading_x(), top + HEADING_CAP - self.rows[r].motion.lift(), f32::INFINITY, f.measure);
             let focused = focus.filter(|(fr, _)| *fr == r).map(|(_, c)| c);
             for col in (0..self.rows[r].cards.len()).filter(|c| Some(*c) != focused) {
                 self.draw_tile(r, col, false, f, p);

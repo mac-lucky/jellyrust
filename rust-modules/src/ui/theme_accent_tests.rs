@@ -207,7 +207,7 @@ fn every_swatch_inks_its_fills_legibly_and_keeps_litefins_ink_on_the_page() {
 fn rounded_corners_off_squares_the_ladder_and_leaves_circles_round() {
     let tile = crate::ui::Rect::new(0.0, 0.0, 220.0, 220.0);
     let profiles = crate::ui::card_row::RowStyle::PROFILES;
-    let home = crate::ui::card_row::RowStyle::HOME;
+    let home = crate::ui::card_row::RowStyle::home();
     {
         let _off = wear_for_test(DEFAULT_ACCENT, false);
         assert_eq!((radius::base(), radius::lg(), card_ring_rad(), card_focus_ring_rad()), (0.0, 0.0, 0.0, 0.0));

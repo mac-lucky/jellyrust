@@ -45,16 +45,92 @@ pub const GAP: f32 = 24.0 + 2.0 * CARD_INSET;
 /// — it grades the composed rects, not this literal, so a future audit is free to move this
 /// number again without rewriting the test.
 pub const MARGIN_X: f32 = 96.0;
+// ---- content-edge slice: Sidebar Mode's hidden rail widens every page into its column
 /// **The content's left edge beside Litefin's rail** - every Litefin page starts at x=100, the
 /// right edge of the 100px icon rail (`docs/litefin-look.md` 2.4 Page left edge, 3). A token of its
 /// own rather than a new [`MARGIN_X`]: that one is the overscan keep-out on both sides and stays
 /// 96, and 100 is inside it, so content laid out from here is inside [`SAFE`] by construction.
-pub const CONTENT_LEFT: f32 = crate::ui::theme::sidebar::RAIL_W;
-/// **A shelf's first picture**, x = 178: the content edge, the row's 60 side padding, the first
-/// card's 12 margin and its [`CARD_INSET`] (`docs/litefin-look.md` 4.2 Track; the heading sits at
-/// `CONTENT_LEFT + 60`). `RowStyle::HOME`'s and `RowStyle::EPISODE`'s `margin_x`: a screen draws a
-/// shelf's cards from here.
-pub const CARD_LEFT: f32 = CONTENT_LEFT + 60.0 + 12.0 + CARD_INSET;
+pub const CONTENT_LEFT_SHOWN: f32 = crate::ui::theme::sidebar::RAIL_W;
+/// **The content's left edge with the rail hidden** (Sidebar Mode's Always hidden, and Hidden in
+/// details on a detail page): Litefin's `body.sidebar-mode-hidden #page-container { left: 0 }`,
+/// every page's own padding then counted from the screen's edge. That puts a page's first ink
+/// inside the overscan keep-out, as Litefin's own page is.
+pub const CONTENT_LEFT_HIDDEN: f32 = 0.0;
+
+thread_local! {
+    /// The edge this thread's layouts and draws read ([`publish_content_left`]).
+    static CONTENT_EDGE: std::cell::Cell<f32> = const { std::cell::Cell::new(CONTENT_LEFT_SHOWN) };
+    /// The Settings family's edge ([`publish_panel_left`]).
+    static PANEL_EDGE: std::cell::Cell<f32> = const { std::cell::Cell::new(CONTENT_LEFT_SHOWN) };
+}
+
+fn edge_of(hidden: bool) -> f32 {
+    if hidden { CONTENT_LEFT_HIDDEN } else { CONTENT_LEFT_SHOWN }
+}
+
+/// **The content's left edge this frame**: [`CONTENT_LEFT_SHOWN`] beside the rail, or
+/// [`CONTENT_LEFT_HIDDEN`] while Sidebar Mode hides it. The app publishes it once a frame from the
+/// rail's state, as it publishes the palette, so read it at layout and draw time: a `const`, a
+/// `static` or a field filled at mount would freeze the page at one edge.
+#[inline]
+pub fn content_left() -> f32 {
+    CONTENT_EDGE.with(std::cell::Cell::get)
+}
+
+/// Lay this thread's pages out beside a hidden rail (`hidden`) or the shown one; `true` when that
+/// moved the edge. Publishing every frame is a compare.
+pub fn publish_content_left(hidden: bool) -> bool {
+    let x = edge_of(hidden);
+    CONTENT_EDGE.with(|cell| cell.replace(x) != x)
+}
+
+/// **The Settings family's content edge** (`RouteLayout::panel`). Settings is the one surface that
+/// wears the rail, and its rail is its own (Hidden in details shows it over a detail page), so it
+/// lays out from this edge while the page under it keeps [`content_left`]: that page is still
+/// drawn and captured as Settings' host, and must stay where it stood.
+#[inline]
+pub fn panel_left() -> f32 {
+    PANEL_EDGE.with(std::cell::Cell::get)
+}
+
+/// [`publish_content_left`] for [`panel_left`], from the Settings surface's rail.
+pub fn publish_panel_left(hidden: bool) -> bool {
+    let x = edge_of(hidden);
+    PANEL_EDGE.with(|cell| cell.replace(x) != x)
+}
+
+/// While held, this thread lays its pages and Settings out at the `hidden` edge; dropping it puts
+/// back the edges it had, so a test cannot leave its edge to the next test on the thread.
+#[cfg(test)]
+pub(crate) struct EdgeForTest(f32, f32);
+#[cfg(test)]
+pub(crate) fn wear_edge_for_test(hidden: bool) -> EdgeForTest {
+    let before = EdgeForTest(content_left(), panel_left());
+    publish_content_left(hidden);
+    publish_panel_left(hidden);
+    before
+}
+#[cfg(test)]
+impl Drop for EdgeForTest {
+    fn drop(&mut self) {
+        CONTENT_EDGE.with(|cell| cell.set(self.0));
+        PANEL_EDGE.with(|cell| cell.set(self.1));
+    }
+}
+
+/// **A shelf's first picture**, x = 178 beside the rail: the content edge, the row's 60 side
+/// padding, the first card's 12 margin and its [`CARD_INSET`] (`docs/litefin-look.md` 4.2 Track;
+/// the heading sits at `content_left() + 60`). `RowStyle::home()`'s and `RowStyle::episode()`'s
+/// `margin_x`: a screen draws a shelf's cards from here.
+#[inline]
+pub fn card_left() -> f32 {
+    content_left() + 60.0 + 12.0 + CARD_INSET
+}
+
+#[cfg(test)]
+#[path = "content_edge_tests.rs"]
+mod content_edge_tests;
+// ---- end content-edge slice
 /// **The safe area's TOP/BOTTOM keep-out — 5% of [`SCR_H`].** [`MARGIN_X`]'s missing twin: until
 /// 2026-08-23 the vertical bound was simply unstated, so nothing in the tree bounded it and nothing
 /// could check it. It bit in four places — the shared top bar sat at y=44, the detail page's pinned

@@ -34,7 +34,7 @@ use crate::ui::Rect;
 /// graded is what a viewer has to read or press.
 ///
 /// **So tiles are entered at REST, and that is a decision rather than an oversight.** A focused
-/// card is drawn `RowStyle::HOME`'s 1.09 about its own centre, which puts the first column's
+/// card is drawn `RowStyle::home()`'s 1.09 about its own centre, which puts the first column's
 /// painted edge ~11px past the margin, and `GLOW_PAD` spills 64 further. Neither is new content:
 /// the pop MAGNIFIES ink already inside the frame, strictly containing its resting rect
 /// (`widgets`' own note on the control pop), and the caption under it — the TEXT — does not
@@ -108,7 +108,7 @@ fn no_required_content_enters_the_safe_area_exclusion_zone() {
     ));
 
     // Search: the bare query line, and the scope line below it.
-    r.push(("search field", crate::screens::search::layout::FIELD));
+    r.push(("search field", crate::screens::search::layout::field()));
     r.push((
         "search first shelf heading",
         Rect::new(MARGIN_X, crate::screens::search::layout::CONTENT_TOP, 400.0, 40.0),

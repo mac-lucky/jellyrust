@@ -1122,7 +1122,7 @@ fn shelf_horizontal_viewport_and_engine_item_survive_body_eviction() {
     session.watching("u-library-shelf-return");
     let fixture = Fixture::shelves(&["movie.inprogress.1"], 12);
     let mut page = fixture.screen();
-    page.shelves[0].motion.restore_scroll(700.0, 12, &RowStyle::HOME);
+    page.shelves[0].motion.restore_scroll(700.0, 12, &RowStyle::home());
     let key = page.key(page.shelves[0].elems[3]);
     let before = page.place(&key.elem, &fixture.cx(Some(key)), At::Drawn).unwrap().rest_rect;
     let mut engine = FocusEngine::new();
@@ -1490,3 +1490,53 @@ fn a_hover_moves_no_grid_and_a_click_brings_it_to_its_card() {
     point(&mut page, &mut engine, row4, By::Dir);
     assert_eq!(page.scroll_target, page.target_layout.row_reveal(4), "a key seats its row at rest");
 }
+
+// ---- content-edge slice
+/// With the rail hidden the Library starts at the screen's edge plus its 50: in the poster view
+/// the first card at 56 and the seventh ending where it did, every card wider; in the list view
+/// one row across the same band. Moving the edge keeps focus on its card (nothing reseats), the
+/// grid reveals the card's row in its new place at once, and the pointer hits the card where it is
+/// drawn.
+#[test]
+fn the_library_grid_widens_at_the_hidden_edge_and_keeps_its_focus() {
+    use crate::ui::hit::PointerKind;
+    let _guard = nj_base::testlock::serial();
+    let _shown = crate::ui::consts::wear_edge_for_test(false);
+    let fixture = Fixture::new();
+    let mut page = fixture.screen();
+    page.initial = false;
+    let focused = page.key(page.pair.detail.elems[20]);
+    let tick = |page: &mut LibraryScreen| {
+        let mut out = Vec::new();
+        let mut present = nj_machine::present::Present::new();
+        page.step(&ScreenEvent::Tick(Tick::default()), &fixture.cx(Some(focused)),
+            &mut Effects::new(&mut out, MachineId::Instance(InstanceId(19)), &mut present));
+        out
+    };
+    tick(&mut page);
+    let shown = (page.layout.card_w(), page.layout.cell_x(0), page.layout.grid_right());
+    assert_eq!(shown.1, 156.0);
+    let _hidden = crate::ui::consts::wear_edge_for_test(true);
+    let out = tick(&mut page);
+    assert!(!out.iter().any(|e| matches!(&e.fx, Fx::Deliver(_, Delivery::Screen(ScreenEvent::Enter(_))))), "nothing reseats");
+    assert_eq!(page.layout.cell_x(0), 56.0, "the first card from the screen's edge plus the page's 50");
+    assert!((page.layout.grid_right() - shown.2).abs() < 0.01, "the seventh ends where it did");
+    assert!(page.layout.card_w() > shown.0, "every card widens");
+    let row = 20 / page.layout.cols();
+    let reveal = page.target_layout.row_reveal(row).clamp(0.0, page.target_layout.max_scroll());
+    assert_eq!((page.scroll_target, page.scroll.pos), (reveal, reveal), "the focused row revealed in its new place, at once");
+    let cx = fixture.cx(Some(focused));
+    let mut draw = DrawFrame::new(&cx, crate::ui::Painter::root());
+    page.record_stops(&mut draw);
+    let stops = draw.into_stops();
+    let stop = *stops.iter().find(|stop| stop.key == focused).expect("the focused card is drawn");
+    let col = 20 % page.layout.cols();
+    assert!((stop.rest_rect.cx() - (page.layout.cell_x(col) + page.layout.card_w() * 0.5)).abs() < 0.01, "{stop:?}");
+    let mut hit = crate::ui::hit::HitMap::new();
+    hit.fill(stops);
+    hit.swap();
+    assert_eq!(hit.resolve(Some(ENTRY), PointerKind::Click, stop.rest_rect.cx(), stop.rest_rect.cy(), Some(focused)).focus, Some(focused));
+    let list = Layout::new(&[], 10, true).with_view(layout::LibraryView::List, 1);
+    assert_eq!((list.cell_x(0), list.card_w()), (56.0, layout::CARD_RIGHT - 56.0), "the list view across the same band");
+}
+// ---- end content-edge slice

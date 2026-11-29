@@ -14,7 +14,7 @@ use super::test_support::*;
 fn home_hero_text_reads_over_its_masked_backdrop() {
     use crate::ui::landing_hero::{
         art_alpha, logo_top, LOGO_GAP, LOGO_H, LOGO_W, META_GAP, META_LH, SYN_LH, SYN_LINES, SYN_W,
-        TEXT_X, ZOOM_MAX,
+        text_x, ZOOM_MAX,
     };
     let lum = |c: [f32; 3]| 0.2126 * srgb_lin(c[0]) + 0.7152 * srgb_lin(c[1]) + 0.0722 * srgb_lin(c[2]);
     let contrast = |ink: [f32; 4], art: f32, x: f32, y: f32| {
@@ -29,10 +29,10 @@ fn home_hero_text_reads_over_its_masked_backdrop() {
     // (label, x, y, ink, floor over BRIGHT art, floor over BLOWN WHITE)
     let rows = [
         // the S51 fallback's cap band, quoted (the host suite opens no SDL_ttf): Poppins' "H" is 0.698 em
-        ("title (right end)", TEXT_X + LOGO_W, top + LOGO_H - 0.698 * theme::size::lf::S51 as f32, theme::text_primary(), 15.0, 15.0),
-        ("meta (a full line)", TEXT_X + 0.5 * SYN_W, meta_top, theme::home_lf::meta_ink(), 12.0, 12.0),
-        ("synopsis (first line)", TEXT_X + SYN_W, syn_top, theme::home_lf::synopsis_ink(), 3.0, 2.5),
-        ("synopsis (last line)", TEXT_X + SYN_W, syn_top + (SYN_LINES - 1) as f32 * SYN_LH, theme::home_lf::synopsis_ink(), 3.0, 2.5),
+        ("title (right end)", text_x() + LOGO_W, top + LOGO_H - 0.698 * theme::size::lf::S51 as f32, theme::text_primary(), 15.0, 15.0),
+        ("meta (a full line)", text_x() + 0.5 * SYN_W, meta_top, theme::home_lf::meta_ink(), 12.0, 12.0),
+        ("synopsis (first line)", text_x() + SYN_W, syn_top, theme::home_lf::synopsis_ink(), 3.0, 2.5),
+        ("synopsis (last line)", text_x() + SYN_W, syn_top + (SYN_LINES - 1) as f32 * SYN_LH, theme::home_lf::synopsis_ink(), 3.0, 2.5),
     ];
     for (label, x, y, ink, min_bright, min_white) in rows {
         for (art, floor) in [(0.85f32, min_bright), (1.0, min_white)] {

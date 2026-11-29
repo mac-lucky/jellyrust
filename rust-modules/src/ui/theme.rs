@@ -1071,7 +1071,7 @@ mod light_tests;
 /// **Litefin's left rail** (`docs/litefin-look.md` 3, modern-collapsed): a transparent 100px icon
 /// rail on every page, the label shown only as a tooltip pill beside the focused item. Geometry
 /// and inks the sidebar slice draws with (and, in the sidebar-features block, the other layouts');
-/// [`crate::ui::consts::CONTENT_LEFT`] is the content edge it leaves.
+/// [`crate::ui::consts::CONTENT_LEFT_SHOWN`] is the content edge it leaves.
 pub mod sidebar {
     use super::{palette, with_a, COOL_250, COOL_870, WHITE};
 

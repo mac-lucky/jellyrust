@@ -5,7 +5,7 @@
 //! card (`docs/litefin-look.md` 4.2) — the picture, its accent badges and progress bar, the 3px
 //! accent ring and 1.02 pop on focus, and the title and subtitle left-aligned under EVERY card —
 //! so the home `Grid` and the detail Related row are literally the same component.
-//! [`RowStyle::HOME`] is the single source of the shelf's motion and geometry that both screens read.
+//! [`RowStyle::home`] is the single source of the shelf's motion and geometry that both screens read.
 //! Left-aligned is the default: Card Label Alignment (`TileLabel::align`) can centre the lines or
 //! set them at the column's end.
 //!
@@ -26,7 +26,7 @@ pub(crate) const MAX_ROW_ITEMS: usize = 24; // == home MAX_ITEMS
 /// The landscape card's box (4.2 table: 400 on a 424 pitch).
 const LANDSCAPE_BOX: f32 = 400.0;
 
-/// A card row's motion + geometry. [`RowStyle::HOME`] is the single value both the home grid and the
+/// A card row's motion + geometry. [`RowStyle::home`] is the single value both the home grid and the
 /// detail Related row pass, so the two rows are indistinguishable in look and animation.
 #[derive(Clone, Copy)]
 pub(crate) struct RowStyle {
@@ -101,30 +101,33 @@ impl RowStyle {
 
     /// **Litefin's classic poster shelf** (`docs/litefin-look.md` 4.2): a 240 card box on a 264
     /// pitch, so a 228 x 351 picture ([`CARD_W`]/[`CARD_H`]) 36 from the next, the first at
-    /// [`CARD_LEFT`]; Latest rows, similar, seasons and the cast. The 1.02 pop is Litefin's effective
-    /// `.media-card.focused` scale (2.6), the ring the accent's 3px.
-    pub(crate) const HOME: RowStyle = RowStyle {
-        w: CARD_W,
-        h: CARD_H,
-        gap: GAP,
-        margin_x: CARD_LEFT,
-        pop: crate::ui::widgets::CARD_FOCUS_SCALE,
-        k_scale: K_SCALE,
-        k_scroll: K_SCROLL,
-        circular: false,
-        right_reserve: 0.0,
-        centre_x: None,
-        face: CardFace::Classic,
-        expand: 0.0,
-    };
+    /// [`card_left`] (content-edge slice: this frame's content edge, so a function); Latest rows,
+    /// similar, seasons and the cast. The 1.02 pop is Litefin's effective `.media-card.focused`
+    /// scale (2.6), the ring the accent's 3px.
+    #[inline]
+    pub(crate) fn home() -> RowStyle {
+        RowStyle {
+            w: CARD_W,
+            h: CARD_H,
+            gap: GAP,
+            margin_x: card_left(),
+            pop: crate::ui::widgets::CARD_FOCUS_SCALE,
+            k_scale: K_SCALE,
+            k_scroll: K_SCROLL,
+            circular: false,
+            right_reserve: 0.0,
+            centre_x: None,
+            face: CardFace::Classic,
+            expand: 0.0,
+        }
+    }
     /// **Litefin's landscape shelf** — My Media, Continue Watching, Next Up: a 400 card box on a
-    /// 424 pitch, so a 388 x 221.6 picture (4.2 table). Same motion, gap, edge and pop as [`HOME`];
-    /// only the box and the 16:9 ratio differ.
-    pub(crate) const EPISODE: RowStyle = RowStyle {
-        w: card_image(LANDSCAPE_BOX, 0.5625).0,
-        h: card_image(LANDSCAPE_BOX, 0.5625).1,
-        ..RowStyle::HOME
-    };
+    /// 424 pitch, so a 388 x 221.6 picture (4.2 table). Same motion, gap, edge and pop as
+    /// [`RowStyle::home`]; only the box and the 16:9 ratio differ.
+    #[inline]
+    pub(crate) fn episode() -> RowStyle {
+        RowStyle { w: card_image(LANDSCAPE_BOX, 0.5625).0, h: card_image(LANDSCAPE_BOX, 0.5625).1, ..RowStyle::home() }
+    }
     /// "Who's watching" profile pictures: big circular avatars with a clear pop. Centered by the
     /// caller (a short roster), so the scroll spring stays put unless the row overflows.
     ///
@@ -166,7 +169,7 @@ impl RowStyle {
     /// this classic shelf style with its card box grown to step `step` of [`CARD_SIZE_STEPS`] and
     /// its margin with it, rounded as Litefin rounds it; the 3px border and ring do not grow. Step 0
     /// is the style itself, exactly.
-    pub(crate) const fn card_sized(self, landscape: bool, step: usize) -> RowStyle {
+    pub(crate) fn card_sized(self, landscape: bool, step: usize) -> RowStyle {
         if step == 0 || step >= CARD_SIZE_STEPS.len() {
             return self;
         }
@@ -174,7 +177,7 @@ impl RowStyle {
         let margin = CARD_SIZE_MARGINS[step];
         // the box times the percent, then divided: exact for every step, where `* 1.2` is not
         let (w, h) = if landscape { card_image(LANDSCAPE_BOX * pct / 100.0, 0.5625) } else { card_image(crate::ui::consts::POSTER_BOX * pct / 100.0, 1.5) };
-        RowStyle { w, h, gap: margin + 2.0 * CARD_INSET, margin_x: CONTENT_LEFT + 60.0 + margin * 0.5 + CARD_INSET, ..self }
+        RowStyle { w, h, gap: margin + 2.0 * CARD_INSET, margin_x: content_left() + 60.0 + margin * 0.5 + CARD_INSET, ..self }
     }
 }
 
@@ -364,6 +367,16 @@ impl CardRow {
     /// current content because the row may have shrunk while its screen was covered or evicted.
     pub(crate) fn restore_scroll(&mut self, scroll: f32, n: usize, sty: &RowStyle) {
         self.scroll_x.jump(scroll.clamp(0.0, max_scroll(n, sty)));
+    }
+    /// content-edge slice: the content edge moved under this row (`sty` is the style at the new
+    /// one). A row following its focused card rests it at once where the style now puts it, any
+    /// other keeps its scroll clamped to its content, so a relayout glides nothing into place.
+    pub(crate) fn settle_at_edge(&mut self, n: usize, sty: &RowStyle) {
+        let to = match usize::try_from(self.focus) {
+            Ok(focused) if !self.free => self.scroll_target(focused, n, sty),
+            _ => self.scroll_x.pos,
+        };
+        self.restore_scroll(to, n, sty);
     }
     /// Which cell holds focus (`-1` none), as `update` last recorded it.
     #[inline]
@@ -1538,9 +1551,9 @@ mod tests {
         let measure = &nj_base::fontcov::advances::ShippedMeasure;
         let film = TileFacts { title: "Everything Everywhere All at Once", year: 2022, ..Default::default() };
         let label = tile_label(&film, false);
-        for x in [CARD_LEFT, 700.0] {
+        for x in [card_left(), 700.0] {
             let card = Rect::new(x, 300.0, CARD_W, CARD_H);
-            let drawn = capture_runs(|| draw_label_block(Painter::recording(), card, &RowStyle::HOME, &label,
+            let drawn = capture_runs(|| draw_label_block(Painter::recording(), card, &RowStyle::home(), &label,
                 card.y + card.h, false, measure));
             let [title, year] = &drawn[..] else { panic!("a title and a subtitle: {drawn:?}") };
             assert_eq!((title.size, title.bold, title.ink), (TITLE_SZ, true, theme::text_primary()));
@@ -1562,7 +1575,7 @@ mod tests {
     /// edge at 1842, the first's left inset mirrored about the centre.
     #[test]
     fn a_centring_row_centres_its_focus_and_clamps_at_both_ends() {
-        let sty = RowStyle { centre_x: Some(1010.0), ..RowStyle::HOME };
+        let sty = RowStyle { centre_x: Some(1010.0), ..RowStyle::home() };
         let mut row = CardRow::new();
         let pitch = sty.w + sty.gap;
         let end = SCR_W - 60.0 - 12.0 - CARD_INSET;
@@ -1580,13 +1593,13 @@ mod tests {
             assert_eq!(row.scroll_target(f, 3, &sty), 0.0, "a row that fits never scrolls");
         }
         // My Media's four libraries, 1660 wide, fit Litefin's 1664 and never scroll
-        let landscape = RowStyle { centre_x: Some(1010.0), ..RowStyle::EPISODE };
+        let landscape = RowStyle { centre_x: Some(1010.0), ..RowStyle::episode() };
         for f in 0..4 {
             assert_eq!(row.scroll_target(f, 4, &landscape), 0.0, "focus {f} of four libraries");
         }
         // every preset keeps the minimal reveal
-        let minimal = RowStyle::HOME;
-        assert!(minimal.centre_x.is_none() && RowStyle::EPISODE.centre_x.is_none());
+        let minimal = RowStyle::home();
+        assert!(minimal.centre_x.is_none() && RowStyle::episode().centre_x.is_none());
         assert_eq!(row.scroll_target(5, 12, &minimal), scroll_into_view(0.0, 5, 12, minimal.w, minimal.gap,
             SCR_W - 2.0 * minimal.margin_x));
         // the pointer's glide and a restored viewport stop at the same end
@@ -1640,9 +1653,9 @@ mod tests {
         use crate::ui::draw_census::capture_runs;
         let _serial = nj_base::testlock::serial();
         let measure = &nj_base::fontcov::advances::ShippedMeasure;
-        let card = Rect::new(CARD_LEFT, 300.0, CARD_W, CARD_H);
+        let card = Rect::new(card_left(), 300.0, CARD_W, CARD_H);
         let draw = |title: &str, focused: bool| capture_runs(|| draw_label_block(Painter::recording(), card,
-            &RowStyle::HOME, &TileLabel::title(title), card.y + card.h, focused, measure));
+            &RowStyle::home(), &TileLabel::title(title), card.y + card.h, focused, measure));
         let long = "Everything Everywhere All at Once";
         let focused = draw(long, true);
         assert_eq!(focused.len(), 2, "the run and its follower");
@@ -1698,11 +1711,11 @@ mod tests {
     fn disable_card_scaling_holds_every_card_at_its_box() {
         // the springs report to the process-wide frame gate (ui/CLAUDE.md, "When you're done")
         let _serial = nj_base::testlock::serial();
-        let sty = RowStyle::HOME;
+        let sty = RowStyle::home();
         let mut on = CardRow::new();
         for _ in 0..120 { on.update(8, Some(1), &sty, 0.016); }
         let _off = no_card_scaling_for_test();
-        for style in [RowStyle::HOME, RowStyle::EPISODE, crate::ui::poster_grid::STYLE, crate::ui::poster_grid::style_for(5)] {
+        for style in [RowStyle::home(), RowStyle::episode(), crate::ui::poster_grid::style(), crate::ui::poster_grid::style_for(5)] {
             assert_eq!(style.focus_scale(), 1.0, "every card style reads the one input");
         }
         assert_eq!(heading_lift_max(&sty), 0.0, "nothing pops, so no heading rises");
@@ -1726,9 +1739,9 @@ mod tests {
         let mut row = CardRow::new();
         assert!(row.at_exact_rest());
         let before = motion_hash(&row);
-        row.update(24, None, &RowStyle::HOME, 1.0 / 60.0);
+        row.update(24, None, &RowStyle::home(), 1.0 / 60.0);
         assert_eq!(motion_hash(&row), before);
-        row.update(0, None, &RowStyle::HOME, 1.0 / 60.0);
+        row.update(0, None, &RowStyle::home(), 1.0 / 60.0);
         assert_eq!(motion_hash(&row), before);
     }
 
@@ -1744,11 +1757,11 @@ mod tests {
         let dt = 1.0 / 60.0;
         let mut row = CardRow::new();
         for _ in 0..30 {
-            row.update(24, Some(3), &RowStyle::HOME, dt);
+            row.update(24, Some(3), &RowStyle::home(), dt);
         }
         assert!(!row.at_exact_rest());
         for _ in 0..1200 {
-            row.update(24, None, &RowStyle::HOME, dt);
+            row.update(24, None, &RowStyle::home(), dt);
         }
         assert!(row.at_exact_rest());
     }
@@ -1758,7 +1771,7 @@ mod tests {
     #[test]
     fn a_glided_row_stays_where_the_glide_put_it_until_it_is_released() {
         let dt = 1.0 / 60.0;
-        let sty = &RowStyle::HOME;
+        let sty = &RowStyle::home();
         let mut row = CardRow::new();
         for _ in 0..60 { row.update(24, Some(0), sty, dt); }
         assert_eq!(row.scroll_x(), 0.0, "premise: the first cell needs no scroll");
@@ -1779,12 +1792,12 @@ mod tests {
     #[test]
     fn restored_scroll_is_retained_and_clamped_to_current_content() {
         let mut row = CardRow::new();
-        row.restore_scroll(900.0, 24, &RowStyle::HOME);
+        row.restore_scroll(900.0, 24, &RowStyle::home());
         assert_eq!(row.scroll_x(), 900.0);
         assert_eq!(row.scroll_x.vel, 0.0);
-        row.restore_scroll(900.0, 2, &RowStyle::HOME);
+        row.restore_scroll(900.0, 2, &RowStyle::home());
         assert_eq!(row.scroll_x(), 0.0);
-        row.restore_scroll(-50.0, 24, &RowStyle::HOME);
+        row.restore_scroll(-50.0, 24, &RowStyle::home());
         assert_eq!(row.scroll_x(), 0.0);
     }
 
@@ -1796,8 +1809,8 @@ mod tests {
         for dx in [0.0, -290.0, -2900.0, 240.0] {
             let p = Painter::root().translate(dx, 0.0);
             for reserve in [0.0, 112.0] {
-                let sty = RowStyle::HOME.with_right_reserve(reserve);
-                for screen_x in [-120.0, CARD_LEFT, 700.0, SCR_W - MARGIN_X - CARD_W, SCR_W - CARD_W] {
+                let sty = RowStyle::home().with_right_reserve(reserve);
+                for screen_x in [-120.0, card_left(), 700.0, SCR_W - MARGIN_X - CARD_W, SCR_W - CARD_W] {
                     let rect = Rect::new(screen_x - dx, 300.0, sty.w, sty.h);
                     for s in [1.0, sty.focus_scale()] {
                         let (x, w) = place_label(p, rect.scaled(s), &sty, 0.0);
@@ -1809,7 +1822,7 @@ mod tests {
             }
         }
         let mid = Rect::new(700.0, 300.0, CARD_W, CARD_H);
-        assert_eq!(label_band(Painter::root(), mid, &RowStyle::HOME), (mid.x + LABEL_INSET, CARD_W - 2.0 * LABEL_INSET));
+        assert_eq!(label_band(Painter::root(), mid, &RowStyle::home()), (mid.x + LABEL_INSET, CARD_W - 2.0 * LABEL_INSET));
     }
 
     const DT: f32 = 1.0 / 60.0;
@@ -1819,7 +1832,7 @@ mod tests {
     /// this same number in its layout (the home grid's `row_reveal_band`) and a test that re-derived it
     /// would keep passing while the two drifted.
     fn full() -> f32 {
-        heading_lift_max(&RowStyle::HOME)
+        heading_lift_max(&RowStyle::home())
     }
 
     // The lattice every shelf in the app is drawn on: 250-wide tiles, 96px left margin.
@@ -1901,7 +1914,7 @@ mod tests {
     /// walking slots 0 → 1 must leave the heading exactly where it is, all the way through.
     #[test]
     fn the_heading_holds_still_while_focus_walks_the_slots_beneath_it() {
-        let sty = RowStyle::HOME;
+        let sty = RowStyle::home();
         let mut row = CardRow::new();
         run(&mut row, 180, Some(0), &sty);
         let held = row.lift();
@@ -1926,7 +1939,7 @@ mod tests {
     /// no frame moving it more than a spring step (the defect moved ~16px in a single frame).
     #[test]
     fn the_heading_settles_back_smoothly_once_nothing_is_under_it() {
-        let sty = RowStyle::HOME;
+        let sty = RowStyle::home();
         let mut row = CardRow::new();
         run(&mut row, 180, Some(0), &sty);
         let mut prev = row.lift();
@@ -1950,7 +1963,7 @@ mod tests {
     /// snap its heading back the same way.
     #[test]
     fn an_unfocused_row_lifts_its_heading_by_nothing() {
-        let sty = RowStyle::HOME;
+        let sty = RowStyle::home();
         let mut row = CardRow::new();
         run(&mut row, 180, Some(0), &sty);
         run(&mut row, 240, None, &sty);
@@ -1961,7 +1974,7 @@ mod tests {
     /// whole thing, slot 2 is on the ramp, and a tile far down the row leaves it alone.
     #[test]
     fn the_clearance_tapers_as_the_popped_tile_moves_away_from_the_heading() {
-        let sty = RowStyle::HOME;
+        let sty = RowStyle::home();
         let at = |c: usize| heading_clearance(Some(c), &sty, 0.0);
         assert_eq!(at(0), at(1), "the first two slots share the full clearance");
         assert!((at(0) - full()).abs() < 0.001);
@@ -1982,7 +1995,7 @@ mod tests {
     /// its neighbours read the same spring.
     #[test]
     fn a_focused_tile_past_the_spring_array_still_pops_and_its_neighbours_do_not() {
-        let sty = RowStyle::HOME;
+        let sty = RowStyle::home();
         let mut row = CardRow::new();
         let far = MAX_ROW_ITEMS + 6; // a crew credit at the end of a long cast list
         for _ in 0..180 {
@@ -2151,7 +2164,7 @@ mod tests {
     fn a_row_reports_while_its_card_pops_and_goes_quiet_once_it_has() {
         let _g = nj_base::testlock::serial();
         let mut row = CardRow::new();
-        let sty = RowStyle::HOME;
+        let sty = RowStyle::home();
         let (_, moved) = nj_machine::idle::scoped_motion(|| row.update(6, Some(1), &sty, DT));
         assert!(moved, "a popping card must wake the present gate");
         for _ in 0..240 { row.update(6, Some(1), &sty, DT); }
@@ -2170,7 +2183,7 @@ mod tests {
     /// keeps one width (and one elision) all the way.
     #[test]
     fn a_label_block_keeps_its_width_through_the_scroll_glide() {
-        for sty in [RowStyle::HOME, RowStyle::EPISODE] {
+        for sty in [RowStyle::home(), RowStyle::episode()] {
             let n = 14;
             let pitch = sty.w + sty.gap;
             for from in 0..n - 1 {
@@ -2203,7 +2216,7 @@ mod exact_rest_regressions {
     #[test]
     fn a_released_card_lands_exactly_while_the_row_keeps_focus() {
         let dt = 1.0 / 60.0;
-        for style in [RowStyle::HOME, RowStyle::EPISODE, RowStyle::PROFILES] {
+        for style in [RowStyle::home(), RowStyle::episode(), RowStyle::PROFILES] {
             let mut row = CardRow::new();
             for _ in 0..60 { row.update(12, Some(3), &style, dt); }
             assert!(row.scale(3) > 1.0);
@@ -2293,10 +2306,10 @@ mod card_look_tests {
     fn the_label_block_draws_what_the_settings_ask() {
         let _serial = nj_base::testlock::serial();
         let measure = &nj_base::fontcov::advances::ShippedMeasure;
-        let card = Rect::new(CARD_LEFT, 300.0, CARD_W, CARD_H);
+        let card = Rect::new(card_left(), 300.0, CARD_W, CARD_H);
         let long = "Everything Everywhere All at Once";
         let draw = |label: TileLabel, focused: bool| capture_runs(|| draw_label_block(Painter::recording(), card,
-            &RowStyle::HOME, &label, card.y + card.h, focused, measure));
+            &RowStyle::home(), &label, card.y + card.h, focused, measure));
         let two = draw(TileLabel { two_lines: true, ..TileLabel::title(long) }, true);
         assert_eq!(two.len(), 2, "two lines, no marquee follower");
         assert!(two[1].at.y > two[0].at.y && two[0].size == two[1].size, "the second line at the title's size, below it");
@@ -2330,13 +2343,13 @@ mod card_look_tests {
         let measure = &nj_base::fontcov::advances::ShippedMeasure;
         let rect = Rect::new(200.0, 200.0, CARD_W, CARD_H);
         let started = |look| TileFacts { title: "Sintel", resume: Some(Resume { frac: 0.4, left_ms: 60_000 }), look, ..Default::default() };
-        let cmds = |m: TileFacts<'_>| capture(|| draw_cell(Painter::recording(), Art::Poster(Some(m)), rect, 1.0, &RowStyle::HOME,
+        let cmds = |m: TileFacts<'_>| capture(|| draw_cell(Painter::recording(), Art::Poster(Some(m)), rect, 1.0, &RowStyle::home(),
             Some(0.4), &TileLabel::default(), false, measure)).len();
         let with_bar = cmds(started(CardLook::default()));
         let without = cmds(started(CardLook { progress_bar: false, ..Default::default() }));
         assert!(without < with_bar, "the bar's draws are gone: {without} against {with_bar}");
         let thumb = |resume| capture(|| draw_cell(Painter::recording(), Art::Thumb { sid: 0, key: "", res: (1, 1) }, rect, 1.0,
-            &RowStyle::HOME, resume, &TileLabel::default(), false, measure)).len();
+            &RowStyle::home(), resume, &TileLabel::default(), false, measure)).len();
         assert!(thumb(Some(0.4)) > thumb(None), "art without a row keeps its caller's bar");
         let badges = |m: TileFacts<'_>| capture_runs(|| crate::ui::widgets::card_badges(Painter::recording(), rect, &m))
             .into_iter().map(|r| r.text).collect::<Vec<_>>();
@@ -2471,17 +2484,17 @@ mod browse_look_tests {
     fn label_alignment_reaches_every_line() {
         let _serial = nj_base::testlock::serial();
         let measure = &nj_base::fontcov::advances::ShippedMeasure;
-        let card = Rect::new(CARD_LEFT, 300.0, CARD_W, CARD_H);
+        let card = Rect::new(card_left(), 300.0, CARD_W, CARD_H);
         let at = |align| {
             let label = TileLabel { align, ..TileLabel::titled("Up", "2009") };
-            capture_runs(|| draw_label_block(Painter::recording(), card, &RowStyle::HOME, &label, card.y + card.h, false, measure))
+            capture_runs(|| draw_label_block(Painter::recording(), card, &RowStyle::home(), &label, card.y + card.h, false, measure))
         };
         let (start, centre, end) = (at(LabelAlign::Start), at(LabelAlign::Center), at(LabelAlign::End));
         assert_eq!(TileLabel::default().align, LabelAlign::Start);
         assert_eq!(TileLabel::default().dressed(CardLook::default()).align, LabelAlign::Start, "the default look");
         for i in 0..2 {
             assert!(start[i].at.x < centre[i].at.x && centre[i].at.x < end[i].at.x, "line {i}: {start:?} {centre:?} {end:?}");
-            let (x, w) = place_label(Painter::recording(), card, &RowStyle::HOME, 0.0);
+            let (x, w) = place_label(Painter::recording(), card, &RowStyle::home(), 0.0);
             assert_eq!(start[i].at.x, x, "the start is the column's edge");
             assert_eq!((centre[i].at.x, end[i].at.x), (x + w * 0.5, x + w), "anchored on the column's middle and its end");
         }
@@ -2494,13 +2507,13 @@ mod browse_look_tests {
     #[test]
     fn card_size_scale_grows_the_card_and_its_margin() {
         let same = |a: RowStyle, b: RowStyle| (a.w, a.h, a.gap, a.margin_x) == (b.w, b.h, b.gap, b.margin_x);
-        assert!(same(RowStyle::HOME.card_sized(false, 0), RowStyle::HOME));
-        assert!(same(RowStyle::EPISODE.card_sized(true, 0), RowStyle::EPISODE));
-        let big = RowStyle::HOME.card_sized(false, 10);
+        assert!(same(RowStyle::home().card_sized(false, 0), RowStyle::home()));
+        assert!(same(RowStyle::episode().card_sized(true, 0), RowStyle::episode()));
+        let big = RowStyle::home().card_sized(false, 10);
         assert_eq!((big.w, big.gap), (360.0 - 2.0 * CARD_INSET, 36.0 + 2.0 * CARD_INSET), "a 360 box on Litefin's 36 margin");
-        assert_eq!(big.margin_x, CONTENT_LEFT + 60.0 + 18.0 + CARD_INSET);
-        assert_eq!(RowStyle::EPISODE.card_sized(true, 4).w, 480.0 - 2.0 * CARD_INSET, "120%: a 480 landscape box");
-        assert!((RowStyle::HOME.card_sized(false, 4).h / RowStyle::HOME.h - 1.2).abs() < 0.01);
+        assert_eq!(big.margin_x, CONTENT_LEFT_SHOWN + 60.0 + 18.0 + CARD_INSET);
+        assert_eq!(RowStyle::episode().card_sized(true, 4).w, 480.0 - 2.0 * CARD_INSET, "120%: a 480 landscape box");
+        assert!((RowStyle::home().card_sized(false, 4).h / RowStyle::home().h - 1.2).abs() < 0.01);
     }
 
     /// Card Label Scale: 100% is the block every build drew; a larger step sets the title and the
@@ -2520,9 +2533,9 @@ mod browse_look_tests {
         assert_eq!((steps[10].title, steps[10].caption), (theme::size::lf::S29, theme::size::lf::S24), "150%: 28.8 and 24 px");
         assert!((TileLabel::height_at(true, 150) - (UNDER_DROP + 1.5 * UNDER_LINE_H + UNDER_LINE_GAP + 1.5 * UNDER_CAPTION_H)).abs() < 1e-3);
         // the drawn block, through `draw_cell`, as Home lends a catalog card its row's label
-        let card = Rect::new(CARD_LEFT, 300.0, CARD_W, CARD_H);
+        let card = Rect::new(card_left(), 300.0, CARD_W, CARD_H);
         let film = TileFacts { title: "Up", year: 2009, ..Default::default() };
-        let runs = |pct| capture_runs(|| draw_cell(Painter::recording(), Art::Poster(Some(film)), card, 1.0, &RowStyle::HOME, None,
+        let runs = |pct| capture_runs(|| draw_cell(Painter::recording(), Art::Poster(Some(film)), card, 1.0, &RowStyle::home(), None,
             &TileLabel::default().scaled(pct), false, measure));
         let (normal, big) = (runs(100), runs(150));
         assert_eq!(normal.iter().map(|r| r.size).collect::<Vec<_>>(), [TITLE_SZ, CAPTION_SZ], "today's type");
@@ -2538,10 +2551,10 @@ mod browse_look_tests {
         use crate::ui::widgets::{card_art_request, Art};
         let m = TileFacts { kind: TileKind::Episode, src: 1, thumb: "/t", still: "/s", ..Default::default() };
         let ask = |art: Art<'_>, w: f32| card_art_request(&art, w).map(|(_, _, w, h)| (w, h)).unwrap();
-        assert_eq!(ask(Art::Still(Some(m)), RowStyle::EPISODE.w), (388, 222));
-        assert_eq!(ask(Art::Poster(Some(m)), RowStyle::HOME.w), crate::ui::widgets::POSTER_RES);
+        assert_eq!(ask(Art::Still(Some(m)), RowStyle::episode().w), (388, 222));
+        assert_eq!(ask(Art::Poster(Some(m)), RowStyle::home().w), crate::ui::widgets::POSTER_RES);
         for step in 1..CARD_SIZE_STEPS.len() {
-            for (landscape, base) in [(true, RowStyle::EPISODE), (false, RowStyle::HOME)] {
+            for (landscape, base) in [(true, RowStyle::episode()), (false, RowStyle::home())] {
                 let sty = base.card_sized(landscape, step);
                 let art = if landscape { Art::Still(Some(m)) } else { Art::Poster(Some(m)) };
                 let (w, h) = ask(art, sty.w);
@@ -2578,7 +2591,7 @@ mod theme_accent_tests {
     fn a_rows_cards_wear_the_picked_theme_color_and_corners() {
         let _serial = nj_base::testlock::serial();
         let measure = &nj_base::fontcov::advances::ShippedMeasure;
-        let sty = RowStyle::EPISODE;
+        let sty = RowStyle::episode();
         let ep = TileFacts { kind: TileKind::Episode, title: "Sintel", season_index: 1, ep_index: 3, ..Default::default() };
         let row = CardRow::new();
         let draw = || capture_prims(|| strip(Painter::recording(), &row, 2, 0, 300.0, (sty.w, sty.h), sty.w + sty.gap, &sty,
@@ -2623,7 +2636,7 @@ mod theme_accent_tests {
         let ep = TileFacts { kind: TileKind::Episode, season_index: 1, ep_index: 3, ..Default::default() };
         let draw = || capture_prims(|| {
             let p = Painter::recording();
-            crate::ui::widgets::focus_ring(p, rect, RowStyle::HOME.tile_radius(rect, 1.0), 1.0);
+            crate::ui::widgets::focus_ring(p, rect, RowStyle::home().tile_radius(rect, 1.0), 1.0);
             crate::ui::widgets::card_badges(p, rect, &ep);
         });
         let default = draw();
@@ -2664,7 +2677,7 @@ mod performance_fixed_tests {
         const DT: f32 = 1.0 / 60.0;
         let _g = nj_base::testlock::serial();
         nj_machine::idle::reset_for_test();
-        let sty = RowStyle::HOME;
+        let sty = RowStyle::home();
         let target = CardRow::new().scroll_target(15, 24, &sty);
         assert!(target > 0.0, "the far card is off the row's right edge");
         let default_glide: Vec<f32> = {
@@ -2701,7 +2714,7 @@ mod performance_fixed_tests {
         let _g = nj_base::testlock::serial();
         nj_machine::idle::reset_for_test();
         let _m = wear(ScrollMotion { snap_large: true, ..Default::default() });
-        let sty = RowStyle::HOME;
+        let sty = RowStyle::home();
         let far = CardRow::new().scroll_target(15, 24, &sty);
         assert!(far > LARGE_SCROLL * SCR_W, "the far card is past the threshold ({far})");
         let mut row = CardRow::new();
@@ -2728,7 +2741,7 @@ mod performance_fixed_tests {
         const DT: f32 = 1.0 / 60.0;
         let _g = nj_base::testlock::serial();
         let _m = wear(ScrollMotion { snap_large: true, ..Default::default() });
-        let sty = RowStyle { centre_x: Some(1010.0), ..RowStyle::HOME };
+        let sty = RowStyle { centre_x: Some(1010.0), ..RowStyle::home() };
         let target = |c| CardRow::new().scroll_target(c, 24, &sty);
         let first = (0..24).find(|&c| target(c) > 0.0).unwrap();
         let second = (first..24).take_while(|&c| target(c) - target(first) < LARGE_SCROLL * SCR_W).last().unwrap();

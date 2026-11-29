@@ -139,6 +139,7 @@ fn bare(sid: ServerId, rk: &str) -> DetailScreen {
         prewarmed: None,
         suspended: false,
         prewarm_after: None,
+        edge: crate::ui::consts::CONTENT_LEFT_SHOWN,
     };
     screen.sync_keys(test_store().view());
     screen
@@ -400,18 +401,18 @@ fn detail_focus_places_and_hit_map_agree_for_all_three_scrolled_strips() {
 
     for focus in [0, 6, 11] {
         for _ in 0..180 {
-            screen.related.update(12, Some(focus), &super::section::POSTERS, 1.0 / 60.0);
-            screen.cast.update(12, Some(focus), &super::section::POSTERS, 1.0 / 60.0);
+            screen.related.update(12, Some(focus), &super::section::posters(), 1.0 / 60.0);
+            screen.cast.update(12, Some(focus), &super::section::posters(), 1.0 / 60.0);
         }
         for _ in 0..180 {
-            screen.related.update(12, None, &super::section::POSTERS, 1.0 / 60.0);
-            screen.cast.update(12, None, &super::section::POSTERS, 1.0 / 60.0);
+            screen.related.update(12, None, &super::section::posters(), 1.0 / 60.0);
+            screen.cast.update(12, None, &super::section::posters(), 1.0 / 60.0);
         }
         // Exact rest removes the fractional enlargement that used to make an edge-aligned
         // tile count as clipped. Deliberately straddle the viewport instead of testing residue.
         let partial = 137.0 + focus as f32 * 11.0;
-        screen.related.restore_scroll(partial, 12, &super::section::POSTERS);
-        screen.cast.restore_scroll(partial, 12, &super::section::POSTERS);
+        screen.related.restore_scroll(partial, 12, &super::section::posters());
+        screen.cast.restore_scroll(partial, 12, &super::section::posters());
         scroll_to(&mut screen, 3);
         assert_strip_hit_geometry(&screen, &related_elems, &measure);
         scroll_to(&mut screen, 4);
@@ -692,7 +693,7 @@ mod details_features {
             let rest = episodes::grid_rect(i, top);
             assert!((placed.rest_rect.cx() - rest.cx()).abs() < 0.01 && (placed.rest_rect.cy() - rest.cy()).abs() < 0.01, "card {i}");
         }
-        assert!(episodes::grid_rect(2, 0.0).x + episodes::GRID.w <= crate::ui::detail_layout::INFO_R, "three across the list");
+        assert!(episodes::grid_rect(2, 0.0).x + episodes::grid().w <= crate::ui::detail_layout::INFO_R, "three across the list");
         clear();
     }
 
@@ -718,7 +719,7 @@ mod details_features {
         assert_eq!((list.w, list.h), (row.w, row.h), "a list row");
         assert_eq!(list_h, season_rows::LABEL_H + episodes::ROW_H);
         let (grid, grid_h, gap) = card(true);
-        let st = season_rows::STYLE;
+        let st = season_rows::style();
         assert_eq!((grid.x, grid.w, grid.h), (st.margin_x, st.w, st.h), "the More row's still");
         assert_eq!(grid_h, season_rows::more_h(0.0) + crate::ui::card_row::BAND_OPEN, "measured as the More shelf");
         assert_eq!(gap, crate::ui::consts::UNDER_LABEL_AIR, "spaced as a shelf");
@@ -844,7 +845,7 @@ mod details_features {
         let s = screen("e2", DetailsLayout::PosterLeft);
         let chain = s.hero_chain(&measure, test_store().view());
         assert_eq!((chain.info_x, chain.title_y, chain.logo, chain.logo_title),
-            (lay::INFO_X, lay::SPLIT_TOP, Rect::new(lay::INFO_R - lay::LOGO_W, lay::SPLIT_TOP, lay::LOGO_W, lay::LOGO_H), false));
+            (lay::info_x(), lay::split_top(), Rect::new(lay::INFO_R - lay::LOGO_W, lay::split_top(), lay::LOGO_W, lay::LOGO_H), false));
         clear();
     }
 }

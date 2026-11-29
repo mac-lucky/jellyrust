@@ -13,8 +13,10 @@ pub(crate) const SEASON_GROUP: GroupId = GroupId(1);
 pub(crate) const ROW_H: f32 = crate::ui::widgets::StatusOverlay::CTRL_H;
 pub(crate) const SETTLE_S: f32 = 0.2;
 /// Content-space x of the first season's LABEL — one pill padding in from the content edge, so the
-/// first pill's frame starts exactly on `section::ROW_X` at scroll 0.
-const LEAD_LABEL_X: f32 = super::section::ROW_X + widgets::STRIP_PAD;
+/// first pill's frame starts exactly on `section::row_x()` at scroll 0.
+fn lead_label_x() -> f32 {
+    super::section::row_x() + widgets::STRIP_PAD
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum RestoreStep {
@@ -81,6 +83,8 @@ pub(crate) struct Metrics {
     lays: Vec<StripLay>,
     /// display-look slice: the Text scale `lays` were measured at.
     scale: u8,
+    /// content-edge slice: the first label's x `lays` start from, which follows the content edge.
+    lead: f32,
 }
 
 impl Metrics {
@@ -90,6 +94,7 @@ impl Metrics {
             fingerprint: 0,
             lays: Vec::new(),
             scale: 100,
+            lead: 0.0,
         }
     }
 
@@ -100,13 +105,17 @@ impl Metrics {
     pub(crate) fn update(&mut self, d: &Detail, measure: &dyn Measure) {
         // the pills are measured at the Text scale as drawn: a change lays them again (display-look slice)
         let scale = nj_gfx::text::scale_pct();
-        if !self.dirty && scale == self.scale {
+        // content-edge slice: and laid from the content edge, so a new edge lays them again
+        let lead = lead_label_x();
+        if !self.dirty && scale == self.scale && lead == self.lead {
             return;
         }
         self.dirty = false;
         self.scale = scale;
+        self.lead = lead;
         let mut h = std::collections::hash_map::DefaultHasher::new();
         scale.hash(&mut h);
+        lead.to_bits().hash(&mut h);
         d.sid.raw().hash(&mut h);
         d.rk.hash(&mut h);
         for s in &d.seasons {
@@ -127,9 +136,9 @@ impl Metrics {
                 }
             }),
             // The LABEL origin: the first pill's FRAME then starts on the rows' edge
-            // (`section::ROW_X`), the line every row title below stands on. Passing the edge itself
+            // (`section::row_x()`), the line every row title below stands on. Passing the edge itself
             // here put the first pill's plate `STRIP_PAD` outside it (issue 19).
-            LEAD_LABEL_X,
+            lead,
             theme::size::BODY,
             widgets::STRIP_GAP,
             measure,
@@ -153,7 +162,7 @@ impl Metrics {
         };
         let lo = r.x + r.w + widgets::STRIP_ADVANCE
             - (crate::ui::consts::SCR_W - crate::ui::consts::MARGIN_X);
-        let hi = r.x - widgets::STRIP_ADVANCE - super::section::ROW_X;
+        let hi = r.x - widgets::STRIP_ADVANCE - super::section::row_x();
         crate::ui::card_row::reveal(current, lo, hi, f32::MAX)
     }
 }
@@ -270,7 +279,7 @@ mod tests {
         let mut metrics = Metrics::new();
         metrics.update(&detail(), &crate::ui::fixture::FixtureMeasure);
         let first = metrics.rect(0, 0.0, 0.0).expect("a first pill");
-        assert_eq!(first.x, super::super::section::ROW_X, "first pill plate x at scroll 0");
+        assert_eq!(first.x, super::super::section::row_x(), "first pill plate x at scroll 0");
         // and the scroll target for that pill leaves the row where it is
         assert_eq!(metrics.scroll_target(0.0, 0), 0.0);
     }

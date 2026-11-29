@@ -854,8 +854,10 @@ impl Bridge {
         // sidebar opening while focus is on it, and the logo and back controls
         // a detail page is Litefin's `/details` route, which opens collections too; the rail beside
         // Settings is Settings', whatever page is under it
-        let detail_page = matches!(route, AppArg::Content(ContentArg::Detail { .. } | ContentArg::Collection(_)));
-        look.hidden = session.ui_prefs.sidebar_mode.hides(detail_page);
+        look.hidden = Self::hides_rail(&route, session.ui_prefs.sidebar_mode);
+        // content-edge slice: the pages widen into a hidden rail's column (a revealed rail
+        // overlays them, as Litefin's does, so the edge follows the mode, not the reveal)
+        Self::publish_content_edge(&d.nav, session.ui_prefs.sidebar_mode);
         self.chrome.set_look(look);
         self.rail.set_instant(session.ui_prefs.sidebar_animation_off);
         let focus = Self::rail_focus(d);
@@ -866,8 +868,16 @@ impl Bridge {
         let back = session.ui_prefs.sidebar_back_button.shown() && can_go_back;
         self.chrome.set_controls(super::chrome::logo_dest(&session.ui_prefs), back, opening, session.ui_prefs.collapsed_library_icons,
             &self.measure);
-        // an open sidebar overlays the page: the page's pointer stops under it are covered
-        d.nav.tabs.strip_cover = if opening { crate::ui::theme::sidebar::EXPANDED_W } else { 0.0 };
+        // an open sidebar overlays the page: the page's pointer stops under it are covered, and
+        // so are they under a hidden rail while it is in (content-edge slice: the page then
+        // reaches under its column)
+        d.nav.tabs.strip_cover = if opening {
+            crate::ui::theme::sidebar::EXPANDED_W
+        } else if look.hidden && on_rail {
+            crate::ui::theme::sidebar::RAIL_W
+        } else {
+            0.0
+        };
         if let Some(io) = &self.home_io {
             refresh_chrome(&mut self.chrome, &self.measure, self.directory.view(),
                 Some((&io.profile, &io.preferences)));
@@ -1368,6 +1378,34 @@ impl Bridge {
         use crate::ui::screen::ScreenArg;
         arg.chrome() == nj_machine::machine::Chrome::TabBar
     }
+
+    /// sidebar-features slice: whether Sidebar Mode hides the rail beside `route`, the rail's page.
+    /// A detail page is Litefin's `/details` route, which opens collections too; the rail beside
+    /// Settings is Settings', whatever page is under it.
+    fn hides_rail(route: &AppArg, mode: crate::catalog::session::ui_prefs::SidebarMode) -> bool {
+        mode.hides(matches!(route, AppArg::Content(ContentArg::Detail { .. } | ContentArg::Collection(_))))
+    }
+
+    // ---- content-edge slice
+    /// Publish the content edges, each the screen's while Sidebar Mode hides the rail beside it and
+    /// the rail's while it shows: the pages' from the top page, the Settings family's
+    /// (`consts::panel_left`) from the Settings surface, the one surface that wears the rail. Each
+    /// layer keeps its own, so the page under Settings (drawn and captured as its host) stays where
+    /// it stood while Settings opens beside its own rail and fades out again. A page with no rail
+    /// (the player, a sign-in page) keeps the edge it was given, so a page it is pushed over does
+    /// not move under it; a closing Settings keeps its edge until it has faded out.
+    fn publish_content_edge(nav: &crate::ui::containers::Navigation<AppHost>,
+        mode: crate::catalog::session::ui_prefs::SidebarMode) {
+        let page = nav.top_page().filter(|e| Self::draws_chrome_for(&e.arg));
+        let settings = nav.modals.surfaces.iter().rev()
+            .find(|s| s.phase != Phase::Hidden && Self::draws_chrome_for(&s.entry.arg));
+        let page_moved = page.is_some_and(|e| crate::ui::consts::publish_content_left(Self::hides_rail(&e.arg, mode)));
+        let panel_moved = settings.is_some_and(|s| crate::ui::consts::publish_panel_left(Self::hides_rail(&s.entry.arg, mode)));
+        if page_moved || panel_moved {
+            nj_machine::idle::invalidate();
+        }
+    }
+    // ---- end content-edge slice
 }
 
 impl Bridge {
@@ -1423,6 +1461,11 @@ impl Rig<AppHost> for Bridge {
     }
     fn strip_activate(&mut self, entry: EntryId, elem: u32, ret: ReturnState<u32, PageMemory>) {
         self.chrome_reqs.push((entry, elem, ret));
+    }
+    /// content-edge slice: the page a navigation brings up is mounted, restored and drawn (a dip
+    /// captures it on this frame) at its own edge, not the one published for the page it left.
+    fn nav_committed(&mut self, nav: &crate::ui::containers::Navigation<AppHost>) {
+        Self::publish_content_edge(nav, crate::catalog::session::peek().ui_prefs.sidebar_mode);
     }
     fn page_alpha(&self) -> f32 { crate::ui::nav::page_alpha() }
     fn navigation_presentation(&self) -> crate::ui::screen::NavPresentation {
@@ -3990,3 +4033,9 @@ mod transport_key_identity_tests {
 #[cfg(test)]
 #[path = "home_layout_follow_tests.rs"]
 mod home_layout_follow_tests;
+
+// ---- content-edge slice: the content edge the frame publishes from the rail's state
+#[cfg(test)]
+#[path = "content_edge_tests.rs"]
+mod content_edge_tests;
+// ---- end content-edge slice

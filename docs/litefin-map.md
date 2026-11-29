@@ -11,7 +11,8 @@ Superseded since by the theme/telemetry/Polish lanes (trust these over the secti
   ground roles card_bg() and text_faint(); ACCENT stays the white control focus fill on purpose.
   radius::{base(), lg()} and card_ring_rad() (9: image clip inside a 3px ring; ring outer
   corner 12) follow Rounded corners.
-  `consts::CONTENT_LEFT` (100, the rail width) is the content left edge; MARGIN_X is unchanged.
+  `consts::content_left()` is the content left edge (100, the rail width, while the rail shows; 0
+  while Sidebar Mode hides it), published once a frame like the palette; MARGIN_X is unchanged.
 - Fonts: pkg/appfont.ttf = Poppins Regular, pkg/appfont-bold.ttf = Poppins SemiBold (cut by
   tools/cut-poppins.py, digits frozen tabular); Inter lives on as pkg/appfont-inter*.ttf, the UI
   chain's second link (Cyrillic, Greek) and the subtitle family. Chain: Poppins -> Inter -> CJK.
