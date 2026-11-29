@@ -29,6 +29,8 @@ player and route sit above, and only the `[port webos]` fence names webOS.
 
 ```
 play press ─► route::request_play ─► resolve worker: route::plan::build_stream
+   |            (Local Intros on, from the start, no extra: GET /Items/{id}/Intros?userId= first;
+   |             intros land instead of the plan and play first: Ghost Mode and Local Intros below)
    │            pick audio (language prefs, SubtitleMode, smart direct play), subtitle,
    │            direct-play gates (codec/raster/DV), quality ceiling, link policy
    ▼
@@ -55,7 +57,38 @@ apply_plan (main thread) ─► player opens URL ─► VideoSink
 timeline reporter ─► Client::timeline ─► /Sessions/Playing at the first picture, then /Progress
    every 10 s and at once on pause, resume, a landed seek or a track change
 stop ─► ScrobbleWork: join reporter, /Sessions/Playing/Stopped with the real position
+   (none of the reports for a Ghost Mode playback or an intro: route::reports_withheld)
 ```
+
+## Ghost Mode and Local Intros
+
+Two kinds of session report nothing (`route::reports_withheld`, the gate the timeline lease, the
+stop and the parked report ask, beside the hero preview's `preview_request`): no `/Sessions/Playing`,
+no `/Progress`, no `Stopped` and no `/UserPlayedItems` mark, so the server keeps no resume point,
+play count or "now playing" for them. Their stop still ends their encoder with
+`DELETE /Videos/ActiveEncodings`; on a server without that route they get no `Failed` stop (below)
+either: `apply_plan` marks their session keys in `jf::playback` (`withhold_reports`, inherited by
+an encoder that replaces theirs), and the server's own sweep ends the encoder. What a session may
+write is fixed at its landing (`resolved_as_ghost`, `resolved_as_intro`), as a preview's is; what
+the player shows (the badge, an intro's Skip and header) reads the request, so a new play shows
+its own from its press (`route::is_ghost`, `route::is_intro`).
+
+* **Ghost Mode** (Litefin's): the details page's Ghost Mode button plays what Play plays, from its
+  start (`route::set_ghost` on the request it made). The player shows a Ghost Mode badge while it
+  lasts, and its own next episodes (Up Next and the episode controls, `route::request_play_up_next`)
+  stay ghosts, as Litefin's player page keeps its flag; every other play is an ordinary one.
+* **Local Intros** (Settings > Plugins, Litefin's local-intros plugin): a play from the start that
+  is no trailer or extra asks `GET /Items/{id}/Intros?userId=` (the server's intro providers, such
+  as Jellyfin's Local Intros plugin) before it resolves the film. Intros land instead of the film's
+  plan, and `pump_play` asks for the first; each is a request of its own, with the intros after it
+  and then the film queued on it (`route::Preroll`). An intro offers Skip Intro for as long as it
+  plays (`skip_pill::intro_prompt`, never skipped on its own); its end, its Skip or its failure (a
+  refused or lost resolve, an engine failure: `app::playback::intro_failed`) starts the next
+  (`route::play_after_intro`, from `app::playback::finish_playback`), and the film last, from its
+  start, as the plain request it was, with a session and reports of its own. No intros: the film's
+  own plan lands as ever. Instant Playback stays the film's: an intro never takes the prewarmed
+  answer, and the film takes it on its resolve once it knows it has no intros, or at its own
+  request after them.
 
 ## Prewarm
 

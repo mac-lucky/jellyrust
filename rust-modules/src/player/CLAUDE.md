@@ -89,6 +89,11 @@ direct-play capability.
   the part URL, read+convert packets, push AUs to the two lanes; **and service seeks** — it
   `av_seek_frame`s on `seek_to_ns` between two `av_read_frame` calls, which is the whole seek
   mechanism (nothing interrupts it; see the seek gotcha below).
+- The reporter is never started for a preview, a Ghost Mode playback or a Local Intros intro, and
+  their stops and parks report nothing either: the one gate is `route::reports_withheld`, fixed at
+  the session's landing, and `apply_plan` marks their keys for `jf::playback::withhold_reports` so
+  an encoder's end sends no `Failed` stop either (`docs/jellyfin-playback.md`, Ghost Mode and Local
+  Intros).
 - `shared.rs` — the engine's cross-thread transport, callback and clock state (each field replaces a
   C `volatile` global — `g_*`). Route ownership and route-changing intents are the separate
   process-wide authority in `route::PLAYER_CONTROL`. Put new state under the owner whose invariant

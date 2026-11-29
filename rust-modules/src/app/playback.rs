@@ -725,6 +725,13 @@ pub(crate) fn exit_player(
     *refresh_hubs_at = clock::now().max(1);
 }
 
+/// player-extras slice: an intro that cannot play (a refused resolve, an engine failure) is over
+/// as one that played to its end is: the loop hands it to [`finish_playback`], which goes on to
+/// the next intro or the film, so a failure read-out never stands between the viewer and the film.
+pub(crate) fn intro_failed(ps: &crate::route::PlaybackSession) -> bool {
+    crate::route::is_intro(ps) && matches!(crate::player::state(ps), crate::player::PlaybackState::Error)
+}
+
 /// The episode is OVER — drained to EOS, or the user skipped a `final` credits marker.
 /// Starts the queued episode when the show has one, else leaves the player exactly as
 /// `exit_player` would. There is no interstitial: "always the next episode" — except under the
@@ -742,6 +749,15 @@ pub(crate) fn finish_playback(
     pages: &mut crate::ui::dispatch::Dispatcher<super::bridge::AppHost>,
     bridge: &mut super::bridge::Bridge,
 ) -> bool {
+    // player-extras slice: an intro ends into what plays after it, the next intro and then the film
+    if crate::route::is_intro(ps) {
+        close_player_overlays(pages);
+        crate::player::stop_bufferfeed(ps, pa);
+        if crate::route::play_after_intro(ps, bridge.metadata_mut()) {
+            start_playback(ps, pa, 0, Origin::Unchanged, HUD_LINGER_MS, None, pages, bridge);
+            return true;
+        }
+    }
     if crate::route::playing_next_episode_mode() != crate::route::NextEpisodeMode::Off
         && play_up_next(ps, pa, HUD_LINGER_MS, pages, bridge)
     {
@@ -800,6 +816,11 @@ pub(crate) fn activate_ctrl_row(
                 // a `final` credits segment: skipping it IS finishing the item
                 SkipAction::Finish => {
                     ps.finished = true;
+                    let _ = finish_playback(ps, pa, refresh_hubs_at, pages, bridge);
+                    true
+                }
+                // player-extras slice: Skip Intro on a Local Intros intro: on to what follows it
+                SkipAction::Preroll => {
                     let _ = finish_playback(ps, pa, refresh_hubs_at, pages, bridge);
                     true
                 }
@@ -1128,6 +1149,13 @@ pub(crate) unsafe fn perform_disc(
         // …so the discs are what row 1 holds — the complement of the arm above, and the row's only
         // other occupant. OK on a control disc PRESENTS its panel on this page's own stack.
         super::bridge::open_player_overlay(ps, bridge.metadata_view(), pages, crate::screens::player::overlay::OverlayKind::More { quality: false });
+    } else if btn == crate::appkit::player_hud::BTN_LOCK {
+        // player-extras slice: Playback Screen Lock; `app::run`'s `screen_lock_swallow` takes the
+        // remote from here until the unlock gesture
+        if let Some(player) = super::bridge::player_mut(pages) {
+            player.lock_screen(now);
+            log("screen lock: locked");
+        }
     } else if btn == crate::appkit::player_hud::BTN_FAVORITE {
         // osd-features slice: Hide Favorite Button off. The detail page's heart's write: the
         // optimistic flip at the press, a refusal flipped back (`viewstate`); the player's page is

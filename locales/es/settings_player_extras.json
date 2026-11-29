@@ -1,0 +1,12 @@
+{
+  "settings.player_extras.hide_ghost": "Hide Ghost Mode button",
+  "settings.player_extras.hide_ghost.detail": "Ghost Mode plays without telling the server.",
+  "settings.player_extras.screen_lock": "Playback screen lock",
+  "settings.player_extras.screen_lock.detail": "Adds a lock to the player that ignores the remote.",
+  "settings.player_extras.local_intros": "Local intros",
+  "settings.player_extras.local_intros.detail": "Plays the server's intros before a film.",
+  "player_extras.ghost": "Ghost Mode",
+  "player_extras.locked": "Locked",
+  "player_extras.unlock_hint": "Press OK repeatedly to unlock",
+  "player_extras.intro": "Intro"
+}

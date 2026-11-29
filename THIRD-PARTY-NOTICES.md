@@ -222,6 +222,12 @@ white fill.
 Litefin's settings list draws. *Modified*: the outline's stroke and the filled cut's fill set to
 white, each wrapped in its own SVG.
 
+**Majesticons** - the Ghost Mode mark, `ghost.svg` (Majesticons `ghost-line`), on the details
+page's Ghost Mode button and the player's Ghost Mode badge. Copyright (c) Gerrit Halfmann
+(https://github.com/halfmage/majesticons). Licence: **MIT** (`licenses/MIT.txt`). The path data is
+the one Litefin's details page draws (`src/utils/Icons.js`). *Modified*: its group dropped and the
+path filled even-odd, with an explicit white fill.
+
 The remaining icons in the application are original work by the PlxNative author. See section 4
 for a trademark note that applies to some of them.
 

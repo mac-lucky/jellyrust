@@ -170,8 +170,9 @@ fn every_moved_row_is_reachable_under_its_category() {
     assert_eq!(rows_of(C::Account), [RowId::RequirePin, RowId::ChangePin, RowId::AutoSignIn]);
     // controls-debug slice: Device specifications after About, as Litefin's About tab lists it
     assert_eq!(rows_of(C::About), [RowId::Privacy, RowId::Legal, RowId::About, RowId::DeviceInfo]);
-    // mdblist slice: MDBList's door beside Seerr's; controls-debug slice: Skip Intro & Outro after them
-    assert_eq!(rows_of(C::Plugins), [RowId::Seerr, RowId::MdbList, RowId::Ui("skip_intro_outro")]);
+    // mdblist slice: MDBList's door beside Seerr's; controls-debug slice: Skip Intro & Outro after them;
+    // player-extras slice: Local Intros before it, as Litefin's tab lists the plugin before Skip Intro
+    assert_eq!(rows_of(C::Plugins), [RowId::Seerr, RowId::MdbList, RowId::Ui("local_intros"), RowId::Ui("skip_intro_outro")]);
     // controls-debug slice: Litefin's Controls tab in its order, then the Debug tab's rows
     assert_eq!(rows_of(C::Controls), [RowId::RootBack, RowId::Ui("confirm_exit"), RowId::Ui("profiles_on_resume"), RowId::Ui("scroll_navigation"),
         RowId::Ui("focus_first_item"), RowId::Ui("remote_red"), RowId::Ui("remote_green"), RowId::Ui("remote_yellow"),
@@ -190,8 +191,9 @@ fn every_moved_row_is_reachable_under_its_category() {
         "disable_blurhash", "disable_focus_restore", "disable_home_cache", "disable_library_cache"].map(RowId::Ui));
     // subtitles-osd slice: the Player OSD page is its local rows alone
     assert_eq!(rows_of(C::Osd), ui(C::Osd).collect::<Vec<_>>());
-    assert_eq!(rows_of(C::Osd).len(), 29,
-        "osd-features slice: six more; controls-debug slice: Colored buttons reveal OSD; playback-tech slice: OSD HDR darker white");
+    assert_eq!(rows_of(C::Osd).len(), 30,
+        "osd-features slice: six more; controls-debug slice: Colored buttons reveal OSD; playback-tech slice: OSD HDR darker white; \
+         player-extras slice: Playback screen lock");
     let osd = rows_of(C::Osd);
     let at = |k: &'static str| osd.iter().position(|r| *r == RowId::Ui(k)).unwrap();
     assert_eq!(at("ok_shows_osd_only") + 1, at("colour_buttons_reveal"), "after OK shows OSD only, as in Litefin's tab");

@@ -742,6 +742,18 @@ pub(crate) struct UiPrefs {
     #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
     pub(crate) snap_large_scrolls: bool,
     // ---- end home-layouts slice
+    // ---- player-extras slice: Litefin's Hide Ghost Mode Button, Playback Screen Lock and Local
+    // Intros (`docs/litefin-settings.md` 4, 6 and 11), each at Litefin's default.
+    /// Hide Ghost Mode Button: the details page offers no Ghost Mode.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) hide_ghost_mode: bool,
+    /// Playback Screen Lock: the OSD carries the lock control.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) screen_lock: bool,
+    /// Local Intros: a film or episode played from its start plays the server's intros for it first.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) local_intros: bool,
+    // ---- end player-extras slice
     #[serde(flatten)]
     pub(crate) extensions: BTreeMap<String, Value>,
 }

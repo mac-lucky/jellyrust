@@ -4043,7 +4043,7 @@ impl DetailScreen {
     }
 
     fn hero_set(&self, meta: crate::metadata::MetadataView<'_>) -> hero::HeroSet {
-        let (restart, mark, version, tracks, favorite) = self
+        let (restart, mark, version, tracks, favorite, playable) = self
             .detail(meta)
             .map(|d| {
                 (
@@ -4052,9 +4052,10 @@ impl DetailScreen {
                     d.versions.len() > 1,
                     d.has_track_choice(self.prefs.pgs_mode),
                     crate::catalog::client_for(d.sid).is_some_and(|c| c.keeps_favorites()).then_some(d.favorite),
+                    !d.missing,
                 )
             })
-            .unwrap_or((false, PosterMark::None, false, false, None));
+            .unwrap_or((false, PosterMark::None, false, false, None, false));
         // The preview path replaced the disc. Play Trailer stays in the item menu. (Confirmed as
         // the shipped decision by `screens::detail::tests` — see
         // `a_movie_trailer_disc_plays_the_extra_from_the_start` et al., which explicitly assert
@@ -4068,6 +4069,8 @@ impl DetailScreen {
             alt: self.alt_available(meta),
             mark,
             favorite,
+            // player-extras slice: Ghost Mode on whatever Play plays, unless Settings hides it
+            ghost: playable && !self.prefs.hide_ghost_mode,
         }
     }
 
@@ -4181,7 +4184,7 @@ impl DetailScreen {
             Some(Located::Extras(_)) => {
                 let Some(d) = self.detail(meta) else { return };
                 let Some(play) = extras::play(d, local) else { return };
-                self.content(fx, ContentReq::Play { play, resume_ns: 0, tracks: None });
+                self.content(fx, ContentReq::Play { play, resume_ns: 0, tracks: None, ghost: false });
             }
             Some(Located::Cast(_)) => {
                 let action = self
@@ -4227,10 +4230,14 @@ impl DetailScreen {
         let measure = cx.measure;
         match ctl {
             hero::HeroCtl::Play => {
-                self.play_hero(false, fx, meta);
+                self.play_hero(false, false, fx, meta);
             }
             hero::HeroCtl::Restart => {
-                self.play_hero(true, fx, meta);
+                self.play_hero(true, false, fx, meta);
+            }
+            // player-extras slice: what Play plays, from its start, telling the server nothing
+            hero::HeroCtl::Ghost => {
+                self.play_hero(true, true, fx, meta);
             }
             hero::HeroCtl::Trailer => {
                 // Do not touch `NowPlaying` here. Extra/Detail live in `current()`, and a
@@ -4248,7 +4255,7 @@ impl DetailScreen {
                     title: title.to_string(),
                     context: crate::metadata::TRAILER_CONTEXT.into(),
                 };
-                self.content(fx, ContentReq::Play { play, resume_ns: 0, tracks: None });
+                self.content(fx, ContentReq::Play { play, resume_ns: 0, tracks: None, ghost: false });
             }
             hero::HeroCtl::Alt | hero::HeroCtl::Version | hero::HeroCtl::Tracks => {
                 let set = self.hero_set(meta);
@@ -4312,20 +4319,22 @@ impl DetailScreen {
         }
     }
 
-    fn play_hero<H: ContentLike>(&mut self, from_start: bool, fx: &mut Effects<'_, H>, meta: crate::metadata::MetadataView<'_>) -> bool {
+    /// `ghost`: Ghost Mode's play, which tells the server nothing (player-extras slice).
+    fn play_hero<H: ContentLike>(&mut self, from_start: bool, ghost: bool, fx: &mut Effects<'_, H>,
+        meta: crate::metadata::MetadataView<'_>) -> bool {
         let Some(d) = self.detail(meta) else { return false };
         if d.is_show {
             let (ep, in_season) = hero_play_episode(d);
             if in_season && meta.season_loading() {
                 return false;
             }
-            self.play_episode_value(ep, d, from_start, fx)
+            self.play_episode_value(ep, d, from_start, ghost, fx)
         } else if d.missing {
             // An episode the library lacks: its page has nothing to play.
             false
         } else {
             let (play, resume_ns, tracks) = self.movie_play(d, from_start);
-            self.content(fx, ContentReq::Play { play, resume_ns, tracks });
+            self.content(fx, ContentReq::Play { play, resume_ns, tracks, ghost });
             true
         }
     }
@@ -4416,7 +4425,7 @@ impl DetailScreen {
             return false;
         }
         let Some(d) = self.detail(meta) else { return false };
-        self.play_episode_value(d.episodes.get(index), d, from_start, fx)
+        self.play_episode_value(d.episodes.get(index), d, from_start, false, fx)
     }
 
     fn play_episode_value<H: ContentLike>(
@@ -4424,6 +4433,7 @@ impl DetailScreen {
         episode: Option<&crate::metadata::Episode>,
         d: &Detail,
         from_start: bool,
+        ghost: bool,
         fx: &mut Effects<'_, H>,
     ) -> bool {
         // An episode the library lacks has nothing to play.
@@ -4454,7 +4464,7 @@ impl DetailScreen {
             StoreId::Metadata,
             StoreCmd::Metadata(MetadataCmd::SetNowPlaying(Some(now_playing))),
         )));
-        self.content(fx, ContentReq::Play { play, resume_ns, tracks: None });
+        self.content(fx, ContentReq::Play { play, resume_ns, tracks: None, ghost });
         true
     }
 

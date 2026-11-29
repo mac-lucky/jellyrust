@@ -228,6 +228,9 @@ struct Session {
     start_time_ticks: i64,
     /// When this entry was last written, in table order: the eviction key.
     seq: u64,
+    /// player-extras slice: the server is told nothing of this playback (Ghost Mode, an intro:
+    /// [`withhold_reports`]), so its encoder's end is the `DELETE` alone ([`Jf::transcode_stop`]).
+    quiet: bool,
 }
 
 const SESSION_CAP: usize = 64;
@@ -275,6 +278,14 @@ fn update_session(key: &str, f: impl FnOnce(&mut Session)) {
 
 fn drop_session(key: &str) -> Option<Session> {
     sessions().lock().ok()?.remove(key)
+}
+
+/// player-extras slice: the playback negotiated under `key` is one the server is told nothing of
+/// (`route::reports_withheld`): no report goes out for it from here either, the `Failed` stop that
+/// ends an encoder on a server without `DELETE /Videos/ActiveEncodings` included. An encoder that
+/// replaces it ([`Jf::transcode`]) inherits this.
+pub(crate) fn withhold_reports(key: &str) {
+    update_session(key, |s| s.quiet = true);
 }
 
 pub(crate) struct ProfileAsk {
@@ -1004,6 +1015,7 @@ impl Jf<'_> {
             started: false,
             start_time_ticks: 0,
             seq: 0,
+            quiet: false,
         });
         let path = if super::url::has_api_key(&path) { path } else { super::url::with_api_key(&path, &self.token()) };
         Negotiation::Playable(Negotiated {
@@ -1061,6 +1073,7 @@ impl Jf<'_> {
             update_session(spec.session, |s| {
                 s.started = p.started;
                 s.start_time_ticks = p.start_time_ticks;
+                s.quiet = p.quiet;
             });
         }
         negotiation
@@ -1089,7 +1102,9 @@ impl Jf<'_> {
     /// Not a `Stopped` report: the server writes that report's position into the user's resume
     /// point and announces the end of the playback, while the playback this encoder served may well
     /// be continuing on its replacement. Only a server without the route (404/405) gets one, marked
-    /// `Failed`, which the server takes as "kill the job, leave the user's data alone".
+    /// `Failed`, which the server takes as "kill the job, leave the user's data alone"; a playback
+    /// the server is told nothing of ([`withhold_reports`]) gets none, and its encoder is left to
+    /// the server's own sweep.
     ///
     /// The final stop of a playback is the timeline's `Stopped` with the real position; it already
     /// ends that playback's job and drops the entry, so this answers true without a request.
@@ -1104,6 +1119,11 @@ impl Jf<'_> {
             .build();
         match self.status(&path, crate::http::Method::Delete, None) {
             Some(status) if (200..300).contains(&status) => true,
+            Some(404 | 405) if s.quiet => {
+                // the server's own idle sweep ends it, as it ends any encoder nobody fetches
+                nj_base::eventlog::log("jf: no ActiveEncodings route; a playback the server is told nothing of sends no stop");
+                false
+            }
             Some(404 | 405) => {
                 nj_base::eventlog::log("jf: no ActiveEncodings route; ending the encoder with a failed stop");
                 self.report("/Sessions/Playing/Stopped", &s, 0, false, None, true)

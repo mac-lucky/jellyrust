@@ -324,6 +324,9 @@ pub enum Icon {
     // ---- controls-debug slice: the Settings Debug category's mark
     Debug,
     DebugFill,
+    // ---- player-extras slice: Litefin's Ghost Mode mark (Majesticons `ghost-line`), the details
+    // page's Ghost Mode disc and the player's Ghost Mode badge
+    Ghost,
 }
 
 /// **Where a mark's INK sits inside its 24-unit viewBox**, as `(left, right)` fractions.
@@ -468,6 +471,7 @@ fn src(id: Icon) -> &'static str {
         Icon::DiscoverFill => include_str!("../../../assets/icons/discover-fill.svg"),
         Icon::Clock => include_str!("../../../assets/icons/clock-fill.svg"),
         Icon::Debug => include_str!("../../../assets/icons/debug-line.svg"),
+        Icon::Ghost => include_str!("../../../assets/icons/ghost.svg"), // player-extras slice
         Icon::DebugFill => include_str!("../../../assets/icons/debug-fill.svg"),
     }
 }
@@ -923,6 +927,19 @@ mod ink_tests {
             let rgba = nj_gfx::svg::rasterize(src(id), px, px).unwrap_or_else(|| panic!("{id:?} failed at {px}px"));
             let max = (0..px * px).map(|i| rgba[(i * 4 + 3) as usize]).max();
             assert!(max >= Some(192), "{id:?} draws solid ink at {px}px: {max:?}");
+        }
+    }
+
+    /// player-extras slice: the ghost rasterizes at the details row's and the badge's sizes, its
+    /// body hollow and its eyes solid (the even-odd fill).
+    #[test]
+    fn the_ghost_mark_rasterizes_hollow_with_its_eyes() {
+        for px in [22, 36, 48] {
+            let rgba = nj_gfx::svg::rasterize(src(Icon::Ghost), px, px).unwrap_or_else(|| panic!("ghost failed at {px}px"));
+            let alpha = |x: i32, y: i32| rgba[((y * px + x) * 4 + 3) as usize];
+            assert_eq!((0..px * px).map(|i| alpha(i % px, i / px)).max(), Some(255), "ink at {px}px");
+            assert!(alpha(px * 9 / 24, px * 10 / 24) > 192, "an eye at {px}px");
+            assert!(alpha(px / 2, px * 15 / 24) < 64, "the body's counter is open at {px}px");
         }
     }
 

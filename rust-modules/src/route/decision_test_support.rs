@@ -203,6 +203,10 @@ pub(super) struct JfLoopback {
     converted: std::sync::Arc<std::sync::Mutex<Option<String>>>,
     by_request: std::sync::Arc<std::sync::Mutex<Option<fn(&serde_json::Value) -> String>>>,
     item: std::sync::Arc<std::sync::Mutex<Option<String>>>,
+    /// player-extras slice: the answer to `GET /Items/{JF_GUID}/Intros`.
+    intros: std::sync::Arc<std::sync::Mutex<Option<String>>>,
+    /// player-extras slice: answer every `DELETE` 405, as a proxy that refuses the method does.
+    no_delete: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl JfLoopback {
@@ -229,6 +233,11 @@ impl JfLoopback {
         let item = std::sync::Arc::new(std::sync::Mutex::new(None::<String>));
         let item_answer = item.clone();
         let item_path = format!("/Items/{JF_GUID}?");
+        let intros = std::sync::Arc::new(std::sync::Mutex::new(None::<String>));
+        let intros_answer = intros.clone();
+        let intros_path = format!("/Items/{JF_GUID}/Intros?");
+        let no_delete = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let refuses_delete = no_delete.clone();
         let handle = std::thread::spawn(move || {
             loop {
                 match nj_base::testnet::accept(&listener) {
@@ -260,8 +269,12 @@ impl JfLoopback {
                         });
                         let item_body = item_answer.lock().unwrap_or_else(|e| e.into_inner()).clone()
                             .filter(|_| line.starts_with("GET ") && path.starts_with(&item_path));
+                        let intros_body = intros_answer.lock().unwrap_or_else(|e| e.into_inner()).clone()
+                            .filter(|_| line.starts_with("GET ") && path.starts_with(&intros_path));
                         if path.starts_with("/Users/Me") {
                             write_json(&mut socket, me.as_bytes());
+                        } else if let Some(body) = intros_body {
+                            write_json(&mut socket, body.as_bytes());
                         } else if let Some(body) = item_body {
                             write_json(&mut socket, body.as_bytes());
                         } else if path.contains("/PlaybackInfo") {
@@ -293,6 +306,8 @@ impl JfLoopback {
                             }
                         } else if line.starts_with("GET ") {
                             let _ = socket.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                        } else if line.starts_with("DELETE ") && refuses_delete.load(std::sync::atomic::Ordering::SeqCst) {
+                            let _ = socket.write_all(b"HTTP/1.1 405 Method Not Allowed\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
                         } else {
                             let _ = socket.write_all(b"HTTP/1.1 204 No Content\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
                         }
@@ -316,7 +331,18 @@ impl JfLoopback {
             ..Default::default()
         });
         let _ = jf_rk();
-        JfLoopback { sid, done, handle, log, info, converted, by_request, item }
+        JfLoopback { sid, done, handle, log, info, converted, by_request, item, intros, no_delete }
+    }
+
+    /// player-extras slice: answer every `DELETE` from now on 405 Method Not Allowed.
+    pub(super) fn refuse_delete(&self) {
+        self.no_delete.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    /// player-extras slice: answer `GET /Items/{JF_GUID}/Intros?userId=` with `body`, a
+    /// `QueryResult` of the intros the server's intro providers give the item.
+    pub(super) fn answer_intros(&self, body: &str) {
+        *self.intros.lock().unwrap_or_else(|e| e.into_inner()) = Some(body.to_string());
     }
 
     /// Answer the item read (`GET /Items/{JF_GUID}?userId=`) with `item`, a `BaseItemDto`: a play

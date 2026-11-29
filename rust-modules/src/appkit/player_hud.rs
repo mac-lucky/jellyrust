@@ -568,14 +568,17 @@ pub(crate) const BTN_CHAPTERS: i32 = 10;
 /// Button off), which `app::playback::activate_player_row` performs.
 pub(crate) const BTN_INFO: i32 = 11;
 pub(crate) const BTN_FAVORITE: i32 = 12;
+/// player-extras slice: Playback Screen Lock's control, which locks the remote
+/// (`screens::player::input::ScreenLock`).
+pub(crate) const BTN_LOCK: i32 = 13;
 /// how many items the controls row holds
-const BTN_N: i32 = 13;
+const BTN_N: i32 = 14;
 /// Left group, left to right (10 Controls row).
 const LEFT_GROUP: [i32; 7] =
     [BTN_PREVIOUS, BTN_PREV_CHAPTER, BTN_REWIND, BTN_PLAY, BTN_FORWARD, BTN_NEXT_CHAPTER, BTN_NEXT];
 /// Right group, left to right. Litefin's Queue button is not here: this app has no queue panel.
-/// Info and Favorite stand before Settings, as in Litefin's row.
-const RIGHT_GROUP: [i32; 6] = [BTN_SUBTITLES, BTN_AUDIO, BTN_CHAPTERS, BTN_INFO, BTN_FAVORITE, BTN_MORE];
+/// Info and Favorite stand before Settings, as in Litefin's row; the lock leads it, as Litefin's.
+const RIGHT_GROUP: [i32; 7] = [BTN_LOCK, BTN_SUBTITLES, BTN_AUDIO, BTN_CHAPTERS, BTN_INFO, BTN_FAVORITE, BTN_MORE];
 /// osd-features slice: the left-group items Combine Navigation Buttons takes out of the row.
 const COMBINED_OUT: [i32; 4] = [BTN_PREVIOUS, BTN_PREV_CHAPTER, BTN_NEXT_CHAPTER, BTN_NEXT];
 
@@ -695,10 +698,12 @@ pub(crate) struct Controls {
     pub(crate) fav_shown: bool,
     /// The playing item's favourite state, `None` while nothing says it (the toggle is then dimmed).
     pub(crate) fav: Option<bool>,
+    /// player-extras slice: Playback Screen Lock on, the lock control is in the row.
+    pub(crate) lock: bool,
 }
 impl Controls {
     pub(crate) const NONE: Self = Self { previous: false, next: false, restart: false, chapters: false, centered: false,
-        below: false, combined: false, info: false, fav_shown: false, fav: None };
+        below: false, combined: false, info: false, fav_shown: false, fav: None, lock: false };
     /// `enabled` is the Previous/Next buttons preference; previous restarts the item once it is
     /// 5 s in (`activate_player_row`), so `restart` alone enables it.
     pub(crate) fn for_item(enabled: bool, previous: bool, next: bool, restart: bool, chapters: bool) -> Self {
@@ -711,7 +716,7 @@ impl Controls {
     pub(crate) fn arranged(self, prefs: &crate::catalog::session::UiPrefs, fav: Option<bool>) -> Self {
         Self { below: prefs.osd_buttons_location == crate::catalog::session::OsdButtonsLocation::Below,
             combined: prefs.osd_combine_skip, info: prefs.osd_show_info, fav_shown: prefs.osd_show_favorite,
-            fav: fav.filter(|_| prefs.osd_show_favorite), ..self.laid_out(prefs.osd_layout) }
+            fav: fav.filter(|_| prefs.osd_show_favorite), lock: prefs.screen_lock, ..self.laid_out(prefs.osd_layout) }
     }
     /// These controls laid out as OSD Layout says.
     pub(crate) fn laid_out(self, layout: crate::catalog::session::OsdLayout) -> Self {
@@ -735,6 +740,7 @@ impl Controls {
             BTN_PREV_CHAPTER | BTN_NEXT_CHAPTER | BTN_CHAPTERS => self.chapters,
             BTN_INFO => self.info,
             BTN_FAVORITE => self.fav_shown && self.fav.is_some(),
+            BTN_LOCK => self.lock,
             _ => false,
         }
     }
@@ -745,6 +751,7 @@ impl Controls {
             BTN_CHAPTERS => self.chapters,
             BTN_INFO => self.info,
             BTN_FAVORITE => self.fav_shown,
+            BTN_LOCK => self.lock,
             i => !(self.combined && COMBINED_OUT.contains(&i)),
         }
     }
@@ -753,6 +760,7 @@ impl Controls {
             | u64::from(self.chapters) << 3 | u64::from(self.centered) << 4
             | u64::from(self.below) << 5 | u64::from(self.combined) << 6 | u64::from(self.info) << 7
             | u64::from(self.fav_shown) << 8 | (self.fav.map_or(0, |f| 1 + u64::from(f))) << 9
+            | u64::from(self.lock) << 11
     }
 }
 
@@ -803,7 +811,8 @@ impl ControlSlot {
     /// LEFT/RIGHT walk the drawn order, skipping a control that cannot be used, and stop at the ends.
     pub(crate) fn neighbour(self, from: i32, forward: bool) -> i32 {
         const ORDER: [i32; BTN_N as usize] = [BTN_PREVIOUS, BTN_PREV_CHAPTER, BTN_REWIND, BTN_PLAY,
-            BTN_FORWARD, BTN_NEXT_CHAPTER, BTN_NEXT, BTN_SUBTITLES, BTN_AUDIO, BTN_CHAPTERS, BTN_INFO, BTN_FAVORITE, BTN_MORE];
+            BTN_FORWARD, BTN_NEXT_CHAPTER, BTN_NEXT, BTN_LOCK, BTN_SUBTITLES, BTN_AUDIO, BTN_CHAPTERS, BTN_INFO, BTN_FAVORITE,
+            BTN_MORE];
         let order: &[i32] = match self {
             ControlSlot::Discs(_) => &ORDER,
             ControlSlot::UpNext(..) => &[crate::appkit::up_next::BTN_NEXT, crate::appkit::up_next::BTN_CREDITS],
@@ -920,6 +929,10 @@ pub(crate) fn slot(ps: &crate::route::PlaybackSession, meta: crate::metadata::Me
         dur_ns: crate::player::duration_ns(),
     };
     let prefs = crate::catalog::session::peek();
+    // player-extras slice: an intro before a film offers its Skip for as long as it plays
+    if head.playing && crate::route::is_intro(ps) {
+        return ControlSlot::Skip(crate::appkit::skip_pill::intro_prompt(head.dur_ns));
+    }
     match row_slot(meta.playing_markers(), &|m| meta.is_skipped(m), head, has_next, mode, &prefs.ui_prefs) {
         ControlSlot::Discs(_) => ControlSlot::Discs(Controls::live(ps, crate::appkit::chapters_panel::has_chapters(meta))
             // the heart's state is looked up only while the button is shown
@@ -988,7 +1001,8 @@ pub(crate) fn row_slot(
 /// Only a Skip button is skipped: an Up Next card is the Next episode setting's.
 pub(crate) fn auto_skips(slot: ControlSlot, prefs: &crate::catalog::session::UiPrefs) -> bool {
     matches!(slot, ControlSlot::Skip(pr)
-        if crate::appkit::skip_pill::action(prefs, pr.kind) == crate::catalog::session::SegmentAction::Skip)
+        if pr.action != crate::appkit::skip_pill::SkipAction::Preroll // player-extras slice
+            && crate::appkit::skip_pill::action(prefs, pr.kind) == crate::catalog::session::SegmentAction::Skip)
 }
 
 /// PURE edge: has a stand-in just vanished OUT FROM UNDER the focus ring, so the ring has to go
@@ -1660,7 +1674,10 @@ fn header_title(ps: &crate::route::PlaybackSession, meta: crate::metadata::Metad
     prefs: &crate::catalog::session::UiPrefs) -> (String, String) {
     let text = |p: *const std::os::raw::c_char| if p.is_null() { String::new() }
         else { unsafe { std::ffi::CStr::from_ptr(p) }.to_string_lossy().into_owned() };
-    header_runs(meta.now_playing(), &text(crate::route::title_cptr(ps)), &text(crate::route::ctxline_cptr(ps)), prefs)
+    // player-extras slice: an intro before a film is named by its own request (its name and Intro),
+    // not by the film the descriptor already describes
+    let now_playing = meta.now_playing().filter(|_| !crate::route::is_intro(ps));
+    header_runs(now_playing, &text(crate::route::title_cptr(ps)), &text(crate::route::ctxline_cptr(ps)), prefs)
 }
 
 /// PURE: [`header_title`]'s two runs, without the year (Hide Year in OSD) or an episode's show
@@ -1733,6 +1750,79 @@ fn draw_header(p: Painter, from: [f32; 4], main: &str, secondary: &str, clock: O
         p.text(c.as_ptr(), OSD_RIGHT, nj_gfx::text::text_vcenter_y(CLOCK_SZ, 0, HEADER_CY), CLOCK_SZ, osd::ink(osd::TEXT_SOFT), 2, 0);
     }
 }
+
+// ---- player-extras slice: the Ghost Mode badge and Playback Screen Lock's indicator, both
+// Litefin's lock badge (`styles/lock-overlay.css`) over the video, in the OSD's constant roles
+// whatever the Theme Mode, as the rest of the player's chrome
+
+/// The lock indicator's heading and hint: `.lock-message`'s 1.05rem semibold, and
+/// `.lock-submessage`'s .85rem on the smallest rung.
+const LOCK_TITLE_SZ: c_int = theme::size::lf::S17;
+const LOCK_HINT_SZ: c_int = theme::size::lf::S16;
+/// The Ghost Mode badge sits right under the header's title line, clear of the clock and of the
+/// lock indicator above it.
+const GHOST_BADGE_TOP: f32 = HEADER_TOP + HEADER_LINE_H + osd::BADGE_GAP;
+
+/// A badge round content `w` x `h`, right-aligned on `right`, its top at `top`: the content box.
+fn draw_badge(p: Painter, right: f32, top: f32, w: f32, h: f32) -> Rect {
+    let r = Rect::new(right - w - 2.0 * osd::BADGE_PAD_X, top, w + 2.0 * osd::BADGE_PAD_X, h + 2.0 * osd::BADGE_PAD_Y);
+    p.rrect(r, osd::BADGE_RAD, osd::BADGE_RAD, osd::BADGE_FILL);
+    p.rring(r, osd::BADGE_RAD, osd::BADGE_BORDER_W, osd::BADGE_BORDER);
+    Rect::new(r.x + osd::BADGE_PAD_X, r.y + osd::BADGE_PAD_Y, w, h)
+}
+
+/// PURE: the lock indicator's frame for its words' widths, top right.
+pub(crate) fn lock_badge_rect(text_w: f32) -> Rect {
+    let w = osd::LOCK_RING_D + osd::BADGE_GAP + text_w + 2.0 * osd::BADGE_PAD_X;
+    Rect::new(SCR_W - osd::BADGE_INSET - w, osd::BADGE_INSET, w, osd::LOCK_RING_D + 2.0 * osd::BADGE_PAD_Y)
+}
+
+/// Playback Screen Lock's indicator: the padlock inside the unlock gesture's ring (`progress` 0 to
+/// 1, the padlock opening from half way, as Litefin's), beside Locked and its hint.
+pub(crate) fn draw_lock_badge(p: Painter, progress: f32, measure: &dyn nj_machine::machine::Measure) {
+    use crate::ui::icons::Icon;
+    let (title, hint) = (nj_platform::i18n::msg::player_extras_locked(), nj_platform::i18n::msg::player_extras_unlock_hint());
+    let text_w = measure.width_str(title, LOCK_TITLE_SZ, true).max(measure.width_str(hint, LOCK_HINT_SZ, false));
+    let frame = lock_badge_rect(text_w);
+    let d = osd::LOCK_RING_D;
+    let c = draw_badge(p, frame.x + frame.w, frame.y, d + osd::BADGE_GAP + text_w, d);
+    let (cx, cy) = (c.x + d * 0.5, c.y + d * 0.5);
+    crate::ui::loader::ring(p, cx, cy, d * 0.5, osd::LOCK_RING_W, osd::LOCK_RING_TRACK);
+    if progress > 0.0 {
+        crate::ui::loader::arc(p, cx, cy, (d - osd::LOCK_RING_W) * 0.5, osd::LOCK_RING_W, -std::f32::consts::FRAC_PI_2,
+            std::f32::consts::TAU * progress.min(1.0), osd::seek_fill());
+    }
+    let icon = osd::BADGE_ICON;
+    crate::ui::icons::draw(p, if progress >= 0.5 { Icon::LockOpen } else { Icon::Lock },
+        Rect::new(cx - icon * 0.5, cy - icon * 0.5, icon, icon), osd::BADGE_INK);
+    let (th, hh) = (measure.line_h(LOCK_TITLE_SZ), measure.line_h(LOCK_HINT_SZ));
+    let top = cy - (th + hh) * 0.5;
+    let x = c.x + d + osd::BADGE_GAP;
+    osd_text(p, title, x, top + th * 0.5, LOCK_TITLE_SZ, osd::BADGE_INK, 0, true);
+    osd_text(p, hint, x, top + th + hh * 0.5, LOCK_HINT_SZ, osd::BADGE_HINT, 0, false);
+}
+
+/// PURE: the Ghost Mode badge's frame for its name's width.
+pub(crate) fn ghost_badge_rect(name_w: f32, line_h: f32) -> Rect {
+    let h = osd::BADGE_ICON.max(line_h);
+    let w = osd::BADGE_ICON + osd::BADGE_GAP + name_w + 2.0 * osd::BADGE_PAD_X;
+    Rect::new(SCR_W - osd::BADGE_INSET - w, GHOST_BADGE_TOP, w, h + 2.0 * osd::BADGE_PAD_Y)
+}
+
+/// The Ghost Mode badge, for as long as a Ghost Mode playback lasts: the ghost beside its name, so
+/// the viewer can see that the server is told nothing.
+pub(crate) fn draw_ghost_badge(p: Painter, measure: &dyn nj_machine::machine::Measure) {
+    use crate::ui::icons::Icon;
+    let name = nj_platform::i18n::msg::player_extras_ghost();
+    let (name_w, line_h) = (measure.width_str(name, LOCK_TITLE_SZ, true), measure.line_h(LOCK_TITLE_SZ));
+    let frame = ghost_badge_rect(name_w, line_h);
+    let h = osd::BADGE_ICON.max(line_h);
+    let c = draw_badge(p, frame.x + frame.w, frame.y, frame.w - 2.0 * osd::BADGE_PAD_X, h);
+    let icon = osd::BADGE_ICON;
+    crate::ui::icons::draw(p, Icon::Ghost, Rect::new(c.x, c.y + (h - icon) * 0.5, icon, icon), osd::BADGE_INK);
+    osd_text(p, name, c.x + icon + osd::BADGE_GAP, c.y + h * 0.5, LOCK_TITLE_SZ, osd::BADGE_INK, 0, true);
+}
+// ---- end player-extras slice
 
 /// One line of OSD text with its cap band centred on `cy`; `align` as `Painter::text`'s. The
 /// anchored read-outs (the clock on the right edge, the times at the seek row's ends, "Ends at"
@@ -2074,7 +2164,8 @@ pub(crate) fn draw_hud(
     let format = prefs.time_format;
     let (main, secondary) = header_title(ps, meta, prefs);
     let x = title_x(prefs.osd_show_back);
-    let logo = header_logo(prefs, meta, &main).map(|(tex, w, h)| (tex, logo_rect(w, h, prefs.osd_logo_size, x)));
+    let logo = header_logo(prefs, meta, &main).filter(|_| !crate::route::is_intro(ps)) // player-extras slice
+        .map(|(tex, w, h)| (tex, logo_rect(w, h, prefs.osd_logo_size, x)));
     // osd-features slice: Hide Back Button off, a focus stop in the header like the row's controls
     let back = prefs.osd_show_back.then(|| back_button(row, focus == FOCUS_BACK, &transport_look(prefs)));
     // a hidden clock gives the title the header's full width
@@ -2342,10 +2433,11 @@ mod tests {
         }
         assert_eq!(r(BTN_PLAY).w, osd::PLAY_D);
         assert_eq!(r(BTN_REWIND).w, osd::BUTTON_D);
-        for i in (0..BTN_N).filter(|&i| !matches!(i, BTN_INFO | BTN_FAVORITE)) {
+        for i in (0..BTN_N).filter(|&i| !matches!(i, BTN_INFO | BTN_FAVORITE | BTN_LOCK)) {
             assert!((r(i).cy() - ROW_CY).abs() < 1e-3, "button {i} off the row's line");
         }
         assert_eq!((btn_rect(all, BTN_INFO), btn_rect(all, BTN_FAVORITE)), (None, None), "Info and Favorite are hidden by default");
+        assert_eq!(btn_rect(all, BTN_LOCK), None, "player-extras slice: the lock is in the row only with Playback Screen Lock on");
         assert_eq!(r(BTN_MORE).x + r(BTN_MORE).w, OSD_RIGHT, "Settings ends the row");
         let shown: Vec<i32> = RIGHT_GROUP.into_iter().filter(|&i| all.drawn(i)).collect();
         for pair in shown.windows(2) {
@@ -3159,3 +3251,8 @@ mod osd_features_tests;
 #[cfg(test)]
 #[path = "player_hud/playback_tech_tests.rs"]
 mod playback_tech_tests;
+
+// player-extras slice: the lock control, the lock indicator, the Ghost Mode badge and an intro's Skip.
+#[cfg(test)]
+#[path = "player_hud/player_extras_tests.rs"]
+mod player_extras_tests;

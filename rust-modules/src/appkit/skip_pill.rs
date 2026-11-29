@@ -26,6 +26,9 @@ pub(crate) enum SkipAction {
     Seek(i64),
     /// the item is finished — hand off to the end-of-playback path (next episode, or leave)
     Finish,
+    /// player-extras slice: one of Local Intros' intros, skipped whole: on to the next intro or
+    /// the film (`route::play_after_intro`); never skipped on its own
+    Preroll,
 }
 
 /// The offer the button is currently making. Carries the marker's TYPED kind, not its label:
@@ -71,6 +74,13 @@ pub(crate) fn prompt_for(m: metadata::Marker) -> Prompt {
             _ => SkipAction::Seek(m.end_ms * 1_000_000),
         },
     }
+}
+
+/// player-extras slice: the Skip an intro before a film offers for as long as it plays (Litefin's
+/// local-intros widget, which is the skip-intro plugin's pill), as a segment over the whole item.
+pub(crate) fn intro_prompt(dur_ns: i64) -> Prompt {
+    let marker = metadata::Marker { kind: MarkerKind::Intro, start_ms: 0, end_ms: (dur_ns / 1_000_000).max(1), final_seg: false };
+    Prompt { marker, kind: MarkerKind::Intro, action: SkipAction::Preroll }
 }
 
 /// What Settings says to do with a segment of `kind` (Intro, Credits, Recap and Preview Segment).

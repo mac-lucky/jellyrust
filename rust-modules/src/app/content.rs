@@ -39,6 +39,8 @@ struct HeldFeature {
     hud_ms: u32,
     /// The Detail page's pre-play track choice, carried through the hold.
     tracks: Option<crate::metadata::TrackChoice>,
+    /// player-extras slice: Ghost Mode's play, carried through the hold.
+    ghost: bool,
 }
 
 std::thread_local! {
@@ -111,15 +113,16 @@ pub(super) fn hold_feature(
     resume_ns: i64,
     ret: Option<ReturnState<u32, PageMemory>>,
 ) {
-    hold_feature_with(play, resume_ns, ret, None);
+    hold_feature_with(play, resume_ns, ret, None, false);
 }
 
-/// [`hold_feature`] carrying the Detail page's pre-play track choice.
-fn hold_feature_with(
+/// [`hold_feature`] carrying the Detail page's pre-play track choice (and its Ghost Mode).
+pub(super) fn hold_feature_with(
     play: crate::screens::registry::PlayIntent,
     resume_ns: i64,
     ret: Option<ReturnState<u32, PageMemory>>,
     tracks: Option<crate::metadata::TrackChoice>,
+    ghost: bool,
 ) {
     HELD_FEATURE.with(|slot| {
         *slot.borrow_mut() = Some(HeldFeature {
@@ -127,6 +130,7 @@ fn hold_feature_with(
             resume_ns,
             ret,
             tracks,
+            ghost,
             hud_ms: if crate::dev::scenarios::detailplay_forces_headless_hud() {
                 HUD_HEADLESS_MS
             } else {
@@ -153,18 +157,20 @@ pub(super) fn request_play_intent(
     play: &crate::screens::registry::PlayIntent,
     resume_ns: i64,
 ) -> bool {
-    request_play_intent_with(session, meta, play, resume_ns, None)
+    request_play_intent_with(session, meta, play, resume_ns, None, false)
 }
 
-/// [`request_play_intent`] starting on the Detail page's pre-play track choice.
+/// [`request_play_intent`] starting on the Detail page's pre-play track choice, and as a Ghost
+/// Mode playback when `ghost` (player-extras slice: the details page's Ghost Mode button).
 fn request_play_intent_with(
     session: &mut crate::route::PlaybackSession,
     meta: &mut crate::stores::metadata::MetadataStore,
     play: &crate::screens::registry::PlayIntent,
     resume_ns: i64,
     tracks: Option<crate::metadata::TrackChoice>,
+    ghost: bool,
 ) -> bool {
-    match play {
+    let ok = match play {
         crate::screens::registry::PlayIntent::Item {
             sid, rk, part, vcodec, acodec, title, context,
         } => {
@@ -178,7 +184,11 @@ fn request_play_intent_with(
         }
         crate::screens::registry::PlayIntent::Movie(m) =>
             crate::route::request_play_movie_with(session, meta, m, &super::playback::movie_ctx(m), resume_ns, tracks),
+    };
+    if ok {
+        crate::route::set_ghost(session, ghost);
     }
+    ok
 }
 
 /// What a Play must do about the engine the session already holds before asking for its own.
@@ -245,7 +255,8 @@ fn drain_held_feature(app: &mut App) {
     }
     let held = HELD_FEATURE.with(|slot| slot.borrow_mut().take());
     let Some(held) = held else { return };
-    if !request_play_intent_with(&mut app.player.session, app.bridge.metadata_mut(), &held.play, held.resume_ns, held.tracks) {
+    if !request_play_intent_with(&mut app.player.session, app.bridge.metadata_mut(), &held.play, held.resume_ns, held.tracks,
+        held.ghost) {
         return;
     }
     start_playback(
@@ -559,10 +570,10 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
             // The chrome question (`Nav::Back { bar }`) is not asked here any more: the container
             // answers it itself, over the entry a `Pop` would reveal (`NavStack::continuous_for`).
             ContentReq::Back => bridge::nav_pop_with_return(&mut app.pages, ret),
-            ContentReq::Play { play, resume_ns, tracks } => {
+            ContentReq::Play { play, resume_ns, tracks, ghost } => {
                 let mounted = bridge::player(&app.pages).is_some();
                 if !clear_engine_for_play(&mut app.player.session, &mut app.adapters.player, mounted) {
-                    hold_feature_with(play, resume_ns, Some(ret), tracks);
+                    hold_feature_with(play, resume_ns, Some(ret), tracks, ghost);
                     continue;
                 }
                 // The PAGE decided which item; the LOOP performs the request, because
@@ -572,7 +583,7 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
                 // is what the page's own discarded `started` bool used to decide.
                 // Held-feature drain uses this same helper: a trailer Play pressed while a
                 // preview still occupies must install the Info-card descriptor too.
-                if !request_play_intent_with(&mut app.player.session, app.bridge.metadata_mut(), &play, resume_ns, tracks) { continue; }
+                if !request_play_intent_with(&mut app.player.session, app.bridge.metadata_mut(), &play, resume_ns, tracks, ghost) { continue; }
                 // The page's own `ReturnState` rides the push, so BACK out of the playback finds
                 // the spot the Play was pressed from. It was `Trail::set_top_spot` plus a
                 // second, hand-written `NavOp::Push` after the fact.

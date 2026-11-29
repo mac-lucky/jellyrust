@@ -1011,6 +1011,8 @@ pub(crate) enum ExtraContext {
     Trailer,
     /// Any non-trailer extra.
     Extra,
+    /// player-extras slice: one of the server's intros before a film (Local Intros).
+    Intro,
 }
 
 impl ExtraContext {
@@ -1019,11 +1021,12 @@ impl ExtraContext {
         match self {
             Self::Trailer => "plx:context/trailer",
             Self::Extra => "plx:context/extra",
+            Self::Intro => "plx:context/intro",
         }
     }
 
     pub(crate) fn of(ctx: &str) -> Option<Self> {
-        [Self::Trailer, Self::Extra].into_iter().find(|kind| kind.key() == ctx)
+        [Self::Trailer, Self::Extra, Self::Intro].into_iter().find(|kind| kind.key() == ctx)
     }
 
     /// The HUD's word for this kind, in the UI language.
@@ -1031,6 +1034,7 @@ impl ExtraContext {
         match self {
             Self::Trailer => nj_platform::i18n::msg::browse_detail_trailer(),
             Self::Extra => nj_platform::i18n::msg::browse_extra_extra(),
+            Self::Intro => nj_platform::i18n::msg::player_extras_intro(),
         }
     }
 }
@@ -1039,6 +1043,8 @@ impl ExtraContext {
 pub(crate) const TRAILER_CONTEXT: &str = ExtraContext::Trailer.key();
 /// Non-trailer extras. Same queue rule as a trailer: omit `continuous` so EOS cannot Up-Next.
 pub(crate) const EXTRA_CONTEXT: &str = ExtraContext::Extra.key();
+/// player-extras slice: an intro before a film. Same queue rule: its EOS goes on to the film.
+pub(crate) const INTRO_CONTEXT: &str = ExtraContext::Intro.key();
 
 pub(crate) fn context_omits_queue_continuous(ctx: &str) -> bool {
     ExtraContext::of(ctx).is_some()

@@ -39,6 +39,61 @@ struct PlaybackRequest {
     /// The audio/subtitle the viewer chose on the Detail page before pressing Play
     /// ([`request_play_with`]); `None` for every other way into playback.
     tracks: Option<crate::metadata::TrackChoice>,
+    // ---- player-extras slice
+    /// Ghost Mode ([`set_ghost`]): this playback tells the server nothing ([`reports_withheld`]).
+    ghost: bool,
+    /// Where this request stands before its film (Local Intros).
+    preroll: Preroll,
+}
+
+/// player-extras slice: **what plays before a film** (Settings > Plugins > Local Intros, Litefin's
+/// local-intros plugin). The server's intros for the film play first, one after another, in the
+/// same player visit; each is an [`Intro`](Preroll::Intro) request, which reports nothing, and the
+/// film follows them as the plain request it was.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+enum Preroll {
+    /// Nothing plays before it: Local Intros off, a resume, a trailer or an extra, or a film whose
+    /// intros were asked for already.
+    #[default]
+    None,
+    /// A film played from its start: its resolve asks the server for its intros first
+    /// ([`request_play_inner`]), and plays them first when there are any ([`pump_play`]).
+    Ask,
+    /// One of a film's intros: `then` plays after it, the intros left and then the film.
+    Intro { then: Vec<PlaybackRequest> },
+}
+
+/// player-extras slice: the request that plays after `request`, the next in its pre-roll's
+/// `then` (which takes the rest of it along), or `None` for a request that is no intro.
+fn preroll_next(request: &PlaybackRequest) -> Option<PlaybackRequest> {
+    let Preroll::Intro { then } = &request.preroll else { return None };
+    let (next, rest) = then.split_first()?;
+    let mut next = next.clone();
+    next.preroll = if rest.is_empty() { Preroll::None } else { Preroll::Intro { then: rest.to_vec() } };
+    Some(next)
+}
+
+/// player-extras slice: the first request of `film`'s pre-roll: its first intro, with the rest of
+/// the intros and then `film` (which asks for no intros again) to follow it.
+fn preroll_of(film: &PlaybackRequest, intros: &[crate::catalog::QueueRow]) -> Option<PlaybackRequest> {
+    let mut then: Vec<PlaybackRequest> = intros.iter().filter(|r| !r.rk.is_empty()).map(|r| PlaybackRequest {
+        sid: film.sid,
+        rk: r.rk.clone(),
+        part: r.part.clone(),
+        vcodec: r.vcodec.clone(),
+        acodec: r.acodec.clone(),
+        title: if r.title.is_empty() { nj_platform::i18n::msg::player_extras_intro().to_string() } else { r.title.clone() },
+        ctx: crate::metadata::INTRO_CONTEXT.to_owned(),
+        preview: false,
+        tracks: None,
+        ghost: film.ghost,
+        preroll: Preroll::None,
+    }).collect();
+    if then.is_empty() {
+        return None;
+    }
+    then.push(PlaybackRequest { preroll: Preroll::None, ..film.clone() });
+    preroll_next(&PlaybackRequest { preroll: Preroll::Intro { then }, ..film.clone() })
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -403,6 +458,10 @@ pub(crate) struct PlaybackSession {
     /// machine still owns the engine, this says what the session may write. See
     /// [`preview_request`].
     resolved_as_preview: bool,
+    /// player-extras slice: this session was RESOLVED for Ghost Mode, and for one of a film's
+    /// intros: fixed at landing like `resolved_as_preview`, and read by [`reports_withheld`].
+    resolved_as_ghost: bool,
+    resolved_as_intro: bool,
     /// The capability snapshot this playback attempt was planned under (`ResolveEnv::caps`),
     /// installed by [`apply_plan`]. Every later gate of the SAME attempt — a track switch, a
     /// conversion rebuild, the Load's guards, the ABR worker's negotiation — reads it through
@@ -496,6 +555,8 @@ impl PlaybackSession {
         now_ms: 0,
         preview: false,
         resolved_as_preview: false,
+        resolved_as_ghost: false,
+        resolved_as_intro: false,
         attempt_caps: None,
         open_recovery: super::open_recovery::OpenRecovery::NEW,
     };
@@ -576,6 +637,8 @@ impl PlaybackSession {
             queue: _,
             preview: _,
             resolved_as_preview,
+            resolved_as_ghost,
+            resolved_as_intro,
             attempt_caps,
             open_recovery,
         } = self;
@@ -638,6 +701,8 @@ impl PlaybackSession {
             // A screen copy is not the live preview. The loop reads the real session.
             preview: false,
             resolved_as_preview: *resolved_as_preview,
+            resolved_as_ghost: *resolved_as_ghost,
+            resolved_as_intro: *resolved_as_intro,
             attempt_caps: attempt_caps.clone(),
             open_recovery: open_recovery.clone(),
         }
@@ -4441,7 +4506,8 @@ pub(crate) fn secondary_subtitle_key(ps: &PlaybackSession, index: i64, key: Stri
 #[cfg(test)]
 pub(crate) fn install_request_for_test(ps: &mut PlaybackSession, part: &str) {
     ps.request = Some(PlaybackRequest { sid: ps.cur_sid, rk: "rk".into(), part: part.into(), vcodec: "h264".into(),
-        acodec: "aac".into(), title: String::new(), ctx: String::new(), preview: false, tracks: None });
+        acodec: "aac".into(), title: String::new(), ctx: String::new(), preview: false, tracks: None, ghost: false,
+        preroll: Preroll::None });
 }
 /// subtitle-features slice, test-only: what a re-request or a re-plan of the stream would change.
 #[cfg(test)]
@@ -4932,6 +4998,9 @@ pub(crate) fn scrobble_stop(
     if preview_request(ps) {
         return;
     }
+    // player-extras slice: a Ghost Mode playback's and an intro's stop reports nothing and marks
+    // nothing (`reports_withheld`); it still ends the encoder below.
+    let final_report = final_report.filter(|_| !reports_withheld(ps));
     let (logical_session, pq, pqi) = (sess(ps), pq_id(ps), pq_item_id(ps));
     let (aud, sub) = (cur_audio_sid(ps), reported_sub_sid(ps)); // the selection this playback reported under
     // Leaving from the credits, or a stop past the Mark as Watched Threshold (`Server` leaves the
@@ -4941,7 +5010,7 @@ pub(crate) fn scrobble_stop(
     // nobody watched past.
     let threshold = crate::catalog::session::peek().ui_prefs.watched_threshold;
     let watched = presented && unpresented_resume_ns(ps) == 0;
-    let mark_played = std::mem::take(&mut ps.finished)
+    let mark_played = (std::mem::take(&mut ps.finished) && !reports_withheld(ps))
         || (watched && final_report.as_ref().is_some_and(|(_, t_ms, d_ms)| threshold.reached(*t_ms, *d_ms)));
     let tsession = take_active_encoder();
     let session = if tsession.is_empty() {
@@ -5007,6 +5076,9 @@ pub(crate) fn report_parked(
     let report = Some((rk, pos_ns.max(0) / 1_000_000, dur_ns / 1_000_000));
     if state == crate::catalog::TimelineState::Stopped {
         return scrobble_stop(ps, report, None, false);
+    }
+    if reports_withheld(ps) {
+        return; // player-extras slice: a Ghost Mode playback or an intro
     }
     // The detached reporter can no longer post (its lease died with the suspend's teardown), and a
     // POST it is still making holds `TIMELINE_EFFECT`, so this report lands after it.
@@ -6336,6 +6408,81 @@ pub(crate) fn preview_request(ps: &PlaybackSession) -> bool {
     ps.preview || ps.resolved_as_preview
 }
 
+// ---- player-extras slice: Ghost Mode and Local Intros
+
+/// **The one gate on the reports a session sends** (player-extras slice): a preview's
+/// ([`preview_request`]), a Ghost Mode playback's and an intro's withhold every report and every
+/// watched mark. The timeline lease ([`begin_timeline_reporting`]: `/Sessions/Playing` and
+/// `/Progress`), the stop ([`scrobble_stop`]: `/Sessions/Playing/Stopped` and the mark of a
+/// finished item) and a parked playback's report ([`report_parked`]) all ask it. A ghost's or an
+/// intro's stop still ends its encoder, which is no report: an encoder left running would hold the
+/// server's transcoder.
+pub(crate) fn reports_withheld(ps: &PlaybackSession) -> bool {
+    preview_request(ps) || ps.resolved_as_ghost || ps.resolved_as_intro
+}
+
+/// Ghost Mode: is the play on screen, or the one resolving to replace it, one (the player's badge,
+/// and what its next plays carry)? The request's, not `resolved_as_ghost`: that one is the landed
+/// session's until the next landing, so a new ordinary play would show the badge for its resolve.
+pub(crate) fn is_ghost(ps: &PlaybackSession) -> bool {
+    ps.request.as_ref().is_some_and(|r| r.ghost)
+}
+
+/// Local Intros: is the play on screen, or the one resolving, one of a film's intros (the
+/// player's Skip and header)? The request's, as [`is_ghost`] says why.
+pub(crate) fn is_intro(ps: &PlaybackSession) -> bool {
+    ps.request.as_ref().is_some_and(|r| matches!(r.preroll, Preroll::Intro { .. }))
+}
+
+/// Ghost Mode: make the play just requested ([`request_play`] and the rest, which accepted it)
+/// tell the server nothing, or not. The details page's Ghost Mode button asks for it, and the
+/// player's own next episodes (Up Next and the episode controls, [`request_play_up_next`]) carry
+/// the playing session's along, as Litefin's player page keeps its flag; every other play is not
+/// one.
+pub(crate) fn set_ghost(ps: &mut PlaybackSession, on: bool) {
+    if let Some(request) = ps.request.as_mut() {
+        request.ghost = on;
+        // a ghost's intros are ghosts too
+        if let Preroll::Intro { then } = &mut request.preroll {
+            then.iter_mut().for_each(|r| r.ghost = on);
+        }
+    }
+}
+
+/// Local Intros: start what plays after the intro whose session just stopped, ended or failed
+/// (a refused or lost resolve included, which may land no session): the next intro, then the
+/// film. `false` when the request was no intro, or the next one was refused.
+pub(crate) fn play_after_intro(ps: &mut PlaybackSession, meta: &mut crate::stores::metadata::MetadataStore) -> bool {
+    let Some(next) = ps.request.as_ref().and_then(preroll_next) else { return false };
+    crate::player::log(&format!("local intros: on to {}", if matches!(next.preroll, Preroll::Intro { .. }) { "the next intro" } else { "the film" }));
+    request_play_inner(ps, meta, next, 0, None, None, false)
+}
+
+/// Test-only: `film` played from its start with Local Intros on, its first intro `intros[0]`
+/// landed as `pump_play` lands it, the rest and the film queued behind it; a lost resolve, which
+/// lands no stream, when `lost`.
+#[cfg(all(test, feature = "hostsim"))] // `app::run`'s loop tests
+pub(crate) fn land_intro_for_test(ps: &mut PlaybackSession, film: &str, intros: &[&str], lost: bool) {
+    let film = PlaybackRequest { sid: ServerId::from_raw(0), rk: film.into(), part: format!("/parts/{film}"),
+        vcodec: "h264".into(), acodec: "aac".into(), title: film.into(), ctx: String::new(), preview: false,
+        tracks: None, ghost: false, preroll: Preroll::Ask };
+    let rows: Vec<_> = intros.iter()
+        .map(|rk| crate::catalog::QueueRow { rk: rk.to_string(), part: format!("/parts/{rk}"), ..Default::default() })
+        .collect();
+    ps.request = preroll_of(&film, &rows);
+    let url = if lost { String::new() } else { "https://example.invalid/intro.mkv".to_string() };
+    let plan = Plan { sess: "intro".into(), url, ..Default::default() };
+    let start = apply_plan(ps, &mut crate::stores::metadata::MetadataStore::default(), plan, intros[0]);
+    settle_plan_start_in_unit_test(ps, start);
+}
+
+/// Test-only: the play requested last: its item, and whether it is an intro and a ghost.
+#[cfg(all(test, feature = "hostsim"))] // `app::run`'s loop tests
+pub(crate) fn requested_for_test(ps: &PlaybackSession) -> Option<(String, bool, bool)> {
+    ps.request.as_ref().map(|r| (r.rk.clone(), matches!(r.preroll, Preroll::Intro { .. }), r.ghost))
+}
+// ---- end player-extras slice
+
 /// Attach the UI's resume point to the resolve currently in flight.
 ///
 /// `request_play_*` already carries the press's resume (and negotiates a conversion at it);
@@ -6417,6 +6564,10 @@ pub(crate) fn request_play_with(
             ctx: ctx.to_owned(),
             preview: false,
             tracks: tracks.filter(|t| !t.is_unset()),
+            ghost: false,
+            // player-extras slice: Local Intros, before a play from the start that is no extra
+            preroll: if crate::catalog::session::peek().ui_prefs.local_intros && resume_ns <= 0
+                && !crate::metadata::context_omits_queue_continuous(ctx) { Preroll::Ask } else { Preroll::None },
         },
         resume_ns,
         None,
@@ -6450,6 +6601,8 @@ pub(crate) fn request_preview(
             ctx: crate::metadata::TRAILER_CONTEXT.to_owned(),
             preview: true,
             tracks: None,
+            ghost: false,
+            preroll: Preroll::None,
         },
         0,
         None,
@@ -6577,7 +6730,10 @@ fn request_play_inner(
     }
     // playback-features slice: a fresh Play is handed whatever the details page prewarmed; the
     // resolve uses it only if it answers this play's own ask (`plan::build_stream`).
-    if retry.is_none() && !request.preview {
+    // player-extras slice: an intro never takes it, and a film that asks for its intros takes it
+    // on the worker once it knows it has none (below); with intros it stays in the slot for the
+    // film's own request after them.
+    if retry.is_none() && !request.preview && request.preroll == Preroll::None {
         env.prewarmed = super::prewarm::take();
     }
     let gen = PLAY_GEN.fetch_add(1, Ordering::SeqCst) + 1;
@@ -6585,6 +6741,8 @@ fn request_play_inner(
         *PLAY_RESUME.lock().unwrap_or_else(|e| e.into_inner()) = Some((gen, resume_ns));
     }
     PLAY_BUSY.store(true, Ordering::SeqCst);
+    // player-extras slice: Local Intros asks the film's server for its intros before the film
+    let ask_intros = retry.is_none() && request.preroll == Preroll::Ask;
     let (rk, part, vc, ac) = (request.rk, request.part, request.vcodec, request.acodec);
     let spawned = nj_base::task::spawn_small("resolve", move || {
         if drain_previous {
@@ -6595,7 +6753,25 @@ fn request_play_inner(
         }
         // catch_unwind OUTSIDE the mailbox write, like load_season: a panicking resolve must still
         // land (as !ok) or PLAY_BUSY latches and the screen wedges on a spinner forever.
-        let plan = std::panic::catch_unwind(|| build_stream(&rk, &part, &vc, &ac, &env))
+        let plan = std::panic::catch_unwind(|| {
+            // player-extras slice: a film with intros lands them instead of its own plan, and
+            // `pump_play` plays them first (no encoder is started for the film meanwhile)
+            let intros = if ask_intros {
+                crate::catalog::client_for(env.sid).map(|c| c.intros(&rk)).unwrap_or_default()
+            } else {
+                Vec::new()
+            };
+            if intros.iter().any(|r| !r.rk.is_empty()) {
+                crate::player::log(&format!("local intros: {} before {rk}", intros.len()));
+                return Plan { sid: env.sid, direct_play_mode: env.direct_play_mode, caps: Some(env.caps.clone()), intros,
+                    ..Default::default() };
+            }
+            if ask_intros {
+                // none: the film is Play itself, and takes the prewarm as a plain Play does
+                return build_stream(&rk, &part, &vc, &ac, &ResolveEnv { prewarmed: super::prewarm::take(), ..env.clone() });
+            }
+            build_stream(&rk, &part, &vc, &ac, &env)
+        })
             .unwrap_or_else(|_| Plan { direct_play_mode: env.direct_play_mode, caps: Some(env.caps.clone()), ..Default::default() });
         let landing = PlayLanding {
             gen,
@@ -6952,7 +7128,13 @@ pub(crate) fn request_play_up_next(ps: &mut PlaybackSession, meta: &mut crate::s
     } else {
         surface_sid()
     };
-    request_play(ps, meta, sid, &u.rk, &u.part, &u.vcodec, &u.acodec, title, ctx, resume_ns)
+    // player-extras slice: the next episode of a Ghost Mode playback is one too
+    let ghost = is_ghost(ps);
+    let ok = request_play(ps, meta, sid, &u.rk, &u.part, &u.vcodec, &u.acodec, title, ctx, resume_ns);
+    if ok {
+        set_ghost(ps, ghost);
+    }
+    ok
 }
 
 /// Supersede an in-flight resolve (BACK during a load). The landing is dropped by generation.
@@ -7037,6 +7219,23 @@ pub(crate) fn pump_play(ps: &mut PlaybackSession, meta: &mut crate::stores::meta
         }
         return None;
     }
+    // player-extras slice: the film's intros came back: they play first, the film after them
+    // (`Preroll`), and this landing, which resolved no stream, installs nothing
+    if !plan.intros.is_empty() {
+        PLAY_BUSY.store(false, Ordering::SeqCst);
+        {
+            let mut resume = PLAY_RESUME.lock().unwrap_or_else(|e| e.into_inner());
+            let _ = take_resume_for(&mut resume, gen);
+        }
+        let first = ps.request.as_ref().and_then(|film| preroll_of(film, &plan.intros));
+        match first {
+            Some(first) => {
+                let _ = request_play_inner(ps, meta, first, 0, None, Some(trace_generation), false);
+            }
+            None => cancel_playback_request(ps, has_url(ps)),
+        }
+        return None;
+    }
     PLAY_BUSY.store(false, Ordering::SeqCst);
     let ok = !plan.url.is_empty();
     // A refusing `/decision` is a real landing (its verdict must still be installed for the error
@@ -7103,6 +7302,14 @@ fn apply_plan(ps: &mut PlaybackSession, meta: &mut crate::stores::metadata::Meta
         String::new()
     };
     let resolve_failed = plan.url.is_empty() && plan.verdict.is_none();
+    // player-extras slice: the server hears nothing of a Ghost Mode playback or an intro from the
+    // Jellyfin client either, an encoder's end on a server without its DELETE route included.
+    // shortcut: an encoder the resolve worker ends before this landing (a Force Direct Play
+    // refusal of a conversion) is not covered; carry the flag on the ask if that ever matters.
+    if ps.request.as_ref().is_some_and(|r| r.ghost || matches!(r.preroll, Preroll::Intro { .. })) {
+        crate::jf::playback::withhold_reports(&plan.sess);
+        crate::jf::playback::withhold_reports(&plan.tsession);
+    }
     meta.run(crate::stores::metadata::MetadataCmd::InstallPlaying(
         plan.playing,
     ));
@@ -7147,6 +7354,9 @@ fn apply_plan(ps: &mut PlaybackSession, meta: &mut crate::stores::metadata::Meta
         };
         let now_ms = s.now_ms;
         let preview = request.as_ref().is_some_and(|r| r.preview);
+        // player-extras slice: what the session may write, fixed here as `preview` is
+        let ghost = request.as_ref().is_some_and(|r| r.ghost);
+        let intro = request.as_ref().is_some_and(|r| matches!(r.preroll, Preroll::Intro { .. }));
         *s = PlaybackSession {
             direct_play_mode: plan.direct_play_mode,
             jail_load_blocked: false,
@@ -7225,6 +7435,8 @@ fn apply_plan(ps: &mut PlaybackSession, meta: &mut crate::stores::metadata::Meta
             now_ms,
             preview,
             resolved_as_preview: preview,
+            resolved_as_ghost: ghost,
+            resolved_as_intro: intro,
             attempt_caps: plan.caps,
             open_recovery: super::open_recovery::OpenRecovery::NEW,
         };
@@ -9021,8 +9233,9 @@ pub(crate) fn commit_subtitle_selection(
 /// remains in `PlayerControl`, so a later in-place ABR commit changes the wire session and this
 /// projection under one lock without touching main-thread-only `Session`.
 pub(crate) fn begin_timeline_reporting(ps: &PlaybackSession) -> Option<TimelineLease> {
-    // A trailer never writes watch state, whatever became of its preview flag.
-    if preview_request(ps) {
+    // A trailer never writes watch state, whatever became of its preview flag; nor does a Ghost
+    // Mode playback or an intro (player-extras slice).
+    if reports_withheld(ps) {
         return None;
     }
     let projection = TimelineProjection {
@@ -9353,3 +9566,8 @@ mod prewarm_tests;
 #[cfg(test)]
 #[path = "decision_playback_tech_tests.rs"]
 mod playback_tech_tests;
+
+// player-extras slice: Ghost Mode's and Local Intros' sessions at the route
+#[cfg(test)]
+#[path = "decision_player_extras_tests.rs"]
+mod player_extras_tests;

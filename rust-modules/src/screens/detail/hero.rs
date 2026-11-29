@@ -33,6 +33,8 @@ use crate::ui::{theme, Painter, Rect};
 
 /// The hero's whole `u32` elem namespace. A later Detail package's own range must start here.
 pub(crate) const HERO_ELEM_RANGE_END: u32 = 64;
+/// The widest the actions row gets ([`hero_ctls`]).
+pub(crate) const ROW_MAX: usize = 9;
 
 pub(crate) const ELEM_PLAY: u32 = 0;
 pub(crate) const ELEM_RESTART: u32 = 1;
@@ -44,6 +46,8 @@ pub(crate) const ELEM_VERSION: u32 = 6;
 pub(crate) const ELEM_TRACKS: u32 = 7;
 pub(crate) const ELEM_FAVORITE: u32 = 8;
 pub(crate) const ELEM_UNFAVORITE: u32 = 9;
+/// player-extras slice: Litefin's Ghost Mode button.
+pub(crate) const ELEM_GHOST: u32 = 10;
 
 /// The hero's one focus group. Local to this screen — nothing outside `screens::detail` ever names
 /// it — so, like `screens::profiles`'s `ROSTER_GROUP`/`FOOTER_GROUP`, any small integer would do;
@@ -62,6 +66,7 @@ fn mark_show_unwatched_label() -> &'static CStr { nj_platform::i18n::msg::browse
 fn play_from_start_label() -> &'static CStr { nj_platform::i18n::msg::browse_detail_play_start_c() }
 fn trailer_label() -> &'static CStr { nj_platform::i18n::msg::browse_detail_trailer_c() }
 fn favorite_label() -> &'static CStr { nj_platform::i18n::msg::details_favorite_c() }
+fn ghost_label() -> &'static CStr { nj_platform::i18n::msg::player_extras_ghost_c() }
 
 /// A control in the hero action row, named rather than numbered — ported verbatim from
 /// `ui/detail.rs::HeroCtl`.
@@ -71,6 +76,9 @@ pub(crate) enum HeroCtl {
     Play,
     /// the ↺ disc, present only while there is a resume point for it to ignore
     Restart,
+    /// player-extras slice: Litefin's Ghost Mode disc, which plays from the start and tells the
+    /// server nothing; present unless Hide Ghost Mode Button is on
+    Ghost,
     /// the Trailer disc, present only while the loaded item has a playable extra
     Trailer,
     /// the *Version* pill, present only while the item has more than one version
@@ -105,6 +113,7 @@ impl HeroCtl {
             HeroCtl::MarkUnwatched => ELEM_MARK_UNWATCHED,
             HeroCtl::Favorite => ELEM_FAVORITE,
             HeroCtl::Unfavorite => ELEM_UNFAVORITE,
+            HeroCtl::Ghost => ELEM_GHOST,
         }
     }
     /// The inverse of [`elem`](Self::elem) — `None` for any `u32` outside the seven identities
@@ -122,6 +131,7 @@ impl HeroCtl {
             ELEM_MARK_UNWATCHED => Some(HeroCtl::MarkUnwatched),
             ELEM_FAVORITE => Some(HeroCtl::Favorite),
             ELEM_UNFAVORITE => Some(HeroCtl::Unfavorite),
+            ELEM_GHOST => Some(HeroCtl::Ghost),
             _ => None,
         }
     }
@@ -150,16 +160,23 @@ pub(crate) struct HeroSet {
     /// the item is the viewer's favourite: which face the favourite toggle wears, `None` where the
     /// item's server keeps no favourites (Plex), which offers no toggle at all
     pub(crate) favorite: Option<bool>,
+    /// player-extras slice: the Ghost Mode disc (Hide Ghost Mode Button off, an item Play plays)
+    pub(crate) ghost: bool,
 }
 
-/// The row's controls, in drawn order, for a given set. A fixed 8-slot array (Play + Restart +
-/// Trailer + Version + Audio & Subtitles + Alt + one watch face + one favourite face is the widest
-/// the row ever gets) plus a live count, so no per-frame allocation.
-pub(crate) fn hero_ctls(set: HeroSet) -> ([HeroCtl; 8], usize) {
-    let mut v = [HeroCtl::Play; 8];
+/// The row's controls, in drawn order, for a given set. A fixed [`ROW_MAX`]-slot array (Play +
+/// Restart + Ghost + Trailer + Version + Audio & Subtitles + Alt + one watch face + one favourite
+/// face is the widest the row ever gets) plus a live count, so no per-frame allocation.
+pub(crate) fn hero_ctls(set: HeroSet) -> ([HeroCtl; ROW_MAX], usize) {
+    let mut v = [HeroCtl::Play; ROW_MAX];
     let mut n = 1;
     if set.restart {
         v[n] = HeroCtl::Restart;
+        n += 1;
+    }
+    // player-extras slice: after Reset Progress and before the trailer, as Litefin's row
+    if set.ghost {
+        v[n] = HeroCtl::Ghost;
         n += 1;
     }
     if set.trailer {
@@ -220,12 +237,12 @@ pub(crate) fn focusable(ctl: HeroCtl, full_trailer: bool) -> bool {
 /// presentation mode. Every call site that enumerates the row for focus/hit-testing extent must go
 /// through this rather than `hero_ctls` directly, or the two can disagree about which controls
 /// exist right now.
-pub(crate) fn visible_ctls(set: HeroSet, full_trailer: bool) -> ([HeroCtl; 8], usize) {
+pub(crate) fn visible_ctls(set: HeroSet, full_trailer: bool) -> ([HeroCtl; ROW_MAX], usize) {
     let (all, n) = hero_ctls(set);
     if !full_trailer {
         return (all, n);
     }
-    let mut v = [HeroCtl::Play; 8];
+    let mut v = [HeroCtl::Play; ROW_MAX];
     let mut count = 0;
     for &c in &all[..n] {
         if focusable(c, full_trailer) {
@@ -406,6 +423,7 @@ pub(crate) fn ctl_icon(ctl: HeroCtl) -> crate::ui::icons::Icon {
         HeroCtl::MarkWatched | HeroCtl::MarkUnwatched => Icon::Check,
         HeroCtl::Favorite => Icon::Heart,
         HeroCtl::Unfavorite => Icon::HeartFill,
+        HeroCtl::Ghost => Icon::Ghost,
     }
 }
 
@@ -438,6 +456,7 @@ pub(crate) fn ctl_name(ctl: HeroCtl, has_restart: bool, name_show: bool) -> &'st
         (HeroCtl::MarkUnwatched, false) => mark_unwatched_label(),
         (HeroCtl::MarkUnwatched, true) => mark_show_unwatched_label(),
         (HeroCtl::Favorite | HeroCtl::Unfavorite, _) => favorite_label(),
+        (HeroCtl::Ghost, _) => ghost_label(),
     }
 }
 
@@ -804,6 +823,7 @@ mod tests {
             alt,
             mark,
             favorite: Some(false),
+            ghost: false,
         }
     }
 
@@ -1003,6 +1023,22 @@ mod tests {
         }
     }
 
+    /// player-extras slice: Ghost Mode stands after the restart disc (Litefin's Reset Progress)
+    /// and before the trailer, as in Litefin's row, wears the ghost under its name, and is not
+    /// there unless the set offers it; the widest row still fits the row's array.
+    #[test]
+    fn ghost_mode_stands_after_restart_and_before_the_trailer() {
+        let set = HeroSet { ghost: true, ..set_full(true, false, PosterMark::None, true) };
+        let (c, _) = hero_ctls(set);
+        assert_eq!(&c[..4], &[HeroCtl::Play, HeroCtl::Restart, HeroCtl::Ghost, HeroCtl::Trailer]);
+        assert_eq!(HeroCtl::of_elem(HeroCtl::Ghost.elem()), Some(HeroCtl::Ghost));
+        assert_eq!(ctl_icon(HeroCtl::Ghost), crate::ui::icons::Icon::Ghost);
+        assert_eq!(ctl_name(HeroCtl::Ghost, false, false).to_str(), Ok(nj_platform::i18n::msg::player_extras_ghost()));
+        assert!(index_of(HeroSet { ghost: false, ..set }, HeroCtl::Ghost).is_none());
+        let widest = HeroSet { version: true, tracks: true, alt: true, favorite: Some(true), ..set };
+        assert_eq!(hero_ctls(widest).1, ROW_MAX);
+    }
+
     #[test]
     fn restart_and_the_watch_tail_are_independent() {
         let set = HeroSet {
@@ -1013,6 +1049,7 @@ mod tests {
             alt: false,
             mark: PosterMark::Watched,
             favorite: Some(false),
+            ghost: false,
         };
         let (controls, n) = hero_ctls(set);
         assert_eq!(
@@ -1035,6 +1072,7 @@ mod tests {
             alt: false,
             mark: PosterMark::None,
             favorite: Some(false),
+            ghost: false,
         };
         let with = HeroSet {
             alt: true,
@@ -1060,6 +1098,7 @@ mod tests {
                         alt,
                         mark: PosterMark::InProgress,
                         favorite: Some(false),
+                        ghost: false,
                     };
                     let (controls, n) = hero_ctls(set);
                     assert!(controls[..n].iter().all(|ctl| matches!(
@@ -1188,6 +1227,7 @@ mod tests {
             alt: false,
             mark: PosterMark::None,
             favorite: Some(false),
+            ghost: false,
         };
         let wide = HeroSet {
             restart: true,
@@ -1197,6 +1237,7 @@ mod tests {
             alt: true,
             mark: PosterMark::None,
             favorite: Some(false),
+            ghost: false,
         };
         assert_eq!(ctl_at(compact, 1), Some(HeroCtl::MarkWatched));
         assert_eq!(ctl_at(wide, 1), Some(HeroCtl::Restart));

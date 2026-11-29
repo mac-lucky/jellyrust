@@ -260,6 +260,20 @@ UTC_OFFSET_S = 0
 FALLBACK_FONTS: list = []
 RETITLE: dict = {}
 
+# player-extras slice: `--intros RK[,RK...]`, the demo items Jellyfin's Local Intros plugin plays
+# before every film and episode (`GET /Items/{id}/Intros`), in this order; none by default.
+INTROS: list = []
+
+
+def report_line(path: str, body: bytes) -> str:
+    """The line a playback report logs: which report, for which item, where (no title)."""
+    try:
+        posted = json.loads(body or b"{}")
+    except ValueError:
+        posted = {}
+    return (f"mock_jf: report POST {path} ItemId={posted.get('ItemId', '-')} "
+            f"PositionTicks={posted.get('PositionTicks', '-')} PlaySessionId={posted.get('PlaySessionId', '-')}")
+
 
 def gid(rk: int) -> str:
     """The GUID the app interns back to `rk` (jf/ids.rs: its first 13 hex digits as an integer),
@@ -797,6 +811,12 @@ class DemoJf:
             return j(found) if found else None
         if segs[:1] == ["Items"] and len(segs) == 3 and segs[2] in ("SpecialFeatures", "LocalTrailers"):
             return j([])
+        if segs[:1] == ["Items"] and len(segs) == 3 and segs[2] == "Intros":
+            # player-extras slice: the Local Intros plugin's pre-rolls, for films and episodes only
+            target = self.dto.get(segs[1], {})
+            rows = [self.dto[gid(rk)] for rk in INTROS if gid(rk) in self.dto] \
+                if target.get("Type") in ("Movie", "Episode") else []
+            return j({"Items": rows, "TotalRecordCount": len(rows)})
         if segs[:1] == ["Playlists"] and len(segs) == 3 and segs[2] == "Items" and segs[1] in self.playlists:
             return j(self.page(self.dtos(self.lib.items[rk] for rk in self.playlists[segs[1]]), q))
         if segs[:1] == ["Items"] and len(segs) == 3 and segs[2] == "Similar" and segs[1] in self.dto:
@@ -842,6 +862,8 @@ class Handler(BaseHTTPRequestHandler):
                 sources = DEMO.dto.get(segs[1], {}).get("MediaSources", [])
                 self._send(200, json_bytes({"MediaSources": sources, "PlaySessionId": "play1"}))
             else:  # a watched mark, a resume point, a favourite: acknowledged, never kept
+                if "/UserPlayedItems/" in path:  # player-extras slice: the report recorder's
+                    print(f"mock_jf: watched mark POST {path}", flush=True)
                 self._send(200, b"{}")
             return True
         if path == "/Users/Me":
@@ -910,6 +932,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, json_bytes(latest_filter([CATALOG[1]], q, lambda r: LIBRARY_ID)))
         if path.startswith("/Items/") and path.endswith("/SpecialFeatures"):
             return self._send(200, json_bytes([]))
+        if path.startswith("/Items/") and path.endswith("/Intros"):  # player-extras slice
+            return self._send(200, json_bytes({"Items": [], "TotalRecordCount": 0}))
         if path.startswith("/Items/") and "/Images/" not in path:
             iid = path.split("/")[2]
             found = next((x for x in CATALOG if x["Id"] == iid), CATALOG[1])
@@ -967,7 +991,11 @@ class Handler(BaseHTTPRequestHandler):
                 "PlaySessionId": "play1",
             }))
         if path.startswith("/Sessions/Playing"):
+            # player-extras slice: the report recorder, so a run's log says what the server was told
+            print(report_line(path, body), flush=True)
             return self._send(204, b"")
+        if path.startswith("/UserPlayedItems/"):
+            print(f"mock_jf: watched mark POST {path}", flush=True)  # player-extras slice
         self._send(404, b"{}")
 
     def do_DELETE(self):
@@ -1033,6 +1061,8 @@ def main():
                    help="with --demo: rename the item with this ratingKey (a title the bundled fonts lack)")
     p.add_argument("--versions", action="store_true",
                    help="with --demo: every film and episode lists MediaSourceCount, and Charge two versions")
+    p.add_argument("--intros", default="", metavar="RK[,RK...]",
+                   help="with --demo: the items played as intros before every film and episode (Local Intros)")
     p.add_argument("--expect-header", action="append", default=[], metavar="NAME",
                    help="log, per request, whether it carried this reverse proxy header (by name; values never)")
     args = p.parse_args()
@@ -1057,6 +1087,7 @@ def main():
     UTC_OFFSET_S = args.utc_offset
     FALLBACK_FONTS.extend(pathlib.Path(f) for f in args.fallback_font)
     RETITLE.update((int(k), v) for k, v in (r.split("=", 1) for r in args.retitle))
+    INTROS.extend(int(rk) for rk in args.intros.split(",") if rk.strip())
     serve(args.host, args.port, args.demo)
 
 

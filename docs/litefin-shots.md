@@ -97,6 +97,20 @@ screen still. `MOCK_JF_ARGS=--chapter-segments` serves that episode with no Medi
 chapters named "Opening" (4 s) and "Credits" (150 s) instead, for Segment data source's chapter
 rules (`jf/convert.rs` `chapter_segments`).
 
+player-extras slice: the mock logs every playback report it takes as `mock_jf: report POST
+/Sessions/Playing... ItemId=... PositionTicks=... PlaySessionId=...` and every watched mark as
+`mock_jf: watched mark POST ...` (`KEEP=1` keeps `mock.log` in the instance root), which is how a
+run shows what the server was told. `MOCK_JF_ARGS="--intros 102"` makes Sintel the intro the mock's
+Local Intros plugin gives every film and episode (`GET /Items/{id}/Intros`; none for a series), so
+`play=2011002 simvideo clocksink autopause=at=5000 uiprefs=local_intros=1` holds Sintel paused as the
+intro before Caminandes S1E2, its Skip Intro up. On the details page Ghost Mode is the disc after the
+restart disc: `SHOT_KEYS="right right ok"` on `detail=102` plays Sintel as a ghost, and its mock log
+has no report. Playback Screen Lock (`uiprefs=screen_lock=1`) puts the lock first in the OSD's right
+group, at 1515,920 on the paused Sintel: press it with `SHOT_KEYS="pd:1515,920 pu:1515,920"`, a press
+held between two FIFO tokens. A control row press needs its button to come up in a later frame
+than it went down, so `ok` (its down and up in one frame) and `ck:` arm the press and lose it now and
+then; the keys after the lock (`back left red ok ok`) are taken by it and turn its ring.
+
 Two subtitles at once: `MOCK_JF_ARGS=--two-subs` gives every film that plays a file (Sintel, 102)
 two external SubRip tracks, English and Polski, each with a cue every 4 s, an overlapping second
 line every 8 s and a top sign every 12 s (`TWO_SUB_TRACKS` in `tests/mock_jf.py`).

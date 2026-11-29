@@ -210,6 +210,10 @@ pub(crate) struct PlayerScreen {
     /// ...and the viewer pressed play or pause during this scrub, which makes the film's state
     /// theirs until the scrub ends: it is not paused again ([`Self::viewer_transport`]).
     scrub_yield: bool,
+    /// player-extras slice: Playback Screen Lock. shortcut: like `exit_prompt`, not in
+    /// `LogicalState::write` (that needs a `SHAPE` and a `SCREEN_SHAPES_PIN` bump), so a replay does
+    /// not grade it; add it with the next bump.
+    pub(crate) lock: input::ScreenLock,
 }
 
 impl PlayerScreen {
@@ -250,7 +254,24 @@ impl PlayerScreen {
             presses: Default::default(),
             scrub_hold: false,
             scrub_yield: false,
+            lock: input::ScreenLock::default(),
         }
+    }
+
+    /// player-extras slice: the OSD's lock control, pressed: the transport goes away and the
+    /// remote is locked until the unlock gesture (`input::ScreenLock`).
+    pub(crate) fn lock_screen(&mut self, now: u32) {
+        self.lock.lock(now);
+        self.hud.until = 0;
+        self.hud.dismissed = true;
+        self.publish();
+    }
+
+    /// player-extras slice: unlocked: the transport comes up for a moment, as Litefin shows it.
+    pub(crate) fn unlocked(&mut self, now: u32) {
+        self.hud.dismissed = false;
+        self.hud.extend(now, input::HUD_LINGER_MS);
+        self.publish();
     }
 
     /// **Mirror the two published fields into `player::TX`** (§2.3).
@@ -475,6 +496,9 @@ impl PlayerScreen {
             ControlSlot::Skip(_) => 2,
             ControlSlot::UpNext(..) => 3,
         });
+        // player-extras slice: the lock indicator's deadline and ring, and the Ghost Mode badge
+        mix(u64::from(self.lock.shown(now)) | (self.lock.progress(now) * 5.0) as u64 * 2);
+        mix(u64::from(crate::route::is_ghost(ps)));
         mix(match crate::appkit::player_hud::busy(ps) {
             crate::appkit::player_hud::Busy::None => 1,
             crate::appkit::player_hud::Busy::Transport => 2,
@@ -493,6 +517,7 @@ impl PlayerScreen {
     pub(crate) fn hud_up(&self, ps: &crate::route::PlaybackSession, now: u32) -> bool {
         self.hud.visible(ps, now, crate::player::TX.paused.load(std::sync::atomic::Ordering::Relaxed))
             && self.hud_policy != HudPolicy::Hidden
+            && !self.lock.locked() // player-extras slice: locked, there is no transport
     }
 
     /// **Push this frame's [`HudPolicy`]** (`app/run.rs`, from `bridge::player_hud_policy`) — and
@@ -1713,6 +1738,14 @@ impl<H: PlayerLike + crate::screens::registry::MetadataLike> Screen<H> for Playe
         // instead of vanishing with the 4.5 s linger. AFTER the transport, so it is never dimmed by
         // the scrim; BEFORE the overlay panels, which the container draws above this page.
         crate::appkit::player_hud::draw_readout(ps, self.busy, now, self.failure_sel, f.measure);
+        // player-extras slice: the Ghost Mode badge for as long as such a playback lasts, and the
+        // lock indicator while it is up, both over the video and above the transport
+        if crate::route::is_ghost(ps) {
+            crate::appkit::player_hud::draw_ghost_badge(crate::ui::Painter::root(), f.measure);
+        }
+        if self.lock.shown(now) {
+            crate::appkit::player_hud::draw_lock_badge(crate::ui::Painter::root(), self.lock.progress(now), f.measure);
+        }
         if self.repair_alert.visible() {
             self.repair_alert.draw_scrim();
             self.repair_alert.draw(nj_platform::i18n::msg::settings_cancel_c(), nj_platform::i18n::msg::widgets_repair_action_c(), f.measure);
@@ -1857,6 +1890,37 @@ mod clock_animator_tests {
             "the transport disappeared on this frame: it must report",
         );
         assert!(presents(2_600), "…and a report is a frame");
+    }
+
+    /// player-extras slice: **the lock indicator's DEADLINE and its ring.** Locked, the transport
+    /// is away whatever its timer says; the indicator leaves the screen three seconds after the
+    /// last input, and an unlock press moves its ring, each on the frame it happens; unlocking
+    /// brings the transport back.
+    #[test]
+    fn the_lock_indicators_deadline_and_ring_present_their_frames() {
+        use input::{LockEvent, LOCK_SHOWN_MS};
+        let _g = nj_base::testlock::serial();
+        let ps = PlaybackSession::IDLE;
+        let mut pl = Player::new();
+        let mut screen = PlayerScreen::new(nj_machine::machine::EntryId(1));
+        screen.hud.extend(1_000, 60_000);
+        screen.lock_screen(1_000);
+        assert!(!screen.hud_up(&ps, 1_100), "locked: no transport");
+        screen.hud.extend(1_100, 60_000);
+        assert!(!screen.hud_up(&ps, 1_200), "... whatever raises it");
+        settled(&mut pl, &screen, &ps, 1_200);
+        assert!(screen.lock.shown(1_000 + LOCK_SHOWN_MS - 1) && !screen.lock.shown(1_000 + LOCK_SHOWN_MS));
+        assert!(reported(&mut pl, &screen, &ps, 1_000 + LOCK_SHOWN_MS), "the indicator left on this frame: it must report");
+        assert!(presents(1_000 + LOCK_SHOWN_MS), "... and a report is a frame");
+        settled(&mut pl, &screen, &ps, 5_000);
+        screen.lock.feed(LockEvent::Ok, 5_010);
+        assert!(reported(&mut pl, &screen, &ps, 5_010), "an unlock press brings the indicator and moves its ring");
+        for t in [5_020, 5_030, 5_040] {
+            assert_eq!(screen.lock.feed(LockEvent::Ok, t), input::LockInput::Swallowed);
+        }
+        assert_eq!(screen.lock.feed(LockEvent::Ok, 5_050), input::LockInput::Unlocked, "the fifth OK");
+        screen.unlocked(5_050);
+        assert!(screen.hud_up(&ps, 5_060), "unlocked, the transport comes up for a moment");
     }
 
     /// **The READ-OUT class** — `busy`, i.e. the centred status surface appearing and vanishing.

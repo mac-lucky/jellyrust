@@ -950,6 +950,9 @@ pub(crate) struct Plan {
     /// resolve lands, which carries no URL either and so never starts an engine.
     pub sid: ServerId,
     pub url: String,
+    /// player-extras slice: the film's intros (Local Intros), in the server's order. A plan that
+    /// carries any resolved no stream: `pump_play` plays them first, then asks for the film again.
+    pub intros: Vec<crate::catalog::QueueRow>,
     pub tsession: String,
     /// Whole seconds into the item at which `tsession`'s encoder begins (`0` for a direct play and
     /// for a conversion from the start). The landing's resume compares against it before it

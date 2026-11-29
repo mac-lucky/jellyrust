@@ -1000,6 +1000,15 @@ UiPrefRow { key: "home_layout", category: SettingsCategory::Home,
 switch!("snap_large_scrolls", Performance, msg::settings_home_layouts_snap, msg::settings_home_layouts_snap_detail,
     snap_large_scrolls),
 // ---- end home-layouts slice
+// ---- player-extras slice: Hide Ghost Mode Button on the Details page and Local Intros on the
+// Plugins page (`PLAYER_EXTRAS_PLACES`), Playback Screen Lock on the Player OSD page (`LITEFIN_ORDER`)
+switch!("hide_ghost_mode", Details, msg::settings_player_extras_hide_ghost, msg::settings_player_extras_hide_ghost_detail,
+    hide_ghost_mode),
+switch!("screen_lock", Osd, msg::settings_player_extras_screen_lock, msg::settings_player_extras_screen_lock_detail,
+    screen_lock),
+switch!("local_intros", Plugins, msg::settings_player_extras_local_intros, msg::settings_player_extras_local_intros_detail,
+    local_intros),
+// ---- end player-extras slice
 ];
 
 // ---- profiles-library slice
@@ -1048,6 +1057,12 @@ const DETAILS_FEATURES_PLACES: [(&str, Option<&str>); 8] = [("details_layout", N
 #[cfg(test)]
 pub(crate) fn details_features_key(key: &str) -> bool {
     DETAILS_FEATURES_PLACES.iter().any(|(k, _)| *k == key)
+}
+
+/// player-extras slice: is `key` one of the slice's seated rows? (The older order tests leave them out.)
+#[cfg(test)]
+pub(crate) fn player_extras_key(key: &str) -> bool {
+    PLAYER_EXTRAS_PLACES.iter().any(|(k, _)| *k == key)
 }
 
 /// Whether the viewer's settings list the row `key`, as Litefin's tab shows it: Title and Icon
@@ -1099,6 +1114,12 @@ fn home_layout_readout() -> String {
     }
 }
 // ---- end home-layouts slice
+// ---- player-extras slice
+/// Litefin's Details tab lists Hide Ghost Mode Button after Always Show Detailed View Button; its
+/// Plugins tab, Local Intros before the MDBList and Skip Intro plugins (here the first switch, under
+/// the Seerr and MDBList cards).
+const PLAYER_EXTRAS_PLACES: [(&str, Option<&str>); 2] = [("hide_ghost_mode", Some("always_show_more")), ("local_intros", None)];
+// ---- end player-extras slice
 
 // ---- subtitle-features slice
 /// Favorite Languages' read-out: how many languages, or All languages for none (Litefin's).
@@ -1241,7 +1262,7 @@ const CONTROLS_DEBUG_PLACES: [(&str, Option<&str>); 3] = [("profiles_on_resume",
 // `preferences::listed_after`, so only its other rows matter here.
 const LITEFIN_ORDER: &[&str] = &["osd_layout", "osd_buttons_location", "osd_gradient_opacity", "osd_hide_favorite",
     "osd_hide_info", "osd_hide_back", "osd_combine_skip", "osd_focus_restore", "ok_shows_osd_only",
-    "osd_hide_unfocused_progress", "osd_hide_ends_at", "player_cursor", "hover_trickplay", "osd_hdr_darker_white", "osd_show_logo", "osd_logo_size", "osd_hide_year",
+    "osd_hide_unfocused_progress", "osd_hide_ends_at", "player_cursor", "screen_lock", "hover_trickplay", "osd_hdr_darker_white", "osd_show_logo", "osd_logo_size", "osd_hide_year",
     "osd_hide_show_name", "osd_time_display", "osd_track_menu_opacity", "osd_button_style", "osd_focus_border",
     "osd_button_shape", "osd_unfocused_style", "osd_thumb_color", "osd_progress_color", "up_next_style", "up_next_scale",
     "subtitle_delivery", "prefer_external_subtitles", "disable_ass_styling", "pgs_engine", "subtitle_custom_size",
@@ -1549,6 +1570,7 @@ pub(crate) fn rows_in(table: &'static [UiPrefRow], category: SettingsCategory) -
     let rows = seat_browse_look(rows, &SIDEBAR_FEATURES_PLACES); // sidebar-features slice
     let rows = seat_browse_look(rows, &DETAILS_FEATURES_PLACES); // details-features slice
     let rows = seat_browse_look(rows, &PROFILES_LIBRARY_PLACES); // profiles-library slice
+    let rows = seat_browse_look(rows, &PLAYER_EXTRAS_PLACES); // player-extras slice
     let rows = seat_display_misc(rows); // display-misc slice
     let mut rows = seat_browse_look(rows, &HOME_LAYOUTS_PLACES); // home-layouts slice
     // Litefin's Display tab in its order, over every slice's seat on that page
@@ -1760,7 +1782,7 @@ pub(crate) mod tests {
         let _language = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
         let keys = |c| rows_in(UI_PREF_ROWS, c).map(|(_, r)| r.key)
             .filter(|k| !browse_look_key(k) && !HOME_ROWS.contains(k) && !display_misc_key(k) && !sidebar_features_key(k) && !details_features_key(k)
-                && !home_layouts_key(k))
+                && !home_layouts_key(k) && !player_extras_key(k))
             .collect::<Vec<_>>();
         assert_eq!(keys(SettingsCategory::Home), ["home_initial_focus", "home_rows_limit", "prefer_episode_images", "next_up_days",
             "hide_library_labels", "hero_carousel", "hero_interval", "hero_count", "hero_ignore_watched", "hero_text_titles"]);
@@ -1874,7 +1896,7 @@ pub(crate) mod tests {
         // controls-debug slice: Colored buttons reveal OSD after OK shows OSD only, as in Litefin's tab
         assert_eq!(keys(SettingsCategory::Osd), ["osd_layout", "osd_buttons_location", "osd_gradient_opacity", "osd_hide_favorite",
             "osd_hide_info", "osd_hide_back", "osd_combine_skip", "osd_focus_restore", "ok_shows_osd_only", "colour_buttons_reveal",
-            "osd_hide_unfocused_progress", "osd_hide_ends_at", "player_cursor", "hover_trickplay", "osd_hdr_darker_white", "osd_show_logo",
+            "osd_hide_unfocused_progress", "osd_hide_ends_at", "player_cursor", "screen_lock", "hover_trickplay", "osd_hdr_darker_white", "osd_show_logo",
             "osd_logo_size", "osd_hide_year",
             "osd_hide_show_name", "osd_time_display", "osd_track_menu_opacity", "osd_button_style", "osd_focus_border",
             "osd_button_shape", "osd_unfocused_style", "osd_thumb_color", "osd_progress_color", "up_next_style", "up_next_scale"]);
@@ -2461,6 +2483,36 @@ pub(crate) mod tests {
         assert!(widths[0] < widths[1] && widths[1] < widths[2], "the type is drawn larger as the scale grows: {widths:?}");
     }
 
+    // ---- player-extras slice
+
+    /// Hide Ghost Mode Button follows Always Show Detailed View Button on the Details page,
+    /// Playback Screen Lock follows Enable Player Cursor on the Player OSD page, and Local Intros is
+    /// the Plugins page's first switch, as Litefin's tabs list them; each reads Litefin's default
+    /// (off), edits its own field alone, and the defaults write nothing.
+    #[test]
+    fn the_player_extras_rows_stand_in_litefins_places() {
+        let _language = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
+        let keys = |c| rows_in(UI_PREF_ROWS, c).map(|(_, r)| r.key).collect::<Vec<_>>();
+        let after = |c, k: &str| {
+            let ks = keys(c);
+            ks[ks.iter().position(|x| *x == k).unwrap() + 1]
+        };
+        assert_eq!(after(SettingsCategory::Details, "always_show_more"), "hide_ghost_mode");
+        assert_eq!(after(SettingsCategory::Details, "hide_ghost_mode"), "action_tooltips");
+        assert_eq!(after(SettingsCategory::Osd, "player_cursor"), "screen_lock");
+        assert_eq!(keys(SettingsCategory::Plugins).first(), Some(&"local_intros"));
+        for key in ["hide_ghost_mode", "screen_lock", "local_intros"] {
+            let row = row(key).unwrap();
+            assert!(row.toggles(), "{key}: a switch");
+            assert_eq!((row.get)(&UiPrefs::default()), 0, "{key}: off by default, Litefin's");
+            let mut p = UiPrefs::default();
+            (row.set)(&mut p, 1);
+            assert_eq!((row.get)(&p), 1);
+            assert_eq!([p.hide_ghost_mode, p.screen_lock, p.local_intros].iter().filter(|on| **on).count(), 1, "{key} alone");
+        }
+        assert_eq!(serde_json::to_value(UiPrefs::default()).unwrap(), serde_json::json!({}), "the defaults write nothing");
+    }
+
     // ---- sidebar-features slice
 
     /// Litefin's Sidebar tab, row for row: Sidebar Layout and Mode lead, Expanded Sidebar Color
@@ -2477,7 +2529,7 @@ pub(crate) mod tests {
             "sidebar_back_button", "sidebar_icon_shadows", "sidebar_logo_color", "sidebar_animation_off", "collapsed_library_icons",
             "hide_sidebar_library_header", "sidebar_home", "sidebar_favorites", "sidebar_search", "sidebar_random",
             "sidebar_libraries", "sidebar_settings"]);
-        let details = keys(SettingsCategory::Details);
+        let details: Vec<_> = keys(SettingsCategory::Details).into_iter().filter(|k| !player_extras_key(k)).collect();
         let at = |k: &str| details.iter().position(|x| *x == k).unwrap();
         assert_eq!(at("action_tooltips"), at("always_show_more") + 1);
         let p = UiPrefs::default();

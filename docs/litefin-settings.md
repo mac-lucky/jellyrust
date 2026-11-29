@@ -98,9 +98,9 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 | Use Logo for Title | `pref:backdropUseLogo` | on, off | on | - | exists: Settings > Display > Use logo for title (on; the clear logo at most 500x180, else the name; listed in the Backdrop style) |
 | Include music library | `pref:backdropIncludeMusic` | on, off | off | - | none: JellyRust does not browse music libraries (`jf/convert.rs` `section`) |
 | Prevent screensaver during playback (webOS) | `pref:suppressScreensaverOnPlayback` | on, off | off | - | exists: Settings > Display > Prevent screensaver during playback (off, Litefin's; the screensaver never comes over the player, whose page owns the video plane, nor over a trailer promoted to full screen, which Litefin plays in its player, so neither gets one either way; on, it also waits while a details page's background trailer plays; Litefin's switch blocks the TV's own screensaver, which never blanks a foreground native app, `app/boot.rs`) |
-| Play Theme Songs | `pref:playThemeSongs` | on, off | off | - | feature: theme-songs |
-| Play Theme Songs Once | `pref:playThemeSongsOnce` | on, off | on | - | feature: theme-songs |
-| Theme Song Volume | `pref:themeSongVolume` | 10% to 100% | 30% | - | feature: theme-songs |
+| Play Theme Songs | `pref:playThemeSongs` | on, off | off | - | none: JellyRust has no way to play audio outside the video player. SDL is started for video alone (`app/boot.rs` `SDL_Init(SDL_INIT_VIDEO)`), and every sound the app makes is the Starfish pipeline's, which the player Loads with a video codec for the one hardware video plane (`player/engine.rs` `PAYLOAD_*`, `adaptiveStreaming.audioOnly` false; `player/CLAUDE.md`: audio is owned by the pipeline) and which refuses a stream with no video (`player::FailureKind`'s audio-only read-out). An audio-only Starfish Load beside the details page's trailer preview (Kodi's retired `AESinkStarfish`, `docs/kodi-parity-42-plan.md`) is unproven on these firmwares, and SDL audio would be new FFI; the simulator's sound is a host-only ffmpeg child (`player/sim_audio.rs`) |
+| Play Theme Songs Once | `pref:playThemeSongsOnce` | on, off | on | - | none: Play Theme Songs' (above) |
+| Theme Song Volume | `pref:themeSongVolume` | 10% to 100% | 30% | - | none: Play Theme Songs' (above) |
 | Wake-on-LAN on Startup | `pref:enableWolOnStartup` | on, off | off | - | exists: Settings > Display > Wake-on-LAN on Startup (`jf/wol.rs`; the packet goes before the first request to the kept server, where Litefin probes first and sends after a failed probe) |
 | Wake-on-LAN on Request Timeout | `pref:enableWolOnTimeout` | on, off | off | - | exists: Settings > Display > Wake-on-LAN on Request Timeout (`jf/wol.rs`, `jf/api.rs` `Jf::send`) |
 | Wake-on-LAN on Server Discovery | `pref:enableWolOnServerScan` | on, off | off | - | exists: Settings > Display > Wake-on-LAN on Server Discovery (`jf/wol.rs`; JellyRust's discovery is the sign-in page's lookup of a typed or recent address, `jf/auth.rs` `probe_first`) |
@@ -193,7 +193,7 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 | Title and Icon Style (poster layouts) | `pref:detailsTitleStyle` | both, logo-only, text-only | both | - | exists: Settings > Details page > Title and icon style (Text title and icon, Litefin's both, is the page every build drew; Only icon as title sets the clear logo in the title's place, `contain`ed at the bottom of a 360 x 140 box, and the episode line names the episode, while an item with no logo keeps its text title; Only text title draws no logo and lets the title span the column; listed unless both layouts are cinematic backdrops, which always set the logo as the title, as Litefin's tab hides it; the box is the whole band where Litefin sizes it to the logo once it loads, so a landing moves nothing) |
 | Overview Max Lines | `pref:detailsOverviewMaxLines` | 2-8, 10, 12, unlimited | 6 | - | exists: Settings > Details page > Overview max lines (`screens/detail/mod.rs` `overview_lines`) |
 | Always Show Detailed View Button | `pref:detailsAlwaysShowSeeMore` | on, off | off | - | exists: Settings > Details page > Always show Show more (the pill is there only for a clamped overview by default, `screens/detail/mod.rs` `compute_hero_chain`) |
-| Hide Ghost Mode Button | `pref:hideGhostMode` | on, off | off | - | feature: ghost-mode |
+| Hide Ghost Mode Button | `pref:hideGhostMode` | on, off | off | - | exists: Settings > Details page > Hide Ghost Mode button (off, Litefin's, so the Ghost Mode disc is on the actions row by default, after the restart disc and before the trailer, `screens/detail/hero.rs` `HeroCtl::Ghost`, for whatever Play plays; it plays that from its start and the session tells the server nothing: no `/Sessions/Playing`, `/Progress` or `Stopped` report and no watched mark, `route::reports_withheld`, while a Ghost Mode badge stays in the player, `appkit/player_hud.rs` `draw_ghost_badge`; the player's own next episodes, Up Next and the episode controls, stay ghosts, as Litefin's player page keeps its flag) |
 | Show Button Names Tooltip | `pref:showActionTooltips` | hidden, floating, cards | floating | - | exists: Settings > Details page > Show button names (Floating, the default and every build before it, floats the focused control's name 18 under it; Cards puts that name on a card 12 under it, padding 6x14, the badge ground white .14 inside a 1px .22 edge, radius 8, as Litefin's one tooltip bar wears it in `cards` mode; Hidden names nothing: Play (and Resume) says its word on Litefin's plain 32-a-side pill, `.tooltips-disabled .play-btn`, every Seerr title control says its own on one, as `.seerr-details-page.tooltips-disabled` keeps the buttons' labels, and the text under the row rises 24, the row's foot 20 rather than 44; the Details, Seerr title and Person pages' rows, the three Litefin pages that read it, `ui/widgets.rs` `draw_action_name`) |
 | Hide Original Language Title | `pref:hideOriginalTitle` | on, off | off | - | exists: Settings > Details page > Hide original language title (`screens/detail/hero.rs` `original_title`) |
 | Use Secondary Color for Episode Info | `pref:secondaryTitleSecondaryColor` | on, off | on | - | exists: Settings > Details page > Use secondary color for episode info (`screens/detail/hero.rs` `episode_ink`; on is the accent JellyRust drew) |
@@ -253,7 +253,7 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 | Hide Progress and Time on Seekbar | `player:osdHideUnfocusedProgress` | on, off | off | - | exists: Player OSD > Hide progress and time on seek bar |
 | Hide Ends At | `player:osdHideEndsAt` | on, off | off | - | exists: Player OSD > Hide Ends at |
 | Enable Player Cursor | `player:enableMagicCursor` | on, off | on | - | exists: Player OSD > Enable player cursor (pointer motion; a click always acts) |
-| Playback Screen Lock | `player:enableScreenLock` | on, off | off | - | feature: screen-lock |
+| Playback Screen Lock | `player:enableScreenLock` | on, off | off | - | exists: Player OSD > Playback screen lock (off; on, a lock disc leads the OSD's right group in OSD Button Style like its neighbours, `appkit/player_hud.rs` `BTN_LOCK`; locked, the transport goes and every key but EXIT (which ends the app from every screen, LG's checklist, and which a web app never sees) and every pointer event is taken, `app/run.rs` `screen_lock_swallow`, until OK is pressed five times with no gap over 3 s, a held OK's repeats and a pointer press counting, Litefin's `_handleUnlockPress`, `screens/player/input.rs` `ScreenLock`; Litefin's lock badge, the gesture's ring round the padlock beside Locked and its hint, shows for 3 s after the lock and after each input, without Litefin's 0.25 s fade) |
 | Hover Trickplay | `player:enableHoverTrickplay` | on, off | off | - | exists: Player OSD > Hover trickplay (off; on, a pointer resting on the seek bar shows the seek tooltip and its still at its time and seeks nothing, `screens/player/mod.rs` `hover`) |
 | OSD HDR Darker White | `player:osdHdrDarkerWhite` | on, off | on | - | exists: Player OSD > OSD HDR darker white (on, Litefin's: while the picture the demuxer opened is HDR (a PQ or HLG transfer, a mastering display's luminance, or a Dolby Vision record over a base layer that is not SDR, `player/vp9_hdr.rs` `picture_is_hdr`; an HLS rung is an SDR H.264 encode; Litefin reads the server's `VideoRange` of the source, JellyRust the stream it plays, so a server tone-map reads SDR, and so does an HEVC file whose HDR is in its bitstream alone, with no container colour, as the bundled FFmpeg has no HEVC decoder to read it), the OSD's white and light-grey inks are Litefin's `#a9a9a9` at their own alpha: the header's title, episode line and clock, both times, Ends at and the time left, the seek tooltip's time, the idle controls' icons, the thumb and the unfilled track (`ui/theme.rs` `osd::ink`, worn by `appkit/player_hud.rs` `draw_hud`); the played part and a focused control's colours stay, as in Litefin; the track menus keep their inks, where Litefin's darker white reaches their idle rows too; an SDR picture is untouched) |
 | Show Logo in OSD | `player:osdShowLogo` | on, off | off | - | exists: Player OSD > Show logo in OSD (the clear logo once resident, else the name) |
@@ -434,7 +434,7 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 | Open Jellyfin Dashboard | - (action) | - | - | - | none: opens the server's web dashboard in a browser |
 | Litefin Plugin & Seerr State | - (status card) | - | - | - | exists: Settings > Plugins > Seerr (`screens/seerr.rs` `Card`: on or off and the last Test connection; Seerr is reached directly, so there is no Litefin plugin state) |
 | Home Screen Sections | `plugin:enabled:home-screen-sections` | on, off | off | - | out: owner |
-| Local Intros | `plugin:enabled:local-intros` | on, off | off | - | feature: local-intros |
+| Local Intros | `plugin:enabled:local-intros` | on, off | off | - | exists: Settings > Plugins > Local intros (off; on, a film or an episode played from its start, no trailer or extra, first plays the server's intros for it, `GET /Items/{id}/Intros`, in the server's order and in the same player visit, each with Skip Intro for as long as it plays, which no Intro Segment setting skips on its own, and none reporting or marking anything, an intro that cannot play going on to what follows it, then the film from its start, `route/decision.rs` `Preroll`; no intros, straight to the film. The Jellyfin plugin that serves them, Local Intros, is the server's; the row stands after the Seerr and MDBList cards) |
 | MDBList Ratings | `plugin:enabled:mdblist-ratings` | on, off | off | - | exists: Settings > Plugins > MDBList (`screens/mdblist.rs`; MDBList's API with the person's own key, `docs/mdblist.md`) |
 | Skip Intro & Outro | `plugin:enabled:skip-intro` | on, off | on | - | exists: Plugins > Skip Intro & Outro (`appkit/skip_pill.rs` `action`: off, no Skip pill and no auto-skip; Up Next stays the Next episode setting's) |
 | SyncPlay | `plugin:enabled:syncplay` | on, off | off | - | none: needs the server WebSocket; the TVs' libcurl 7.61 has none (`stores/library_poll.rs`) |
@@ -528,9 +528,6 @@ have (My Media lists only the libraries it opens, `jf/convert.rs` `view_item_typ
   grids beside the poster grid; their per-mode column choices ride with it.
 - `library-tiles`: Library Thumbnails (random backdrop, static or dynamic), Regenerate
   Thumbnails. Needs per-library random art for My Media tiles.
-- `theme-songs`: Play Theme Songs, Play Theme Songs Once, Theme Song Volume. Needs audio playback
-  of an item's theme song outside the video player.
-- `local-intros`: Local Intros. Needs pre-roll intros before playback.
 - `card-blurhash`: Disable BlurHash in Library. Its off value paints each loading Library card
   with its BlurHash; JellyRust decodes a BlurHash only to the four ambient colours
   (`jf/blurhash.rs`), and on, no placeholder, is what it draws.
@@ -539,8 +536,6 @@ have (My Media lists only the libraries it opens, `jf/convert.rs` `view_item_typ
   own award datasets (`/Plugins/MdbListRatings/AwardsByImdb`) and its icons, which JellyRust,
   asking MDBList directly (`docs/mdblist.md`), does not read. An owner decision: read that plugin
   when the server has it, or another awards source.
-- `screen-lock`: Playback Screen Lock. Needs a lock control and a locked state that swallows the
-  remote until it is unlocked.
 - `subtitle-fonts`: Subtitle Font, ASS Font Family. The package ships one Latin subtitle face,
   Inter (today's, Litefin's `inter`), and per-script Noto Bold faces cut without Latin that answer
   to Inter's family (`player/ass/fonts.rs`), so a picker would hold Inter alone. Every other face
@@ -667,28 +662,28 @@ Rows per status, across all sixteen tables (361 rows):
 
 | Status | Rows |
 |---|---|
-| `exists` | 284 |
+| `exists` | 287 |
 | `fixed` | 1 |
 | `new: S1` | 1 |
-| `feature` | 15 |
+| `feature` | 9 |
 | `out` | 16 |
-| `none` | 44 |
+| `none` | 47 |
 
 Per category:
 
 | Category | Rows | exists | fixed | new | feature | out | none |
 |---|---|---|---|---|---|---|---|
-| 1. Display | 40 | 30 | 1 | 1 | 3 | 0 | 5 |
+| 1. Display | 40 | 30 | 1 | 1 | 0 | 0 | 8 |
 | 2. Layout | 26 | 23 | 0 | 0 | 1 | 2 | 0 |
 | 3. Home | 39 | 33 | 0 | 0 | 3 | 2 | 1 |
-| 4. Details Page | 25 | 21 | 0 | 0 | 2 | 2 | 0 |
+| 4. Details Page | 25 | 22 | 0 | 0 | 1 | 2 | 0 |
 | 5. Sidebar | 19 | 17 | 0 | 0 | 1 | 0 | 1 |
-| 6. Player OSD | 30 | 29 | 0 | 0 | 1 | 0 | 0 |
+| 6. Player OSD | 30 | 30 | 0 | 0 | 0 | 0 | 0 |
 | 7. Playback | 62 | 45 | 0 | 0 | 0 | 0 | 17 |
 | 8. Subtitles | 44 | 39 | 0 | 0 | 2 | 0 | 3 |
 | 9. Performance | 22 | 15 | 0 | 0 | 1 | 1 | 5 |
 | 10. Controls | 8 | 8 | 0 | 0 | 0 | 0 | 0 |
-| 11. Plugins | 7 | 3 | 0 | 0 | 1 | 1 | 2 |
+| 11. Plugins | 7 | 4 | 0 | 0 | 0 | 1 | 2 |
 | 12. Account | 6 | 6 | 0 | 0 | 0 | 0 | 0 |
 | 13. Libraries (administrators only, placed before Backup) | 2 | 2 | 0 | 0 | 0 | 0 | 0 |
 | 14. Backup & Restore | 8 | 0 | 0 | 0 | 0 | 8 | 0 |
@@ -701,12 +696,8 @@ Rows per feature group:
 |---|---|
 | `card-blurhash` | 1 |
 | `content-edge` | 1 |
-| `ghost-mode` | 1 |
 | `library-tiles` | 2 |
 | `library-view-modes` | 1 |
 | `live-tv` | 1 |
-| `local-intros` | 1 |
 | `mdblist-awards` | 1 |
-| `screen-lock` | 1 |
 | `subtitle-fonts` | 2 |
-| `theme-songs` | 3 |

@@ -1,0 +1,42 @@
+{
+  "settings.player_extras.hide_ghost": {
+    "value": "Hide Ghost Mode button",
+    "description": "Settings row title on the Details page (Litefin's Details tab): a switch that takes the Ghost Mode button off the details page."
+  },
+  "settings.player_extras.hide_ghost.detail": {
+    "value": "Ghost Mode plays without telling the server.",
+    "description": "Settings row description under its title; at most two lines."
+  },
+  "settings.player_extras.screen_lock": {
+    "value": "Playback screen lock",
+    "description": "Settings row title on the Player OSD page (Litefin's OSD tab): a switch that adds a lock control to the player."
+  },
+  "settings.player_extras.screen_lock.detail": {
+    "value": "Adds a lock to the player that ignores the remote.",
+    "description": "Settings row description under its title; at most two lines."
+  },
+  "settings.player_extras.local_intros": {
+    "value": "Local intros",
+    "description": "Settings row title on the Plugins page (Litefin's Local Intros plugin): a switch that plays the server's intros before a film."
+  },
+  "settings.player_extras.local_intros.detail": {
+    "value": "Plays the server's intros before a film.",
+    "description": "Settings row description under its title; at most two lines."
+  },
+  "player_extras.ghost": {
+    "value": "Ghost Mode",
+    "description": "The details page button that plays the item without telling the server (no progress, no watched mark), its floating name, and the badge the player shows while such a playback lasts."
+  },
+  "player_extras.locked": {
+    "value": "Locked",
+    "description": "The player's lock indicator heading while Playback screen lock has the remote locked."
+  },
+  "player_extras.unlock_hint": {
+    "value": "Press OK repeatedly to unlock",
+    "description": "The line under Locked: pressing OK five times in a row unlocks the remote."
+  },
+  "player_extras.intro": {
+    "value": "Intro",
+    "description": "The player's context line while one of the server's intros plays before the film."
+  }
+}

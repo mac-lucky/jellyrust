@@ -1348,6 +1348,7 @@ pub mod page_error {
 pub mod osd {
     use super::{palette, rgb8, scrim_black, with_a, WHITE};
     use super::{BLACK, NEUTRAL_50, NEUTRAL_700}; // osd-look slice
+    use super::ATMOS_CHARCOAL; // player-extras slice
 
     /// The header and bottom gradients start at black .75 and run to transparent, downward from
     /// the top edge and upward from the bottom edge (10).
@@ -1453,6 +1454,29 @@ pub mod osd {
         with_a(palette().accent, 0.90)
     }
     pub const CARD_COUNTDOWN: [f32; 4] = with_a(WHITE, 0.55);
+
+    // ---- player-extras slice: Litefin's lock badge (`styles/lock-overlay.css` `.lock-overlay`),
+    // which Playback Screen Lock's indicator and the Ghost Mode badge wear over the video: a near
+    // black .85 inside a 1px white .12 border, radius 18, padding 14 x 20, 40 from the top and
+    // right edges, its mark 16 from its words.
+    pub const BADGE_FILL: [f32; 4] = with_a(ATMOS_CHARCOAL, 0.85);
+    pub const BADGE_BORDER: [f32; 4] = with_a(WHITE, 0.12);
+    pub const BADGE_BORDER_W: f32 = 1.0;
+    pub const BADGE_RAD: f32 = 18.0;
+    pub const BADGE_PAD_X: f32 = 20.0;
+    pub const BADGE_PAD_Y: f32 = 14.0;
+    pub const BADGE_INSET: f32 = 40.0;
+    pub const BADGE_GAP: f32 = 16.0;
+    /// Its words: white, the hint white .70 (`.lock-message`, `.lock-submessage`).
+    pub const BADGE_INK: [f32; 4] = WHITE;
+    pub const BADGE_HINT: [f32; 4] = with_a(WHITE, 0.70);
+    /// The mark inside the ring (and the ghost beside its name), 22 square.
+    pub const BADGE_ICON: f32 = 22.0;
+    /// The unlock gesture's ring: 48 across, its 5-in-100 stroke 2.4 at that size, the track white
+    /// .15 (`.lock-progress-bg`); the progress is the OSD's accent (Litefin's fixed blue).
+    pub const LOCK_RING_D: f32 = 48.0;
+    pub const LOCK_RING_W: f32 = 2.4;
+    pub const LOCK_RING_TRACK: [f32; 4] = with_a(WHITE, 0.15);
 
     // ---- osd-look slice: the roles Settings > Player OSD picks between (`docs/litefin-settings.md` 6)
     /// OSD Background Gradient Opacity's ramp: black at `a` (the default is [`GRADIENT_FROM`]'s .75).

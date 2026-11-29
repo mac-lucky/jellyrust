@@ -801,3 +801,181 @@ mod osd_features_input_tests {
         assert_eq!(Scrub::IDLE.carried_ramp_ms(1, false), 0);
     }
 }
+
+// ---- player-extras slice: Playback Screen Lock
+
+/// Litefin's unlock gesture (`PlayerPage._handleUnlockPress`): OK pressed five times, taps or one
+/// held key's repeats, each within three seconds of the last.
+pub(crate) const UNLOCK_PRESSES: u32 = 5;
+pub(crate) const UNLOCK_GAP_MS: u32 = 3_000;
+/// The lock indicator stays up this long after the lock and after every input it swallows
+/// (Litefin's `_showLockIndicator`).
+pub(crate) const LOCK_SHOWN_MS: u32 = 3_000;
+
+/// An input, as far as the screen lock cares.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum LockEvent {
+    /// OK went down, a fresh press or a held key's repeat.
+    Ok,
+    /// Any other key went down.
+    Key,
+    /// A key or a pointer button came up.
+    Release,
+    /// A pointer button went down: Litefin counts a press on its overlay as one of the gesture's.
+    Click,
+    /// The pointer moved, or a wheel turned.
+    Move,
+}
+
+/// What the screen lock did with an input.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum LockInput {
+    /// Not locked: the input goes on as ever.
+    Open,
+    /// Taken: nothing else sees it.
+    Swallowed,
+    /// The gesture is complete: the player is unlocked (this input is taken too).
+    Unlocked,
+}
+
+/// **Playback Screen Lock's state** (Settings > Player OSD, Litefin's `enableScreenLock`). Locked,
+/// every key but EXIT and every pointer event is taken (`app::run`), and only the unlock gesture
+/// does anything; the indicator shows on the lock and on every input. The press that completes the
+/// gesture is followed by its own repeats and its key-up, which are taken too (the pointer moving
+/// meanwhile goes on), so it never reaches the player.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct ScreenLock {
+    locked: bool,
+    presses: u32,
+    last_press: u32,
+    shown_until: u32,
+    releasing: bool,
+}
+
+impl ScreenLock {
+    pub(crate) fn lock(&mut self, now: u32) {
+        *self = Self { locked: true, shown_until: now.wrapping_add(LOCK_SHOWN_MS), ..Self::default() };
+    }
+    pub(crate) fn locked(self) -> bool {
+        self.locked
+    }
+    /// One input at `now`.
+    pub(crate) fn feed(&mut self, ev: LockEvent, now: u32) -> LockInput {
+        if !self.locked {
+            if !self.releasing {
+                return LockInput::Open;
+            }
+            return match ev {
+                LockEvent::Release => {
+                    self.releasing = false;
+                    LockInput::Swallowed
+                }
+                LockEvent::Ok | LockEvent::Click => LockInput::Swallowed,
+                LockEvent::Key => {
+                    self.releasing = false;
+                    LockInput::Open
+                }
+                // the Magic Remote's pointer drifts while OK is held: the press is still down
+                LockEvent::Move => LockInput::Open,
+            };
+        }
+        match ev {
+            LockEvent::Ok | LockEvent::Click => {
+                if self.presses > 0 && now.wrapping_sub(self.last_press) > UNLOCK_GAP_MS {
+                    self.presses = 0;
+                }
+                self.presses += 1;
+                self.last_press = now;
+                self.shown_until = now.wrapping_add(LOCK_SHOWN_MS);
+                if self.presses >= UNLOCK_PRESSES {
+                    *self = Self { releasing: true, ..Self::default() };
+                    return LockInput::Unlocked;
+                }
+            }
+            LockEvent::Key | LockEvent::Move => self.shown_until = now.wrapping_add(LOCK_SHOWN_MS),
+            LockEvent::Release => {}
+        }
+        LockInput::Swallowed
+    }
+    /// Is the indicator up at `now`?
+    pub(crate) fn shown(self, now: u32) -> bool {
+        self.locked && (self.shown_until.wrapping_sub(now) as i32) > 0
+    }
+    /// How far the unlock gesture has come, 0 to 1 (the indicator's ring): presses whose window
+    /// has closed count for nothing.
+    pub(crate) fn progress(self, now: u32) -> f32 {
+        if !self.locked || self.presses == 0 || now.wrapping_sub(self.last_press) > UNLOCK_GAP_MS {
+            return 0.0;
+        }
+        self.presses as f32 / UNLOCK_PRESSES as f32
+    }
+}
+
+#[cfg(test)]
+mod screen_lock_tests {
+    use super::*;
+
+    /// Locked, every key and every pointer event is taken and only five OKs in a row unlock; a gap
+    /// longer than three seconds starts the count again, and the unlocking OK's repeats and key-up
+    /// are taken too, so the player never sees it.
+    #[test]
+    fn the_lock_takes_every_input_and_opens_only_to_its_gesture() {
+        let mut l = ScreenLock::default();
+        assert_eq!(l.feed(LockEvent::Ok, 0), LockInput::Open, "unlocked: everything goes on");
+        l.lock(1_000);
+        assert!(l.locked() && l.shown(1_000) && l.shown(3_999) && !l.shown(4_000), "the indicator for three seconds");
+        for ev in [LockEvent::Key, LockEvent::Release, LockEvent::Move] {
+            assert_eq!(l.feed(ev, 2_000), LockInput::Swallowed, "{ev:?}");
+        }
+        assert!(l.shown(4_999), "a swallowed input brings the indicator back");
+        // four OKs, then a pause too long: the count starts again
+        for t in [5_000, 5_400, 5_800, 6_200] {
+            assert_eq!(l.feed(LockEvent::Ok, t), LockInput::Swallowed);
+        }
+        assert_eq!(l.progress(6_200), 0.8);
+        assert_eq!(l.progress(9_201), 0.0, "the gesture's window closed");
+        assert_eq!(l.feed(LockEvent::Ok, 9_201), LockInput::Swallowed);
+        assert_eq!(l.progress(9_201), 0.2);
+        // other keys in between do not count, and do not break the count
+        assert_eq!(l.feed(LockEvent::Key, 9_300), LockInput::Swallowed);
+        for t in [9_400, 9_500, 9_600] {
+            assert_eq!(l.feed(LockEvent::Ok, t), LockInput::Swallowed);
+        }
+        assert_eq!(l.feed(LockEvent::Click, 9_700), LockInput::Unlocked, "a pointer press counts as one");
+        assert!(!l.locked() && !l.shown(9_700));
+        // the unlocking press's own repeats and release are taken, then the remote is the player's
+        assert_eq!(l.feed(LockEvent::Ok, 9_750), LockInput::Swallowed);
+        assert_eq!(l.feed(LockEvent::Release, 9_800), LockInput::Swallowed);
+        assert_eq!(l.feed(LockEvent::Ok, 9_900), LockInput::Open);
+        assert_eq!(l.feed(LockEvent::Release, 9_950), LockInput::Open);
+    }
+
+    /// Held OK unlocks too (Litefin counts a held key's repeats), and a key other than OK right
+    /// after the unlock goes on to the player.
+    #[test]
+    fn a_held_ok_unlocks_and_the_next_key_is_the_players() {
+        let mut l = ScreenLock::default();
+        l.lock(0);
+        let outcomes: Vec<_> = (0..5).map(|i| l.feed(LockEvent::Ok, 500 + i * 50)).collect();
+        assert_eq!(outcomes.last(), Some(&LockInput::Unlocked));
+        assert!(outcomes[..4].iter().all(|o| *o == LockInput::Swallowed));
+        assert_eq!(l.feed(LockEvent::Key, 1_000), LockInput::Open);
+    }
+
+    /// The pointer drifting while the unlocking OK is still held (a Magic Remote's gyro) goes on
+    /// to the player, and the held OK's later repeats and its key-up are still the lock's: it never
+    /// becomes a fresh press of whatever has the focus.
+    #[test]
+    fn the_pointer_moving_under_a_held_unlock_leaves_the_press_the_locks() {
+        let mut l = ScreenLock::default();
+        l.lock(0);
+        for i in 0..5 {
+            l.feed(LockEvent::Ok, 500 + i * 50);
+        }
+        assert!(!l.locked());
+        assert_eq!(l.feed(LockEvent::Move, 760), LockInput::Open, "the pointer is the player's");
+        assert_eq!(l.feed(LockEvent::Ok, 800), LockInput::Swallowed, "the held OK's next repeat");
+        assert_eq!(l.feed(LockEvent::Release, 850), LockInput::Swallowed, "its key-up");
+        assert_eq!(l.feed(LockEvent::Ok, 900), LockInput::Open, "then a fresh OK is the player's");
+    }
+}

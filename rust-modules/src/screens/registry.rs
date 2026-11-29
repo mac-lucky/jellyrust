@@ -972,8 +972,9 @@ pub(crate) enum ContentReq {
     Present(ContentArg),
     Back,
     /// `tracks` is the Detail page's pre-play audio/subtitle choice (`metadata::TrackChoice`);
-    /// `None` for every other play, which follows the automatic pick.
-    Play { play: PlayIntent, resume_ns: i64, tracks: Option<crate::metadata::TrackChoice> },
+    /// `None` for every other play, which follows the automatic pick. `ghost`: the Detail page's
+    /// Ghost Mode button, a play that tells the server nothing (`route::set_ghost`).
+    Play { play: PlayIntent, resume_ns: i64, tracks: Option<crate::metadata::TrackChoice>, ghost: bool },
     /// Start a hero preview. Does not push the player route.
     PreviewStart {
         sid: crate::catalog::ServerId,

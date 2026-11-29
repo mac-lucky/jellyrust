@@ -221,6 +221,19 @@ class Demo(unittest.TestCase):
             self.assertEqual((status, ctype, body[:4]), (200, "image/png", b"\x89PNG"))
             self.assertEqual(get(f"/Items/{'f' * 32}")[0], 404)
 
+    def test_local_intros_play_before_films_and_episodes_only(self):
+        """player-extras slice: `--intros` lists its items before a film or an episode, none
+        before a series."""
+        saved = list(mock_jf.INTROS)
+        mock_jf.INTROS[:] = [2011002]
+        try:
+            with Served(self.demo) as get:
+                film = self.jget(get, f"/Items/{mock_jf.gid(102)}/Intros")
+                self.assertEqual([i["Id"] for i in film["Items"]], [mock_jf.gid(2011002)])
+                self.assertEqual(self.jget(get, f"/Items/{mock_jf.gid(201)}/Intros")["Items"], [], "a series has none")
+        finally:
+            mock_jf.INTROS[:] = saved
+
     def test_fill_covers_the_box_and_max_fits_inside_it(self):
         """The app asks fillWidth x fillHeight, which Jellyfin answers by COVERING the box (never
         upscaled): a portrait asked for in a square comes back as tall as its width needs."""
@@ -314,6 +327,19 @@ class Demo(unittest.TestCase):
             status, _, body = get(f"/Videos/{sintel}/stream.{src['Container']}?static=true&MediaSourceId={src['Id']}",
                                   headers={"Range": "bytes=0-99"})
             self.assertEqual((status, len(body)), (206, 100))
+
+
+class PlayerExtras(unittest.TestCase):
+    """player-extras slice: Local Intros' route and the report recorder's lines."""
+
+    def test_no_intros_by_default_and_reports_logged_without_titles(self):
+        with Served(None) as get:
+            status, _, body = get(f"/Items/{mock_jf.MOVIE_ID}/Intros?userId={mock_jf.USER_ID}")
+        self.assertEqual((status, json.loads(body)), (200, {"Items": [], "TotalRecordCount": 0}))
+        body = json.dumps({"ItemId": "x", "PositionTicks": 10, "PlaySessionId": "p", "Name": "never logged"}).encode()
+        self.assertEqual(mock_jf.report_line("/Sessions/Playing/Stopped", body),
+                         "mock_jf: report POST /Sessions/Playing/Stopped ItemId=x PositionTicks=10 PlaySessionId=p")
+        self.assertIn("ItemId=-", mock_jf.report_line("/Sessions/Playing", b"not json"))
 
 
 class ExpectHeader(unittest.TestCase):

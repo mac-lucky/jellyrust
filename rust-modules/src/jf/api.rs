@@ -656,6 +656,15 @@ impl<'a> Jf<'a> {
         Some(convert::container(items, n, 0))
     }
 
+    /// player-extras slice: `GET /Items/{id}/Intros` (a `QueryResult`), the intros the server's
+    /// intro providers give `rk` for this user, read as `extras` reads its rows.
+    pub fn intros(&self, rk: &str) -> Option<Vec<Metadata>> {
+        let guid = self.guid(rk)?;
+        let uid = self.user_id()?;
+        let r: QueryResult<BaseItemDto> = self.get(&Q::new(format!("/Items/{guid}/Intros")).s("userId", &uid).build())?;
+        Some(r.items.iter().map(|i| convert::item(i, 0)).collect())
+    }
+
     pub fn metadata_many(&self, rks: &[&str]) -> Option<MediaContainer> {
         let guids: Vec<String> = rks.iter().filter_map(|rk| self.guid(rk)).collect();
         if guids.is_empty() {

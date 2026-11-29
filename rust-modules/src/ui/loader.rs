@@ -174,7 +174,7 @@ fn disc(p: Painter, (x, y): (f32, f32), r: f32, c: [f32; 4]) {
 
 /// A full ring of outer radius `r` and stroke `w`. `Painter::rring` composites a translucent ink at
 /// about its alpha squared, so it is handed the square root.
-fn ring(p: Painter, cx: f32, cy: f32, r: f32, w: f32, c: [f32; 4]) {
+pub(crate) fn ring(p: Painter, cx: f32, cy: f32, r: f32, w: f32, c: [f32; 4]) {
     p.rring(Rect::new(cx - r, cy - r, 2.0 * r, 2.0 * r), r, w, theme::with_a(c, c[3].sqrt()));
 }
 
@@ -186,7 +186,7 @@ fn solid(c: [f32; 4]) -> [f32; 4] {
 
 /// An arc of stroke `w` on radius `r_mid` (the stroke's middle), from angle `from` (0 is right,
 /// clockwise on screen) for `span`, as discs `w` wide close enough to read as one stroke.
-fn arc(p: Painter, cx: f32, cy: f32, r_mid: f32, w: f32, from: f32, span: f32, c: [f32; 4]) {
+pub(crate) fn arc(p: Painter, cx: f32, cy: f32, r_mid: f32, w: f32, from: f32, span: f32, c: [f32; 4]) {
     let c = solid(c);
     let n = ((r_mid * span) / (w * 0.6)).ceil().max(1.0) as u32;
     for i in 0..=n {

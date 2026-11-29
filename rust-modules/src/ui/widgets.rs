@@ -3874,6 +3874,8 @@ impl TransportButton {
             // stays on focus (the filled heart means a favourite, focused or not)
             11 => (Icon::About, Icon::AboutFill),
             12 => (Icon::Heart, Icon::Heart),
+            // player-extras slice: Playback Screen Lock's control
+            13 => (Icon::Lock, Icon::Lock),
             _ => (Icon::ClosedCaptioning, Icon::ClosedCaptioningFill),
         };
         Self {

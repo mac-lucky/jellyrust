@@ -735,6 +735,42 @@ unsafe fn ingest_sdl_event(app: &mut App, fr: &mut Frame) {
     ingest_sdl_event_with_window(app, fr, nj_platform::tv::window::grab);
 }
 
+/// player-extras slice: **Playback Screen Lock takes every key but EXIT and every pointer event**
+/// while the player is locked (`screens::player::input::ScreenLock`): only its unlock gesture, five
+/// OK presses (or pointer presses) in a row, does anything, and each input it takes shows the lock
+/// indicator.
+/// Ahead of every other arm, so nothing (a colour button, the press machine, the tree) sees them.
+/// EXIT is the one key it leaves alone: it ends the process from every screen (LG checklist item
+/// 38), and a web app such as Litefin never sees it to take it.
+fn screen_lock_swallow(app: &mut App, et: u32, now: u32) -> bool {
+    use crate::screens::player::input::{LockEvent, LockInput};
+    use crate::ui::consts::Key;
+    let ev = match et {
+        SDL_KEYDOWN => {
+            let (_, wcode, sym) = super::events::decode_key(&app.ev);
+            match classify(sym, wcode) {
+                Key::Exit => return false,
+                Key::Ok => LockEvent::Ok,
+                _ => LockEvent::Key,
+            }
+        }
+        SDL_KEYUP | SDL_MOUSEBUTTONUP => LockEvent::Release,
+        SDL_MOUSEBUTTONDOWN => LockEvent::Click,
+        SDL_MOUSEMOTION | SDL_MOUSEWHEEL => LockEvent::Move,
+        _ => return false,
+    };
+    let Some(player) = super::bridge::player_mut(&mut app.pages) else { return false };
+    match player.lock.feed(ev, now) {
+        LockInput::Open => false,
+        LockInput::Swallowed => true,
+        LockInput::Unlocked => {
+            player.unlocked(now);
+            log("screen lock: unlocked");
+            true
+        }
+    }
+}
+
 /// The window reacquisition is a platform operation, supplied separately so the
 /// recorded/live ingress boundary can be exercised without an SDL/GL context.
 unsafe fn ingest_sdl_event_with_window(app: &mut App, fr: &mut Frame,
@@ -774,6 +810,10 @@ unsafe fn ingest_sdl_event_with_window(app: &mut App, fr: &mut Frame,
         return;
     }
     let secret = secret_event(app, et); // profiles-library slice
+    // player-extras slice: a locked player takes every key but EXIT and every pointer event
+    if screen_lock_swallow(app, et, clock::now()) {
+        return;
+    }
     if et == SDL_KEYDOWN
         || et == SDL_KEYUP
         || et == SDL_TEXTINPUT
@@ -1578,8 +1618,10 @@ pub(crate) unsafe fn playback_tick(app: &mut App, fr: &mut Frame) {
         // end-of-stream: the pipeline drained at the credits → hand off to Up Next when the
         // show has another episode queued and the Next episode preference is not Off, else leave
         // the player (back to the detail page or home, whichever is behind), instead of freezing
-        // on the last frame.
-        if playback_may_run(app) && super::bridge::player(&app.pages).is_some() && crate::player::ended() {
+        // on the last frame. An intro that cannot play is over too (`intro_failed`).
+        if playback_may_run(app) && super::bridge::player(&app.pages).is_some()
+            && (crate::player::ended() || super::playback::intro_failed(&app.player.session))
+        {
             let handed_off_to_up_next = finish_playback(&mut app.player.session,
                 &mut app.adapters.player,
                 &mut app.refresh_hubs_at,
@@ -5720,6 +5762,153 @@ mod lifecycle_regression_tests {
             app.ev = ev;
             unsafe { ingest_sdl_event(app, &mut fr); }
         }
+    }
+
+    // ---- player-extras slice: Playback Screen Lock, through the loop
+
+    /// One key edge as the remote sends it, through the loop's own key ingress.
+    fn key_edge(app: &mut App, sym: u32, wcode: u32, down: bool) {
+        let mut fr = Frame::begin(&app.player.session, app.bridge.metadata_view());
+        app.ev = super::super::events::encode_key(sym, wcode, down);
+        unsafe { ingest_sdl_event(app, &mut fr); }
+    }
+
+    /// **A locked player takes every key and pointer event through the loop**: BACK, a colour
+    /// button, a direction, a pointer move, press and wheel and three OKs reach neither the tree nor
+    /// the loop's own arms, and the player stays up and locked; the press and the OKs count toward
+    /// the gesture, so the next OK, the fifth press, unlocks it, its key-up taken too, and the next
+    /// key is the player's again.
+    #[test]
+    fn a_locked_player_takes_every_input_until_its_unlock_gesture() {
+        use crate::ui::consts::{SDLK_RETURN, SDLK_RIGHT, WCODE_BACK, WCODE_RED};
+        let _serial = nj_base::testlock::serial();
+        let _session = crate::catalog::session::TempSession::new("screen-lock-through-the-loop");
+        let mut app = app();
+        let mut t = 0;
+        super::super::bridge::nav_root(&mut app.pages, AppArg::Home);
+        settle_frames(&mut app, &mut t);
+        super::super::bridge::nav_push(&mut app.pages, AppArg::Player);
+        settle_frames(&mut app, &mut t);
+        super::super::bridge::player_mut(&mut app.pages).expect("premise: the player is up").lock_screen(clock::now());
+        app.inputs.clear();
+        // a mark no arm writes: each sets it to the clock (which a hostsim run may hold at 0)
+        app.last_input = u32::MAX;
+        for (sym, wcode) in [(0, WCODE_BACK), (0, WCODE_RED), (SDLK_RIGHT, 0)] {
+            key_edge(&mut app, sym, wcode, true);
+            key_edge(&mut app, sym, wcode, false);
+        }
+        // a pointer press is one of the gesture's (Litefin's overlay counts it), then three OKs
+        let mut fr = Frame::begin(&app.player.session, app.bridge.metadata_view());
+        for et in [SDL_MOUSEMOTION, SDL_MOUSEBUTTONDOWN, SDL_MOUSEBUTTONUP, SDL_MOUSEWHEEL] {
+            event(&mut app, &mut fr, et);
+        }
+        for _ in 0..3 {
+            key_edge(&mut app, SDLK_RETURN, 0, true);
+            key_edge(&mut app, SDLK_RETURN, 0, false);
+        }
+        assert!(app.inputs.is_empty() && app.last_input == u32::MAX, "nothing reached the tree or the loop's arms");
+        settle_frames(&mut app, &mut t);
+        assert!(super::super::bridge::player(&app.pages).is_some_and(|p| p.lock.locked()), "still up, still locked");
+        key_edge(&mut app, SDLK_RETURN, 0, true);
+        assert!(super::super::bridge::player(&app.pages).is_some_and(|p| !p.lock.locked()), "the fifth OK unlocks");
+        key_edge(&mut app, SDLK_RETURN, 0, false);
+        assert!(app.inputs.is_empty() && app.last_input == u32::MAX, "the unlocking OK, key-up and all, is the lock's");
+        key_edge(&mut app, SDLK_RIGHT, 0, true);
+        assert!(app.last_input != u32::MAX, "the next key is the player's");
+    }
+
+    /// **EXIT still ends the app from a locked player** (LG checklist item 38): the lock leaves it
+    /// to the player, which leaves it to the loop's own arm, as on every other screen
+    /// (`PlayerScreen`'s own EXIT test grades that half).
+    #[test]
+    fn exit_ends_the_app_from_a_locked_player() {
+        use crate::ui::consts::WCODE_EXIT;
+        let _serial = nj_base::testlock::serial();
+        let _session = crate::catalog::session::TempSession::new("screen-lock-exit");
+        let mut app = app();
+        let mut t = 0;
+        super::super::bridge::nav_root(&mut app.pages, AppArg::Home);
+        settle_frames(&mut app, &mut t);
+        super::super::bridge::nav_push(&mut app.pages, AppArg::Player);
+        settle_frames(&mut app, &mut t);
+        super::super::bridge::player_mut(&mut app.pages).expect("premise: the player is up").lock_screen(clock::now());
+        app.inputs.clear();
+        app.running = true;
+        key_edge(&mut app, 0, WCODE_EXIT, true);
+        assert!(super::super::bridge::player(&app.pages).is_some_and(|p| p.lock.locked()), "EXIT is no unlock");
+        let to_the_tree = tree_keys(&mut app).contains(&(WCODE_EXIT, nj_machine::machine::Edge::Down));
+        assert!(to_the_tree || !app.running, "the lock took EXIT");
+    }
+
+    // ---- player-extras slice: Local Intros and Ghost Mode, through the app's own paths
+
+    /// **An intro's failure, its end and its Skip go on to what follows it through the app's own
+    /// end-of-playback path** (`finish_playback`), the player staying up: a lost intro resolve,
+    /// whose read-out the viewer would otherwise be stuck behind, is handed on by the loop's own
+    /// frame; the first intro's end asks for the second, and the last one's Skip for the film
+    /// itself, a plain request that asks for no intros again.
+    #[test]
+    fn an_intros_failure_end_or_skip_goes_on_to_what_follows_it() {
+        use crate::appkit::player_hud::ControlSlot;
+        let _serial = nj_base::testlock::serial();
+        let _session = crate::catalog::session::TempSession::new("intro-hand-off");
+        let mut app = app();
+        let mut t = 0;
+        super::super::bridge::nav_root(&mut app.pages, AppArg::Home);
+        settle_frames(&mut app, &mut t);
+        super::super::bridge::nav_push(&mut app.pages, AppArg::Player);
+        settle_frames(&mut app, &mut t);
+        let mounted = |app: &App| super::super::bridge::player(&app.pages).is_some();
+        crate::route::land_intro_for_test(&mut app.player.session, "film", &["a"], true);
+        assert!(super::super::playback::intro_failed(&app.player.session), "premise: the intro's read-out would be up");
+        let mut fr = Frame::begin(&app.player.session, app.bridge.metadata_view());
+        fr.now = t + 16;
+        unsafe { playback_tick(&mut app, &mut fr); }
+        assert_eq!(crate::route::requested_for_test(&app.player.session), Some(("film".into(), false, false)),
+            "the loop went on to the film");
+        assert!(mounted(&app));
+        crate::route::cancel_play(&mut app.player.session);
+
+        crate::route::land_intro_for_test(&mut app.player.session, "film", &["a", "b"], false);
+        assert!(super::super::playback::finish_playback(&mut app.player.session, &mut app.adapters.player,
+            &mut app.refresh_hubs_at, &mut app.pages, &mut app.bridge), "the player stays for what follows");
+        assert_eq!(crate::route::requested_for_test(&app.player.session), Some(("b".into(), true, false)));
+        crate::route::cancel_play(&mut app.player.session);
+
+        crate::route::land_intro_for_test(&mut app.player.session, "film", &["a"], false);
+        let skip = ControlSlot::Skip(crate::appkit::skip_pill::intro_prompt(60_000_000_000));
+        assert!(super::super::playback::activate_ctrl_row(&mut app.player.session, &mut app.adapters.player, skip,
+            &mut app.refresh_hubs_at, 0, &mut app.pages, &mut app.bridge));
+        assert_eq!(crate::route::requested_for_test(&app.player.session), Some(("film".into(), false, false)));
+        settle_frames(&mut app, &mut t);
+        assert!(mounted(&app), "the film plays in the same player visit");
+        crate::route::cancel_play(&mut app.player.session);
+    }
+
+    /// **The details page's Ghost Mode play is a ghost through the loop**: held behind a preview,
+    /// as a page's Play can be, the drain requests it as one (the page's own Play arm shares the
+    /// request helper), and an ordinary play after it is none.
+    #[test]
+    fn a_ghost_mode_play_reaches_the_route_as_a_ghost() {
+        use crate::screens::registry::PlayIntent;
+        let _serial = nj_base::testlock::serial();
+        let _session = crate::catalog::session::TempSession::new("ghost-through-the-loop");
+        let mut app = app();
+        let mut t = 0;
+        super::super::bridge::nav_root(&mut app.pages, AppArg::Home);
+        settle_frames(&mut app, &mut t);
+        let play = |rk: &str| PlayIntent::Item { sid: crate::catalog::ServerId::from_raw(0), rk: rk.into(), part: format!("/parts/{rk}"),
+            vcodec: "h264".into(), acodec: "aac".into(), title: rk.into(), context: String::new() };
+        super::super::content::hold_feature_with(play("film"), 0, None, None, true);
+        let fr = Frame::begin(&app.player.session, app.bridge.metadata_view());
+        super::super::content::content_requests(&mut app, &fr);
+        assert_eq!(crate::route::requested_for_test(&app.player.session), Some(("film".into(), false, true)));
+        crate::route::cancel_play(&mut app.player.session);
+        super::super::content::hold_feature_with(play("other"), 0, None, None, false);
+        let fr = Frame::begin(&app.player.session, app.bridge.metadata_view());
+        super::super::content::content_requests(&mut app, &fr);
+        assert_eq!(crate::route::requested_for_test(&app.player.session), Some(("other".into(), false, false)));
+        crate::route::cancel_play(&mut app.player.session);
     }
 
     /// The key edges handed to the tree since the last call, as (`wcode`, edge).

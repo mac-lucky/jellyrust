@@ -577,7 +577,9 @@ fn a_spot_round_trips_through_the_page_it_describes() {
     let measure = crate::ui::fixture::FixtureMeasure;
     for (elem, section, col, text) in [
         (hero::ELEM_PLAY, 0, 0, false),
-        (hero::ELEM_MARK_WATCHED, 0, 1, false),
+        // player-extras slice: Ghost Mode stands between them (Hide Ghost Mode Button off)
+        (hero::ELEM_GHOST, 0, 1, false),
+        (hero::ELEM_MARK_WATCHED, 0, 2, false),
         (season::elem(1).unwrap(), 1, 1, false),
         (
             episodes::elem(1, episodes::Row::Still).unwrap(),
@@ -1067,6 +1069,7 @@ fn hero_focus_survives_a_control_appearing_in_the_middle_of_the_row() {
         alt: false,
         mark: PosterMark::None,
         favorite: Some(false),
+        ghost: false,
     };
     let after = hero::HeroSet {
         alt: true,
@@ -1280,7 +1283,8 @@ fn hero_action_row_hit_matches_the_drawn_controls_at_every_set_size() {
                         "the preview path replaced the Trailer disc"
                     );
                     let (controls, n) = hero::hero_ctls(set);
-                    assert_eq!(n, 3 + usize::from(restart) + usize::from(alt));
+                    // Play, Ghost Mode (player-extras slice), the watch toggle and the heart
+                    assert_eq!(n, 4 + usize::from(restart) + usize::from(alt));
                     sizes.insert(n);
                     {
                         for scroll in [0.0, 48.0] {
@@ -1327,7 +1331,8 @@ fn hero_action_row_hit_matches_the_drawn_controls_at_every_set_size() {
             }
         }
     }
-    assert_eq!(sizes.into_iter().collect::<Vec<_>>(), vec![3, 4, 5]);
+    // player-extras slice: one more each, Ghost Mode's
+    assert_eq!(sizes.into_iter().collect::<Vec<_>>(), vec![4, 5, 6]);
     assert_eq!(cases, 32);
     crate::jf::seat::forget(origin);
     clear();
@@ -4452,7 +4457,7 @@ fn a_show_page_prewarms_the_play_its_hero_starts() {
         });
         let (_, pressed) = step(&mut screen, &ScreenEvent::Activate(hero::ELEM_PLAY), Some(hero::ELEM_PLAY));
         let play = pressed.iter().find_map(|e| match &e.fx {
-            Fx::App(AppFx::Content(ContentReq::Play { play, resume_ns, tracks })) => Some((named(play), *resume_ns, *tracks)),
+            Fx::App(AppFx::Content(ContentReq::Play { play, resume_ns, tracks, .. })) => Some((named(play), *resume_ns, *tracks)),
             _ => None,
         });
         clear();
@@ -4572,3 +4577,36 @@ fn hidden_button_names_put_play_on_its_pill() {
     assert_eq!((named.btn_y, named.overview_y - unnamed.overview_y), (unnamed.btn_y, 24.0), "Hidden lifts the text under the row 24");
 }
 // ---- end sidebar-features slice
+
+/// player-extras slice: **Ghost Mode on the details page.** The disc is on the actions row by
+/// default (Litefin's Hide Ghost Mode Button is off) and off it with the switch on; its press plays
+/// what Play plays, from its start, as a Ghost Mode play, while Play stays an ordinary one.
+#[test]
+fn the_ghost_disc_plays_from_the_start_as_a_ghost() {
+    let _guard = install(Detail {
+        sid: ServerId::UNSET,
+        rk: "movie".into(),
+        kind: "movie".into(),
+        title: "Movie".into(),
+        part: "/library/parts/movie".into(),
+        resume_ms: 600_000,
+        dur_ms: 6_000_000,
+        ..Default::default()
+    });
+    let mut screen = bare(&_guard, ServerId::UNSET, "movie");
+    let set = screen.hero_set(test_store().view());
+    assert!(set.ghost && set.restart, "the fixture: a resumable film");
+    let pressed = |screen: &mut DetailScreen, elem: u32| {
+        let (_, effects) = step(screen, &ScreenEvent::Activate(elem), Some(elem));
+        effects.iter().find_map(|e| match &e.fx {
+            Fx::App(AppFx::Content(ContentReq::Play { resume_ns, ghost, .. })) => Some((*resume_ns, *ghost)),
+            _ => None,
+        })
+    };
+    assert_eq!(pressed(&mut screen, hero::ELEM_GHOST), Some((0, true)), "from the start, telling the server nothing");
+    let play = pressed(&mut screen, hero::ELEM_PLAY).expect("Play plays");
+    assert!(play.0 > 0 && !play.1, "Play resumes, and is no ghost: {play:?}");
+    screen.prefs.hide_ghost_mode = true;
+    assert!(!screen.hero_set(test_store().view()).ghost, "Hide Ghost Mode Button takes it off the row");
+    clear();
+}

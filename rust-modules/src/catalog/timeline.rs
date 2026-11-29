@@ -32,6 +32,14 @@ impl Client {
         let j = self.jf()?;
         Some(PlayQueueResult::of(j.create_play_queue(rating_key, continuous)?, self.id(), rating_key))
     }
+
+    /// player-extras slice: the server's intros for `rating_key` (`GET /Items/{id}/Intros`, what
+    /// Jellyfin's intro providers such as the Local Intros plugin give the user), in the server's
+    /// order, each as the row that starts it. None on any failure and on a server with none.
+    pub fn intros(&self, rating_key: &str) -> Vec<QueueRow> {
+        let sid = self.id();
+        self.jf().and_then(|j| j.intros(rating_key)).unwrap_or_default().into_iter().map(|m| QueueRow::of(m, sid)).collect()
+    }
 }
 
 /// One retained row of the play queue: everything a queue list draws, plus everything

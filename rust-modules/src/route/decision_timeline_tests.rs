@@ -337,6 +337,8 @@ fn a_session_resolved_for_a_preview_never_reports_a_timeline() {
         ctx: crate::metadata::TRAILER_CONTEXT.into(),
         preview: true,
         tracks: None,
+        ghost: false,
+        preroll: Preroll::None,
     });
     apply_plan(
         &mut ps,

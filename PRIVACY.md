@@ -127,9 +127,12 @@ the reverse proxy headers, the server's MAC address and the language preference.
 ## Your choices
 
 There is no reporting to turn on or off. Seerr and MDBList are off until you turn them on in
-Settings > Plugins. Delete all local data in Settings removes everything
-JellyRust stored on this television. What your Jellyfin server keeps, such as watch progress and
-favourites, is managed on that server.
+Settings > Plugins. The details page's Ghost Mode button plays a title without telling your
+Jellyfin server you watched it: no playback progress, no "now playing" and no watched mark is sent
+for it, so the server keeps none (it still serves the video, so it still sees the stream itself).
+Intros that Settings > Plugins > Local intros plays before a film report nothing either.
+Delete all local data in Settings removes everything JellyRust stored on this television. What
+your Jellyfin server keeps, such as watch progress and favourites, is managed on that server.
 
 ## Where data is processed
 
