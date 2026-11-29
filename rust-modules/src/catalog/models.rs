@@ -350,6 +350,10 @@ pub struct Metadata {
     /// thumb view's first choice; Plex sends none.
     #[serde(skip)]
     pub thumb_land: String,
+    /// home-layouts slice: the item's 16:9 thumb, else its parent's (`jf::images::wide`), a wide
+    /// Home card's first picture; Plex sends none.
+    #[serde(skip)]
+    pub wide: String,
     #[serde(rename = "originallyAvailableAt", default)]
     pub originally_available_at: String,
     #[serde(default, deserialize_with = "de_i64")]

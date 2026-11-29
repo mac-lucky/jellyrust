@@ -451,6 +451,7 @@ pub(crate) fn parse_item(it: &crate::catalog::Metadata, sid: ServerId) -> PmsMov
     m.versions = it.media_source_count.max(it.media.len() as i64); // details-features slice
     // library-modes slice
     (m.hash, m.art_hash, m.banner, m.thumb_land) = (it.card_hash.clone(), it.art_hash.clone(), it.banner.clone(), it.thumb_land.clone());
+    m.wide = it.wide.clone(); // home-layouts slice
     m.dur_ns = if it.duration > 0 {
         it.duration * 1_000_000
     } else {

@@ -518,6 +518,7 @@ pub fn item(it: &BaseItemDto, section_id: i64) -> Metadata {
         art_hash: images::land_hash(it),
         banner: images::banner(it),
         thumb_land: images::thumb_land(it),
+        wide: images::wide(it), // home-layouts slice
         originally_available_at: it.premiere_date.as_deref().and_then(|d| d.get(..10)).unwrap_or("").to_string(),
         duration,
         view_offset: ticks::to_ms(ud.playback_position_ticks),
