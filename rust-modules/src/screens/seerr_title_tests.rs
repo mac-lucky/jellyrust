@@ -231,7 +231,7 @@ fn requests_follow_the_checks_mapped_viewer() {
     crate::jf::store::forget_everything();
     crate::jf::store::remember(crate::jf::store::Stored { server: "https://jf.example.org:443".into(), token: "t".into(),
         user_id: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".into(), ..Default::default() });
-    let on = Stored { enabled: true, url: "https://seerr.example.org".into(), api_key: "sample-seerr-key".into() };
+    let on = Stored { enabled: true, url: "https://seerr.example.org".into(), api_key: "sample-seerr-key".into(), ..Default::default() };
     store::set(on.clone());
     let record = |viewer: Option<&str>| store::record(&store::connection().unwrap(), store::viewer_id().as_deref(),
         Ok(crate::seerr::Summary { version: "2.7.3".into(), viewer: viewer.map(str::to_owned), images: crate::seerr::ImageSource::Seerr }));

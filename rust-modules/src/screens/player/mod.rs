@@ -307,6 +307,7 @@ impl PlayerScreen {
         self.scrub.commit_at = 0;
         self.hover_ns = None;
         if !for_reload {
+            self.close_exit_prompt();
             // a real stop: the film the scrub paused is gone, so no Play is owed
             self.scrub_hold = false;
             self.scrub_yield = false;
@@ -319,6 +320,12 @@ impl PlayerScreen {
             self.up_next.reset();
         }
         self.publish();
+    }
+
+    /// A new playback takes this page (the next episode, an intro, the film after its intros), or
+    /// this one ended: an exit question asked about the last one is not put to the next.
+    pub(crate) fn close_exit_prompt(&mut self) {
+        self.exit_prompt.close();
     }
 
     /// Draw the image-subtitle display set — the render half this screen owns.

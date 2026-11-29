@@ -1,0 +1,5 @@
+{
+  "settings.review_fixes.seerr_plaintext.question": "Po\u0142\u0105czy\u0107 z Seerr bez szyfrowania?",
+  "settings.review_fixes.seerr_plaintext.body": "Ten adres u\u017cywa zwyk\u0142ego http, co jest normalne dla serwera w domu. Bez szyfrowania ka\u017cdy w tej sieci mo\u017ce zobaczy\u0107 tw\u00f3j klucz API Seerr i twoje pro\u015bby. Tylko dla tego adresu: jego zmiana zapyta ponownie. U\u017cyj jego adresu https://, je\u015bli go ma.",
+  "settings.review_fixes.seerr_plaintext.body_internet": "Ten adres mo\u017ce by\u0107 w internecie i u\u017cywa zwyk\u0142ego http. Bez szyfrowania tw\u00f3j klucz API Seerr i twoje pro\u015bby przechodz\u0105 przez internet, gdzie inni po drodze mog\u0105 je zobaczy\u0107. Tylko dla tego adresu: jego zmiana zapyta ponownie. U\u017cyj jego adresu https://, je\u015bli go ma."
+}

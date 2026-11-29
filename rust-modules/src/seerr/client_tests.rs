@@ -366,6 +366,39 @@ fn a_consented_plaintext_origin_admits_the_key_and_only_that_origin() {
     crate::catalog::grant::reset_for_test();
 }
 
+/// **A Seerr on a bare LAN host works once the person allows it, and only then.** The bare host is
+/// `http://host:5055`; under the store's rule its key is refused before anything is dialled until
+/// the page's answer for that exact address is kept (`Stored::plaintext`), whose grant the
+/// connection mints, after a sign-in too; a changed address revokes it and is asked again.
+#[test]
+fn a_bare_lan_seerr_takes_the_key_once_its_address_is_allowed() {
+    use super::super::store::{self, Stored};
+    let _g = nj_base::testlock::serial();
+    let _t = crate::catalog::session::TempSession::new("seerr-plaintext-consent");
+    crate::catalog::grant::reset_for_test();
+    let fake = Fake::new(seerr);
+    let bare = Stored { enabled: true, url: "192.168.1.5".into(), api_key: KEY.into(), ..Default::default() };
+    store::set(bare.clone());
+    let open = |fake: &Fake| Client::with(&store::connection().unwrap(), fake, CredentialPolicy::HttpsOnly).opened(None).err();
+    let origin = store::connection().unwrap().origin;
+    assert_eq!(origin.base(), "http://192.168.1.5:5055");
+    assert_eq!(store::asks_consent(&bare, CredentialPolicy::HttpsOnly), Some(origin.clone()), "the page asks");
+    assert_eq!(store::asks_consent(&bare, CredentialPolicy::AllowPlaintext), None, "a developer build sends it anyway");
+    assert_eq!(open(&fake), Some(SeerrError::PlaintextRefused));
+    assert!(fake.calls().is_empty(), "nothing was sent without the answer");
+    let allowed = Stored { plaintext: origin.base(), ..bare.clone() };
+    assert_eq!(store::asks_consent(&allowed, CredentialPolicy::HttpsOnly), None, "asked once");
+    store::set(allowed.clone());
+    assert_eq!(open(&fake), None, "allowed: the check goes through");
+    assert!(!fake.calls().is_empty() && fake.calls().iter().all(|c| c.has(API_KEY)));
+    crate::catalog::grant::identity_changed();
+    assert_eq!(open(&fake), None, "a sign-in moved the generations: the kept answer mints it again");
+    store::set(Stored { url: "192.168.1.6".into(), ..allowed });
+    assert!(!crate::catalog::grant::allowed_under(CredentialPolicy::HttpsOnly, &origin), "a changed address revokes it");
+    store::set(Stored::default());
+    crate::catalog::grant::reset_for_test();
+}
+
 /// The key header is a credential at the request door too, so a plaintext send is refused there
 /// even if a caller skipped the client's own check.
 #[test]

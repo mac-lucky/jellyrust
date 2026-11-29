@@ -316,8 +316,9 @@ test and never on a television.
 codes are not derivable from anything on a desk: the table in §1 says what the fork *can* produce
 from a given evdev code, never which evdev code a given physical button emits.
 
-The app logs every keyboard event's raw bytes unconditionally, as
-`[<ticks>] key type=0x300 raw=<48 bytes of hex>`.
+The app logs every keyboard event's raw bytes, as `[<ticks>] key type=0x300 raw=<48 bytes of
+hex>`, on every page but a secret entry (the Jellyfin sign-in page, a PIN pad, and the Seerr,
+MDBList and Reverse Proxy Headers pages write `raw=<withheld>`): press the buttons on Home.
 
 1. Take the television's lock (`tv-lock` skill) and wake it (`wake-tv`).
 2. `make FLAVOR=debug deploy && make FLAVOR=debug run RUN_SECS=180`

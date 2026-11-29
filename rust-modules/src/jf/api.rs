@@ -670,6 +670,16 @@ impl<'a> Jf<'a> {
         Some(r.items.iter().map(|i| convert::item(i, 0)).collect())
     }
 
+    /// The item's saved position and length, ms (`catalog::Client::resume_at`): its user data
+    /// alone, no segments or next episode.
+    pub fn resume_at(&self, rk: &str) -> Option<(i64, i64)> {
+        let guid = self.guid(rk)?;
+        let uid = self.user_id()?;
+        let it: BaseItemDto = self.get(&Q::new(format!("/Items/{guid}")).s("userId", &uid).build())?;
+        let m = convert::item(&it, 0);
+        Some((m.view_offset, m.duration))
+    }
+
     pub fn metadata_many(&self, rks: &[&str]) -> Option<MediaContainer> {
         let guids: Vec<String> = rks.iter().filter_map(|rk| self.guid(rk)).collect();
         if guids.is_empty() {

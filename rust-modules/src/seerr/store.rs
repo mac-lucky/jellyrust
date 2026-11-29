@@ -5,7 +5,10 @@
 //! at boot ([`load`]); the process holds the live copy, and the storage half ([`persist`]) runs
 //! on the storage worker. Delete all local data removes it ([`delete_all`]).
 //!
-//! Off, or without an address and a key, there is no [`connection`] and nothing is dialled.
+//! Off, or without an address and a key, there is no [`connection`] and nothing is dialled. Over
+//! plain http the key goes only to the address the person allowed on the page (`Stored::plaintext`,
+//! asked as the Jellyfin sign-in asks), through its grant in `catalog::grant` ([`connection`]
+//! mints it; a changed address or answer revokes it, [`set`]).
 use super::client::{parse_url, ApiKey, Connection, SeerrError, Summary};
 use crate::catalog::session::Session;
 use serde::{Deserialize, Serialize};
@@ -21,12 +24,18 @@ pub struct Stored {
     pub url: String,
     #[serde(default)]
     pub api_key: String,
+    /// The plain-http address (`Origin::base()`) the person allowed the key to go to without
+    /// encryption, asked on the page ([`asks_consent`]): that exact origin alone, so another
+    /// address is asked again. Empty for none.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub plaintext: String,
 }
 
 impl std::fmt::Debug for Stored {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Stored").field("enabled", &self.enabled).field("url", &self.url)
-            .field("api_key", &if self.api_key.is_empty() { "" } else { "<redacted>" }).finish()
+            .field("api_key", &if self.api_key.is_empty() { "" } else { "<redacted>" })
+            .field("plaintext", &self.plaintext).finish()
     }
 }
 
@@ -43,7 +52,10 @@ struct Live {
     last: Option<(Option<String>, Result<Summary, SeerrError>)>,
 }
 
-static LIVE: Mutex<Live> = Mutex::new(Live { stored: Stored { enabled: false, url: String::new(), api_key: String::new() }, last: None });
+static LIVE: Mutex<Live> = Mutex::new(Live {
+    stored: Stored { enabled: false, url: String::new(), api_key: String::new(), plaintext: String::new() },
+    last: None,
+});
 /// Moves on every change of the live copy, so a late check answer about an older setup is dropped.
 static GENERATION: AtomicU64 = AtomicU64::new(0);
 /// Moves on every change of the live copy and every recorded check, for a page that shows them.
@@ -74,6 +86,11 @@ pub fn set(next: Stored) {
     let changed = {
         let mut live = live();
         let changed = live.stored != next;
+        if live.stored.plaintext != next.plaintext || live.stored.url != next.url {
+            // the answer was about the old address: its grant goes now, under the lock
+            // [`connection`] mints under, and [`connection`] mints the new one's when there is one
+            crate::catalog::grant::revoke(crate::catalog::grant::SEERR_MACHINE);
+        }
         if changed {
             live.stored = next;
             live.last = None;
@@ -85,6 +102,23 @@ pub fn set(next: Stored) {
     if changed {
         super::live::forget();
     }
+}
+
+/// The plain-http address the person must allow before the key goes to it, if `stored` has one:
+/// its address reads as one (`parse_url`), `policy` sends no credential there by itself, and it
+/// is not the address they allowed.
+pub fn asks_consent(stored: &Stored, policy: crate::catalog::CredentialPolicy) -> Option<crate::catalog::Origin> {
+    let origin = parse_url(&stored.url)?;
+    (!policy.may_carry_credential(&origin) && stored.plaintext != origin.base()).then_some(origin)
+}
+
+/// Is `origin` maybe on the internet rather than a home network, for the question's wording only
+/// (`jf::plaintext::on_internet`'s rule for a numeric address): a name is not resolved on the
+/// page's thread, so it gets the stronger wording.
+pub fn maybe_on_internet(origin: &crate::catalog::Origin) -> bool {
+    use crate::catalog::probe::AddressScope;
+    let scope = AddressScope::of(origin.host()).0;
+    !(scope.is_private_network() || scope == AddressScope::Loopback)
 }
 
 /// [`REVISION`]: a change here is a reason to re-read [`current`] and [`last`].
@@ -107,6 +141,14 @@ pub fn connection() -> Result<Connection, SeerrError> {
     }
     let origin = parse_url(&s.url).ok_or(SeerrError::InvalidUrl)?;
     let key = ApiKey::new(&s.api_key).ok_or(SeerrError::BadKey)?;
+    // The person allowed this plain-http address: its grant, minted again here once a sign-in or a
+    // return to the foreground has moved the generations the last one was bound to. Under the live
+    // lock, so a [`set`] that withdraws the answer cannot land between this read and the mint.
+    if !origin.is_tls() && s.plaintext == origin.base()
+        && crate::catalog::grant::granted_origin(crate::catalog::grant::SEERR_MACHINE).as_ref() != Some(&origin)
+    {
+        let _ = crate::catalog::grant::mint_seerr(&origin);
+    }
     Ok(Connection { origin, key, generation: GENERATION.load(Ordering::Acquire) })
 }
 
@@ -164,7 +206,7 @@ mod tests {
     const KEY: &str = "sample-seerr-key";
 
     fn stored() -> Stored {
-        Stored { enabled: true, url: "https://seerr.example.org".into(), api_key: KEY.into() }
+        Stored { enabled: true, url: "https://seerr.example.org".into(), api_key: KEY.into(), ..Default::default() }
     }
 
     /// The connection rides the session record's extensions (the protected half), reads back

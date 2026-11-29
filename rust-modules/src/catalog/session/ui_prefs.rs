@@ -775,8 +775,10 @@ pub(crate) struct UiPrefs {
     /// Regenerate Thumbnails' count: each press moves it, so a static thumbnail picks again.
     #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
     pub(crate) library_thumb_seed: u32,
-    /// Each library's static thumbnail by its Jellyfin id, the backdrop it wears until Regenerate
-    /// Thumbnails forgets them all (Litefin's `libThumb:<id>`).
+    /// Each library's static thumbnail by server, user and Jellyfin id (`jf::library_tiles`), so a
+    /// profile never wears another's pick, the backdrop it wears until Regenerate Thumbnails
+    /// forgets them all (Litefin's `libThumb:<id>`). A key of the id alone, as an older build kept
+    /// it, matches no library and is drawn again.
     #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
     pub(crate) library_thumb_picks: BTreeMap<String, String>,
     /// Disable BlurHash in Library, switched off: a loading Library card wears its BlurHash.

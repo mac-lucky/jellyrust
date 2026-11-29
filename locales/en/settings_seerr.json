@@ -86,7 +86,7 @@
     "description": "Settings > Plugins > Seerr: the status line for an address that cannot be one (a path, an unknown scheme)."
   },
   "settings.seerr.error.plaintext": {
-    "value": "The API key is not sent without encryption to this address. Use its https address.",
+    "value": "The API key is not sent without encryption yet. Test connection asks to allow it, or use https.",
     "description": "Settings > Plugins > Seerr: the status line when the address is plain http and no unencrypted connection to it was allowed; nothing was sent."
   },
   "settings.seerr.error.unreachable": {

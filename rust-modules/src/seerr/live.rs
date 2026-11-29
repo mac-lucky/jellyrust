@@ -204,7 +204,7 @@ mod tests {
         let _g = nj_base::testlock::serial();
         crate::jf::store::forget_everything();
         crate::jf::store::remember(user("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"));
-        let on = Stored { enabled: true, url: "https://seerr.example.org".into(), api_key: KEY.into() };
+        let on = Stored { enabled: true, url: "https://seerr.example.org".into(), api_key: KEY.into(), ..Default::default() };
         store::set(Stored { enabled: false, ..on.clone() });
         assert!(!connected(), "off");
         store::set(Stored { api_key: String::new(), ..on.clone() });
@@ -244,7 +244,7 @@ mod tests {
                 *until = until.map(|_| Instant::now());
             }
         };
-        store::set(Stored { enabled: true, url: "https://seerr.example.org".into(), api_key: KEY.into() });
+        store::set(Stored { enabled: true, url: "https://seerr.example.org".into(), api_key: KEY.into(), ..Default::default() });
         assert!(owed().is_some(), "never checked");
         let conn = store::connection().unwrap();
         let viewer = store::viewer_id();
@@ -259,7 +259,7 @@ mod tests {
         record(&conn, viewer.as_deref(), &Err(SeerrError::BadKey));
         due();
         assert!(owed().is_none(), "a refused key waits for a change");
-        store::set(Stored { enabled: true, url: "https://seerr2.example.org".into(), api_key: KEY.into() });
+        store::set(Stored { enabled: true, url: "https://seerr2.example.org".into(), api_key: KEY.into(), ..Default::default() });
         assert!(owed().is_some(), "a new address is checked");
         store::set(Stored::default());
         assert!(owed().is_none(), "off: nothing is owed");
@@ -271,7 +271,7 @@ mod tests {
     #[test]
     fn a_change_of_connection_drops_the_kept_client() {
         let _g = nj_base::testlock::serial();
-        let on = Stored { enabled: true, url: "https://seerr.example.org".into(), api_key: KEY.into() };
+        let on = Stored { enabled: true, url: "https://seerr.example.org".into(), api_key: KEY.into(), ..Default::default() };
         let keep = |conn: &Connection| *lock(&OPEN) = Some(Open { generation: conn.generation, viewer: None,
             client: Arc::new(Client::with(conn, super::super::client::Http, crate::catalog::CredentialPolicy::HttpsOnly)) });
         for gone in [Stored { enabled: false, ..on.clone() }, Stored { api_key: "other-sample-key".into(), ..on.clone() },

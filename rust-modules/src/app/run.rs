@@ -3966,6 +3966,64 @@ mod lifecycle_regression_tests {
         crate::mdblist::store::set(Default::default());
     }
 
+    /// **Nothing typed on the Jellyfin sign-in page reaches the log**, by the Seerr key's road (the
+    /// tests above): the address field takes the keyboard's `SDL_TEXTINPUT` events, the remote
+    /// FIFO's `txt:` token and a hardware keyboard's key events, and the event log written meanwhile
+    /// (which the debug overlay shows) holds neither the text nor any of those events' bytes. The
+    /// user name and the password ride the same path on the next step.
+    #[test]
+    fn what_is_typed_on_the_sign_in_page_reaches_no_log() {
+        use nj_machine::machine::{Key, Tick};
+        const TYPED: &str = "qzv7-"; // a placeholder, no credential
+        let _serial = nj_base::testlock::serial();
+        let _session = crate::catalog::session::TempSession::new("sign-in-text-log");
+        crate::jf::store::forget_everything();
+        let mut app = app();
+        let mut now = 0;
+        let mut step = |app: &mut App, keys: &[Key]| {
+            now += 16;
+            let mut inputs: Vec<_> = std::mem::take(&mut app.inputs);
+            inputs.extend(keys.iter().map(|&k| crate::ui::fixture::key(k, Tick { ms: now, dt_us: 0 })));
+            super::super::bridge::frame(&mut app.pages, &mut app.bridge, Tick { ms: now, dt_us: 16_000 }, inputs);
+        };
+        super::super::bridge::nav_root(&mut app.pages, AppArg::Login);
+        for _ in 0..30 { step(&mut app, &[]); }
+        assert!(super::super::bridge::secret_text_entry(&app.pages), "the sign-in page is a secret entry");
+        let log = nj_base::eventlog::events_log();
+        let before = std::fs::metadata(&log).map_or(0, |m| m.len());
+        // OK on the address field raises the keyboard
+        step(&mut app, &[Key::Ok]);
+        for _ in 0..10 { step(&mut app, &[]); }
+        let mut fr = Frame::begin(&app.player.session, app.bridge.metadata_view());
+        let mut raws = Vec::new();
+        let as_hex = |ev: &[u8]| ev[..48].iter().map(|b| format!("{b:02x}")).collect::<String>();
+        // one character a commit: the sign-in's fields take a longer commit at a word's end as the
+        // panel's prediction, replacing the word (`TextBuffer::commit`)
+        for chunk in ["q", "z", "v", "7"] {
+            app.ev = crate::textinput::encode_event(chunk);
+            raws.push(as_hex(&app.ev[..]));
+            event(&mut app, &mut fr, SDL_TEXTINPUT);
+        }
+        unsafe { assert!(ingress_token(&mut app, &mut fr, "txt:-")); }
+        for down in [true, false] {
+            app.ev = super::super::events::encode_key(u32::from(b'x'), 0, down);
+            raws.push(as_hex(&app.ev[..]));
+            event(&mut app, &mut fr, if down { SDL_KEYDOWN } else { SDL_KEYUP });
+        }
+        for _ in 0..5 { step(&mut app, &[]); }
+        let typed = app.pages.top_screen().and_then(|s| s.as_any())
+            .and_then(|s| s.downcast_ref::<crate::screens::jf_login::JfLoginScreen>())
+            .map(|s| s.server_text_for_test().to_owned());
+        assert_eq!(typed.as_deref(), Some(TYPED), "the address was typed");
+        let tail = std::fs::read(&log).map(|b| String::from_utf8_lossy(b.get(before as usize..).unwrap_or(&b)).into_owned())
+            .unwrap_or_default();
+        let hex: String = TYPED.bytes().map(|b| format!("{b:02x}")).collect();
+        assert!(tail.contains("raw=<withheld>"), "the events were logged without their bytes: {tail}");
+        assert!(raws.iter().all(|raw| !tail.contains(raw.as_str())), "no key or text event on the page logged its bytes: {tail}");
+        assert!(!tail.contains(TYPED) && !tail.contains(&hex), "{tail}");
+        crate::jf::store::forget_everything();
+    }
+
     /// profiles-library slice: **a profile PIN reaches no log**, by the Seerr and MDBList keys' road
     /// (the tests above). On Who's watching, OK on a profile with a PIN opens its pad; the remote's
     /// number keys typed through the loop's own ingress (`SDL_KEYDOWN`/`SDL_KEYUP`, the keysym the
@@ -5967,6 +6025,54 @@ mod lifecycle_regression_tests {
         settle_frames(&mut app, &mut t);
         assert!(mounted(&app), "the film plays in the same player visit");
         crate::route::cancel_play(&mut app.player.session);
+    }
+
+    /// **An exit question does not outlive its playback**: with Confirm before exiting player on,
+    /// BACK on the player asks; a new playback taking the same player page (the next episode, an
+    /// intro, the film after its intros: `start_playback` on the page already up) closes the
+    /// question unanswered, and BACK puts it again, about the new one.
+    #[test]
+    fn a_new_playback_on_the_player_page_closes_the_exit_question() {
+        use crate::ui::consts::WCODE_BACK;
+        /// Resources that start nothing: the page is already up, as for a chain's next playback.
+        struct Nothing;
+        impl super::super::playback::PlaybackResources for Nothing {
+            fn request_movie(&mut self, _: &mut crate::route::PlaybackSession, _: &mut crate::stores::metadata::MetadataStore,
+                _: &crate::catalog_fetch::PmsMovie, _: i64) -> bool { false }
+            fn request_episode(&mut self, _: &mut crate::route::PlaybackSession, _: &mut crate::stores::metadata::MetadataStore,
+                _: &str, _: i64) -> bool { false }
+            fn describe_movie(&mut self, _: &mut crate::stores::metadata::MetadataStore, _: crate::catalog::ServerId, _: &str) {}
+            fn prepare_start(&mut self, _: &mut crate::route::PlaybackSession, _: &mut crate::player::adapter::PlayerAdapter,
+                _: i64) -> bool { false }
+        }
+        let _serial = nj_base::testlock::serial();
+        let _session = crate::catalog::session::TempSession::new("exit-question-new-playback");
+        assert!(crate::catalog::session::ui_prefs::save(|p| p.confirm_exit_player = true));
+        let mut app = app();
+        let mut t = 0;
+        super::super::bridge::nav_root(&mut app.pages, AppArg::Home);
+        settle_frames(&mut app, &mut t);
+        super::super::bridge::nav_push(&mut app.pages, AppArg::Player);
+        settle_frames(&mut app, &mut t);
+        let asking = |app: &App| super::super::bridge::player(&app.pages).is_some_and(|p| p.asking());
+        // the loop's own ingress, handed to the tree as a frame takes it
+        let back = |app: &mut App, t: &mut u32| {
+            key_edge(app, 0, WCODE_BACK, true);
+            key_edge(app, 0, WCODE_BACK, false);
+            *t += 16;
+            super::super::bridge::frame(&mut app.pages, &mut app.bridge, nj_machine::machine::Tick { ms: *t, dt_us: 16_000 },
+                std::mem::take(&mut app.inputs));
+            settle_frames(app, t);
+        };
+        back(&mut app, &mut t);
+        assert!(asking(&app), "premise: BACK asks before leaving");
+        super::super::playback::start_playback_with(&mut app.player.session, &mut app.adapters.player, 0,
+            super::super::playback::Origin::Unchanged, HUD_LINGER_MS, None, &mut app.pages, &mut app.bridge, &mut Nothing);
+        assert!(!asking(&app), "the question about the last playback is gone with it");
+        settle_frames(&mut app, &mut t);
+        assert!(!asking(&app) && super::super::bridge::player(&app.pages).is_some(), "the new one plays on the same page");
+        back(&mut app, &mut t);
+        assert!(asking(&app), "BACK asks again, about the new playback");
     }
 
     /// **The details page's Ghost Mode play is a ghost through the loop**: held behind a preview,

@@ -57,7 +57,9 @@ enum Preroll {
     #[default]
     None,
     /// A film played from its start: its resolve asks the server for its intros first
-    /// ([`request_play_inner`]), and plays them first when there are any ([`pump_play`]).
+    /// ([`request_play_inner`]), and plays them first when there are any ([`pump_play`]) unless
+    /// the start is a resume that Resume Rewind took back to 0 (its saved position is no later
+    /// than the rewind), which plays none.
     Ask,
     /// One of a film's intros: `then` plays after it, the intros left and then the film.
     Intro { then: Vec<PlaybackRequest> },
@@ -6743,6 +6745,7 @@ fn request_play_inner(
     PLAY_BUSY.store(true, Ordering::SeqCst);
     // player-extras slice: Local Intros asks the film's server for its intros before the film
     let ask_intros = retry.is_none() && request.preroll == Preroll::Ask;
+    let rewind_ns = crate::catalog::session::peek().ui_prefs.resume_rewind.ns();
     let (rk, part, vc, ac) = (request.rk, request.part, request.vcodec, request.acodec);
     let spawned = nj_base::task::spawn_small("resolve", move || {
         if drain_previous {
@@ -6756,8 +6759,20 @@ fn request_play_inner(
         let plan = std::panic::catch_unwind(|| {
             // player-extras slice: a film with intros lands them instead of its own plan, and
             // `pump_play` plays them first (no encoder is started for the film meanwhile)
+            // a play that starts at 0 is a resume when Resume Rewind took the item's saved
+            // position back to the start, i.e. the position is no later than the rewind; a later
+            // one would have started past 0, so that play is a Play from Start and gets its intros.
+            // shortcut: Play from Start on an item saved within the rewind plays none; carry a
+            // from-start flag on the request if that ever matters.
             let intros = if ask_intros {
-                crate::catalog::client_for(env.sid).map(|c| c.intros(&rk)).unwrap_or_default()
+                crate::catalog::client_for(env.sid).map(|c| {
+                    let intros = c.intros(&rk);
+                    let resumes = || c.resume_at(&rk).is_some_and(|(at, dur)| {
+                        let point = crate::metadata::resume_point_ns(at, dur);
+                        point > 0 && point <= rewind_ns
+                    });
+                    if intros.is_empty() || resumes() { Vec::new() } else { intros }
+                }).unwrap_or_default()
             } else {
                 Vec::new()
             };
@@ -7302,11 +7317,13 @@ fn apply_plan(ps: &mut PlaybackSession, meta: &mut crate::stores::metadata::Meta
         String::new()
     };
     let resolve_failed = plan.url.is_empty() && plan.verdict.is_none();
-    // player-extras slice: the server hears nothing of a Ghost Mode playback or an intro from the
-    // Jellyfin client either, an encoder's end on a server without its DELETE route included.
-    // shortcut: an encoder the resolve worker ends before this landing (a Force Direct Play
-    // refusal of a conversion) is not covered; carry the flag on the ask if that ever matters.
-    if ps.request.as_ref().is_some_and(|r| r.ghost || matches!(r.preroll, Preroll::Intro { .. })) {
+    // player-extras slice: what the session may write, read off the request once (it is carried
+    // into the new session below): the server hears nothing of a Ghost Mode playback or an intro
+    // from the Jellyfin client either, an encoder's end on a server without its DELETE route
+    // included. shortcut: an encoder the resolve worker ends before this landing (a Force Direct
+    // Play refusal of a conversion) is not covered; carry the flag on the ask if that ever matters.
+    let (ghost, intro) = ps.request.as_ref().map_or((false, false), |r| (r.ghost, matches!(r.preroll, Preroll::Intro { .. })));
+    if ghost || intro {
         crate::jf::playback::withhold_reports(&plan.sess);
         crate::jf::playback::withhold_reports(&plan.tsession);
     }
@@ -7354,9 +7371,6 @@ fn apply_plan(ps: &mut PlaybackSession, meta: &mut crate::stores::metadata::Meta
         };
         let now_ms = s.now_ms;
         let preview = request.as_ref().is_some_and(|r| r.preview);
-        // player-extras slice: what the session may write, fixed here as `preview` is
-        let ghost = request.as_ref().is_some_and(|r| r.ghost);
-        let intro = request.as_ref().is_some_and(|r| matches!(r.preroll, Preroll::Intro { .. }));
         *s = PlaybackSession {
             direct_play_mode: plan.direct_play_mode,
             jail_load_blocked: false,

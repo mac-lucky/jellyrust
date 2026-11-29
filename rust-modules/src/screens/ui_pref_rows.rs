@@ -533,7 +533,7 @@ choice!("subtitle_shadow_color", Subtitles, msg::settings_subtitles_shadow_color
     msg::settings_subtitles_color_green, msg::settings_subtitles_color_magenta, msg::settings_subtitles_color_grey]),
 // ---- end osd-look slice
 // ---- browse-look slice: Litefin's card, hero and rail looks; `BROWSE_LOOK_PLACES` seats each among
-// its page's rows in Litefin's order.
+// its page's rows in Litefin's order (Card Size and Card Label Scale: `seat_library_modes`).
 number!("card_size", Layout, msg::settings_browse_look_card_size, msg::settings_browse_look_card_size_detail,
     card_size: CardSize, [|| "100%", || "105%", || "110%", || "115%", || "120%", || "125%", || "130%", || "135%", || "140%",
     || "145%", || "150%"]),
@@ -666,7 +666,7 @@ UiPrefRow { key: "custom_collections", category: SettingsCategory::Home,
     title: msg::home_rows_settings_additional, detail: msg::home_rows_settings_additional_detail, get: |_| 0, set: |_, _| {} },
 // ---- end home-rows slice
 // ---- theme-accent slice: Litefin's Theme color (its picker is the swatch grid,
-// `preferences::swatches`) and Rounded corners; `THEME_ACCENT_PLACES` seats them in Litefin's order.
+// `preferences::swatches`) and Rounded corners; `DISPLAY_ORDER` places them in Litefin's order.
 UiPrefRow { key: THEME_COLOR, category: SettingsCategory::Display, kind: UiPrefKind::Choice(SWATCH_NAMES),
     title: msg::settings_theme_accent_color, detail: msg::settings_theme_accent_color_detail,
     get: |p| theme_swatch(p) as u8,
@@ -684,7 +684,7 @@ choice!("segment_source", Player, msg::settings_playback_features_segment_source
     msg::settings_playback_features_segment_source_server, msg::settings_playback_features_segment_source_chapters]),
 // ---- end playback-features slice
 // ---- theme-modes slice: Litefin's Theme Mode and the two switches only some modes offer
-// (`theme_mode_offers`); `THEME_MODES_PLACES` seats them in Litefin's order.
+// (`theme_mode_offers`); `DISPLAY_ORDER` places them in Litefin's order.
 choice!("theme_mode", Display, msg::settings_theme_modes_mode, msg::settings_theme_modes_mode_detail, theme_mode: ThemeMode, [
     msg::settings_theme_modes_black, msg::settings_theme_modes_ambient, msg::settings_theme_modes_ember,
     msg::settings_theme_modes_sunset, msg::settings_theme_modes_nocturne, msg::settings_theme_modes_abyss,
@@ -820,7 +820,7 @@ UiPrefRow { key: "favorite_languages", category: SettingsCategory::Display,
     get: |p| u8::from(!p.favorite_languages.is_empty()), set: |p, v| if v == 0 { p.favorite_languages.clear() } },
 // ---- end subtitle-features slice
 // ---- display-misc slice: Litefin's Display rows JellyRust drew as fixed, then Home's Hero
-// Background Quality, in Litefin's order; `seat_display_misc` puts each at Litefin's place, and
+// Background Quality, in Litefin's order; `DISPLAY_ORDER` and `seat_display_misc` put each at Litefin's place, and
 // `display_misc_offers` lists Timezone Offset and the backdrop rows only where Litefin shows them.
 UiPrefRow { key: "fallback_font", category: SettingsCategory::Display,
     // picked on its page, from the server's list (`screens::fallback_font`)
@@ -1043,10 +1043,10 @@ switch!("disable_library_blurhash", Performance, msg::settings_library_modes_blu
 
 // ---- profiles-library slice
 /// Where each of the slice's rows stands among its page's rows, Litefin's Layout and Performance
-/// tabs' order: after the row named, or at the page's head for `None`.
-const PROFILES_LIBRARY_PLACES: [(&str, Option<&str>); 3] = [
+/// tabs' order: after the row named, or at the page's head for `None`. Alphabet Selector Position
+/// follows Items per row (`seat_library_modes`).
+const PROFILES_LIBRARY_PLACES: [(&str, Option<&str>); 2] = [
     ("login_layout", None),
-    ("alpha_position", Some("grid_columns")),
     ("alpha_quick_jump", Some("library_page_size")),
 ];
 // ---- end profiles-library slice
@@ -1245,21 +1245,20 @@ fn display_misc_offers(key: &str) -> Option<bool> {
     }
 }
 
-/// Litefin's Display tab lists the fallback font and the two image rows ahead of its theme rows,
-/// and Time Source, Timezone Offset and the screensaver after Time Format; its Home tab, Hero
-/// Background Quality after the hero's own switch. Each chain follows its anchor in order, a row
-/// the page does not list leaving no gap.
-const DISPLAY_MISC_PLACES: [(Option<&str>, &[&str]); 3] = [
-    (None, &["fallback_font", "image_quality", "details_image_quality"]),
-    (Some("time_format"), &["time_source", "timezone_offset", "screensaver_delay", "screensaver_style", "backdrop_dim",
-        "backdrop_hide_text", "backdrop_use_logo", "screensaver_playback"]),
+/// Litefin's Home tab lists Hero Background Quality after the hero's own switch; each chain follows
+/// its anchor in order, a row the page does not list leaving no gap. The slice's Display rows
+/// (the fallback font and the two image rows ahead of the theme rows, Time Source, Timezone Offset
+/// and the screensaver after Time Format) stand at their places in `DISPLAY_ORDER`.
+const DISPLAY_MISC_PLACES: [(Option<&str>, &[&str]); 1] = [
     (Some("hero_carousel"), &["hero_image_quality"]),
 ];
 
 /// Is `key` one of the slice's rows? (The older slices' order tests leave them out.)
 #[cfg(test)]
 pub(crate) fn display_misc_key(key: &str) -> bool {
-    DISPLAY_MISC_PLACES.iter().any(|(_, chain)| chain.contains(&key))
+    ["fallback_font", "image_quality", "details_image_quality", "time_source", "timezone_offset", "screensaver_delay",
+        "screensaver_style", "backdrop_dim", "backdrop_hide_text", "backdrop_use_logo", "screensaver_playback"].contains(&key)
+        || DISPLAY_MISC_PLACES.iter().any(|(_, chain)| chain.contains(&key))
 }
 
 fn seat_display_misc(mut rows: Vec<(usize, &'static UiPrefRow)>) -> Vec<(usize, &'static UiPrefRow)> {
@@ -1352,9 +1351,7 @@ const LITEFIN_ORDER: &[&str] = &["osd_layout", "osd_buttons_location", "osd_grad
 /// Where each of the slice's rows stands on its page, Litefin's order among the rows already
 /// there: after the row named, or at the page's head for `None`. The table lists the rows in that
 /// order, so a row may follow one placed before it.
-const BROWSE_LOOK_PLACES: [(&str, Option<&str>); 21] = [
-    ("card_size", Some("grid_columns")),
-    ("card_label_scale", Some("card_size")),
+const BROWSE_LOOK_PLACES: [(&str, Option<&str>); 19] = [
     ("card_label_align", Some("card_labels")),
     ("badge_style", Some("loop_text")),
     ("card_ratings", Some("badge_style")),
@@ -1409,9 +1406,6 @@ const PLAYBACK_ORDER: &[&str] = &["prewarm", "prefer_direct_play_audio", "confir
 // ---- theme-accent slice
 /// Theme color's row key; its picker is the swatch grid (`preferences::swatches`), not the list.
 pub(crate) const THEME_COLOR: &str = "theme_color";
-/// Theme color and Rounded corners lead the Display page, in Litefin's order (both come before
-/// its Time Format).
-const THEME_ACCENT_PLACES: [(&str, Option<&str>); 2] = [(THEME_COLOR, None), ("rounded_corners", Some(THEME_COLOR))];
 /// The swatch Theme color names: its place in `theme::SWATCHES`, the first (the default accent)
 /// for none and for a code the picker does not offer, which the app then draws as the default.
 pub(crate) fn theme_swatch(p: &UiPrefs) -> usize {
@@ -1448,10 +1442,6 @@ pub(crate) const SWATCH_NAMES: &[fn() -> &'static str] = &[
 // ---- end theme-accent slice
 
 // ---- theme-modes slice
-/// Theme Mode leads the Display page and its two switches follow Theme color, in Litefin's
-/// order. No mode offers both, so neither needs the other as its anchor.
-const THEME_MODES_PLACES: [(&str, Option<&str>); 3] =
-    [("theme_mode", None), ("lighter_background", Some(THEME_COLOR)), ("signature_accent", Some(THEME_COLOR))];
 /// The theme's mode for the stored one (the two lists share Litefin's order).
 pub(crate) fn theme_mode(m: ThemeMode) -> crate::ui::theme::Mode {
     crate::ui::theme::Mode::ALL[ThemeMode::LADDER.iter().position(|x| *x == m).unwrap_or(0)]
@@ -1638,9 +1628,9 @@ pub(crate) fn row(key: &str) -> Option<&'static UiPrefRow> {
 pub(crate) fn rows_in(table: &'static [UiPrefRow], category: SettingsCategory) -> impl Iterator<Item = (usize, &'static UiPrefRow)> {
     let mut rows: Vec<_> = table.iter().enumerate().filter(|(_, r)| r.category == category && listed(r)).collect();
     rows.sort_by_key(|(_, r)| LITEFIN_ORDER.iter().chain(PLAYBACK_ORDER).position(|k| *k == r.key).unwrap_or(usize::MAX));
-    let rows = seat_browse_look(seat_browse_look(rows, &BROWSE_LOOK_PLACES), &THEME_ACCENT_PLACES);
+    let rows = seat_browse_look(rows, &BROWSE_LOOK_PLACES);
     let rows = seat_browse_look(rows, &OSD_FEATURES_PLACES); // osd-features slice
-    let rows = seat_home_rows(seat_browse_look(rows, &THEME_MODES_PLACES));
+    let rows = seat_home_rows(rows);
     let rows = seat_browse_look(rows, &CONTROLS_DEBUG_PLACES); // controls-debug slice
     let rows = seat_browse_look(rows, &SIDEBAR_FEATURES_PLACES); // sidebar-features slice
     let rows = seat_browse_look(rows, &DETAILS_FEATURES_PLACES); // details-features slice
@@ -2078,10 +2068,105 @@ pub(crate) mod tests {
         assert_eq!(p.subtitle_shadow_color, SubtitleShadowColor::Red);
     }
 
+    /// **Every page's rows at the defaults, in full**: the order each Settings category lists the
+    /// local rows in, whatever slice seated them, so a change to the seat tables that moves no row
+    /// is proven to move none (and one that does says which page).
+    #[test]
+    fn every_pages_rows_stand_in_their_order_at_the_defaults() {
+        let _serial = nj_base::testlock::serial();
+        let _session = crate::catalog::session::TempSession::new("settings-page-orders");
+        let _language = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
+        let keys = |c| rows_in(UI_PREF_ROWS, c).map(|(_, r)| r.key).collect::<Vec<_>>();
+        assert_eq!(keys(SettingsCategory::Display), [
+            "favorite_languages", "text_scale", "fallback_font", "icon_style", "icon_variant", "image_quality",
+            "details_image_quality", "theme_mode", "theme_color", "loader_style", "button_style",
+            "hide_unfocused_borders", "focus_border_style", "rounded_corners", "time_format", "time_source",
+            "screensaver_delay", "screensaver_style", "backdrop_dim", "backdrop_hide_text", "backdrop_use_logo",
+            "screensaver_playback", "wol_on_startup", "wol_on_timeout", "wol_on_discovery", "wol_extended_wait",
+            "wol_mac"
+        ], "Display");
+        assert_eq!(keys(SettingsCategory::Layout), [
+            "media_rows_layout", "login_layout", "library_view", "grid_columns", "alpha_position", "card_size",
+            "card_label_scale", "swap_episode_titles", "card_labels", "card_label_align", "loop_text", "badge_style",
+            "card_ratings", "card_rating_source", "card_rating_icon", "hide_episode_counts", "hide_progress_bar",
+            "version_counts", "quality_badges", "episode_badges", "season_badges", "favorite_badges"
+        ], "Layout");
+        assert_eq!(keys(SettingsCategory::Home), [
+            "home_initial_focus", "home_rows_limit", "reco_rows", "because_you_watched", "reco_actors",
+            "reco_directors", "reco_studios", "reco_genres", "reco_row_count", "collection_rows", "trending_movies",
+            "trending_series", "trending_collection_name", "custom_collections", "prefer_episode_images",
+            "next_up_days", "library_thumbs", "hide_library_labels", "hero_carousel", "hero_style", "hero_compact",
+            "hero_image_quality", "hero_interval", "hero_count", "hero_ignore_watched", "hero_text_titles",
+            "hero_vignette", "hero_zoom", "hero_blurhash_fill", "hero_indicator", "hero_indicator_animation",
+            "home_layout"
+        ], "Home");
+        assert_eq!(keys(SettingsCategory::Details), [
+            "details_layout", "episode_details_layout", "episode_layout", "score_visibility", "title_style",
+            "overview_lines", "always_show_more", "hide_ghost_mode", "action_tooltips", "hide_original_title",
+            "episode_accent", "show_dates", "dates_include_year", "technical_details", "rich_metadata",
+            "include_current_episode", "hide_next_up", "hide_cast", "hide_similar"
+        ], "Details");
+        assert_eq!(keys(SettingsCategory::Sidebar), [
+            "sidebar_layout", "sidebar_mode", "sidebar_align", "sidebar_focus", "sidebar_selected",
+            "sidebar_unselected", "sidebar_collapsed", "sidebar_expanded", "logo_settings", "keep_sidebar_button",
+            "sidebar_back_button", "sidebar_icon_shadows", "sidebar_logo_color", "sidebar_animation_off",
+            "collapsed_library_icons", "hide_sidebar_library_header", "sidebar_home", "sidebar_favorites",
+            "sidebar_search", "sidebar_random", "sidebar_libraries", "sidebar_settings"
+        ], "Sidebar");
+        assert_eq!(keys(SettingsCategory::Osd), [
+            "osd_layout", "osd_buttons_location", "osd_gradient_opacity", "osd_hide_favorite", "osd_hide_info",
+            "osd_hide_back", "osd_combine_skip", "osd_focus_restore", "ok_shows_osd_only", "colour_buttons_reveal",
+            "osd_hide_unfocused_progress", "osd_hide_ends_at", "player_cursor", "screen_lock", "hover_trickplay",
+            "osd_hdr_darker_white", "osd_show_logo", "osd_logo_size", "osd_hide_year", "osd_hide_show_name",
+            "osd_time_display", "osd_track_menu_opacity", "osd_button_style", "osd_focus_border", "osd_button_shape",
+            "osd_unfocused_style", "osd_thumb_color", "osd_progress_color", "up_next_style", "up_next_scale"
+        ], "Osd");
+        assert_eq!(keys(SettingsCategory::Player), [
+            "prewarm", "prefer_direct_play_audio", "confirm_exit_player", "confirm_seek_ok", "pause_on_scrub",
+            "seek_acceleration", "reset_seek_speed", "skip_back", "resume_rewind", "watched_threshold",
+            "next_up_trigger", "trickplay", "pin_subtitle_offset", "max_audio_channels", "transcode_audio_channels",
+            "vbr_audio", "segment_source", "intro_segment", "credits_segment", "recap_segment", "preview_segment",
+            "force_hevc", "force_hdr", "force_dolby_vision", "force_av_one", "force_vp_nine", "force_dts",
+            "force_truehd", "transcode_audio_codec", "force_eac_three", "force_mp_two", "prefer_fmp_four_hls",
+            "force_fmp_four_hls"
+        ], "Player");
+        assert_eq!(keys(SettingsCategory::Subtitles), [
+            "subtitle_delivery", "prefer_external_subtitles", "disable_ass_styling", "pgs_engine",
+            "subtitle_custom_size", "subtitle_custom_position", "subtitle_osd_dodging", "subtitle_overlapping",
+            "subtitle_weight", "subtitle_text_color_hdr", "subtitle_override_colors", "subtitle_text_opacity",
+            "subtitle_text_opacity_hdr", "subtitle_pgs_opacity", "subtitle_pgs_opacity_hdr", "subtitle_background",
+            "subtitle_background_opacity", "subtitle_edge", "subtitle_border_width", "subtitle_border_opacity",
+            "subtitle_shadow_color", "subtitle_shadow_opacity", "secondary_subtitle_size",
+            "secondary_subtitle_position", "ass_overrides", "ass_override_fonts", "ass_font_scale",
+            "ass_bottom_offset", "ass_override_outline_shadow", "ass_outline", "ass_shadow", "ass_line_height",
+            "ass_letter_spacing"
+        ], "Subtitles");
+        assert_eq!(keys(SettingsCategory::Performance), [
+            "use_items_search", "vertical_scroll", "horizontal_scroll", "scroll_smoothing", "scroll_physics",
+            "scroll_alignment", "library_page_size", "alpha_quick_jump", "only_blurhash_backdrop",
+            "disable_card_scaling", "snap_large_scrolls", "disable_blurhash", "disable_library_blurhash",
+            "disable_focus_restore", "disable_home_cache", "disable_library_cache"
+        ], "Performance");
+        assert_eq!(keys(SettingsCategory::Controls), [
+            "confirm_exit", "profiles_on_resume", "scroll_navigation", "focus_first_item", "remote_red",
+            "remote_green", "remote_yellow", "remote_blue"
+        ], "Controls");
+        assert_eq!(keys(SettingsCategory::Plugins), [
+            "local_intros", "skip_intro_outro"
+        ], "Plugins");
+        assert!(keys(SettingsCategory::Account).is_empty(), "Account");
+        assert!(keys(SettingsCategory::Libraries).is_empty(), "Libraries");
+        assert!(keys(SettingsCategory::About).is_empty(), "About");
+        assert_eq!(keys(SettingsCategory::Debug), [
+            "debug_logs", "debug_overlay", "debug_overlay_width", "debug_overlay_height", "debug_overlay_position",
+            "hud_mode", "hud_position"
+        ], "Debug");
+    }
+
     // ---- browse-look slice
 
     pub(super) fn browse_look_key(key: &str) -> bool {
-        BROWSE_LOOK_PLACES.iter().any(|(k, _)| *k == key)
+        ["card_size", "card_label_scale"].contains(&key) || BROWSE_LOOK_PLACES.iter().any(|(k, _)| *k == key)
     }
 
     // sidebar-features slice
@@ -2091,7 +2176,7 @@ pub(crate) mod tests {
 
     // profiles-library slice
     pub(super) fn profiles_library_key(key: &str) -> bool {
-        PROFILES_LIBRARY_PLACES.iter().any(|(k, _)| *k == key)
+        key == "alpha_position" || PROFILES_LIBRARY_PLACES.iter().any(|(k, _)| *k == key)
     }
 
     /// profiles-library slice: Login page layout leads the Layout page and Alphabet selector

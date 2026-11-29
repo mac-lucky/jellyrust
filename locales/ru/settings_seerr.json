@@ -19,7 +19,7 @@
   "settings.seerr.status.images_tmdb": "Images come from TMDB (image.tmdb.org), not through your server.",
   "settings.seerr.error.not_configured": "Turn Seerr on and enter the server address and the API key.",
   "settings.seerr.error.invalid_url": "That is not a server address JellyRust can use.",
-  "settings.seerr.error.plaintext": "The API key is not sent without encryption to this address. Use its https address.",
+  "settings.seerr.error.plaintext": "The API key is not sent without encryption yet. Test connection asks to allow it, or use https.",
   "settings.seerr.error.unreachable": "The server did not answer, or its certificate could not be verified.",
   "settings.seerr.error.bad_key": "Seerr refused this API key.",
   "settings.seerr.error.refused": "Seerr does not allow this for your user.",

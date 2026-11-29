@@ -6,7 +6,9 @@
 //!
 //! It shows exactly what the event log writes: the lines come from the log's own in-memory tail
 //! (`nj_base::eventlog::try_tail`), which holds each line after the log's redaction
-//! (`eventlog::scrub`), so no token or header value reaches it that the file would not carry. The
+//! (`eventlog::scrub`), so no token or header value reaches it that the file would not carry, and
+//! it leaves out the bytes of every text event (what was typed), which the file keeps for a field
+//! that is not secret ([`without_typed_bytes`]; a secret field's are in neither). The
 //! frame never waits for it: the copy is taken with a `try_lock` at most every [`COPY_MS`] and only
 //! when the log has a line the copy lacks, and no file is read. Like Stats for nerds it is an
 //! engineering instrument (the `DIAGNOSTIC` size rung over the panel ground, `ui/CLAUDE.md`), takes no
@@ -137,11 +139,22 @@ fn layout(tail: &[String], frame: Rect) -> Vec<CString> {
         if kept.len() == room {
             break;
         }
-        let wrapped = crate::ui::widgets::diagnostic_lines(line, width, false);
+        let wrapped = crate::ui::widgets::diagnostic_lines(&without_typed_bytes(line), width, false);
         // a line taller than the room left shows its last rows, as the box's top cuts it
         kept.extend(wrapped.into_iter().rev().take(room - kept.len()));
     }
     kept.into_iter().rev().filter_map(|l| CString::new(l).ok()).collect()
+}
+
+/// A text or pre-edit event's line (`app::run`'s `text type=0x303 raw=...`) without its bytes,
+/// which are what was typed: the overlay shows none, whatever field they were typed into. A key
+/// event's line keeps its bytes, the remote's codes.
+fn without_typed_bytes(line: &str) -> std::borrow::Cow<'_, str> {
+    let typed = line.contains(" text type=0x") || line.contains(" edit type=0x");
+    match line.find(" raw=") {
+        Some(at) if typed => format!("{}<withheld>", &line[..at + " raw=".len()]).into(),
+        _ => line.into(),
+    }
 }
 
 #[cfg(test)]
@@ -209,6 +222,25 @@ mod tests {
         let box_ = geometry(OverlaySize::Large, OverlaySize::Medium, OverlayPosition::BottomLeft);
         assert_eq!(overlay.shown().len(), capacity(box_), "as many as the box holds");
         assert_eq!(overlay.shown().last().map(String::as_str), Some("line 79"), "the newest at the foot");
+    }
+
+    /// A text or pre-edit event's bytes are what was typed: the overlay shows that the event came
+    /// and never its hex, whatever page it was typed on, while a key event keeps its codes.
+    #[test]
+    fn the_overlay_never_shows_typed_bytes() {
+        let typed: String = "hunter2".bytes().map(|b| format!("{b:02x}")).collect();
+        let tail = vec![
+            format!("[1200] text type=0x303 raw=0000000000000000{typed}00000000"),
+            format!("[1210] edit type=0x302 raw={typed}"),
+            "[1220] key type=0x300 raw=00000000000000000000000001e2000000000000".to_owned(),
+        ];
+        let p = prefs(OverlaySize::Full, OverlaySize::Medium, OverlayPosition::TopLeft);
+        let mut overlay = DebugOverlay::default();
+        overlay.update_from(&p, 1_000, 3, || Some((3, tail)));
+        let shown = overlay.shown().join("\n");
+        assert!(!shown.contains(&typed), "{shown}");
+        assert!(shown.contains("[1200] text type=0x303 raw=<withheld>") && shown.contains("[1210] edit type=0x302 raw=<withheld>"), "{shown}");
+        assert!(shown.contains("raw=00000000000000000000000001e2"), "a key keeps its codes: {shown}");
     }
 
     /// A new line asks for one frame, no sooner than the copy interval; with nothing new it asks

@@ -460,12 +460,6 @@ pub fn skeleton_film(a: f32) -> [f32; 4] {
 pub fn brand_fill() -> [f32; 4] {
     palette().accent
 }
-/// The accent under a pointer hover, lightness +10 (2.1 Accent hover; `#9597e7` by default). Also
-/// the far stop of the card progress gradient ([`resume_fill_end`]).
-#[inline]
-pub fn brand_fill_hover() -> [f32; 4] {
-    palette().hover
-}
 /// The accent while pressed, lightness -10 (2.1 Accent active; `#4145d5` by default).
 #[inline]
 pub fn brand_fill_active() -> [f32; 4] {
@@ -478,11 +472,6 @@ pub fn brand_fill_active() -> [f32; 4] {
 #[inline]
 pub fn brand_ink() -> [f32; 4] {
     palette().ink
-}
-/// The accent at .20 (2.1 Accent light): a tint, never a fill a label sits on alone.
-#[inline]
-pub fn brand_tint() -> [f32; 4] {
-    with_a(palette().accent, 0.20)
 }
 /// A focused SETTINGS row: the accent at .15, no scale (2.6 "Rows of settings", 9 Setting row).
 #[inline]
@@ -2192,18 +2181,6 @@ pub const PASS_GOLD_INK: [f32; 4] = AMBER_950;
 /// Litefin's `rgba(0,0,0,.5)` (`docs/litefin-look.md` 4.2 Progress): a darkening, so the accent
 /// reads against a bright poster.
 pub const RESUME_TRACK: [f32; 4] = with_a(BLACK, 0.5);
-/// Ink over [`resume_fill`] when the amber is a SURFACE rather than a mark. Distinct from
-/// [`ACCENT_INK`]: that one is tuned against the near-white [`ACCENT`], and at that value it
-/// disappeared into the amber rather than reading as a knockout.
-///
-/// **No consumer today** — its one user was the amber watched DISC, which the 2026-08-13 evening
-/// sync replaced with a bare tick over a veil ([`TILE_MARK_INK`]). Kept because the design system
-/// still carries the role. With the fill now the accent, its ink is the accent's own ink -
-/// what Litefin's accent-filled badges are inked in (`docs/litefin-look.md` 4.2 Badges).
-#[inline]
-pub fn ink_on_resume() -> [f32; 4] {
-    palette().ink
-}
 
 // ── A list row's trailing VALUE read-out ─────────────────────────────────────
 /// The word at a row's trailing edge that says what it is SET to (`On`/`Off`, "English"), over the

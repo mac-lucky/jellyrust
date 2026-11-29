@@ -56,8 +56,8 @@ filled by rank) give way where Litefin's look says otherwise.
   MDBList's API (`api.mdblist.com`, `docs/mdblist.md`). Seerr and MDBList are reached directly, not
   through Litefin's or the MDBList Ratings Jellyfin server plugin. With a Wake-on-LAN switch on
   (Settings > Display) the app also broadcasts a magic packet on the local network (`jf/wol.rs`);
-  a server's reverse proxy headers (Settings > Account) go to that server's origin alone
-  (`net/src/net/proxy_headers.rs`).
+  a server's reverse proxy headers (Settings > Account) go to that server's origin alone, and
+  over plain http only once its unencrypted connection is allowed (`net/src/net/proxy_headers.rs`).
 - Gate: `make check` (machine-wide lock, ~10 min cold). Inner loop: `make test-fast T=<filter>`.
   ARM build: `make`.
 - Parallel work runs in lanes, i.e. git worktrees under `~/.cache/nativejelly/lanes/<slice>`, one
@@ -67,8 +67,10 @@ filled by rank) give way where Litefin's look says otherwise.
   owner's Homebrew Channel installer, which lives outside this repo. Stable,
   once the owner approves: `make FLAVOR=stable RELEASE=1 ipk`. A new id is a new app: it does not
   inherit the sign-in or data of any `com.sostk.nativejelly*` install.
-- Never type a password into the app: it logs keys and typed text to `/tmp`. Sign in with Quick
-  Connect.
+- Never type a password into the app from a harness or a script: sign in with Quick Connect. The
+  sign-in page keeps its typed text and keys out of the event log, the debug overlay and the
+  recorder (`app::bridge::secret_text_entry`), but the app logs keys and typed text to `/tmp` on
+  every other page, and a script's own command line and transcript are not the app's to scrub.
 - Sim screenshots against the household server: the owner signs in once through Quick Connect.
   Never press OK on Continue Watching against the live server (it writes watch state). Never read
   or print the `nativejelly-token` file or any stored session.

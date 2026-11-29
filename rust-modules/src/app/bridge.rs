@@ -3557,7 +3557,8 @@ pub(crate) fn text_field_owns_input(d: &Dispatcher<AppHost>) -> bool {
 }
 
 /// **Text typed now is secret**: the Seerr page and the MDBList page, whose API keys must reach no
-/// log, and the Reverse Proxy Headers page, whose values may be gateway secrets. The loop then leaves the typed bytes out of the event log's raw event line and out of the
+/// log, the Reverse Proxy Headers page, whose values may be gateway secrets, a PIN pad and the
+/// Jellyfin sign-in page. The loop then leaves the typed bytes out of the event log's raw event line and out of the
 /// recorder. Every field of those pages counts, so the answer needs no view of which one is being
 /// typed into.
 pub(crate) fn secret_text_entry(d: &Dispatcher<AppHost>) -> bool {
@@ -3565,7 +3566,8 @@ pub(crate) fn secret_text_entry(d: &Dispatcher<AppHost>) -> bool {
     top == Some(crate::screens::seerr::NAME) || top == Some(crate::screens::mdblist::NAME)
         // connection-features slice: a reverse proxy header's value may be a gateway secret
         || top == Some(crate::screens::connection::HEADERS_NAME)
-        // profiles-library slice: a PIN pad is open (Who's watching, Settings > Account)
+        // profiles-library slice: a PIN pad is open (Who's watching, Settings > Account); the
+        // Jellyfin sign-in page, every step of it (`Screen::secret_entry`)
         || d.secret_entry()
 }
 

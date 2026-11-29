@@ -27,7 +27,7 @@
     "other": "{count} headers"
   },
   "connection.headers.page_title": "Custom HTTP Headers",
-  "connection.headers.copy": "Sent with every request to {server}, and to no other address.",
+  "connection.headers.copy": "Sent with every request to {server} (over plain http once you allow it), and to no other address.",
   "connection.headers.no_server": "Type the server's address on the sign-in page, then choose Proxy Headers.",
   "connection.headers.add": "Add Header",
   "connection.headers.add.detail": "Type its name, then its value.",

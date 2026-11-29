@@ -5679,6 +5679,21 @@ pub(crate) struct RailFocus {
     pub(crate) back: bool,
 }
 
+/// JellyRust's own app icon (`pkg/icon.png`, 80 px) as one texture for the process, which the
+/// rail's logo and the screensaver's mark both draw; 0 until it uploads. Main thread (GL).
+pub(crate) fn app_icon_tex() -> u32 {
+    thread_local! { static TEX: std::cell::Cell<u32> = const { std::cell::Cell::new(0) }; }
+    TEX.with(|tex| {
+        if tex.get() == 0 {
+            const ICON: &[u8] = include_bytes!("../../../pkg/icon.png");
+            if let Some((w, h, px)) = nj_gfx::img::img_decode_owned(ICON) {
+                tex.set(nj_gfx::gfx::upload_rgba(0, w as c_int, h as c_int, px.as_ptr()));
+            }
+        }
+        tex.get()
+    })
+}
+
 /// The logo, centred at x=50, y=60 (3).
 pub(crate) const RAIL_LOGO: Rect = Rect::new(
     (theme::sidebar::RAIL_W - theme::sidebar::LOGO) * 0.5,
@@ -5858,10 +5873,7 @@ impl RailRender {
     fn logo_tex(&self) -> u32 {
         if self.logo.get() == 0 {
             // JellyRust's own app icon, not Litefin's logo (the fork's rule); 80px, drawn at 40.
-            const ICON: &[u8] = include_bytes!("../../../pkg/icon.png");
-            if let Some((w, h, px)) = nj_gfx::img::img_decode_owned(ICON) {
-                self.logo.set(nj_gfx::gfx::upload_rgba(0, w as c_int, h as c_int, px.as_ptr()));
-            }
+            self.logo.set(app_icon_tex());
         }
         self.logo.get()
     }

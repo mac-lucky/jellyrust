@@ -4183,7 +4183,7 @@ fn seerr_connected(on: bool) {
     if !on { return; }
     crate::jf::store::remember(crate::jf::store::Stored { server: "https://jf.example.org:443".into(), token: "t".into(),
         user_id: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".into(), ..Default::default() });
-    store::set(Stored { enabled: true, url: "https://seerr.example.org".into(), api_key: "sample-seerr-key".into() });
+    store::set(Stored { enabled: true, url: "https://seerr.example.org".into(), api_key: "sample-seerr-key".into(), ..Default::default() });
     let summary = crate::seerr::Summary { version: "2.7.3".into(), viewer: Some("alex".into()), images: crate::seerr::ImageSource::Seerr };
     store::record(&store::connection().unwrap(), store::viewer_id().as_deref(), Ok(summary));
 }

@@ -12,10 +12,18 @@
 //! the server's version, who requests are made as and where images come from, or why not. The
 //! page also tests on opening when Seerr is on, set up and not yet checked. Off, or without an
 //! address and a key, nothing is dialled.
+//!
+//! **Without encryption**: an address that answers only over plain http, in a build that sends no
+//! key there on its own, is asked about once, when it is saved or tested (*Connect to Seerr
+//! without encryption?*, the Jellyfin sign-in's question, on a decision alert that holds focus,
+//! with the shared question's verbs). *Connect* keeps the answer for that exact address (`Stored::plaintext`) and
+//! tests; *Not now* keeps nothing, and the key is not sent (the status line says why). Another
+//! address is asked again.
 use std::borrow::Cow;
 use std::sync::mpsc::{Receiver, TryRecvError};
 use crate::seerr::store::Stored;
 use crate::seerr::{ImageSource, SeerrError, Summary};
+use crate::ui::decision_prompt::{DecisionPrompt, PromptStep};
 use crate::ui::form::{Form, FormId, FormSection, FormTable, RowKey, RowKind};
 use crate::ui::frame::Budget;
 use crate::ui::route_screen::RouteLayout;
@@ -27,8 +35,8 @@ use crate::ui::Rect;
 use nj_machine::machine::{Canon, Cx, Delivery, Edge, Effects, EntryId, FocusKey, Fx, GroupId,
     Handled, InputEvent, InputKind, InstanceId, Key, LogicalState, Machine, MachineId, TextEdit};
 use nj_platform::i18n::msg;
-use super::family::{form_activate, form_focus, form_right_target, InnerHost, SettingsCategory, SettingsPage};
-use super::registry::{AppFx, BAND};
+use super::family::{form_activate, form_focus, form_right_target, InnerHost, SettingsCategory, SettingsPage, ALERT_GROUP};
+use super::registry::{AppFx, ALERT, BAND};
 
 /// The page's heartbeat word, and how the loop knows this page takes committed text, all of it
 /// withheld from the logs.
@@ -177,6 +185,12 @@ pub(crate) struct SeerrPage {
     form: FormTable<RowId, RowId, SettingsPage>,
     state: State,
     test: Option<Receiver<Result<Summary, SeerrError>>>,
+    /// *Connect to Seerr without encryption?* (the module doc). shortcut: its open/answer state is
+    /// not in `LogicalState::write`, as the player's exit question's is not; add it with the next
+    /// `SCREEN_SHAPES_PIN` bump.
+    ask: DecisionPrompt,
+    /// The build's credential rule the question answers to (a test asks under the store's).
+    policy: crate::catalog::CredentialPolicy,
 }
 
 impl SeerrPage {
@@ -187,6 +201,9 @@ impl SeerrPage {
             form: FormTable::new(BAND),
             state: State { sel: RowId::Enabled.key(), stored: crate::seerr::store::current(), editing: None, check },
             test: None,
+            ask: DecisionPrompt::new(ALERT_GROUP, ALERT, ALERT + 1, msg::settings_plaintext_not_now_c(),
+                msg::settings_plaintext_connect_c()),
+            policy: crate::catalog::CredentialPolicy::build(),
         };
         page.rebuild();
         page
@@ -250,15 +267,60 @@ impl SeerrPage {
         Some((field, draft.into_text().trim().to_owned()))
     }
 
-    /// Keep what was typed. A key typed as nothing keeps the saved one.
-    fn commit(&mut self, field: Field, text: String) {
+    /// Keep what was typed. A key typed as nothing keeps the saved one. A new plain-http address
+    /// is asked about at once.
+    fn commit(&mut self, field: Field, text: String, fx: &mut Effects<'_, InnerHost>) {
         let mut next = self.state.stored.clone();
         match field {
-            Field::Url => next.url = text,
+            Field::Url => {
+                // the answer was about the old address: another one is asked again
+                if crate::seerr::client::parse_url(&text).map(|o| o.base()).as_deref() != Some(next.plaintext.as_str()) {
+                    next.plaintext.clear();
+                }
+                next.url = text;
+            }
             Field::Key if text.is_empty() => return,
             Field::Key => next.api_key = text,
         }
         self.save(next);
+        if field == Field::Url {
+            self.ask_consent(fx);
+        }
+    }
+
+    /// Put the question when the address needs the person's answer before the key goes to it
+    /// (`seerr::store::asks_consent`), with focus on its answers; `false` when it does not.
+    fn ask_consent(&mut self, fx: &mut Effects<'_, InnerHost>) -> bool {
+        let Some(origin) = crate::seerr::store::asks_consent(&self.state.stored, self.policy).filter(|_| !self.ask.is_open())
+        else { return false };
+        // the stronger warning for an address that may be on the internet, as the sign-in's
+        let body = if crate::seerr::store::maybe_on_internet(&origin) {
+            msg::settings_review_fixes_seerr_plaintext_body_internet()
+        } else {
+            msg::settings_review_fixes_seerr_plaintext_body()
+        };
+        self.ask.open(msg::settings_review_fixes_seerr_plaintext_question_c(), body);
+        self.seat(FocusTarget::ContainerGroup(ALERT_GROUP), fx);
+        true
+    }
+
+    /// The question's answer: *Connect* keeps it for this exact address and
+    /// tests; *Not now* keeps nothing, and the status line says the key was not sent.
+    fn answer(&mut self, allow: bool, fx: &mut Effects<'_, InnerHost>) {
+        match crate::seerr::store::asks_consent(&self.state.stored, self.policy) {
+            Some(origin) if allow => {
+                self.save(Stored { plaintext: origin.base(), ..self.state.stored.clone() });
+                self.test(fx);
+            }
+            Some(_) => self.state.check = Check::Done(Err(SeerrError::PlaintextRefused)),
+            None => {}
+        }
+        self.seat(FocusTarget::Elem(FocusKey { entry: self.entry, elem: RowId::Test.key().0 }), fx);
+        self.changed(fx);
+    }
+
+    fn seat(&self, focus: FocusTarget<u32>, fx: &mut Effects<'_, InnerHost>) {
+        fx.push(Fx::Deliver(MachineId::Instance(InstanceId(0)), Delivery::Screen(ScreenEvent::Enter(Enter::Fresh { focus }))));
     }
 
     fn activate(&mut self, key: u32, fx: &mut Effects<'_, InnerHost>) {
@@ -272,7 +334,11 @@ impl SeerrPage {
                 self.open_draft(if id == RowId::Url { Field::Url } else { Field::Key });
                 self.keyboard(true, fx);
             }
-            RowId::Test => self.test(fx),
+            RowId::Test => {
+                if !self.ask_consent(fx) {
+                    self.test(fx);
+                }
+            }
         }
         self.changed(fx);
     }
@@ -311,7 +377,7 @@ impl SeerrPage {
                 Some(Handled::Yes)
             }
             Key::Ok => {
-                if let Some((field, text)) = self.take_draft(fx) { self.commit(field, text); }
+                if let Some((field, text)) = self.take_draft(fx) { self.commit(field, text, fx); }
                 self.changed(fx);
                 Some(Handled::Yes)
             }
@@ -328,6 +394,19 @@ impl SeerrPage {
 impl Machine<InnerHost> for SeerrPage {
     type Ev = ScreenEvent<InnerHost>;
     fn step(&mut self, ev: &Self::Ev, cx: &Cx<'_, InnerHost>, fx: &mut Effects<'_, InnerHost>) -> Handled {
+        // the question holds every key and the pointer while it is up
+        if self.ask.visible() && matches!(ev, ScreenEvent::Input(InputEvent { kind: InputKind::Pointer { .. }
+            | InputKind::Click { .. } | InputKind::Drag { .. }, .. })) {
+            return Handled::No;
+        }
+        match self.ask.step(ev, cx) {
+            PromptStep::Pass => {}
+            PromptStep::Done(handled) => return handled,
+            PromptStep::Answer(allow) => {
+                self.answer(allow, fx);
+                return Handled::Yes;
+            }
+        }
         match ev {
             ScreenEvent::Mount => {
                 fx.push(Fx::Deliver(
@@ -344,6 +423,7 @@ impl Machine<InnerHost> for SeerrPage {
                 Handled::Yes
             }
             ScreenEvent::Tick(t) => {
+                self.ask.update(t.dt());
                 if self.poll_test() { fx.invalidate(nj_machine::present::Provenance::Input); }
                 self.form.table.update(t.dt(), RouteLayout::panel().sectioned_table().h);
                 Handled::Yes
@@ -363,7 +443,7 @@ impl Machine<InnerHost> for SeerrPage {
                 // done, so this keeps the draft. BACK has already taken it by the time it arrives.
                 InputKind::SystemKeyboard(false) => {
                     if let Some((field, draft)) = self.state.editing.take() {
-                        self.commit(field, draft.into_text().trim().to_owned());
+                        self.commit(field, draft.into_text().trim().to_owned(), fx);
                         self.changed(fx);
                     }
                     Handled::Yes
@@ -404,7 +484,36 @@ impl Machine<InnerHost> for SeerrPage {
     }
 }
 
-crate::focusable_via_view!(SeerrPage, InnerHost, view);
+/// The table's focus, and while the question is open its two answers alone (a modal traps focus).
+impl crate::ui::screen::Focusable<InnerHost> for SeerrPage {
+    fn groups(&self, cx: &Cx<'_, InnerHost>, out: &mut Vec<crate::ui::screen::GroupSpec>) {
+        if !self.ask.groups(out, cx.measure) {
+            crate::ui::screen::Focusable::<InnerHost>::groups(&self.view(), cx, out);
+        }
+    }
+    fn group_of(&self, key: &u32, cx: &Cx<'_, InnerHost>) -> Option<GroupId> {
+        self.ask.group_of(*key).unwrap_or_else(|| crate::ui::screen::Focusable::<InnerHost>::group_of(&self.view(), key, cx))
+    }
+    fn neighbour(&self, key: FocusKey<u32>, dir: crate::ui::screen::Dir, cx: &Cx<'_, InnerHost>) -> crate::ui::screen::Step<u32> {
+        self.ask.neighbour(key, dir).unwrap_or_else(|| crate::ui::screen::Focusable::<InnerHost>::neighbour(&self.view(), key, dir, cx))
+    }
+    fn place(&self, key: &u32, cx: &Cx<'_, InnerHost>, at: crate::ui::screen::At) -> Option<crate::ui::screen::Placed> {
+        self.ask.place(*key, cx.measure).unwrap_or_else(|| crate::ui::screen::Focusable::<InnerHost>::place(&self.view(), key, cx, at))
+    }
+    fn reconcile(&self, want: FocusKey<u32>, cx: &Cx<'_, InnerHost>) -> FocusKey<u32> {
+        if let Some(key) = self.ask.reconcile(want) {
+            return key;
+        }
+        if self.ask.owns(want.elem) {
+            // the question closed under its own answer: back to the row focus stands on
+            return FocusKey { entry: self.entry, elem: self.state.sel.0 };
+        }
+        crate::ui::screen::Focusable::<InnerHost>::reconcile(&self.view(), want, cx)
+    }
+    fn seat(&self, g: GroupId, from: crate::ui::screen::Placed, cx: &Cx<'_, InnerHost>) -> FocusKey<u32> {
+        self.ask.seat(g, self.entry).unwrap_or_else(|| crate::ui::screen::Focusable::<InnerHost>::seat(&self.view(), g, from, cx))
+    }
+}
 
 impl Screen<InnerHost> for SeerrPage {
     fn name(&self) -> &'static str { NAME }
@@ -413,6 +522,7 @@ impl Screen<InnerHost> for SeerrPage {
     fn prepare(&mut self, _b: &mut Budget, _cx: &Cx<'_, InnerHost>) {}
     fn draw(&mut self, f: &mut DrawFrame<'_, '_, InnerHost>) {
         crate::ui::screen::Part::<InnerHost>::draw(&mut self.view(), f, Rect::FULL);
+        self.ask.draw(f, self.entry);
     }
     fn render(&self) -> RenderStrategy { RenderStrategy::Page }
     fn focus_source(&self) -> FocusSource { FocusSource::Engine }

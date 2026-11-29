@@ -31,7 +31,7 @@ impl Drop for Scratch {
 }
 
 fn set_up() -> Stored {
-    Stored { enabled: true, url: "https://seerr.example.org".into(), api_key: KEY.into() }
+    Stored { enabled: true, url: "https://seerr.example.org".into(), api_key: KEY.into(), ..Default::default() }
 }
 
 fn run(page: &mut SeerrPage, f: impl FnOnce(&mut SeerrPage, &Cx<'_, InnerHost>, &mut Effects<'_, InnerHost>) -> Handled)
@@ -100,7 +100,7 @@ fn hashed(page: &SeerrPage) -> String {
 #[test]
 fn a_typed_key_is_kept_and_never_shown() {
     let _g = nj_base::testlock::serial();
-    let _s = Scratch::new("seerr-page-key", Stored { enabled: true, url: "https://seerr.example.org".into(), api_key: String::new() });
+    let _s = Scratch::new("seerr-page-key", Stored { enabled: true, url: "https://seerr.example.org".into(), api_key: String::new(), ..Default::default() });
     let mut p = SeerrPage::new(EntryId(0));
     assert_eq!(keyboard(&activate(&mut p, API_KEY)), [true]);
     for chunk in ["sample", "-seerr", "-key"] {
@@ -275,4 +275,85 @@ fn the_crumb_is_plugins() {
         press: PressRead::default(), focus: FocusRead::default(), owner: InputOwner::Entry(EntryId(0)),
     };
     assert_eq!(p.crumb(&cx).as_deref(), Some(SettingsCategory::Plugins.title()));
+}
+
+/// One press committed with focus on `elem` (a decision alert's answer).
+fn commit_on(page: &mut SeerrPage, elem: u32) -> Vec<Stamped<InnerHost>> {
+    let mut out = Vec::new();
+    let mut present = Present::new();
+    let mut fx = Effects::new(&mut out, MachineId::Instance(InstanceId(0)), &mut present);
+    let cx: Cx<'_, InnerHost> = Cx {
+        views: crate::stores::browse::DirectoryView::empty_for_test(), tick: Tick::default(), measure: &MEASURE,
+        press: PressRead::default(), focus: FocusRead { current: Some(FocusKey { entry: EntryId(0), elem }), ..Default::default() },
+        owner: InputOwner::Entry(EntryId(0)),
+    };
+    page.step(&ScreenEvent::PressCommit(nj_machine::machine::PressId(1)), &cx, &mut fx);
+    drop(fx);
+    out
+}
+
+/// Where the effects seat focus: the answers' group, or a row.
+fn seated(effects: &[Stamped<InnerHost>]) -> Vec<FocusTarget<u32>> {
+    effects.iter().filter_map(|e| match &e.fx {
+        Fx::Deliver(_, Delivery::Screen(ScreenEvent::Enter(Enter::Fresh { focus }))) => Some(*focus),
+        _ => None,
+    }).collect()
+}
+
+/// **A plain-http address is asked about before the key goes to it**, under the store's rule:
+/// saving a bare LAN address puts *Connect to Seerr without encryption?* with focus on its answers
+/// and dials nothing; *Not now* keeps nothing and the status says the key was not sent; Test asks
+/// again; *Connect* keeps the answer for that exact address and tests; Test then
+/// asks no more; another address forgets the answer and is asked about again. An https address
+/// never asks.
+#[test]
+fn a_plain_http_address_is_asked_about_before_the_key_goes() {
+    use crate::catalog::CredentialPolicy::HttpsOnly;
+    let _g = nj_base::testlock::serial();
+    let _s = Scratch::new("seerr-page-plaintext", Stored { enabled: true, api_key: KEY.into(), ..Default::default() });
+    crate::catalog::grant::reset_for_test();
+    let mut p = SeerrPage::new(EntryId(0));
+    p.policy = HttpsOnly;
+    let save_url = |p: &mut SeerrPage, url: &str| {
+        // the last answer's alert fades out first: a key during its exit is still its own
+        for ms in (16..=1_600).step_by(16) {
+            run(p, |p, cx, fx| p.step(&ScreenEvent::Tick(Tick { ms, dt_us: 16_000 }), cx, fx));
+        }
+        activate(p, URL);
+        // the draft starts as the saved address
+        input(p, InputKind::Text(TextEdit::Clear));
+        typed(p, url);
+        press(p, Key::Ok).1
+    };
+    let body = |p: &SeerrPage| p.ask.body_for_test().concat();
+    let effects = save_url(&mut p, "192.168.1.5");
+    assert!(p.ask.is_open(), "saving it asks");
+    assert_eq!(body(&p), msg::settings_review_fixes_seerr_plaintext_body(), "a home address: the home wording");
+    assert!(matches!(seated(&effects)[..], [FocusTarget::ContainerGroup(g)] if g == ALERT_GROUP), "focus on its answers");
+    assert!(tests(effects).is_empty(), "nothing is dialled while it asks");
+    let effects = commit_on(&mut p, ALERT);
+    assert!(!p.ask.is_open() && crate::seerr::store::current().plaintext.is_empty(), "Not now keeps nothing");
+    assert!(tests(effects).is_empty());
+    assert!(shown(&p).contains(SeerrError::PlaintextRefused.message()), "{}", shown(&p));
+    assert!(tests(activate(&mut p, TEST)).is_empty() && p.ask.is_open(), "Test asks again");
+    let effects = commit_on(&mut p, ALERT + 1);
+    assert_eq!(crate::seerr::store::current().plaintext, "http://192.168.1.5:5055", "kept for that exact address");
+    assert_eq!(tests(effects).len(), 1, "and tested");
+    p.test = None;
+    assert!(!p.ask.is_open());
+    assert_eq!(tests(activate(&mut p, TEST)).len(), 1, "asked once: Test tests");
+    assert!(!p.ask.is_open());
+    p.test = None;
+    save_url(&mut p, "192.168.1.6");
+    assert!(p.ask.is_open() && crate::seerr::store::current().plaintext.is_empty(), "another address is asked again");
+    commit_on(&mut p, ALERT);
+    for internet in ["http://203.0.113.9:5055", "http://seerr.example.org"] {
+        save_url(&mut p, internet);
+        assert!(p.ask.is_open());
+        assert_eq!(body(&p), msg::settings_review_fixes_seerr_plaintext_body_internet(), "{internet}: the stronger wording");
+        commit_on(&mut p, ALERT);
+    }
+    save_url(&mut p, "https://seerr.example.org");
+    assert!(!p.ask.is_open(), "an https address never asks");
+    crate::catalog::grant::reset_for_test();
 }

@@ -113,7 +113,12 @@ not there: Home and the detail page never wait for Seerr.
   `SeerrError::NothingToRequest` and `SeerrError::AlreadyRequested`.
 - Over plain http the key is sent only where a Jellyfin token could go: a developer build, or a
   live grant for exactly that address after the person allowed an unencrypted connection to it
-  (`catalog::grant`). Otherwise Test connection says so and nothing is sent; the request door
+  (`catalog::grant`). The page asks for that itself, the Jellyfin sign-in's *Connect without
+  encryption?*, when a plain-http address is saved or tested: the answer is kept for that exact
+  address with the connection (`Stored::plaintext`), mints the grant (`seerr::store::connection`,
+  again after a sign-in or a return to the foreground, with no proof of who answers there: Seerr
+  has no anonymous identity to check), and goes with a changed address, which is asked again. The
+  question gives the stronger wording for an address that is not a home-network number. Not allowed, Test connection says so and nothing is sent; the request door
   (`http.rs`) counts the `X-Api-Key` header as a credential and refuses it too. Over https the
   certificate must verify; a failure is an error, never bypassed. Redirects are never followed.
 - To TMDB's image host (`image.tmdb.org`): only when the Seerr server does not proxy images. The

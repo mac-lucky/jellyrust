@@ -2,7 +2,8 @@
 //! font files an administrator put in the server's fallback font folder), for Settings > Display >
 //! Jellyfin fallback font file. The picked file is downloaded once, on a worker, into a persistent
 //! directory beside the image cache's (`<app id>-server-fonts`), one folder per server, and read
-//! back from there on later launches, reboots included; picking another drops the one before. A
+//! back from there on later launches, reboots included; picking another drops the one before, and
+//! Delete all local data removes them all ([`delete_beside`]). A
 //! file whose cmap does not parse (a WOFF2, a truncated download, anything that is not a font), or
 //! that the server does not have, is refused with the reason logged and never reaches the text
 //! system. [`poll`] hands the main thread what to set.
@@ -63,12 +64,27 @@ fn fetch(name: &str) -> Result<(PathBuf, Coverage), Fail> {
 fn cache_root() -> Option<&'static Path> {
     static ROOT: OnceLock<Option<PathBuf>> = OnceLock::new();
     ROOT.get_or_init(|| nj_base::paths::image_cache_candidates().into_iter().find_map(|images| {
-        let dir = images.with_file_name(images.file_name()?.to_str()?.replace("imgcache", "server-fonts"));
+        let dir = fonts_beside(&images)?;
         let probe = dir.join(".probe");
         let writable = std::fs::create_dir_all(&dir).is_ok() && std::fs::write(&probe, b"").is_ok();
         let _ = std::fs::remove_file(probe);
         writable.then_some(dir)
     })).as_deref()
+}
+
+/// The font cache's place beside the image cache's place `images` (`-imgcache` to
+/// `-server-fonts`).
+fn fonts_beside(images: &Path) -> Option<PathBuf> {
+    Some(images.with_file_name(images.file_name()?.to_str()?.replace("imgcache", "server-fonts")))
+}
+
+/// Delete all local data (`app::input`, with every place the image cache may be): every server's
+/// fonts beside each of `images`, used by this launch or not. What could not be removed, by path.
+pub(crate) fn delete_beside(images: impl IntoIterator<Item = PathBuf>) -> Vec<String> {
+    images.into_iter().filter_map(|images| fonts_beside(&images)).filter_map(|dir| match std::fs::remove_dir_all(&dir) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Some(format!("{}: {e}", dir.display())),
+        _ => None,
+    }).collect()
 }
 
 /// A server's own folder, so one server's file of a name is never served for another's: its

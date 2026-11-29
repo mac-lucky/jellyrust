@@ -28,7 +28,7 @@
     "other": "{count} nag\u0142\u00f3wka"
   },
   "connection.headers.page_title": "W\u0142asne nag\u0142\u00f3wki HTTP",
-  "connection.headers.copy": "Wysy\u0142ane z ka\u017cdym zapytaniem do {server} i pod \u017caden inny adres.",
+  "connection.headers.copy": "Wysy\u0142ane z ka\u017cdym zapytaniem do {server} (przez zwyk\u0142e http po Twojej zgodzie) i pod \u017caden inny adres.",
   "connection.headers.no_server": "Wpisz adres serwera na stronie logowania i wybierz Nag\u0142\u00f3wki proxy.",
   "connection.headers.add": "Dodaj nag\u0142\u00f3wek",
   "connection.headers.add.detail": "Wpisz jego nazw\u0119, a potem warto\u015b\u0107.",

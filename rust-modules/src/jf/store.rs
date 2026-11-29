@@ -484,8 +484,11 @@ fn changed<T>(f: impl FnOnce(&mut Roster) -> T) -> T {
 /// redaction). The names alone are logged.
 ///
 /// While the sign-in page's lookup tries one typed address ([`trying_sign_in`]), the headers kept
-/// for it go to every address tried that [`reaches`] allows.
+/// for it go to every address tried that [`reaches`] allows. A plain-http origin's go to it only
+/// where the person allowed a Jellyfin token to ([`plaintext_headers_allowed`]), asked as each
+/// request is built.
 fn project_headers(r: &Roster) {
+    nj_net::net::proxy_headers::gate_plaintext(plaintext_headers_allowed);
     let mut table: Vec<(Origin, Vec<(String, String)>)> = r
         .headers
         .iter()
@@ -507,6 +510,23 @@ fn project_headers(r: &Roster) {
     let after = nj_net::net::proxy_headers::server_count();
     if before != after {
         nj_base::eventlog::log(&format!("jf: reverse proxy headers in use for {after} server(s)"));
+    }
+}
+
+/// May a header set cross plain http to `origin`? Its values are typically a gateway's secrets,
+/// so only where the person allowed credentials to go: a developer build, a live grant for that
+/// exact origin (`catalog::grant`), or their kept answer allowing it, so the identity re-proof
+/// that mints the grant again at boot and after a network change (`jf::plaintext::admit`) gets
+/// through a gateway that wants them. Never on the anonymous probe before the first consent.
+fn plaintext_headers_allowed(origin: &Origin) -> bool {
+    headers_may_cross(crate::catalog::CredentialPolicy::build(), origin)
+}
+
+fn headers_may_cross(policy: crate::catalog::CredentialPolicy, origin: &Origin) -> bool {
+    // the roster is read directly, not through `with_roster`: this runs as each request is built
+    crate::catalog::grant::allowed_under(policy, origin) || {
+        let base = origin.base();
+        ROSTER.lock().unwrap_or_else(|e| e.into_inner()).plaintext.iter().any(|p| p.allowed && p.server == base)
     }
 }
 
@@ -1181,6 +1201,41 @@ mod tests {
         assert_eq!(plaintext_answers().len(), 1);
         forget_everything();
         assert!(plaintext_answers().is_empty());
+    }
+
+    /// **A header set crosses plain http only where the person allowed a token to**: in a store
+    /// build, not to a plaintext origin the person has not allowed (the anonymous probe before the
+    /// consent included), to it once its consented grant is live, and to an https origin always;
+    /// the transports ask the rule per request, so the grant counts from the moment it is minted.
+    /// Their kept answer admits them with no grant live, so the re-proof that mints it again at
+    /// boot or after a network change reaches a server behind a gateway that wants them.
+    #[test]
+    fn proxy_headers_cross_plain_http_only_with_the_consented_grant() {
+        use crate::catalog::CredentialPolicy::HttpsOnly;
+        let _g = nj_base::testlock::serial();
+        crate::catalog::grant::reset_for_test();
+        forget_everything();
+        let plain = Origin::parse("http://192.168.1.20:8096").unwrap();
+        assert!(!headers_may_cross(HttpsOnly, &plain), "no grant: nothing over plain http");
+        assert!(headers_may_cross(HttpsOnly, &Origin::parse("https://jf.example.org:443").unwrap()));
+        crate::catalog::grant::mint_jellyfin(crate::catalog::grant::scope(), "abc", &plain).unwrap();
+        assert!(headers_may_cross(HttpsOnly, &plain), "the consented grant admits them");
+        assert!(!headers_may_cross(HttpsOnly, &Origin::parse("http://192.168.1.21:8096").unwrap()), "that origin alone");
+        crate::catalog::grant::identity_changed();
+        assert!(!headers_may_cross(HttpsOnly, &plain), "and they stop with it");
+        set_plaintext("abc", "Living Room", &plain, false);
+        assert!(!headers_may_cross(HttpsOnly, &plain), "a kept no admits nothing");
+        set_plaintext("abc", "Living Room", &plain, true);
+        crate::catalog::grant::network_changed();
+        assert!(headers_may_cross(HttpsOnly, &plain), "a kept yes admits them before the re-proof mints the grant");
+        assert!(!headers_may_cross(HttpsOnly, &Origin::parse("http://192.168.1.20:8097").unwrap()), "for that origin alone");
+        crate::catalog::grant::reset_for_test();
+        forget_everything();
+        set_headers(&plain.base(), vec![ProxyHeader { name: "P-Access-Token".into(), value: "p-token-1".into(), enabled: true }]);
+        let sent = nj_net::net::proxy_headers::lines_for(&plain);
+        assert_eq!(sent.is_empty(), crate::catalog::CredentialPolicy::build() == HttpsOnly,
+            "the transports ask the build's rule: a developer build sends them, as it sends a token: {sent:?}");
+        forget_everything();
     }
 
     /// connection-features slice: a server's reverse proxy headers are kept in the record per

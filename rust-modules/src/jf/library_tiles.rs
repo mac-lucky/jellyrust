@@ -1,7 +1,8 @@
 //! library-modes slice: Litefin's **Library Thumbnails** (`HomePage.js`
 //! `_enrichLibrariesWithDynamicThumbs`): a My Media tile wears a random backdrop of its library's
-//! titles in place of the library's own image. Static keeps the one it picked per library, stored
-//! with the settings (`UiPrefs::library_thumb_picks`, Litefin's `libThumb:<id>`; written on the
+//! titles in place of the library's own image. Static keeps the one it picked per library and
+//! profile (server, user and library, as the candidates are held), stored with the settings
+//! (`UiPrefs::library_thumb_picks`, Litefin's `libThumb:<id>`; written on the
 //! storage worker, behind the Home build) until Regenerate Thumbnails forgets them; Dynamic picks
 //! again each time Home loads its rows. Off (the default) asks nothing and the tiles keep the
 //! server's image.
@@ -81,12 +82,18 @@ pub(crate) fn pick(pool: &[String], library: &str, t: Tiles, last: Option<usize>
 }
 
 impl Jf<'_> {
+    /// Library `view`'s key for this server and user: what its candidates and its kept static pick
+    /// are held under, so one profile never draws from or wears another's. `None` with nobody
+    /// signed in.
+    fn library_key(&self, view: &BaseItemDto) -> Option<String> {
+        Some(format!("{}|{}|{}", self.origin().base(), self.user_id()?, ids::normalize(&view.id)))
+    }
+
     /// Library `view`'s candidates: its films or series (what it lists) that have a backdrop, at
     /// random, each as the backdrop's art path. One read per library and user per process.
     fn library_art(&self, view: &BaseItemDto) -> Vec<String> {
         let guid = ids::normalize(&view.id);
-        let Some(uid) = self.user_id() else { return Vec::new() };
-        let key = format!("{:?}|{uid}|{guid}", self.origin());
+        let (Some(uid), Some(key)) = (self.user_id(), self.library_key(view)) else { return Vec::new() };
         if let Some(pool) = pools().lock().ok().and_then(|p| p.get(&key).cloned()) {
             return pool;
         }
@@ -110,20 +117,23 @@ impl Jf<'_> {
             crate::catalog::session::peek().ui_prefs.library_thumb_picks.clone()
         } else { Default::default() };
         let libraries: Vec<&BaseItemDto> = views.iter().filter(|v| convert::section(v).is_some()).collect();
+        // a pick kept under a library's id alone (before picks were the profile's) is not this
+        // profile's: it reads as none, and a fresh one is drawn
+        let own = |view: &BaseItemDto| self.library_key(view).and_then(|key| kept.get(&key).cloned());
         let pools: Vec<Vec<String>> = std::thread::scope(|s| {
-            let asks: Vec<_> = libraries.iter().map(|&view| (!kept.contains_key(&ids::normalize(&view.id)))
+            let asks: Vec<_> = libraries.iter().map(|&view| own(view).is_none()
                 .then(|| nj_base::task::beside(s, "home-library-art", move || self.library_art(view)))).collect();
             asks.into_iter().map(|ask| ask.map(|ask| ask.finish()).unwrap_or_default()).collect()
         });
         let draw = mix((process_salt(), std::time::SystemTime::now()));
         let mut fresh = Vec::new();
         let tiles = libraries.iter().zip(pools).filter_map(|(view, pool)| {
-            let (guid, rk) = (ids::normalize(&view.id), ids::rating_key(&view.id));
-            if let Some(art) = kept.get(&guid) { return Some((rk, art.clone())); }
+            let rk = ids::rating_key(&view.id);
+            if let Some(art) = own(view) { return Some((rk, art)); }
             let mut last = last_picks().lock().ok()?;
             let at = pick(&pool, &rk, t, last.get(&rk).copied(), draw)?;
             last.insert(rk.clone(), at);
-            if t.mode == LibraryThumbs::Static { fresh.push((guid, pool[at].clone())); }
+            if let (LibraryThumbs::Static, Some(key)) = (t.mode, self.library_key(view)) { fresh.push((key, pool[at].clone())); }
             Some((rk, pool[at].clone()))
         }).collect();
         if !fresh.is_empty() {

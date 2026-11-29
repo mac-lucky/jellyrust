@@ -2937,6 +2937,28 @@ mod beside_tests {
         crate::jf::seat::update(client.origin(), |s| s.user_id = "user-rendezvous".into());
         assert_eq!(load(LibraryThumbs::Dynamic, 0).1, 0, "and the first profile keeps its own");
         nj_base::storage_worker::drain_for_test();
+
+        // A static pick is the profile's too: the first profile's are kept, and another profile on
+        // the server does not wear them but keeps picks of its own; a pick kept under a library's
+        // id alone (an older build's key) is nobody's and is drawn again.
+        let picks = || crate::catalog::session::peek().ui_prefs.library_thumb_picks.clone();
+        let seed = crate::catalog::session::peek().ui_prefs.library_thumb_seed;
+        assert!(save(|p| p.library_thumbs = LibraryThumbs::Static));
+        let mine = load(LibraryThumbs::Static, seed).0;
+        nj_base::storage_worker::drain_for_test();
+        let of = |user: &str| picks().into_iter().filter(|(k, _)| k.contains(&format!("|{user}|"))).count();
+        assert_eq!(of("user-rendezvous"), 2, "each library's pick kept as this profile's: {:?}", picks());
+        crate::jf::seat::update(client.origin(), |s| s.user_id = "user-managed".into());
+        load(LibraryThumbs::Static, seed);
+        nj_base::storage_worker::drain_for_test();
+        assert_eq!(of("user-managed"), 2, "the other profile picks for itself: {:?}", picks());
+        crate::jf::seat::update(client.origin(), |s| s.user_id = "user-rendezvous".into());
+        assert_eq!(load(LibraryThumbs::Static, seed), (mine, 0), "and the first keeps wearing its own, reading nothing");
+        let guids: Vec<String> = picks().keys().filter_map(|k| k.rsplit('|').next().map(str::to_owned)).collect();
+        assert!(save(|p| p.library_thumb_picks = guids.iter().map(|g| (g.clone(), "/legacy/pick".to_owned())).collect()));
+        let (art, _) = load(LibraryThumbs::Static, seed);
+        assert!(art.len() == 2 && art.iter().all(|a| a != "/legacy/pick"), "a pick kept by library id alone is not worn: {art:?}");
+        nj_base::storage_worker::drain_for_test();
     }
 
     /// home-rows slice (on the same server, for the same reason): every extra row on, one Home

@@ -345,7 +345,9 @@ sections 4, 10, 11 and 13, `components/Sidebar.js`; drawn by `ui/widgets_rail_la
   libraries, open only, under a 45 tall My Media header (12px caps, tertiary at .7). Modern's
   item capsule morphs from 56 square at x 22..78 (radius 10, focus 1.08) to x 12..338 with 6 top
   and bottom (focus 1.02); its Libraries item opens inline rows, 60 tall inside 20 side padding,
-  names 20px at white .70. Always Collapsed keeps both shut, with no names.
+  names 20px at white .70. Always Collapsed keeps both shut, with no names; Classic's focus
+  there is a 56 accent square at radius 14 under the focused icon or logo control, which takes
+  the accent's ink (`body.sidebar-mode-collapsed .sidebar-focus-indicator`).
 - Floating Buttons: every icon on its own 56 action plate (white .10 inside a 2px .20 edge,
   radius 18), the current page's .18 inside .35, the focused one the accent inside white .35 at
   1.08; idle icons white. Floating Island: the logo header is 72 with no margin; nav items are 60

@@ -632,6 +632,7 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
                 crate::route::prewarm(&app.player.session, app.bridge.metadata_mut().view(), sid, rk, part, vcodec, acodec,
                     context, resume_ns, tracks, playing);
             }
+            // taken at the loop's head, before the page's own checks: a page that has left still drops it
             ContentReq::PrewarmClear { .. } => {}
             // Full-trailer mode's transport. Unlike every neighbour here it does NOT halt the
             // preview — it is the one request whose whole point is that the session survives it.

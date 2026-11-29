@@ -145,7 +145,7 @@ fn every_settings_row_fits_its_column_in_every_language() {
             }
         }
         // seerr-client slice: the Plugins page's Seerr row in each state it reports
-        let set_up = crate::seerr::store::Stored { enabled: true, url: "https://seerr.example.org".into(), api_key: "k".into() };
+        let set_up = crate::seerr::store::Stored { enabled: true, url: "https://seerr.example.org".into(), api_key: "k".into(), ..Default::default() };
         let connected = crate::seerr::Summary { version: "2.7.3".into(), viewer: None, images: crate::seerr::ImageSource::Tmdb };
         for (state, seerr) in [("off", super::super::seerr::Card::default()), ("untested", super::super::seerr::Card::of(&set_up, None)),
             ("connected", super::super::seerr::Card::of(&set_up, Some(Ok(connected)))),

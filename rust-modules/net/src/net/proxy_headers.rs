@@ -9,6 +9,10 @@
 //! is asked about again and gets nothing. While the table is empty every request is byte-identical
 //! to what it was before this module existed, and asking costs one atomic load.
 //!
+//! A plain-http origin's headers cross the network in the clear, so they go to it only while the
+//! writer's rule admits it, asked as each request is built ([`gate_plaintext`]: `jf::store` installs
+//! the person's plaintext consent for that origin, so they go where they allowed a Jellyfin token).
+//!
 //! The values may be secrets (a Cloudflare Access client secret): no line here logs one, and
 //! [`replace`] registers them with the event log's value redaction
 //! (`nj_base::eventlog::set_secret_values`).
@@ -46,6 +50,20 @@ struct Entry {
 
 static TABLE: RwLock<Vec<Entry>> = RwLock::new(Vec::new());
 static ANY: AtomicBool = AtomicBool::new(false);
+/// May a plain-http origin's headers go to it ([`gate_plaintext`])? Asked per request, never under
+/// the table's lock. Every origin may until the writer installs its rule.
+static PLAINTEXT: RwLock<fn(&Origin) -> bool> = RwLock::new(any_origin);
+
+fn any_origin(_: &Origin) -> bool {
+    true
+}
+
+/// The rule a plain-http origin's headers answer to: they cross the network in the clear, so they
+/// go to it only when `gate` says so at the moment the request is built (the writer's consent
+/// rule, which can change after the table was filled).
+pub fn gate_plaintext(gate: fn(&Origin) -> bool) {
+    *PLAINTEXT.write().unwrap_or_else(|e| e.into_inner()) = gate;
+}
 
 fn key(origin: &Origin) -> String {
     origin.base().to_ascii_lowercase()
@@ -92,13 +110,16 @@ pub fn server_count() -> usize {
 }
 
 /// The header lines (`Name: value`, no CRLF) every request to `origin` carries; empty for an
-/// origin with none.
+/// origin with none, and for a plain-http origin its rule does not admit ([`gate_plaintext`]).
 pub fn lines_for(origin: &Origin) -> Vec<String> {
     if !ANY.load(Ordering::Acquire) {
         return Vec::new();
     }
     let k = key(origin);
-    TABLE.read().unwrap_or_else(|e| e.into_inner()).iter().find(|e| e.origin == k).map(|e| e.lines.clone()).unwrap_or_default()
+    let lines = TABLE.read().unwrap_or_else(|e| e.into_inner()).iter().find(|e| e.origin == k).map(|e| e.lines.clone())
+        .unwrap_or_default();
+    let plaintext = *PLAINTEXT.read().unwrap_or_else(|e| e.into_inner());
+    if lines.is_empty() || origin.is_tls() || plaintext(origin) { lines } else { Vec::new() }
 }
 
 /// [`lines_for`] the origin of an absolute `http://` or `https://` URL.
@@ -165,6 +186,25 @@ mod tests {
         assert!(lines_for_url("ftp://jf.example:8920/x").is_empty());
         clear();
         assert!(lines_for(&o("https://jf.example:8920")).is_empty(), "an empty table sends nothing");
+    }
+
+    /// A plain-http origin's headers go to it only while its rule admits it, asked per request; an
+    /// https origin's never ask.
+    #[test]
+    fn a_plaintext_origins_headers_wait_for_its_rule() {
+        let _g = nj_base::testlock::serial();
+        replace(&[(o("http://10.0.0.2:8096"), vec![("P-Access-Token".into(), "pangolin-token-1".into())]),
+            (o("https://jf.example:443"), vec![("CF-Access-Client-Id".into(), "id-1".into())])]);
+        fn refuse(_: &Origin) -> bool { false }
+        gate_plaintext(refuse);
+        assert!(lines_for(&o("http://10.0.0.2:8096")).is_empty(), "not over plain http without it");
+        assert!(lines_for_url("http://10.0.0.2:8096/System/Info/Public").is_empty(), "the anonymous probe included");
+        assert_eq!(lines_for(&o("https://jf.example:443")), ["CF-Access-Client-Id: id-1"]);
+        fn only_lan(o: &Origin) -> bool { o.host() == "10.0.0.2" }
+        gate_plaintext(only_lan);
+        assert_eq!(lines_for(&o("http://10.0.0.2:8096")), ["P-Access-Token: pangolin-token-1"], "asked again per request");
+        gate_plaintext(any_origin);
+        clear();
     }
 
     /// The values are redacted from the event log by value, whatever their header is called.

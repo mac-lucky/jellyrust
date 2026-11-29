@@ -7,7 +7,9 @@
 //! `JfAuthCmd::Adopt`, and the app installs the server and leaves this route.
 //!
 //! The password never reaches the logical state, the probe or the log: the canon carries field
-//! lengths only.
+//! lengths only. The whole page is a secret entry (`Screen::secret_entry`): what is typed on any
+//! step (the address, the user name, the password) and every key pressed on it stay out of the
+//! event log, the debug overlay and the recorder (`app::bridge::secret_text_entry`).
 //!
 //! **Layout**: Litefin's *modern* sign-in (`docs/litefin-look.md` 8). A brand pane on the left
 //! (`widgets::draw_login_brand`: the app's mark, its name and a tagline at its foot) and, right of
@@ -1865,6 +1867,11 @@ impl<H: AppLike> Screen<H> for JfLoginScreen {
     fn render(&self) -> RenderStrategy {
         RenderStrategy::Page
     }
+    // Every step is secret, not the password field alone: the address and the user name ride the
+    // same keyboard path, and a key event's keysym is the character typed on a hardware keyboard.
+    fn secret_entry(&self) -> bool {
+        true
+    }
     fn focus_source(&self) -> FocusSource {
         FocusSource::Engine
     }
@@ -1912,9 +1919,28 @@ impl LogicalState for JfLoginScreen {
     }
 }
 
+#[cfg(all(test, feature = "hostsim"))] // `app::run`'s loop tests
+impl JfLoginScreen {
+    /// The address field's text, for the loop's test of what typing it logs.
+    pub(crate) fn server_text_for_test(&self) -> &str {
+        self.server.text()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every step of the sign-in is a secret entry, the address and the user name as well as the
+    /// password, Quick Connect and the consent question (`app::bridge::secret_text_entry`).
+    #[test]
+    fn every_sign_in_step_is_a_secret_entry() {
+        let mut s = JfLoginScreen::new(EntryId(0), InstanceId(0));
+        for stage in [Stage::Server, Stage::Credentials, Stage::QuickConnect, Stage::Pick, Stage::Consent] {
+            s.stage = stage;
+            assert!(<JfLoginScreen as Screen<TestHost>>::secret_entry(&s), "{stage:?}");
+        }
+    }
 
     #[test]
     fn each_stage_walks_its_own_elements_and_nothing_else() {

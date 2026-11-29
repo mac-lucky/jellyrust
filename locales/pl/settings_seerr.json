@@ -19,7 +19,7 @@
   "settings.seerr.status.images_tmdb": "Obrazy przychodz\u0105 z TMDB (image.tmdb.org), nie przez Tw\u00f3j serwer.",
   "settings.seerr.error.not_configured": "W\u0142\u0105cz Seerr i wpisz adres serwera oraz klucz API.",
   "settings.seerr.error.invalid_url": "JellyRust nie mo\u017ce u\u017cy\u0107 tego adresu serwera.",
-  "settings.seerr.error.plaintext": "Klucz API nie jest wysy\u0142any bez szyfrowania pod ten adres. U\u017cyj jego adresu https.",
+  "settings.seerr.error.plaintext": "Klucz API nie jest jeszcze wysy\u0142any bez szyfrowania. Sprawd\u017a po\u0142\u0105czenie zapyta o zgod\u0119, albo u\u017cyj https.",
   "settings.seerr.error.unreachable": "Serwer nie odpowiedzia\u0142 albo nie uda\u0142o si\u0119 zweryfikowa\u0107 jego certyfikatu.",
   "settings.seerr.error.bad_key": "Seerr odrzuci\u0142 ten klucz API.",
   "settings.seerr.error.refused": "Seerr nie pozwala na to Twojemu u\u017cytkownikowi.",

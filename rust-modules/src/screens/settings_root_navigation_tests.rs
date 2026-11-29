@@ -493,7 +493,7 @@ fn a_seerr_check_landing_later_updates_the_plugins_card() {
     use crate::seerr::store::{self, Stored};
     let _g = nj_base::testlock::serial();
     let _sess = scratch_session("plugins-card-landing");
-    store::set(Stored { enabled: true, url: "https://seerr.example.org".into(), api_key: "sample-seerr-key".into() });
+    store::set(Stored { enabled: true, url: "https://seerr.example.org".into(), api_key: "sample-seerr-key".into(), ..Default::default() });
     let mut page = CategoryPage::new(EntryId(0), SettingsCategory::Plugins, cx(None).views);
     let detail = |page: &CategoryPage| page.form.table.sections.iter().flat_map(|s| &s.rows)
         .nth(page.form.index_of(&RowId::Seerr).unwrap()).unwrap().detail.to_string();

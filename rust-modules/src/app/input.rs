@@ -1194,10 +1194,11 @@ fn erase_runtime_logs(root: &std::path::Path) -> Vec<String> {
 }
 
 /// The file half of [`delete_all_local_data`]: the recording artifacts and logs under
-/// `runtime_root`, then every persistent candidate in `persistent`. Returns what could not be
-/// removed.
+/// `runtime_root`, then every persistent candidate in `persistent`, then the server fonts kept
+/// beside each place in `image_caches` the image cache may be (`jf::fallback_font`). Returns what
+/// could not be removed.
 fn sweep_local_files(persistent: impl IntoIterator<Item = std::path::PathBuf>,
-    runtime_root: &std::path::Path) -> Vec<String> {
+    runtime_root: &std::path::Path, image_caches: impl IntoIterator<Item = std::path::PathBuf>) -> Vec<String> {
     let mut failures = crate::ui::rec::erase_owned_artifacts(runtime_root, remove_or_prove_absent);
     for path in persistent {
         if let Err(e) = remove_local_file(&path) {
@@ -1205,6 +1206,7 @@ fn sweep_local_files(persistent: impl IntoIterator<Item = std::path::PathBuf>,
         }
     }
     failures.extend(erase_runtime_logs(runtime_root));
+    failures.extend(crate::jf::fallback_font::delete_beside(image_caches));
     failures
 }
 
@@ -1218,6 +1220,8 @@ pub(crate) fn delete_all_local_data(meta: &mut crate::stores::metadata::Metadata
             .chain(nj_base::paths::telemetry_crashmark_candidates())
             .chain(nj_base::paths::jellyfin_candidates()),
         nj_base::paths::runtime_dir(),
+        // the server fonts Settings > Display downloaded, beside the image cache it clears
+        nj_base::paths::image_cache_candidates(),
     ));
     meta.run(crate::stores::metadata::MetadataCmd::Clear);
     // No explicit `ClearRecents` here (phase 7 Search cutover retired the legacy screen's own
@@ -1273,7 +1277,7 @@ mod delete_all_tests {
         let _serial = nj_base::testlock::serial();
         let tv = Tv::new("absent-erofs");
         let _erofs = nj_platform::storage::UnlinkFaultForTest::install(&tv.0, libc::EROFS);
-        let leftovers = sweep_local_files(tv.persistent(), &tv.runtime());
+        let leftovers = sweep_local_files(tv.persistent(), &tv.runtime(), [tv.0.join("absent-imgcache")]);
         assert!(leftovers.is_empty(), "absent files reported as leftovers: {leftovers:?}");
     }
 
@@ -1292,9 +1296,28 @@ mod delete_all_tests {
         std::fs::write(&log, b"x").unwrap();
         std::fs::write(&rec, b"x").unwrap();
         let _erofs = nj_platform::storage::UnlinkFaultForTest::install(&tv.0, libc::EROFS);
-        let leftovers = sweep_local_files(persistent.clone(), &tv.runtime());
+        let leftovers = sweep_local_files(persistent.clone(), &tv.runtime(), []);
         assert_eq!(leftovers.len(), persistent.len() + 2, "{leftovers:?}");
         assert!(persistent.iter().chain([&log, &rec]).all(|p| p.exists()));
+    }
+
+    /// **Delete all local data takes the server fonts**: every server's folder beside each place
+    /// the image cache may be goes with the file sweep; the image cache's own files are left to
+    /// its own clear.
+    #[test]
+    fn the_file_sweep_takes_every_servers_fonts() {
+        let _serial = nj_base::testlock::serial();
+        let tv = Tv::new("server-fonts");
+        let images = tv.0.join("persistent").join(".com.macluckylab.jellyrust.debug-imgcache");
+        let fonts = tv.0.join("persistent").join(".com.macluckylab.jellyrust.debug-server-fonts");
+        for dir in [images.clone(), fonts.join("0a1b2c3d4e5f6071")] {
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join("Font.ttf"), b"font").unwrap();
+        }
+        let leftovers = sweep_local_files(tv.persistent(), &tv.runtime(), [images.clone(), tv.0.join("absent-imgcache")]);
+        assert!(leftovers.is_empty(), "{leftovers:?}");
+        assert!(!fonts.exists(), "every server's fonts are gone");
+        assert!(images.join("Font.ttf").exists(), "the image cache is its own clear's");
     }
 
     #[test]
@@ -1338,7 +1361,7 @@ mod delete_all_tests {
         use crate::seerr::store::{self, Stored};
         let _serial = nj_base::testlock::serial();
         let _session = crate::catalog::session::TempSession::new("delete-all-seerr");
-        let kept = Stored { enabled: true, url: "https://seerr.example.org".into(), api_key: "sample-seerr-key".into() };
+        let kept = Stored { enabled: true, url: "https://seerr.example.org".into(), api_key: "sample-seerr-key".into(), ..Default::default() };
         store::set(kept.clone());
         assert!(store::persist(&kept));
         assert!(crate::catalog::session::seerr_connection(&crate::catalog::session::load()).is_some(), "premise: kept");

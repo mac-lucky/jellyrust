@@ -36,7 +36,10 @@ looking at:
   scope. It is written 0600 through the same atomic door as
   the session file, and is **not** encrypted with the Key Manager. A way to read it from another
   process, or to make the app write it somewhere world-readable, is in scope. So is any path where
-  the password outlives the sign-in request.
+  the password outlives the sign-in request, and any key press, typed text or pointer click on the
+  sign-in page (its address, user name and password fields alike) reaching the event log, the
+  debug overlay or the recorder. The origin of the server it connects to is logged by design, as
+  every connection's is.
 - **TLS.** Certificate verification is on for every HTTPS request. When a server's certificate
   fails only its validity-date check (the television has no battery-backed clock) and a public key
   was remembered for that exact host and port from an earlier fully verified connection, the
@@ -47,7 +50,12 @@ looking at:
   image host when that server does not pass images through, `docs/seerr.md`), and once you turn it
   on in Settings > Plugins > MDBList, MDBList's API at `https://api.mdblist.com` (`docs/mdblist.md`).
   The Seerr API key follows the same rule as a Jellyfin token: over `http://` it is sent only where
-  a token could be. The MDBList key rides MDBList's query string (`apikey=`) and goes only to that
+  a token could be. Settings > Plugins > Seerr asks for that consent for its own address when a
+  plain-http one is saved or tested, keeps the answer for that exact address and mints a grant that
+  admits that origin alone (`seerr/store.rs`); a changed address revokes it and is asked again.
+  Unlike a Jellyfin server, Seerr answers no anonymous request with an identity to check, so the
+  answer is for the address alone: after a sign-in or a network change the grant is minted again
+  from it, and the key goes to whatever answers at that address. The MDBList key rides MDBList's query string (`apikey=`) and goes only to that
   https origin; the event log redacts it on any line that carries it.
   Over `http://`, your password, access token and everything JellyRust exchanges with that
   server travel without encryption, so enter `https://` for a server you reach over the internet.
@@ -72,9 +80,16 @@ looking at:
   for the length of the sign-in's lookup, to each address it tries for what was typed (the same
   host on Jellyfin's and the proxy ports, `jf/address.rs`), except that headers kept for an https
   address never go to a plain-http one, and stay with the one that answers when it could receive
-  them (`jf/store.rs` `trying_sign_in`, `reaches`). Such a header reaching another origin (Seerr,
-  MDBList, TMDB, a redirect target, a host other than the one typed), plain http when it was set
-  for https, a log, or the wire with a line break in it, is in scope.
+  them (`jf/store.rs` `trying_sign_in`, `reaches`). Over plain http they go only where the person
+  allowed a token to: in a developer build, or to an origin they allowed unencrypted connections
+  to, with its grant live or their kept answer (`jf/store.rs` `plaintext_headers_allowed`, asked as
+  each request is built), so the identity re-proof at boot and after a network change carries
+  them, and the anonymous `/System/Info/Public` probe before the first consent carries none: a
+  plain-http server behind a gateway that refuses that probe without its headers cannot be signed
+  in to in a store build (use its https address). Such a
+  header reaching another origin (Seerr, MDBList, TMDB, a redirect target, a host other than the one
+  typed), plain http when it was set for https or without that consent, a log, or the wire with a
+  line break in it, is in scope.
 - **Wake-on-LAN.** With a Wake-on-LAN switch on and a MAC address set, the app sends a UDP
   broadcast to port 9 of the local network carrying that address (`jf/wol.rs`), to
   255.255.255.255 or, where that is refused, to the subnet's own broadcast address under the

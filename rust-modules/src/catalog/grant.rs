@@ -77,7 +77,9 @@
 //! registry holds there whatever machine id that slot carries — the server's own id once a
 //! sign-in learned it (`jf::seat`), none before, and never the grant's `jf:` key — because the
 //! origin itself is what was verified. Such a grant is
-//! never queued for plex.tv rediscovery: the Jellyfin side re-verifies and re-mints it.
+//! never queued for plex.tv rediscovery: the Jellyfin side re-verifies and re-mints it. The Seerr
+//! server's ([`mint_seerr`]) is the same kind of grant, minted from the person's kept answer for
+//! the Seerr address alone.
 //!
 //! ## Offers
 //!
@@ -417,13 +419,28 @@ pub(crate) fn jellyfin_machine(server_id: &str) -> String {
 /// for this server at this origin, and the anonymous answer naming this server there. A server
 /// holds one grant: a new origin replaces the old one.
 pub(crate) fn mint_jellyfin(scope: GrantScope, server_id: &str, origin: &Origin) -> Result<(), MintRefusal> {
+    mint_by_origin(scope, (!server_id.is_empty()).then(|| jellyfin_machine(server_id)), origin, "one Jellyfin server")
+}
+
+/// The grant table's name for the Seerr server (one per television, `seerr::store`).
+pub(crate) const SEERR_MACHINE: &str = "seerr:";
+
+/// **Mint the Seerr grant** for the plaintext `origin` the person allowed on Settings > Plugins >
+/// Seerr (`seerr::store::connection`), under the current generations. Their answer for that exact
+/// origin is the whole evidence (Seerr answers no anonymous request with an identity to prove), so
+/// the answer, which is kept, mints it again after a generation moves; it dies the ways every grant
+/// does, and when the answer or the address changes (`seerr::store::set`).
+pub(crate) fn mint_seerr(origin: &Origin) -> Result<(), MintRefusal> {
+    mint_by_origin(scope(), Some(SEERR_MACHINE.to_owned()), origin, "the Seerr server")
+}
+
+/// A grant that admits its plaintext origin for whatever client the registry holds there
+/// (`by_origin`): a Jellyfin server's or the Seerr server's. `None` names nothing consented.
+fn mint_by_origin(scope: GrantScope, machine_id: Option<String>, origin: &Origin, what: &str) -> Result<(), MintRefusal> {
     if origin.scheme() != Scheme::Http {
         return Err(MintRefusal::NotPlaintext);
     }
-    if server_id.is_empty() {
-        return Err(MintRefusal::NotConsented);
-    }
-    let machine_id = jellyfin_machine(server_id);
+    let Some(machine_id) = machine_id else { return Err(MintRefusal::NotConsented) };
     let mut grants = GRANTS.lock().unwrap_or_else(|e| e.into_inner());
     if scope != self::scope() {
         return Err(MintRefusal::Stale);
@@ -442,7 +459,7 @@ pub(crate) fn mint_jellyfin(scope: GrantScope, server_id: &str, origin: &Origin)
     }
     if !already {
         nj_base::eventlog::log(&format!(
-            "security: consented plaintext credentials for one Jellyfin server at {}",
+            "security: consented plaintext credentials for {what} at {}",
             origin.log_form()
         ));
     }

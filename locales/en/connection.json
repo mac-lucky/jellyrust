@@ -102,7 +102,7 @@
     "description": "Settings > Account > Reverse Proxy Headers: the page's title (Litefin's dialog title)."
   },
   "connection.headers.copy": {
-    "value": "Sent with every request to {server}, and to no other address.",
+    "value": "Sent with every request to {server} (over plain http once you allow it), and to no other address.",
     "description": "Settings > Account > Reverse Proxy Headers: the page's subtitle; {server} is the server's name or address. At most two lines.",
     "args": {
       "server": "str"

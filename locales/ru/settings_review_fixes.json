@@ -1,0 +1,5 @@
+{
+  "settings.review_fixes.seerr_plaintext.question": "Connect to Seerr without encryption?",
+  "settings.review_fixes.seerr_plaintext.body": "This address uses plain http, which is normal for a server at home. Without encryption, anyone else on this network could see your Seerr API key and the requests you make. Only for this address: changing it asks again. Use its https:// address if it has one.",
+  "settings.review_fixes.seerr_plaintext.body_internet": "This address may be on the internet, and it uses plain http. Without encryption, your Seerr API key and the requests you make cross the internet where others along the way could see them. Only for this address: changing it asks again. Use its https:// address if it has one."
+}

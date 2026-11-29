@@ -26,7 +26,11 @@ impl DecisionPrompt {
         self.alert.set_tone(Tone::Neutral);
         self.alert.open_with_body(question, body);
     }
+    /// Gone at once, unanswered: what it asked about is over.
+    pub(crate) fn close(&mut self) { self.alert.close(); }
     pub(crate) fn is_open(&self) -> bool { self.alert.is_open() }
+    #[cfg(test)]
+    pub(crate) fn body_for_test(&self) -> &[std::borrow::Cow<'static, str>] { self.alert.body_for_test() }
     pub(crate) fn visible(&self) -> bool { self.alert.visible() }
     pub(crate) fn owns(&self, elem: u32) -> bool { elem == self.cancel || elem == self.affirm }
     pub(crate) fn choice(&self) -> bool { self.alert.choice() == Choice::Destructive }

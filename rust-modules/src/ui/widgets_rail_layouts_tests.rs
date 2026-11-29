@@ -384,3 +384,65 @@ fn the_lifted_avatar_wears_its_rails_dress() {
         assert_eq!(mark.iter().map(|m| m.0).collect::<Vec<_>>(), [Icon::AccountFill], "{layout:?}: the focused account mark");
     }
 }
+
+/// **Classic Always Collapsed shows its focus on a square**: with the sidebar kept shut, the
+/// focused item and the focused logo control stand on a 56 accent square at radius 14, centred
+/// under the mark, and the mark on it takes the accent's ink, which reads on it at least as well as
+/// Litefin's own default pair, with a bright and a dark accent on Black and on Frost. Nothing
+/// unfocused wears one, and an open Classic rail keeps its bar instead.
+#[test]
+fn the_collapsed_classic_rail_shows_its_focus_on_a_square() {
+    use crate::ui::draw_census::{capture_prims, contrast, declares};
+    use crate::ui::theme::{wear_mode_for_test, Mode, DEFAULT_ACCENT};
+    let _serial = serial_for_motion();
+    let items = entries(3);
+    let name = CString::new("Viewer").unwrap();
+    let settings = CString::new("Settings").unwrap();
+    let avatar = AvatarRead { src: 0, thumb: "", name: &name, name_w: 40.0, wide: &name };
+    let l = RailLook { layout: RailLayout::Classic, fixed: true, logo: RailLogoInk::Accent, ..RailLook::default() };
+    let read = RailRead { items: &items, active: Some(0), avatar, rows: &[], row_active: None, opener: 0, look: l,
+        extra: RailExtra { logo: Some((&settings, 60.0)), ..RailExtra::default() } };
+    let col = RailColumn::new(l, 3, RailParts::default());
+    let floor = {
+        let _worn = wear_mode_for_test(DEFAULT_ACCENT, true, Mode::Black, false, false);
+        contrast(sb::icon_focus(), sb::squircle_focus()) - 1e-4
+    };
+    let square = |prims: &[crate::ui::draw_census::Prim], at: Rect| prims.iter()
+        .find(|p| p.tag == 2 && p.at == centred(at, sb::SQUIRCLE)
+            && p.values[..2] == [sb::CLASSIC_SQUARE_RAD.to_bits() as u64; 2] && declares(std::slice::from_ref(p), sb::squircle_focus()))
+        .map(|p| p.alpha);
+    for (accent, mode) in [([0xff, 0xeb, 0x3b], Mode::Black), ([0x4b, 0x00, 0x82], Mode::Black), ([0xff, 0xeb, 0x3b], Mode::Frost),
+        ([0x4b, 0x00, 0x82], Mode::Frost)] {
+        let _worn = wear_mode_for_test(accent, true, mode, false, false);
+        for (focus, slot, glyph) in [(RailFocus { slot: Some(2), ..RailFocus::default() }, col.item(2), Icon::HomeFill),
+            (RailFocus { logo: true, ..RailFocus::default() }, col.logo_slot(), Icon::BrandMark)] {
+            let mut rail = RailRender::new();
+            rail.logo.set(1);
+            rail.set_instant(true);
+            rail.update(4, 0, focus, DT);
+            let prims = capture_prims(|| rail.draw(Painter::recording(), read));
+            assert_eq!(square(&prims, slot), Some(1.0), "{accent:02x?} {mode:?} {glyph:?}: the focus square under it");
+            assert_eq!(prims.iter().filter(|p| p.tag == 2 && p.at.w == sb::SQUIRCLE && p.at.h == sb::SQUIRCLE).count(), 1,
+                "{accent:02x?} {mode:?}: the focused control alone");
+            let marks = capture_icons(|| rail.draw(Painter::recording(), read));
+            let mark = marks.iter().find(|m| m.0 == glyph && (m.1.cx(), m.1.cy()) == (slot.cx(), slot.cy())).expect("the focused mark");
+            let reads = contrast(mark.2, sb::squircle_focus());
+            assert!(reads >= floor, "{accent:02x?} {mode:?} {glyph:?}: {reads:.2}:1 on the square, under {floor:.2}");
+        }
+    }
+    // the square fades in with the focus, and an open Classic rail draws its bar, no square
+    let mut rail = RailRender::new();
+    rail.logo.set(1);
+    rail.update(4, 0, RailFocus { slot: Some(1), ..RailFocus::default() }, DT);
+    let f = rail.slot_focus(1);
+    assert!(f > 0.0 && f < 1.0, "premise: one frame into the focus, {f}");
+    let a = square(&capture_prims(|| rail.draw(Painter::recording(), read)), col.item(1));
+    assert!(a.is_some_and(|a| (a - f).abs() < 1e-6), "faded with the focus: {a:?} at {f}");
+    let open = RailRead { look: RailLook { fixed: false, ..l }, ..read };
+    let mut rail = RailRender::new();
+    rail.logo.set(1);
+    rail.set_instant(true);
+    rail.update(4, 0, RailFocus { slot: Some(1), ..RailFocus::default() }, DT);
+    let prims = capture_prims(|| rail.draw(Painter::recording(), open));
+    assert!(prims.iter().all(|p| !(p.tag == 2 && p.at.w == sb::SQUIRCLE && p.at.h == sb::SQUIRCLE)), "the open rail keeps its bar");
+}

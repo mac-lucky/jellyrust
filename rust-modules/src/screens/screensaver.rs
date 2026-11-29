@@ -15,7 +15,6 @@
 //! Between a crossfade's end and the next one the page reports no motion, so nothing is presented
 //! (`nj_machine::idle`); the logo reports motion only during its 900 ms.
 use std::borrow::Cow;
-use std::cell::Cell;
 use std::sync::mpsc::{Receiver, TryRecvError};
 
 use crate::catalog::session::ui_prefs::ScreensaverStyle;
@@ -145,8 +144,6 @@ pub(crate) struct ScreensaverScreen {
     show: Show,
     /// When the page came up (the logo's beat counts from it).
     began: Option<u32>,
-    /// The app's mark, uploaded on the first draw that needs it and deleted with the page.
-    icon: Cell<u32>,
 }
 
 impl ScreensaverScreen {
@@ -154,7 +151,7 @@ impl ScreensaverScreen {
         let p = crate::catalog::session::peek().ui_prefs.clone();
         Self { entry, style: p.screensaver_style, dim: f32::from(p.backdrop_dim.0) / 100.0, hide_text: p.backdrop_hide_text,
             use_logo: !p.backdrop_logo_off, slides: Vec::new(), load: None, answered: false, show: Show::default(),
-            began: None, icon: Cell::new(0) }
+            began: None }
     }
 
     /// The style drawn now: Backdrop needs its slides, and falls back to the logo without them.
@@ -250,23 +247,9 @@ impl ScreensaverScreen {
         }
     }
 
+    /// JellyRust's own app icon, the rail's texture of it.
     fn icon_tex(&self) -> u32 {
-        if self.icon.get() == 0 {
-            // JellyRust's own app icon, as the rail draws it
-            const ICON: &[u8] = include_bytes!("../../../pkg/icon.png");
-            if let Some((w, h, px)) = nj_gfx::img::img_decode_owned(ICON) {
-                self.icon.set(nj_gfx::gfx::upload_rgba(0, w as i32, h as i32, px.as_ptr()));
-            }
-        }
-        self.icon.get()
-    }
-}
-
-impl Drop for ScreensaverScreen {
-    fn drop(&mut self) {
-        if self.icon.get() != 0 {
-            nj_gfx::gfx::delete_tex(self.icon.get());
-        }
+        crate::ui::widgets::app_icon_tex()
     }
 }
 

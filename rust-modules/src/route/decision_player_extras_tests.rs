@@ -177,6 +177,52 @@ fn the_intros_are_the_servers_list_in_its_order() {
     reset_session(&mut ps);
 }
 
+/// **A resume that Resume Rewind takes back to the start is still a resume.** With Local Intros
+/// on and a 30 s rewind, a film saved at 20 s starts at 0 and its resolve asks the server for its
+/// intros, but plays none: the film's own user data says it is a resume, and the film is the plan.
+/// The same film saved at nothing (or under the 10 s a resume needs) plays its intros first, and
+/// so does Play from Start on it saved at 40 min, which a rewind could not have taken back to 0.
+#[test]
+#[cfg(feature = "devtriggers")]
+fn a_resume_rewound_to_the_start_plays_no_intros() {
+    let mut ps = PlaybackSession::IDLE;
+    let _g = fresh_registry(&mut ps);
+    let _session = crate::catalog::session::TempSession::new("intros-rewound-resume");
+    assert!(crate::catalog::session::ui_prefs::save(|p| {
+        p.local_intros = true;
+        p.resume_rewind = crate::catalog::session::ResumeRewind::S30;
+    }));
+    assert!(nj_net::net::global_init() && crate::curlio::available());
+    reset_player_control_for_test(&ps);
+    let url = format!("/videos/{JF_GUID}/stream.mkv?VideoCodec=h264&AudioCodec=aac&TranscodeReasons=VideoCodecNotSupported&PlaySessionId=ps-loopback");
+    let server = JfLoopback::start(playback_info(false, "mkv", "", Some(&url)), user_config(None, true, None, "Default"));
+    server.answer_intros(r#"{"Items":[{"Id":"11111111111111111111111111111111","Name":"Studio ident","Type":"Video"}],"TotalRecordCount":1}"#);
+    let mut meta = crate::stores::metadata::MetadataStore::default();
+    let rk = jf_rk();
+    for (saved_ms, intros) in [(20_000i64, 0usize), (0, 1), (5_000, 1), (2_400_000, 1)] {
+        server.answer_item(&format!(r#"{{"Id":"{JF_GUID}","Name":"Film","Type":"Movie","RunTimeTicks":72000000000,
+            "UserData":{{"PlaybackPositionTicks":{},"Played":false}}}}"#, saved_ms * 10_000));
+        // a film saved at 40 min resumes past 0, so a start at 0 is its Play from Start
+        let start = if saved_ms > 60_000 { 0 } else { crate::metadata::resume_ns(saved_ms, 7_200_000) };
+        assert_eq!(start, 0, "premise: saved at {saved_ms} ms, the play starts at 0");
+        assert!(request_play(&mut ps, &mut meta, server.sid, &rk, "/part.mkv", "h264", "aac", "Film", "", start));
+        assert_eq!(ps.request.as_ref().map(|r| r.preroll.clone()), Some(Preroll::Ask), "premise: it asks for its intros");
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        let landed = loop {
+            if let Some(n) = PLAY_SLOT.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|l| l.plan.intros.len()) {
+                break Some(n);
+            }
+            if std::time::Instant::now() > until { break None; }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        };
+        assert_eq!(landed, Some(intros), "saved at {saved_ms} ms");
+        cancel_play(&mut ps);
+        reset_player_control_for_test(&ps);
+    }
+    let _ = server.finish();
+    reset_session(&mut ps);
+}
+
 /// **A Ghost Mode playback's and an intro's encoder ends with the `DELETE` alone.** On a server
 /// that refuses `DELETE /Videos/ActiveEncodings` (405, a proxy that rejects the method) an ordinary
 /// playback's encoder is ended with a `Failed` stop; a ghost's and an intro's get no stop of any

@@ -8,7 +8,8 @@
 //!   (it overlays, the page does not move), the icons standing still and each name beside its
 //!   icon; Classic marks focus with an accent bar across the row and lists the libraries under a
 //!   My Media header, Modern morphs each item's 56px capsule into a row capsule and opens its
-//!   Libraries item inline. Always Collapsed keeps them shut and unnamed.
+//!   Libraries item inline. Always Collapsed keeps them shut and unnamed, and Classic's focus is
+//!   then a 56 accent square under the focused mark (and a logo control).
 //! - **Floating Buttons** puts every icon on its own action plate; **Floating Island** puts the
 //!   nav icons in one capsule, the logo and account on round plates. Both name the focused control
 //!   in Modern Collapsed's pill and list the libraries in its popover.
@@ -472,6 +473,7 @@ impl RailRender {
             RailLayout::FloatingButtons => draw_floating_plate(p, slot, active, f),
             RailLayout::ModernCollapsed if read.extra.logo.is_some() => draw_squircle(p, slot, false, f),
             RailLayout::Modern if read.extra.logo.is_some() => draw_capsule(p, slot, active, f, fr),
+            RailLayout::Classic if !look.opens() => draw_classic_square(p, slot, f),
             _ => {}
         }
         paint(p, logo.scaled(scale));
@@ -562,7 +564,10 @@ fn draw_control(p: Painter, slot: Rect, (icon, icon_on): (Icon, Icon), names: Na
             draw_mark(p, filled, centred(slot, sb::ICON).scaled(s), lerp4(rest, sb::icon_focus(), fc), look);
         }
         RailLayout::Classic => {
-            // focus is the bar under the row (open) or the ink alone (Always Collapsed)
+            // focus is the bar under the row (open) or the square under the mark (Always Collapsed)
+            if !look.opens() {
+                draw_classic_square(p, slot, f);
+            }
             let rest = if active { look.selected_ink() } else { look.idle_ink() };
             draw_mark(p, filled, centred(slot, sb::ICON), lerp4(rest, sb::icon_focus(), fc), look);
         }
@@ -596,6 +601,17 @@ fn draw_mark(p: Painter, icon: Icon, r: Rect, ink: [f32; 4], look: RailLook) {
         draw_rail_icon_shadow(p, icon, r);
     }
     crate::ui::icons::draw(p, icon, r, ink);
+}
+
+/// Classic Always Collapsed's focus square (`body.sidebar-mode-collapsed .sidebar-focus-indicator`):
+/// 56 square at radius 14 in the accent, centred under the focused mark, fading with the focus.
+/// The mark on it takes the accent's ink.
+fn draw_classic_square(p: Painter, slot: Rect, f: f32) {
+    let a = rail_amount(f);
+    if a > 0.004 {
+        let r = sb::CLASSIC_SQUARE_RAD;
+        p.alpha(a).rrect(centred(slot, sb::SQUIRCLE), r, r, sb::squircle_focus());
+    }
 }
 
 /// Modern Collapsed's squircle alone (the logo control's): accent under focus, popped 1.08.

@@ -1,0 +1,14 @@
+{
+  "settings.review_fixes.seerr_plaintext.question": {
+    "value": "Connect to Seerr without encryption?",
+    "description": "Settings > Plugins > Seerr: the decision alert's title, asked when an address that answers only over plain http is saved or tested. Its answers are the shared question's Not now and Connect."
+  },
+  "settings.review_fixes.seerr_plaintext.body": {
+    "value": "This address uses plain http, which is normal for a server at home. Without encryption, anyone else on this network could see your Seerr API key and the requests you make. Only for this address: changing it asks again. Use its https:// address if it has one.",
+    "description": "Settings > Plugins > Seerr: the decision alert's body under its title, for an address on the home network: what sending the Seerr API key without encryption exposes, and that the answer holds for this address only."
+  },
+  "settings.review_fixes.seerr_plaintext.body_internet": {
+    "value": "This address may be on the internet, and it uses plain http. Without encryption, your Seerr API key and the requests you make cross the internet where others along the way could see them. Only for this address: changing it asks again. Use its https:// address if it has one.",
+    "description": "Settings > Plugins > Seerr: the decision alert's body under its title, for an address that is not a home-network one (a public address, or a name, which the page does not resolve): the stronger warning, as the Jellyfin sign-in's consent_internet gives."
+  }
+}

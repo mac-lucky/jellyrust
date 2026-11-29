@@ -410,6 +410,7 @@ pub(super) fn start_playback_with<R: PlaybackResources>(
         player.hud = HudState::IDLE;
         player.scrub = Scrub::IDLE;
         player.up_next.reset();
+        player.close_exit_prompt();
         player.hud.extend(clock::now(), hud_ms);
         player.publish();
     }

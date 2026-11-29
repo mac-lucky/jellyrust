@@ -40,6 +40,13 @@ impl Client {
         let sid = self.id();
         self.jf().and_then(|j| j.intros(rating_key)).unwrap_or_default().into_iter().map(|m| QueueRow::of(m, sid)).collect()
     }
+
+    /// player-extras slice: `rating_key`'s saved position and length, ms, as the server keeps them
+    /// for the user: whether a play that starts at 0 is really from the start, or a resume that
+    /// Resume Rewind took back to it (Local Intros). None on any failure.
+    pub fn resume_at(&self, rating_key: &str) -> Option<(i64, i64)> {
+        self.jf().and_then(|j| j.resume_at(rating_key))
+    }
 }
 
 /// One retained row of the play queue: everything a queue list draws, plus everything

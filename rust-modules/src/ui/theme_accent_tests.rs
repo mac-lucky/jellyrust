@@ -15,13 +15,11 @@ fn code(c: [f32; 4]) -> [u8; 3] {
 /// build before the setting drew.
 type Role = (&'static str, fn() -> [f32; 4], fn(&Palette) -> [f32; 4], [f32; 4]);
 
-fn roles() -> [Role; 37] {
+fn roles() -> [Role; 34] {
     [
         ("brand_fill", brand_fill, |p| p.accent, VIOLET_500),
-        ("brand_fill_hover", brand_fill_hover, |p| p.hover, VIOLET_400),
         ("brand_fill_active", brand_fill_active, |p| p.active, VIOLET_600),
         ("brand_ink", brand_ink, |p| p.ink, VIOLET_200),
-        ("brand_tint", brand_tint, |p| with_a(p.accent, 0.20), with_a(VIOLET_500, 0.20)),
         ("brand_row_focus", brand_row_focus, |p| with_a(p.accent, 0.15), with_a(VIOLET_500, 0.15)),
         ("brand_panel", brand_panel, |p| with_a(p.dark, 0.65), with_a(VIOLET_950, 0.65)),
         ("brand_panel_focus", brand_panel_focus, |p| with_a(p.dark, 0.85), with_a(VIOLET_950, 0.85)),
@@ -32,7 +30,6 @@ fn roles() -> [Role; 37] {
         ("focus_border", focus_border, |p| p.border, VIOLET_200),
         ("resume_fill", resume_fill, |p| p.accent, VIOLET_500),
         ("resume_fill_end", resume_fill_end, |p| p.hover, VIOLET_400),
-        ("ink_on_resume", ink_on_resume, |p| p.ink, VIOLET_200),
         ("sidebar::icon_focus", sidebar::icon_focus, |p| p.ink, VIOLET_200),
         ("sidebar::squircle_focus", sidebar::squircle_focus, |p| p.accent, VIOLET_500),
         ("sidebar::label_fill", sidebar::label_fill, |p| p.accent, VIOLET_500),

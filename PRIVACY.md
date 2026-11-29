@@ -26,7 +26,8 @@ That server and whoever operates it handle all of it. When the Seerr server does
 through itself, posters are loaded from TMDB's image host (image.tmdb.org), which then sees the
 television's address; Settings > Plugins > Seerr says which. Seerr is off until you turn it on, and
 while it is off, or has no address or key, JellyRust contacts nothing for it. Over plain http the
-key is sent only to an address you allowed unencrypted connections to, as for Jellyfin.
+key is sent only to an address you allowed unencrypted connections to, as for Jellyfin, but Seerr
+has no identity JellyRust can check, so whatever answers at that address receives it.
 
 ## Wake-on-LAN and reverse proxy headers
 
@@ -44,7 +45,8 @@ every request to that server's address, images and playback included, and to no 
 not your Seerr server, not MDBList and not TMDB. Set on the sign-in page, they go to each address
 the sign-in tries for what you typed (the same server name or IP on the ports Jellyfin and
 reverse proxies use) until one answers, and from then on to that one; headers set for an https
-address never go to a plain-http one, where anyone on the way could read them. Their values are typically credentials of that
+address never go to a plain-http one, where anyone on the way could read them, and over plain http
+they go only to an address you allowed unencrypted connections to, as your sign-in does. Their values are typically credentials of that
 gateway, which receives them; JellyRust never shows a saved value again and never writes one to
 its log.
 
@@ -87,7 +89,8 @@ JellyRust stores the address, name, identifier and version of the Jellyfin serve
 and for each person signed in on this television (up to twelve, listed on the Who's watching?
 screen) their user name and user identifier there, the access token that server issued to this
 television and the device identifier it was issued under, in one file created with mode 0600. It
-never stores your password. If a person turns on Require PIN for this profile (Settings >
+never stores your password, and no key you press or text you type on the sign-in page reaches the
+event log (the address of the server it connects to is logged, as every connection's is). If a person turns on Require PIN for this profile (Settings >
 Account), their profile's PIN is kept with their sign-in as a salted one-way verifier, never the
 digits themselves, and no PIN digit reaches the event log. When the server refuses a person's
 sign-in (the token was revoked or expired), their sign-in is removed but that verifier is kept, with
@@ -98,7 +101,7 @@ held in memory only. The Wake-on-LAN switches and the server's MAC address are k
 other display preferences.
 
 It also keeps downloaded artwork (posters, backdrops and cast images, cached as bounded files for
-reuse across restarts), each person's Home library choices, recent searches and subtitle timing
+reuse across restarts), the fallback font file you pick from your server in Settings > Display, each person's Home library choices, recent searches and subtitle timing
 adjustments, kept apart from everyone else's, your playback quality, Direct Play and app language
 preferences, which the whole television shares, and local technical logs: a small rotating event
 log and a bounded storage status snapshot. It keeps no bookmark of its own for where you stopped
@@ -122,7 +125,8 @@ data to remove those. The event log rotates continuously and the storage snapsho
 its bounded status changes. The app language preference belongs to this television and is kept
 when you sign out. Delete all local data signs everyone out, asks the server to revoke every token,
 and removes all of it, including the server under Recent, the Seerr address and key, the MDBList key,
-the reverse proxy headers, the server's MAC address and the language preference.
+the reverse proxy headers, the server's MAC address, the downloaded fallback font and the language
+preference.
 
 ## Your choices
 

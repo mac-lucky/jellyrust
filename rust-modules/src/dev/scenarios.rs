@@ -562,7 +562,7 @@ pub(crate) fn arm_seerr() {
     let Some(url) = nj_base::devtrig::read("seerr") else { return };
     let api_key = nj_base::devtrig::read("seerrkey").unwrap_or_default().trim().to_owned();
     crate::seerr::store::set_memory_only(true);
-    crate::seerr::store::set(crate::seerr::store::Stored { enabled: true, url: url.trim().to_owned(), api_key });
+    crate::seerr::store::set(crate::seerr::store::Stored { enabled: true, url: url.trim().to_owned(), api_key, ..Default::default() });
     nj_base::eventlog::log("seerr: this run's connection comes from a dev trigger, in memory only");
 }
 
