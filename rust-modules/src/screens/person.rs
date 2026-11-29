@@ -1307,13 +1307,23 @@ impl PersonScreen {
                 .focused(focused)
                 .scale(scale)
                 .draw(&Env::inert(), p);
-            if focused {
+            // Show Button Names Tooltip (sidebar-features slice): the name, on a card, or none
+            let names = crate::screens::registry::action_names(crate::catalog::session::peek().ui_prefs.action_tooltips);
+            if focused && names != crate::ui::widgets::ActionNames::Hidden {
                 // Beside the circle, not under it: the shelf heading sits right below the header.
                 let r = r.scaled(scale);
-                Label::new(nj_platform::i18n::msg::details_favorite_c().as_ptr(), FAVORITE_NAME_SZ, theme::text_primary())
-                    .bold()
-                    .v(VAlign::Middle)
-                    .draw(p, Rect::new(r.x + r.w + crate::ui::widgets::ACTION_GAP, r.y, 0.0, r.h));
+                let name = nj_platform::i18n::msg::details_favorite_c();
+                let at = Rect::new(r.x + r.w + crate::ui::widgets::ACTION_GAP, r.y, 0.0, r.h);
+                if names == crate::ui::widgets::ActionNames::Cards {
+                    // the card beside the circle, centred on it
+                    let card = crate::ui::widgets::action_name_card(name, r, measure);
+                    crate::ui::widgets::draw_name_card(p, name, Rect::new(at.x, r.cy() - card.h * 0.5, card.w, card.h));
+                } else {
+                    Label::new(name.as_ptr(), FAVORITE_NAME_SZ, theme::text_primary())
+                        .bold()
+                        .v(VAlign::Middle)
+                        .draw(p, at);
+                }
             }
         }
     }

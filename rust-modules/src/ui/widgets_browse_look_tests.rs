@@ -217,7 +217,7 @@ fn the_rail_inks_and_plate_follow_their_settings() {
 #[test]
 fn the_instant_rail_lands_in_one_frame_and_then_rests() {
     let _serial = serial_for_motion();
-    let at = |slot| RailFocus { slot: Some(slot), row: None };
+    let at = |slot| RailFocus { slot: Some(slot), ..RailFocus::default() };
     let mut animated = RailRender::new();
     animated.update(5, 0, at(1), DT);
     assert!(animated.slot_focus(1) < 0.5, "the default pop travels");
@@ -231,10 +231,10 @@ fn the_instant_rail_lands_in_one_frame_and_then_rests() {
     assert_eq!(instant.slot_focus(1), 1.0, "at once, with no overshoot");
     let ((), moving) = nj_machine::idle::scoped_motion(|| instant.update(5, 0, at(1), DT));
     assert!(!moving && nj_machine::idle::take_local_damage() == 0, "and then nothing at all");
-    instant.update(5, 3, RailFocus { slot: None, row: Some(0) }, DT);
+    instant.update(5, 3, RailFocus { row: Some(0), ..RailFocus::default() }, DT);
     assert!(instant.open_amount() == 1.0 && instant.slot_focus(1) == 0.0, "the popover opens whole");
     nj_machine::idle::take_local_damage();
-    let ((), moving) = nj_machine::idle::scoped_motion(|| instant.update(5, 3, RailFocus { slot: None, row: Some(0) }, DT));
+    let ((), moving) = nj_machine::idle::scoped_motion(|| instant.update(5, 3, RailFocus { row: Some(0), ..RailFocus::default() }, DT));
     assert!(!moving && nj_machine::idle::take_local_damage() == 0, "an open instant popover is silent");
 }
 
@@ -248,14 +248,14 @@ fn the_rail_draw_wears_the_sidebar_look() {
     use crate::ui::icons::Icon;
     use theme::sidebar as sb;
     let _serial = nj_base::testlock::serial();
-    let entry = |icon, icon_on| RailEntry { icon, icon_on, label: CString::new("x").unwrap(), label_w: 10.0 };
+    let entry = |icon, icon_on| RailEntry { icon, icon_on, label: CString::new("x").unwrap(), label_w: 10.0, wide: CString::new("x").unwrap() };
     let items = [entry(Icon::Home, Icon::HomeFill), entry(Icon::Search, Icon::SearchFill), entry(Icon::Settings, Icon::SettingsFill)];
     let name = CString::new("Viewer").unwrap();
-    let avatar = AvatarRead { src: 0, thumb: "", name: &name, name_w: 40.0 };
+    let avatar = AvatarRead { src: 0, thumb: "", name: &name, name_w: 40.0, wide: &name };
     let rail = RailRender::new();
     rail.logo.set(1); // a texture already uploaded: the host has no GL
     let drawn = |look: RailLook| {
-        let read = RailRead { items: &items, active: Some(1), avatar, rows: &[], row_active: None, opener: 0, look };
+        let read = RailRead { items: &items, active: Some(1), avatar, rows: &[], row_active: None, opener: 0, look, extra: RailExtra::default() };
         capture_icons(|| rail.draw(Painter::recording(), read))
     };
     let marks = |look| drawn(look).into_iter().filter(|(_, _, ink)| *ink != shadow_tap()).collect::<Vec<_>>();

@@ -832,6 +832,7 @@ impl DetailScreen {
             more: d.is_some() && (self.prefs.always_show_more || cut),
             ratings_h: crate::appkit::mdb_ratings::block_h(d.map_or(0, |d| self.mdb_lines(d, measure))),
             poster_h: shape.h(),
+            unnamed: self.unnamed(),
         })
     }
 
@@ -1212,7 +1213,7 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
         let meta = H::metadata(cx);
         let measure = cx.measure;
         let set = self.hero_set(meta);
-        let pill = hero::hero_pill_w(cx.measure, set.restart);
+        let pill = hero::hero_pill_w(cx.measure, self.unnamed(), set.restart);
         let (_, hero_n) = hero::visible_ctls(set, self.full_trailer());
         let chain = self.hero_chain(measure, meta);
         let hero_y = chain.btn_y;
@@ -1483,7 +1484,7 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
             Located::Hero(ctl) => {
                 let set = self.hero_set(meta);
                 let i = hero::index_of(set, ctl)?;
-                let pill = hero::hero_pill_w(cx.measure, set.restart);
+                let pill = hero::hero_pill_w(cx.measure, self.unnamed(), set.restart);
                 let base =
                     hero::hero_btn_rect_at(set, i, self.hero_chain(measure, meta).btn_y - vertical, pill);
                 let peak = hero::ctl_peak(ctl);
@@ -2717,7 +2718,7 @@ impl DetailScreen {
     fn draw_buttons<H: ContentLike + crate::screens::registry::MetadataLike>(&self, p: Painter, cx: &Cx<'_, H>, y: f32) {
         let meta = H::metadata(cx);
         let set = self.hero_set(meta);
-        let pill = hero::hero_pill_w(cx.measure, set.restart);
+        let pill = hero::hero_pill_w(cx.measure, self.unnamed(), set.restart);
         let current = cx.focus.current.map(|k| k.elem);
         // Deliberately `hero_ctls`, not `hero::visible_ctls`: the row's FOCUSABLE extent narrows
         // to Play the instant `full_trailer()` flips, but what's DRAWN must not narrow in the same
@@ -2729,8 +2730,8 @@ impl DetailScreen {
             let rect = hero::hero_btn_rect_at(set, i, y, pill);
             let focused = current == Some(ctl.elem());
             let scale = crate::ui::widgets::action_scale(self.ctl_pop.scale(i), hero::ctl_peak(ctl));
-            let label = if ctl == hero::HeroCtl::Play && set.restart {
-                hero::hero_pill_label(true)
+            let label = if ctl == hero::HeroCtl::Play && self.play_pill(set) {
+                hero::hero_pill_label(set.restart)
             } else {
                 c""
             };
@@ -2747,15 +2748,12 @@ impl DetailScreen {
             }
         }
         // The focused control's name floats 18 below it, centred, no plate (5,
-        // `.action-btn-tooltip-bar.style-floating`). The Resume pill already says its word.
-        if let Some((ctl, r)) = named.filter(|(ctl, _)| !(*ctl == hero::HeroCtl::Play && set.restart)) {
+        // `.action-btn-tooltip-bar.style-floating`), or on a card, or not at all, as Show Button
+        // Names Tooltip says (sidebar-features slice). The Resume pill already says its word.
+        if let Some((ctl, r)) = named.filter(|(ctl, _)| !(*ctl == hero::HeroCtl::Play && self.play_pill(set))) {
             let name = hero::ctl_name(ctl, set.restart, self.named_show(meta));
-            let top = r.y + r.h + crate::ui::detail_layout::ACTION_LABEL_DY;
-            crate::ui::label::Label::new(name.as_ptr(), hero::NAME_SZ, theme::text_primary())
-                .bold()
-                .h(HAlign::Center)
-                .v(crate::ui::label::VAlign::CapTop)
-                .draw(p, Rect::new(r.cx() - 200.0, top, 400.0, 0.0));
+            crate::ui::widgets::draw_action_name(p, name, r, crate::ui::detail_layout::ACTION_LABEL_DY, self.action_names(),
+                cx.measure);
         }
     }
 
@@ -3739,6 +3737,23 @@ impl DetailScreen {
         true
     }
 
+    // sidebar-features slice: Show Button Names Tooltip
+    /// How the action row names its focused control.
+    fn action_names(&self) -> crate::ui::widgets::ActionNames {
+        crate::screens::registry::action_names(self.prefs.action_tooltips)
+    }
+
+    /// Hidden: no name is drawn under the action row.
+    fn unnamed(&self) -> bool {
+        self.action_names() == crate::ui::widgets::ActionNames::Hidden
+    }
+
+    /// Play wears its word on a pill: the Resume pill while there is a resume point, and the Play
+    /// pill while no name is drawn under the control (Litefin's `.tooltips-disabled .play-btn`).
+    fn play_pill(&self, set: hero::HeroSet) -> bool {
+        set.restart || self.unnamed()
+    }
+
     fn hero_set(&self, meta: crate::metadata::MetadataView<'_>) -> hero::HeroSet {
         let (restart, mark, version, tracks, favorite) = self
             .detail(meta)
@@ -3935,7 +3950,7 @@ impl DetailScreen {
             hero::HeroCtl::Alt | hero::HeroCtl::Version | hero::HeroCtl::Tracks => {
                 let set = self.hero_set(meta);
                 if let Some(i) = hero::index_of(set, ctl) {
-                    let pill = hero::hero_pill_w(cx.measure, set.restart);
+                    let pill = hero::hero_pill_w(cx.measure, self.unnamed(), set.restart);
                     let mut rect = hero::hero_btn_rect_at(set, i, self.hero_chain(measure, meta).btn_y, pill);
                     rect.y -= self.scroll.pos;
                     // The ANCHOR travels on the argument, bit for bit, so the surface places

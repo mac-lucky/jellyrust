@@ -50,6 +50,9 @@ const ACTIONS_GAP: f32 = 44.0;
 pub(crate) const ACTION_LABEL_DY: f32 = 18.0;
 const ACTION_LABEL_AIR: f32 = 16.0;
 const ACTION_LABEL_BAND: f32 = ACTION_LABEL_DY + theme::size::lf::S18 as f32 * 1.5 + ACTION_LABEL_AIR;
+/// sidebar-features slice: a row with no name under it keeps 24 less of that band, Litefin's
+/// `.tooltips-disabled .details-actions` margin being 20 where the named row's is 44.
+const UNNAMED_LIFT: f32 = 44.0 - 20.0;
 /// Tagline (12 below it) and the Show more pill 12 under the overview.
 pub(crate) const TAGLINE_H: f32 = theme::size::lf::S22 as f32 * 1.5;
 const TAGLINE_GAP: f32 = 12.0;
@@ -118,6 +121,9 @@ pub(crate) struct HeroInput {
     /// mdblist slice: the height held for MDBList's ratings under the tech pills, 0 for none.
     pub(crate) ratings_h: f32,
     pub(crate) poster_h: f32,
+    /// sidebar-features slice: Show Button Names Tooltip is Hidden, so no name hangs under the
+    /// action row.
+    pub(crate) unnamed: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -181,7 +187,7 @@ pub(crate) fn split_chain(i: HeroInput) -> HeroChain {
         top = ratings_y + i.ratings_h;
     }
     let btn_y = top + ACTIONS_GAP;
-    top = btn_y + ACTION_D + ACTION_LABEL_BAND;
+    top = btn_y + ACTION_D + ACTION_LABEL_BAND - if i.unnamed { UNNAMED_LIFT } else { 0.0 };
     let tagline_y = top;
     if i.tagline {
         top += TAGLINE_H + TAGLINE_GAP;
@@ -221,7 +227,19 @@ mod tests {
             more: true,
             ratings_h: 0.0,
             poster_h: PosterShape::Portrait.h(),
+            unnamed: false,
         }
+    }
+
+    /// sidebar-features slice: with no name under the action row the text under it rises 24, and
+    /// nothing above it moves.
+    #[test]
+    fn an_unnamed_action_row_lifts_the_text_under_it_by_litefins_24() {
+        let named = split_chain(full());
+        let unnamed = split_chain(HeroInput { unnamed: true, ..full() });
+        assert_eq!(unnamed.btn_y, named.btn_y);
+        assert_eq!(named.tagline_y - unnamed.tagline_y, 24.0);
+        assert_eq!(named.overview_y - unnamed.overview_y, 24.0);
     }
 
     /// mdblist slice: MDBList's ratings sit a meta gap under the tech pills (or the meta row) and

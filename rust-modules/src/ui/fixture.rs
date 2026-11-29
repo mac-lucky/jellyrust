@@ -1070,9 +1070,11 @@ impl Rig<FixtureHost> for FixtureRig {
                 thumb: "",
                 name: &self.scrim_name,
                 name_w: 0.0,
+                wide: &self.scrim_name,
             },
             avatar_focus: self.scrim_expand,
             look: Default::default(),
+            rail: None,
         })
     }
     fn split(&mut self) -> Split<'_, FixtureHost> {

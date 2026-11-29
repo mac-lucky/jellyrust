@@ -333,6 +333,36 @@ Geometry (`styles/sidebar.css:.sidebar`, `styles/modern/sidebar.css` section 8):
   `rgba(255,255,255,0.9)`; active row `rgba(255,255,255,0.1)` weight 600; focused row accent fill,
   `#d4d5f7` text, scale 1.02. Opens with scale 0.92 to 1 overshoot.
 
+The other rails Settings > Sidebar picks (`styles/sidebar.css`, `styles/modern/sidebar.css`
+sections 4, 10, 11 and 13, `components/Sidebar.js`; drawn by `ui/widgets_rail_layouts.rs`):
+
+- Classic and Modern open on focus: the 350 element slides from -250 to 0 in 250 ms
+  (`cubic-bezier(0.2,0,0,1)`, no overshoot) over the page, which does not move; the icons stay at
+  x 0..100 and each name (22.4px, the current page's 600 in Modern) rides the sliding sidebar,
+  starting at its x 100, fading in as it opens and gone at once as it shuts. The open ground is
+  `pref:expandedSidebarColor` (Theme by default). Classic marks focus with an accent bar across
+  the 350 x 72 row that slides between rows in 200 ms, has no Libraries item and lists the
+  libraries, open only, under a 45 tall My Media header (12px caps, tertiary at .7). Modern's
+  item capsule morphs from 56 square at x 22..78 (radius 10, focus 1.08) to x 12..338 with 6 top
+  and bottom (focus 1.02); its Libraries item opens inline rows, 60 tall inside 20 side padding,
+  names 20px at white .70. Always Collapsed keeps both shut, with no names.
+- Floating Buttons: every icon on its own 56 action plate (white .10 inside a 2px .20 edge,
+  radius 18), the current page's .18 inside .35, the focused one the accent inside white .35 at
+  1.08; idle icons white. Floating Island: the logo header is 72 with no margin; nav items are 60
+  tall on a 64 pitch inside one 64 wide capsule at x 18 (6 above and below, radius 36); a focused
+  icon grows 1.22 into the accent; the logo and account sit on round plates whose edge turns the
+  accent under focus (1.06). Both name focus in the label pill and use the Libraries popover.
+- Always Hidden (and Hidden in Details on a detail or collection page, Litefin's `/details`)
+  translates the rail -100% until focus is on it, on the expanded ground; Litefin's page container
+  then starts at x 0, which JellyRust does not follow yet (`docs/litefin-settings.md`
+  `content-edge`).
+- An open Classic or Modern sidebar is the pointer's across its 350 width: each control's name is
+  its hit target and the page's controls under the sidebar are not.
+- Litefin Logo as Settings or Home makes the logo header a control (the squircle, plate or capsule
+  of its layout, its name in the pill); Sidebar Back Button All adds a 52 row under the header with
+  a 36 back circle (white .08 inside 1px .12, glyph .85; focused .18 inside .28 at 1.08 with a soft
+  accent glow).
+
 ## 4. Home
 
 Layout trick (`styles/hero-carousel.css` "Expanded Sidebar Overlap"): the home page is pulled left by
@@ -450,7 +480,11 @@ padding back. Rows therefore start at x=100 like every other page.
     (outline variant). Focused: accent fill, `#d4d5f7` icon (filled variant), border transparent,
     scale 1.15 (Play/Resume 1.05). Active toggles (watched, favourite) idle: icon in accent.
     The focused button's name floats 18 below it, centred, 18.4/600 white, no background
-    (`.action-btn-tooltip-bar.style-floating`, default `floating` tooltips).
+    (`.action-btn-tooltip-bar.style-floating`, default `floating` tooltips); `cards` puts the name
+    on a card 12 below (padding 6x14, white .14 inside a 1px .22 edge, radius 8), and `hidden`
+    names nothing and gives Play and Resume their label on the plain pill, padding 0 32
+    (`.tooltips-disabled .play-btn`), with 20 under the row rather than 44; the Seerr title page's
+    controls all keep their labels on such pills there (`.seerr-details-page.tooltips-disabled`).
   - Tagline: 22.4 italic secondary, 12 below. Overview: 24px secondary, line-height 1.5, clamp 6
     lines, then a small "Show more" pill (17.6/600, padding 6x12, radius 16, action fill).
 - Rich metadata table (`.details-rich-meta`, style genres-studios-writers): margin 10 60 50 60,

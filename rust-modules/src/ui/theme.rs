@@ -602,6 +602,14 @@ pub mod radius {
     pub fn thumb() -> f32 {
         rung(THUMB_ROUNDED)
     }
+
+    // sidebar-features slice
+    const NAME_CARD_ROUNDED: f32 = 8.0;
+    /// An action row's name card (`--jf-border-radius-md`).
+    #[inline]
+    pub fn name_card() -> f32 {
+        rung(NAME_CARD_ROUNDED)
+    }
 }
 
 // ---- theme-accent slice: the Theme color and Rounded corners (`docs/litefin-settings.md` 1)
@@ -1062,8 +1070,8 @@ mod light_tests;
 
 /// **Litefin's left rail** (`docs/litefin-look.md` 3, modern-collapsed): a transparent 100px icon
 /// rail on every page, the label shown only as a tooltip pill beside the focused item. Geometry
-/// and inks the sidebar slice draws with; [`crate::ui::consts::CONTENT_LEFT`] is the content edge
-/// it leaves.
+/// and inks the sidebar slice draws with (and, in the sidebar-features block, the other layouts');
+/// [`crate::ui::consts::CONTENT_LEFT`] is the content edge it leaves.
 pub mod sidebar {
     use super::{palette, with_a, COOL_250, COOL_870, WHITE};
 
@@ -1233,6 +1241,94 @@ pub mod sidebar {
     pub fn plate_tinted() -> [f32; 4] {
         super::brand_panel_focus()
     }
+
+    // ---- sidebar-features slice: Litefin's other rails and the rail's extra controls
+    // (`styles/sidebar.css`, `styles/modern/sidebar.css` sections 4, 10 and 11)
+    /// The sidebar element, 350 wide; a rail that opens shows all of it (`--sidebar-width-expanded`).
+    pub const EXPANDED_W: f32 = 350.0;
+    /// An expanded item's name starts after the 100 icon column, its 20 right padding inside the 350.
+    pub const EXPANDED_TEXT_X: f32 = RAIL_W;
+    pub const EXPANDED_TEXT_MAX: f32 = EXPANDED_W - RAIL_W - 20.0;
+    /// The modern rail's capsule: 56 square at x 22..78 (sidebar-local 272, right 22, top and bottom
+    /// 8) collapsed, x 12..338 (12 each side, top and bottom 6) open; radius 10 throughout.
+    pub const CAPSULE_RAD: f32 = 10.0;
+    /// The focus pop of the open capsule (the collapsed one keeps [`FOCUS_SCALE`]).
+    pub const CAPSULE_OPEN_SCALE: f32 = 1.02;
+    /// The classic rail's collapsed focus square: 56, radius 14, 8 down (`body.sidebar-mode-collapsed
+    /// .sidebar-focus-indicator`).
+    pub const CLASSIC_SQUARE_RAD: f32 = 14.0;
+    /// The classic My Media header: padding 24 above, 8 below, 45 tall in all, its 12px caps at .7
+    /// (`.sidebar-section-header`).
+    pub const HEADER_LIST_H: f32 = 45.0;
+    pub const HEADER_LIST_PAD_X: f32 = 24.0;
+    pub const HEADER_LIST_PAD_TOP: f32 = 24.0;
+    pub const HEADER_LIST_A: f32 = 0.7;
+    /// The modern accordion's library rows: 60 tall inside 20 side padding, icon column 80 with 12
+    /// lead, names at white .70 (`.sidebar-sub-libraries .library-item`).
+    pub const SUB_ROW_H: f32 = 60.0;
+    pub const SUB_ROW_PAD_X: f32 = 20.0;
+    pub const SUB_ROW_ICON_W: f32 = 80.0;
+    pub const SUB_ROW_ICON_LEAD: f32 = 12.0;
+    #[inline]
+    pub fn sub_row_ink() -> [f32; 4] {
+        super::ramp(0.70, 0.70)
+    }
+    /// The floating-island rail: its logo header 72 tall with no margin, items 60 tall 2 apart
+    /// (a 64 pitch), the capsule 64 wide at x 18 with 6 above and below the items, radius 36.
+    pub const ISLAND_HEADER_H: f32 = 72.0;
+    pub const ISLAND_ITEM_H: f32 = 60.0;
+    pub const ISLAND_PITCH: f32 = 64.0;
+    pub const ISLAND_PAD_Y: f32 = 6.0;
+    pub const ISLAND_X: f32 = 18.0;
+    pub const ISLAND_W: f32 = 64.0;
+    /// A focused island icon grows 1.22 in the accent; the logo's and account's plates 1.06.
+    pub const ISLAND_FOCUS_SCALE: f32 = 1.22;
+    pub const ISLAND_PLATE_SCALE: f32 = 1.06;
+    /// Floating plates: an action button's 2px edge, radius 18 (the island's round ones radius 28);
+    /// the current page's plate white .18 inside .35, a focused one the accent inside white .35.
+    pub const PLATE_RIM_W: f32 = 2.0;
+    #[inline]
+    pub fn plate_active() -> [f32; 4] {
+        super::ramp(0.18, 0.18)
+    }
+    #[inline]
+    pub fn plate_active_rim() -> [f32; 4] {
+        super::ramp(0.35, 0.35)
+    }
+    pub const PLATE_FOCUS_RIM: [f32; 4] = with_a(WHITE, 0.35);
+    /// The back control: a 36 circle in a 52 row under the logo, its glyph 22 (padding 7), white
+    /// .08 inside a 1px white .12 edge and the glyph at .85; focused .18 inside .28, the glyph full,
+    /// a 1.08 pop and a soft accent glow (`.sidebar-back-btn`).
+    pub const BACK_H: f32 = 52.0;
+    pub const BACK_D: f32 = 36.0;
+    pub const BACK_GLYPH: f32 = 22.0;
+    #[inline]
+    pub fn back_fill(focus: bool) -> [f32; 4] {
+        if focus { super::ramp(0.18, 0.18) } else { super::ramp(0.08, 0.08) }
+    }
+    #[inline]
+    pub fn back_rim(focus: bool) -> [f32; 4] {
+        if focus { super::ramp(0.28, 0.28) } else { super::ramp(0.12, 0.12) }
+    }
+    #[inline]
+    pub fn back_glyph(focus: bool) -> [f32; 4] {
+        if focus { super::ramp(1.0, 1.0) } else { super::ramp(0.85, 0.85) }
+    }
+    pub const BACK_SHADOW: [f32; 4] = with_a(super::BLACK, 0.30);
+    #[inline]
+    pub fn back_glow() -> [f32; 4] {
+        with_a(palette().accent, 0.35)
+    }
+    /// Sidebar Logo Color's one-colour marks: the accent, white and black.
+    #[inline]
+    pub fn logo_accent() -> [f32; 4] {
+        super::brand_fill()
+    }
+    pub const LOGO_WHITE: [f32; 4] = WHITE;
+    pub const LOGO_BLACK: [f32; 4] = super::BLACK;
+    /// The brand name beside the logo while a rail is open: 28.8px bold, 15 after the icon column.
+    pub const BRAND_GAP: f32 = 15.0;
+    // ---- end sidebar-features slice
 }
 
 /// **Litefin's `.page-error` box** (`styles/components.css`), drawn by `widgets::PageError` where a
@@ -1811,6 +1907,17 @@ pub fn action_border() -> [f32; 4] {
 }
 /// The border [`action_border`] is drawn at (5 Actions row, 7 Input: 2px).
 pub const ACTION_BORDER_W: f32 = 2.0;
+/// sidebar-features slice: Show Button Names Tooltip's name card, the badge ground white .14 inside
+/// a 1px white .22 edge (`.tooltip-mode-cards .action-btn-tooltip-text`), a light canvas's ink at
+/// the same weights.
+#[inline]
+pub fn name_card_fill() -> [f32; 4] {
+    ramp(0.14, 0.14)
+}
+#[inline]
+pub fn name_card_rim() -> [f32; 4] {
+    ramp(0.22, 0.22)
+}
 /// A toggle's track while off, white .15 (2.1 Switch track, 9 Toggle).
 #[inline]
 pub fn switch_track_off() -> [f32; 4] {

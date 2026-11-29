@@ -30,7 +30,6 @@ use crate::seerr::SeerrError;
 use crate::ui::detail_layout as lay;
 use crate::ui::form::{Form, FormSection, FormTable, RowKey, RowKind};
 use crate::ui::frame::Budget;
-use crate::ui::label::{HAlign, Label, VAlign};
 use crate::ui::screen::{Activate, At, AxisMask, Dir, DrawFrame, EdgeRule, ElemKind, Enter, FocusSource, FocusTarget,
     Focusable, GroupKind, GroupSpec, HitSource, Hover, Placed, RenderStrategy, Screen, ScreenEvent, Scrim, Seat, Step, Stop};
 use crate::ui::table::Row;
@@ -49,6 +48,8 @@ const FIRST_CTL: u32 = 1;
 const META_SZ: std::os::raw::c_int = theme::size::lf::S22;
 const NOTE_SZ: std::os::raw::c_int = theme::size::lf::S22;
 const NAME_SZ: std::os::raw::c_int = theme::size::lf::S18;
+/// A control's word, said on its pill while Show Button Names Tooltip is Hidden.
+const PILL_SZ: std::os::raw::c_int = theme::size::lf::S20;
 const OVERVIEW_LINES: usize = 6;
 
 /// One control of the actions row.
@@ -253,13 +254,16 @@ impl SeerrTitleScreen {
         let overview_h = t.filter(|t| !t.overview.is_empty())
             .map_or(0.0, |t| overview_view(&t.overview, measure).measure_h(lay::INFO_W));
         lay::split_chain(lay::HeroInput { title_h, meta: true, pills: true, tagline: true, overview_h,
-            poster_h: lay::PosterShape::Portrait.h(), ..Default::default() })
+            poster_h: lay::PosterShape::Portrait.h(), unnamed: unnamed(), ..Default::default() })
     }
 
     fn ctl_rect(&self, i: usize, measure: &dyn nj_machine::machine::Measure) -> Rect {
         let y = self.chain(measure).btn_y;
-        let d = crate::ui::widgets::ACTION_D;
-        Rect::new(lay::INFO_X + i as f32 * (d + crate::ui::widgets::ACTION_GAP), y, d, d)
+        let ctls = self.controls();
+        let unnamed = unnamed();
+        let x: f32 = ctls.iter().take(i).map(|c| ctl_w(*c, unnamed, measure) + crate::ui::widgets::ACTION_GAP).sum();
+        let w = ctls.get(i).map_or(crate::ui::widgets::ACTION_D, |c| ctl_w(*c, unnamed, measure));
+        Rect::new(lay::INFO_X + x, y, w, crate::ui::widgets::ACTION_D)
     }
 
     fn index(&self, elem: u32) -> Option<usize> {
@@ -323,7 +327,7 @@ impl SeerrTitleScreen {
             Ctl::RequestSeasons => {
                 // The picker hangs under the control's floating name, not over it.
                 let r = self.ctl_rect(i, cx.measure);
-                let h = r.h + lay::ACTION_LABEL_DY + NAME_SZ as f32 * 1.5;
+                let h = if unnamed() { r.h } else { r.h + lay::ACTION_LABEL_DY + NAME_SZ as f32 * 1.5 };
                 let anchor = [r.x, r.y, r.w, h].map(f32::to_bits);
                 fx.push(Fx::App(AppFx::Content(ContentReq::Panel(ContentPanel::SeerrSeasons { tmdb_id: self.tmdb_id, anchor }))));
             }
@@ -336,8 +340,10 @@ impl SeerrTitleScreen {
         self.drain(cx, fx);
         let focused = cx.focus.current.filter(|k| k.entry == self.entry).and_then(|k| self.index(k.elem));
         let mut present = fx.present();
+        // a pill pops 1.05 as the Details page's Play pill does, a circle 1.15
+        let peak = if unnamed() { crate::ui::widgets::ACTION_PLAY_FOCUS_SCALE } else { crate::ui::widgets::ACTION_FOCUS_SCALE };
         for (i, sp) in self.pop.iter_mut().enumerate() {
-            let target = if focused == Some(i) { crate::ui::widgets::ACTION_FOCUS_SCALE } else { 1.0 };
+            let target = if focused == Some(i) { peak } else { 1.0 };
             nj_machine::motion::spring(&mut sp.pos, &mut sp.vel, target, crate::ui::consts::K_SCALE, t, &mut present);
         }
     }
@@ -400,10 +406,12 @@ impl SeerrTitleScreen {
     fn draw_controls<H: ContentLike>(&self, f: &mut DrawFrame<'_, '_, H>, p: crate::ui::Painter) {
         let focused = f.cx.focus.current.filter(|k| k.entry == self.entry).and_then(|k| self.index(k.elem));
         let press = if f.press.scale > 0.0 { f.press.scale } else { 1.0 };
+        let names = action_names();
         for (i, ctl) in self.controls().into_iter().enumerate() {
             let rest = self.ctl_rect(i, f.measure);
             let scale = self.pop[i.min(1)].pos * if focused == Some(i) { press } else { 1.0 };
-            Button::new(c"".as_ptr(), crate::ui::theme::size::lf::S20, rest)
+            let word = if names == crate::ui::widgets::ActionNames::Hidden { ctl.name() } else { c"" };
+            Button::new(word.as_ptr(), PILL_SZ, rest)
                 .icon(ctl.icon())
                 .style(ControlStyle::Action { active: matches!(ctl, Ctl::Requested | Ctl::Available) })
                 .focused(focused == Some(i))
@@ -411,8 +419,7 @@ impl SeerrTitleScreen {
                 .draw(&Env::inert(), p);
             let rect = rest.scaled(scale);
             if focused == Some(i) {
-                Label::new(ctl.name().as_ptr(), NAME_SZ, theme::text_primary()).bold().h(HAlign::Center).v(VAlign::CapTop)
-                    .draw(p, Rect::new(rect.cx() - 200.0, rect.y + rect.h + lay::ACTION_LABEL_DY, 400.0, 0.0));
+                crate::ui::widgets::draw_action_name(p, ctl.name(), rect, lay::ACTION_LABEL_DY, names, f.measure);
             }
             if f.records_stops() {
                 f.stop(p, Stop { key: self.key(FIRST_CTL + i as u32), rect, rest_rect: rest, clip: Rect::FULL,
@@ -420,6 +427,23 @@ impl SeerrTitleScreen {
             }
         }
     }
+}
+
+// sidebar-features slice: Show Button Names Tooltip
+/// How the actions row names its controls.
+fn action_names() -> crate::ui::widgets::ActionNames {
+    crate::screens::registry::action_names(crate::catalog::session::peek().ui_prefs.action_tooltips)
+}
+
+/// Hidden: no name under the row, and each control says its word on a pill instead
+/// (`.seerr-details-page.tooltips-disabled`, whose buttons keep their labels).
+fn unnamed() -> bool {
+    action_names() == crate::ui::widgets::ActionNames::Hidden
+}
+
+/// A control's width: the 72 circle, or its word's pill while [`unnamed`].
+fn ctl_w(ctl: Ctl, unnamed: bool, measure: &dyn nj_machine::machine::Measure) -> f32 {
+    if unnamed { crate::ui::widgets::action_word_pill_w(measure.width(ctl.name(), PILL_SZ, true)) } else { crate::ui::widgets::ACTION_D }
 }
 
 fn title_view<'a>(title: &'a str, measure: &'a dyn nj_machine::machine::Measure) -> crate::ui::text_view::TextView<'a> {

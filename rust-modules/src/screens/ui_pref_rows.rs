@@ -48,6 +48,9 @@ use crate::catalog::session::ui_prefs::{BackdropDim, ImageQuality, QualityOverri
     TimezoneOffset};
 // display-look slice
 use crate::catalog::session::ui_prefs::{ButtonStyle, FocusBorderStyle, IconStyle, IconVariant, LoaderStyle, TextScale};
+// sidebar-features slice
+use crate::catalog::session::ui_prefs::{ActionTooltips, LogoSettings, SidebarBackButton, SidebarExpanded, SidebarLayout, SidebarLogoColor,
+    SidebarMode};
 use super::family::HomeRowsList;
 use crate::ui::form::RowKind;
 use crate::ui::table::Row;
@@ -873,7 +876,55 @@ choice!("focus_border_style", Display, msg::settings_display_look_focus_border, 
     focus_border_style: FocusBorderStyle, [msg::settings_osd_focus_border_hidden, msg::settings_osd_focus_border_follow_theme,
     msg::settings_osd_focus_border_inverted, msg::settings_osd_ink_white, msg::settings_osd_ink_black]),
 // ---- end display-look slice
+// ---- sidebar-features slice: Litefin's rail rows on the Sidebar page and Show Button Names Tooltip
+// on the Details page, each at its place in Litefin's tab (`SIDEBAR_FEATURES_PLACES`)
+choice!("sidebar_layout", Sidebar, msg::settings_sidebar_features_layout, msg::settings_sidebar_features_layout_detail,
+    sidebar_layout: SidebarLayout, [msg::settings_sidebar_features_layout_classic, msg::settings_sidebar_features_layout_modern,
+    msg::settings_sidebar_features_layout_modern_collapsed, msg::settings_sidebar_features_layout_floating_buttons,
+    msg::settings_sidebar_features_layout_floating_island]),
+choice!("sidebar_mode", Sidebar, msg::settings_sidebar_features_mode, msg::settings_sidebar_features_mode_detail,
+    sidebar_mode: SidebarMode, [msg::settings_sidebar_features_mode_shown, msg::settings_sidebar_features_mode_collapsed,
+    msg::settings_sidebar_features_mode_hidden, msg::settings_sidebar_features_mode_mixed]),
+choice!("sidebar_expanded", Sidebar, msg::settings_sidebar_features_expanded, msg::settings_sidebar_features_expanded_detail,
+    sidebar_expanded: SidebarExpanded, [msg::settings_browse_look_plate_theme, msg::settings_browse_look_color_black,
+    msg::settings_browse_look_plate_semi, msg::settings_browse_look_plate_tinted, msg::settings_browse_look_transparent]),
+choice!("logo_settings", Sidebar, msg::settings_sidebar_features_logo, msg::settings_sidebar_features_logo_detail,
+    logo_settings: LogoSettings, [msg::settings_sidebar_features_logo_visible, msg::settings_sidebar_features_logo_settings,
+    msg::settings_sidebar_features_logo_home, msg::settings_sidebar_features_logo_hidden]),
+switch!("keep_sidebar_button", Sidebar, msg::settings_sidebar_features_keep_button, msg::settings_sidebar_features_keep_button_detail,
+    keep_sidebar_button),
+choice!("sidebar_back_button", Sidebar, msg::settings_sidebar_features_back_button, msg::settings_sidebar_features_back_button_detail,
+    sidebar_back_button: SidebarBackButton, [msg::settings_sidebar_features_back_auto, msg::settings_sidebar_features_back_all,
+    msg::settings_sidebar_features_back_disabled]),
+choice!("sidebar_logo_color", Sidebar, msg::settings_sidebar_features_logo_color, msg::settings_sidebar_features_logo_color_detail,
+    sidebar_logo_color: SidebarLogoColor, [msg::settings_sidebar_features_logo_color_icon_colors,
+    msg::settings_sidebar_features_logo_color_follow_theme, msg::settings_browse_look_color_white, msg::settings_browse_look_color_black]),
+switch!("collapsed_library_icons", Sidebar, msg::settings_sidebar_features_library_icons,
+    msg::settings_sidebar_features_library_icons_detail, collapsed_library_icons),
+switch!("hide_sidebar_library_header", Sidebar, msg::settings_sidebar_features_library_header,
+    msg::settings_sidebar_features_library_header_detail, hide_sidebar_library_header),
+choice!("action_tooltips", Details, msg::settings_sidebar_features_tooltips, msg::settings_sidebar_features_tooltips_detail,
+    action_tooltips: ActionTooltips, [msg::settings_sidebar_features_tooltips_hidden, msg::settings_sidebar_features_tooltips_floating,
+    msg::settings_sidebar_features_tooltips_cards]),
+// ---- end sidebar-features slice
 ];
+
+// ---- sidebar-features slice
+/// Where each of the slice's rows stands among its page's rows, Litefin's Sidebar and Details tabs'
+/// order: after the row named, or at the page's head for `None`.
+const SIDEBAR_FEATURES_PLACES: [(&str, Option<&str>); 10] = [
+    ("sidebar_layout", None),
+    ("sidebar_mode", Some("sidebar_layout")),
+    ("sidebar_expanded", Some("sidebar_collapsed")),
+    ("logo_settings", Some("sidebar_expanded")),
+    ("keep_sidebar_button", Some("logo_settings")),
+    ("sidebar_back_button", Some("keep_sidebar_button")),
+    ("sidebar_logo_color", Some("sidebar_icon_shadows")),
+    ("collapsed_library_icons", Some("sidebar_animation_off")),
+    ("hide_sidebar_library_header", Some("collapsed_library_icons")),
+    ("action_tooltips", Some("always_show_more")),
+];
+// ---- end sidebar-features slice
 
 // ---- subtitle-features slice
 /// Favorite Languages' read-out: how many languages, or All languages for none (Litefin's).
@@ -1315,6 +1366,7 @@ pub(crate) fn rows_in(table: &'static [UiPrefRow], category: SettingsCategory) -
     let rows = seat_browse_look(rows, &OSD_FEATURES_PLACES); // osd-features slice
     let rows = seat_home_rows(seat_browse_look(rows, &THEME_MODES_PLACES));
     let rows = seat_browse_look(rows, &CONTROLS_DEBUG_PLACES); // controls-debug slice
+    let rows = seat_browse_look(rows, &SIDEBAR_FEATURES_PLACES); // sidebar-features slice
     let mut rows = seat_display_misc(rows); // display-misc slice
     // Litefin's Display tab in its order, over every slice's seat on that page
     if category == SettingsCategory::Display {
@@ -1523,7 +1575,8 @@ pub(crate) mod tests {
     fn the_home_and_details_rows_follow_litefins_tabs() {
         let _language = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
         let keys = |c| rows_in(UI_PREF_ROWS, c).map(|(_, r)| r.key)
-            .filter(|k| !browse_look_key(k) && !HOME_ROWS.contains(k) && !display_misc_key(k)).collect::<Vec<_>>();
+            .filter(|k| !browse_look_key(k) && !HOME_ROWS.contains(k) && !display_misc_key(k) && !sidebar_features_key(k))
+            .collect::<Vec<_>>();
         assert_eq!(keys(SettingsCategory::Home), ["home_initial_focus", "home_rows_limit", "prefer_episode_images", "next_up_days",
             "hide_library_labels", "hero_carousel", "hero_interval", "hero_count", "hero_ignore_watched", "hero_text_titles"]);
         assert_eq!(keys(SettingsCategory::Details), ["score_visibility", "overview_lines", "always_show_more", "hide_original_title",
@@ -1582,7 +1635,8 @@ pub(crate) mod tests {
     #[test]
     fn the_layout_and_sidebar_rows_follow_litefins_tabs() {
         let _language = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
-        let keys = |c| rows_in(UI_PREF_ROWS, c).map(|(_, r)| r.key).filter(|k| !browse_look_key(k)).collect::<Vec<_>>();
+        let keys = |c| rows_in(UI_PREF_ROWS, c).map(|(_, r)| r.key).filter(|k| !browse_look_key(k) && !sidebar_features_key(k))
+            .collect::<Vec<_>>();
         assert_eq!(keys(SettingsCategory::Layout), ["grid_columns", "swap_episode_titles", "card_labels", "loop_text",
             "hide_episode_counts", "hide_progress_bar", "episode_badges"]);
         assert_eq!(keys(SettingsCategory::Sidebar), ["sidebar_focus", "sidebar_home", "sidebar_favorites", "sidebar_search",
@@ -1738,12 +1792,17 @@ pub(crate) mod tests {
         BROWSE_LOOK_PLACES.iter().any(|(k, _)| *k == key)
     }
 
+    // sidebar-features slice
+    pub(super) fn sidebar_features_key(key: &str) -> bool {
+        SIDEBAR_FEATURES_PLACES.iter().any(|(k, _)| *k == key)
+    }
+
     /// Litefin's Layout, Home and Sidebar tabs, row for row in its order around the rows other
     /// slices placed, each new row reading today's look at its default.
     #[test]
     fn the_browse_look_rows_stand_in_litefins_order() {
         let _language = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
-        let keys = |c| rows_in(UI_PREF_ROWS, c).map(|(_, r)| r.key).filter(|k| !HOME_ROWS.contains(k) && !display_misc_key(k))
+        let keys = |c| rows_in(UI_PREF_ROWS, c).map(|(_, r)| r.key).filter(|k| !HOME_ROWS.contains(k) && !display_misc_key(k) && !sidebar_features_key(k))
             .collect::<Vec<_>>();
         assert_eq!(keys(SettingsCategory::Layout), ["grid_columns", "card_size", "card_label_scale", "swap_episode_titles", "card_labels",
             "card_label_align", "loop_text", "badge_style", "card_ratings", "card_rating_source", "card_rating_icon",
@@ -2170,5 +2229,53 @@ pub(crate) mod tests {
             widths.push(runs.iter().find(|r| r.text == "Text scale").map(|r| r.at.w).expect("the Text scale row"));
         }
         assert!(widths[0] < widths[1] && widths[1] < widths[2], "the type is drawn larger as the scale grows: {widths:?}");
+    }
+
+    // ---- sidebar-features slice
+
+    /// Litefin's Sidebar tab, row for row: Sidebar Layout and Mode lead, Expanded Sidebar Color
+    /// follows the collapsed one, the logo and back rows follow it, Sidebar Logo Color follows the
+    /// icon shadows and the two library switches end the switches; Show Button Names Tooltip
+    /// follows Always Show Detailed View Button on the Details page. Every row reads Litefin's
+    /// default and each value round-trips through its own field alone.
+    #[test]
+    fn the_sidebar_features_rows_stand_in_litefins_order() {
+        let _language = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
+        let keys = |c| rows_in(UI_PREF_ROWS, c).map(|(_, r)| r.key).filter(|k| !HOME_ROWS.contains(k)).collect::<Vec<_>>();
+        assert_eq!(keys(SettingsCategory::Sidebar), ["sidebar_layout", "sidebar_mode", "sidebar_align", "sidebar_focus",
+            "sidebar_selected", "sidebar_unselected", "sidebar_collapsed", "sidebar_expanded", "logo_settings", "keep_sidebar_button",
+            "sidebar_back_button", "sidebar_icon_shadows", "sidebar_logo_color", "sidebar_animation_off", "collapsed_library_icons",
+            "hide_sidebar_library_header", "sidebar_home", "sidebar_favorites", "sidebar_search", "sidebar_random",
+            "sidebar_libraries", "sidebar_settings"]);
+        let details = keys(SettingsCategory::Details);
+        let at = |k: &str| details.iter().position(|x| *x == k).unwrap();
+        assert_eq!(at("action_tooltips"), at("always_show_more") + 1);
+        let p = UiPrefs::default();
+        let read = |key| { let t = row(key).unwrap().table_row(&p); t.value.map(|v| v.to_string()).or(t.toggle.map(|on| on.to_string())).unwrap() };
+        for (key, want) in [("sidebar_layout", "Modern collapsed"), ("sidebar_mode", "Always shown"), ("sidebar_expanded", "Theme"),
+            ("logo_settings", "Visible"), ("keep_sidebar_button", "false"), ("sidebar_back_button", "Desktop and web only"),
+            ("sidebar_logo_color", "Icon colors"), ("collapsed_library_icons", "false"), ("hide_sidebar_library_header", "false"),
+            ("action_tooltips", "Floating")] {
+            assert_eq!(read(key), want, "{key}");
+        }
+        let at = |key: &str| UI_PREF_ROWS.iter().position(|r| r.key == key).unwrap();
+        let mine: Vec<_> = UI_PREF_ROWS[at("sidebar_layout")..=at("action_tooltips")].iter().collect();
+        assert_eq!(mine.len(), SIDEBAR_FEATURES_PLACES.len());
+        assert!(mine.iter().all(|r| sidebar_features_key(r.key)), "the block is the placed rows");
+        for r in &mine {
+            for v in 0..r.choice().map_or(2, |o| o.len()) as u8 {
+                let mut p = UiPrefs::default();
+                (r.set)(&mut p, v);
+                assert_eq!((r.get)(&p), v, "{}={v} round-trips", r.key);
+                let touched = mine.iter().filter(|o| (o.get)(&p) != (o.get)(&UiPrefs::default())).count();
+                assert!(touched <= 1, "{}={v} writes only its own field", r.key);
+            }
+        }
+        for (key, n) in [("sidebar_layout", SidebarLayout::LADDER.len()), ("sidebar_mode", SidebarMode::LADDER.len()),
+            ("sidebar_expanded", SidebarExpanded::LADDER.len()), ("logo_settings", LogoSettings::LADDER.len()),
+            ("sidebar_back_button", SidebarBackButton::LADDER.len()), ("sidebar_logo_color", SidebarLogoColor::LADDER.len()),
+            ("action_tooltips", ActionTooltips::LADDER.len())] {
+            assert_eq!(row(key).unwrap().choice().unwrap().len(), n, "{key}: one label per option");
+        }
     }
 }

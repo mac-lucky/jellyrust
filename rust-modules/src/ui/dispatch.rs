@@ -311,6 +311,16 @@ pub trait Rig<H: Host> {
     fn back_at_root(&mut self) {}
 }
 
+/// An open sidebar overlays its page: `entry`'s pointer stops left of `cover` are under it, so
+/// a name beside its icon is the rail's to hover and click, not a card's (0 covers nothing).
+fn cover_page_stops<K>(stops: &mut [Stop<K>], entry: EntryId, cover: f32) {
+    if cover <= 0.0 { return; }
+    let open = Rect::new(cover, Rect::FULL.y, Rect::FULL.w - cover, Rect::FULL.h);
+    for stop in stops.iter_mut().filter(|stop| stop.key.entry == entry) {
+        stop.clip = stop.clip.intersect(open);
+    }
+}
+
 pub(crate) fn scrim_lift_read<'a, H: Host>(rig: &'a dyn Rig<H>) -> super::screen::ScrimLiftRead<'a> {
     super::screen::ScrimLiftRead { chrome: rig.scrim_chrome_read() }
 }
@@ -1519,6 +1529,7 @@ where
                     let hover = if entry.inst.as_ref().is_some_and(|i| i.screen.strip_reachable()) {
                         super::screen::Hover::Focus
                     } else { super::screen::Hover::Ignore };
+                    cover_page_stops(&mut stops, entry.id, nav.tabs.strip_cover);
                     // The open popover's opener lets the pointer cross it to the rows beside it:
                     // hovering it would pull focus off them, which closes the popover.
                     stops.extend(nav.tabs.strip.iter().map(|member| Stop {
@@ -1564,6 +1575,7 @@ where
         // (`widgets::panel_ground`). Disjoint fields of the stack: the field is only read here.
         let rail = rail_entry(nav);
         let strip = &nav.tabs.strip;
+        let cover = nav.tabs.strip_cover;
         let modals = &mut nav.modals;
         let field = modals.underlay.field();
         let (mut drain_surface_text, mut capture_surface) = (false, false);
@@ -1616,6 +1628,7 @@ where
                     backdrop::draw_span("chrome", || rig.draw_chrome(&s.entry.arg, &chrome_parts, navigation));
                     if strip_owner == Some(s.entry.id) && inst.screen.hit_source() == HitSource::Engine {
                         let hover = if inst.screen.strip_reachable() { super::screen::Hover::Focus } else { super::screen::Hover::Ignore };
+                        cover_page_stops(&mut stops, s.entry.id, cover);
                         stops.extend(strip.iter().map(|member| Stop {
                             key: FocusKey { entry: s.entry.id, elem: member.elem },
                             rect: member.drawn, rest_rect: member.target, clip: member.clip,
@@ -1934,11 +1947,13 @@ where
                             rig.strip_activate(entry, *elem, ret);
                             return;
                         }
-                        ScreenEvent::Input(InputEvent { kind: InputKind::Key { key, edge, .. }, .. })
+                        ScreenEvent::Input(InputEvent { kind: InputKind::Key { key, edge, at_edge, .. }, .. })
                             if self.chrome_focused(entry) =>
                         {
                             if *key == Key::Back {
-                                if *edge == Edge::Down && self.chrome_back(rig, &addressed, entry, id, out, tap) {
+                                // a BACK re-delivered to the owner's step (the rail's back control,
+                                // `app::bridge::rail_activate`) is the page's, not the rail's
+                                if *edge == Edge::Down && !*at_edge && self.chrome_back(rig, &addressed, entry, id, out, tap) {
                                     return;
                                 }
                             } else if matches!(key, Key::Up | Key::Down | Key::Left | Key::Right | Key::Ok) {
@@ -3404,6 +3419,29 @@ fn prewarm_text_target(dip_out: bool, held: bool, source_pass: bool) -> Option<P
         Some(PrewarmTarget::HeldTop)
     } else {
         None
+    }
+}
+
+#[cfg(test)]
+mod cover_page_stops_tests {
+    use super::*;
+
+    /// An open sidebar's cover clips the covered page's stops to its right, and only that page's:
+    /// a stop wholly under it is no hit target, one reaching past it keeps its uncovered part, and
+    /// another entry's stops and a cover of 0 are untouched.
+    #[test]
+    fn an_open_sidebar_covers_its_pages_stops_under_it() {
+        let stop = |entry: u32, x: f32, w: f32| Stop { key: FocusKey { entry: EntryId(entry), elem: 1u32 },
+            rect: Rect::new(x, 100.0, w, 60.0), rest_rect: Rect::new(x, 100.0, w, 60.0), clip: Rect::FULL,
+            hover: super::super::screen::Hover::Focus, activate: Activate::Press };
+        let visible = |s: &Stop<u32>| s.rect.intersect(s.clip);
+        let mut stops = vec![stop(1, 100.0, 200.0), stop(1, 100.0, 400.0), stop(2, 100.0, 200.0)];
+        cover_page_stops(&mut stops, EntryId(1), 0.0);
+        assert!(stops.iter().all(|s| s.clip == Rect::FULL), "no cover");
+        cover_page_stops(&mut stops, EntryId(1), 350.0);
+        assert!(visible(&stops[0]).w <= 0.0, "wholly under the sidebar");
+        assert_eq!((visible(&stops[1]).x, visible(&stops[1]).w), (350.0, 150.0), "its part past the sidebar");
+        assert_eq!(stops[2].clip, Rect::FULL, "another entry's");
     }
 }
 

@@ -427,3 +427,51 @@ fn the_pages_text_fits_in_every_language() {
     }
     assert!(out.is_empty(), "{out:#?}");
 }
+
+// ---- sidebar-features slice
+/// **Show Button Names Tooltip Hidden**: no name floats under the row, so each control says its
+/// word on its own pill, 16 apart, as Litefin's `.seerr-details-page.tooltips-disabled` buttons
+/// keep their labels; the focus targets are the drawn pills, the text under the row rises 24, and
+/// the widest row fits the info column in every language. Floating keeps today's circles.
+#[test]
+fn hidden_button_names_say_each_controls_word_on_its_pill() {
+    use crate::catalog::session::ui_prefs::{self, ActionTooltips};
+    use crate::ui::widgets::{action_word_pill_w, ACTION_D, ACTION_GAP};
+    use nj_machine::machine::Measure;
+    let _serial = nj_base::testlock::serial();
+    let _session = crate::catalog::session::TempSession::new("seerr-unnamed-controls");
+    crate::seerr::store::set(Default::default());
+    let mut owned = series(vec![season(1, MediaStatus::Available), season(2, MediaStatus::Unknown)], MediaStatus::PartiallyAvailable);
+    owned.media.jellyfin_media_id = Some("abcd".to_owned());
+    let s = page(MediaKind::Series, owned, true);
+    assert_eq!(s.controls(), [Ctl::Open, Ctl::RequestSeasons]);
+    let m = FixtureMeasure;
+    let drawn = |s: &SeerrTitleScreen| {
+        let c = cx(Some(FIRST_CTL));
+        let mut f = DrawFrame::new(&c, crate::ui::Painter::recording());
+        let p = f.painter;
+        crate::ui::draw_census::capture_runs(|| s.draw_controls(&mut f, p)).into_iter().map(|r| r.text).filter(|t| !t.is_empty()).collect::<Vec<_>>()
+    };
+    let open = Ctl::Open.name().to_str().unwrap().to_owned();
+    let seasons = Ctl::RequestSeasons.name().to_str().unwrap().to_owned();
+    assert_eq!((s.ctl_rect(0, &m).w, s.ctl_rect(1, &m).w), (ACTION_D, ACTION_D), "Floating: circles");
+    assert_eq!(drawn(&s), [open.clone()], "Floating: the focused control's name alone");
+    let named = s.chain(&m);
+    assert!(ui_prefs::save(|p| p.action_tooltips = ActionTooltips::Hidden));
+    let (a, b) = (s.ctl_rect(0, &m), s.ctl_rect(1, &m));
+    assert_eq!(a.w, action_word_pill_w(m.width(Ctl::Open.name(), PILL_SZ, true)));
+    assert_eq!(b.w, action_word_pill_w(m.width(Ctl::RequestSeasons.name(), PILL_SZ, true)));
+    assert_eq!((a.x, b.x), (lay::INFO_X, a.x + a.w + ACTION_GAP), "16 apart from the column's edge");
+    let at = Focusable::<Fixture>::place(&s, &(FIRST_CTL + 1), &cx(None), At::SpringTarget).unwrap();
+    assert_eq!(at.rest_rect, b, "focus lands on the drawn pill");
+    assert_eq!(drawn(&s), [open, seasons], "each control says its word, and none floats under it");
+    let unnamed = s.chain(&m);
+    assert_eq!((unnamed.btn_y, named.overview_y - unnamed.overview_y), (named.btn_y, 24.0));
+    use nj_base::fontcov::advances::ShippedMeasure;
+    for lang in nj_platform::i18n::SHIPPED {
+        let _guard = nj_platform::i18n::language_on_this_thread_for_test(lang);
+        let w = s.ctl_rect(1, &ShippedMeasure).x + s.ctl_rect(1, &ShippedMeasure).w - lay::INFO_X;
+        assert!(w <= lay::INFO_W, "{}: the row is {w:.0} of {}", lang.tag(), lay::INFO_W);
+    }
+}
+// ---- end sidebar-features slice

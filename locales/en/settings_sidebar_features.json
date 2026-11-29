@@ -1,0 +1,166 @@
+{
+  "settings.sidebar_features.layout": {
+    "value": "Sidebar layout",
+    "description": "Settings row title on the Sidebar page (Litefin's Sidebar Layout)."
+  },
+  "settings.sidebar_features.layout.detail": {
+    "value": "How the sidebar is drawn.",
+    "description": "Settings row description: Sidebar layout."
+  },
+  "settings.sidebar_features.layout.classic": {
+    "value": "Classic",
+    "description": "Sidebar layout option: the sidebar opens with labels and lists the libraries."
+  },
+  "settings.sidebar_features.layout.modern": {
+    "value": "Modern",
+    "description": "Sidebar layout option: the sidebar opens with labels on focus."
+  },
+  "settings.sidebar_features.layout.modern_collapsed": {
+    "value": "Modern collapsed",
+    "description": "Sidebar layout option: the icon rail with name tooltips."
+  },
+  "settings.sidebar_features.layout.floating_buttons": {
+    "value": "Floating buttons",
+    "description": "Sidebar layout option: each icon on its own floating plate."
+  },
+  "settings.sidebar_features.layout.floating_island": {
+    "value": "Floating island",
+    "description": "Sidebar layout option: the icons inside one floating capsule."
+  },
+  "settings.sidebar_features.mode": {
+    "value": "Sidebar mode",
+    "description": "Settings row title on the Sidebar page (Litefin's Sidebar Mode)."
+  },
+  "settings.sidebar_features.mode.detail": {
+    "value": "When the sidebar shows and opens.",
+    "description": "Settings row description: Sidebar mode."
+  },
+  "settings.sidebar_features.mode.shown": {
+    "value": "Always shown",
+    "description": "Sidebar mode option."
+  },
+  "settings.sidebar_features.mode.collapsed": {
+    "value": "Always collapsed",
+    "description": "Sidebar mode option: a sidebar that opens never does."
+  },
+  "settings.sidebar_features.mode.hidden": {
+    "value": "Always hidden",
+    "description": "Sidebar mode option: off screen until focus moves into it."
+  },
+  "settings.sidebar_features.mode.mixed": {
+    "value": "Hidden in details",
+    "description": "Sidebar mode option: hidden on detail pages only."
+  },
+  "settings.sidebar_features.expanded": {
+    "value": "Expanded sidebar color",
+    "description": "Settings row title on the Sidebar page (Litefin's Expanded Sidebar Color)."
+  },
+  "settings.sidebar_features.expanded.detail": {
+    "value": "The ground behind an open sidebar.",
+    "description": "Settings row description: Expanded sidebar color."
+  },
+  "settings.sidebar_features.logo": {
+    "value": "Logo",
+    "description": "Settings row title on the Sidebar page (Litefin's Litefin Logo): the app logo at the top of the sidebar."
+  },
+  "settings.sidebar_features.logo.detail": {
+    "value": "What the logo at the top does.",
+    "description": "Settings row description: Logo."
+  },
+  "settings.sidebar_features.logo.visible": {
+    "value": "Visible",
+    "description": "Logo option: a picture."
+  },
+  "settings.sidebar_features.logo.settings": {
+    "value": "Visible as Settings",
+    "description": "Logo option: the logo opens Settings."
+  },
+  "settings.sidebar_features.logo.home": {
+    "value": "Visible as Home",
+    "description": "Logo option: the logo goes Home."
+  },
+  "settings.sidebar_features.logo.hidden": {
+    "value": "Hidden",
+    "description": "Logo option: no logo."
+  },
+  "settings.sidebar_features.keep_button": {
+    "value": "Keep dedicated sidebar button",
+    "description": "Settings row title on the Sidebar page (Litefin's Keep Dedicated Sidebar Button)."
+  },
+  "settings.sidebar_features.keep_button.detail": {
+    "value": "Home or Settings stays when the logo stands for it.",
+    "description": "Settings row description: Keep dedicated sidebar button."
+  },
+  "settings.sidebar_features.back_button": {
+    "value": "Sidebar back button",
+    "description": "Settings row title on the Sidebar page (Litefin's Sidebar Back Button)."
+  },
+  "settings.sidebar_features.back_button.detail": {
+    "value": "A back control under the logo.",
+    "description": "Settings row description: Sidebar back button."
+  },
+  "settings.sidebar_features.back.auto": {
+    "value": "Desktop and web only",
+    "description": "Sidebar back button option: none on a TV."
+  },
+  "settings.sidebar_features.back.all": {
+    "value": "All platforms",
+    "description": "Sidebar back button option."
+  },
+  "settings.sidebar_features.back.disabled": {
+    "value": "Disabled",
+    "description": "Sidebar back button option."
+  },
+  "settings.sidebar_features.logo_color": {
+    "value": "Sidebar logo color",
+    "description": "Settings row title on the Sidebar page (Litefin's Sidebar Logo Color)."
+  },
+  "settings.sidebar_features.logo_color.detail": {
+    "value": "The colors of the logo.",
+    "description": "Settings row description: Sidebar logo color."
+  },
+  "settings.sidebar_features.logo_color.icon_colors": {
+    "value": "Icon colors",
+    "description": "Sidebar logo color option: the app icon in its own colors."
+  },
+  "settings.sidebar_features.logo_color.follow_theme": {
+    "value": "Follow theme",
+    "description": "Sidebar logo color option: the mark in the accent color."
+  },
+  "settings.sidebar_features.library_icons": {
+    "value": "Show collapsed library icons",
+    "description": "Settings row title on the Sidebar page (Litefin's Show Collapsed Library Icons)."
+  },
+  "settings.sidebar_features.library_icons.detail": {
+    "value": "Each library is a sidebar item of its own.",
+    "description": "Settings row description: Show collapsed library icons."
+  },
+  "settings.sidebar_features.library_header": {
+    "value": "Hide sidebar library header",
+    "description": "Settings row title on the Sidebar page (Litefin's Hide Sidebar Library Header)."
+  },
+  "settings.sidebar_features.library_header.detail": {
+    "value": "The classic sidebar leaves out My Media.",
+    "description": "Settings row description: Hide sidebar library header."
+  },
+  "settings.sidebar_features.tooltips": {
+    "value": "Show button names",
+    "description": "Settings row title on the Details page (Litefin's Show Button Names Tooltip)."
+  },
+  "settings.sidebar_features.tooltips.detail": {
+    "value": "How the focused button is named.",
+    "description": "Settings row description: Show button names."
+  },
+  "settings.sidebar_features.tooltips.hidden": {
+    "value": "Hidden",
+    "description": "Show button names option: no name."
+  },
+  "settings.sidebar_features.tooltips.floating": {
+    "value": "Floating",
+    "description": "Show button names option: the name under the button."
+  },
+  "settings.sidebar_features.tooltips.cards": {
+    "value": "Cards",
+    "description": "Show button names option: the name on a card under the button."
+  }
+}

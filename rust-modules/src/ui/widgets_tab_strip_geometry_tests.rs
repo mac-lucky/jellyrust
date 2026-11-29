@@ -97,14 +97,14 @@ fn every_rail_length_sidebar_order_leaves_is_centred_in_the_band() {
 fn the_rail_reports_motion_while_focus_travels() {
     let _serial = serial_for_motion();
     let mut rail = RailRender::new();
-    let at = |slot| RailFocus { slot: Some(slot), row: None };
+    let at = |slot| RailFocus { slot: Some(slot), ..RailFocus::default() };
     let ((), moving) = nj_machine::idle::scoped_motion(|| rail.update(5, 0, at(1), DT));
     assert!(moving, "focus arriving on an item pops it");
     for _ in 0..120 { rail.update(5, 0, at(1), DT); }
     assert!((rail.slot_focus(1) - 1.0).abs() < 1e-3);
     let ((), moving) = nj_machine::idle::scoped_motion(|| rail.update(5, 0, at(2), DT));
     assert!(moving, "focus moving down the rail animates both items");
-    let ((), moving) = nj_machine::idle::scoped_motion(|| rail.update(5, 3, RailFocus { slot: None, row: Some(0) }, DT));
+    let ((), moving) = nj_machine::idle::scoped_motion(|| rail.update(5, 3, RailFocus { row: Some(0), ..RailFocus::default() }, DT));
     assert!(moving, "the popover opens");
     assert!(rail.open_amount() > 0.0 && rail.open_amount() < 1.0);
     // the pop overshoots on the way in, as Litefin's 250 ms spring curve does
@@ -118,7 +118,7 @@ fn the_rail_reports_motion_while_focus_travels() {
 fn a_settled_rail_asks_for_nothing() {
     let _serial = serial_for_motion();
     let mut rail = RailRender::new();
-    let focus = RailFocus { slot: None, row: Some(1) };
+    let focus = RailFocus { row: Some(1), ..RailFocus::default() };
     for _ in 0..240 { rail.update(5, 3, focus, DT); }
     let ((), moving) = nj_machine::idle::scoped_motion(|| rail.update(5, 3, focus, DT));
     assert!(!moving, "a settled rail with its popover open is silent");

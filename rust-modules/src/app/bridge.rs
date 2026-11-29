@@ -84,6 +84,18 @@ struct RailState {
     library: Option<crate::screens::registry::LibrarySectionIdentity>,
     open: bool,
     focus: crate::ui::widgets::RailFocus,
+    // sidebar-features slice
+    /// The modern rail's Libraries item is open inline (it shuts as the rail does, except on a
+    /// library page, as Litefin's accordion does).
+    accordion: bool,
+    /// The logo stands for the current page.
+    logo_active: bool,
+    /// The sidebar is opening (a rail that opens has focus on it), a hidden rail is off screen
+    /// (focus is off it; false, the default, for every rail that is not hidden), and the classic
+    /// focus bar's row top.
+    opening: bool,
+    tucked: bool,
+    bar: Option<f32>,
 }
 
 /// The wall clock the rail's clock reads. A host test reads a fixed noon instead, so no frame
@@ -812,44 +824,81 @@ impl Bridge {
             d.nav.tabs.strip_fallback = None;
             d.nav.tabs.strip_active = None;
             d.nav.tabs.popover_opener = None;
+            d.nav.tabs.strip_cover = 0.0;
             self.rail_state = RailState::default();
             return;
         };
         self.chrome.set_order(super::chrome::rail_order(&session.ui_prefs));
         // browse-look slice: the Sidebar settings' look and Disable Sidebar Animation
-        self.chrome.set_look(super::chrome::rail_look(&session.ui_prefs));
+        let mut look = super::chrome::rail_look(&session.ui_prefs);
+        // sidebar-features slice: Sidebar Mode's hidden rail (Hidden in Details on a detail page), the
+        // sidebar opening while focus is on it, and the logo and back controls
+        // a detail page is Litefin's `/details` route, which opens collections too; the rail beside
+        // Settings is Settings', whatever page is under it
+        let detail_page = matches!(route, AppArg::Content(ContentArg::Detail { .. } | ContentArg::Collection(_)));
+        look.hidden = session.ui_prefs.sidebar_mode.hides(detail_page);
+        self.chrome.set_look(look);
         self.rail.set_instant(session.ui_prefs.sidebar_animation_off);
+        let focus = Self::rail_focus(d);
+        let on_rail = focus.is_some_and(|key| self.chrome.control(key.elem).is_some());
+        let opening = on_rail && look.opens();
+        let entry_id = crate::ui::dispatch::rail_entry(&d.nav);
+        let can_go_back = entry_id.is_some_and(|id| d.nav.is_surface(id)) || d.nav.tabs.stack.depth() > 1;
+        let back = session.ui_prefs.sidebar_back_button.shown() && can_go_back;
+        self.chrome.set_controls(super::chrome::logo_dest(&session.ui_prefs), back, opening, session.ui_prefs.collapsed_library_icons,
+            &self.measure);
+        // an open sidebar overlays the page: the page's pointer stops under it are covered
+        d.nav.tabs.strip_cover = if opening { crate::ui::theme::sidebar::EXPANDED_W } else { 0.0 };
         if let Some(io) = &self.home_io {
             refresh_chrome(&mut self.chrome, &self.measure, self.directory.view(),
                 Some((&io.profile, &io.preferences)));
         } else {
             refresh_chrome(&mut self.chrome, &self.measure, self.directory.view(), None);
         }
-        let focus = Self::rail_focus(d);
+        self.chrome.track(focus);
         let in_popover = focus.is_some_and(|key| d.nav.tabs.strip.iter().any(|m| m.elem == key.elem && m.group == POPOVER));
         if !in_popover || self.chrome.rows() == 0 {
             d.nav.tabs.close_popover();
         }
-        let open = d.nav.tabs.popover_opener.is_some();
-        self.chrome.members(open, &mut d.nav.tabs.strip);
         let directory = self.directory.view();
         // The library on screen is the top PAGE's, Settings over it included.
         let library = (d.top_arg() == Some(&AppArg::Library)).then(|| directory.current()
             .and_then(|i| directory.sections().get(i))
             .and_then(|s| Some(crate::screens::registry::LibrarySectionIdentity { sid: s.sid?, key: s.key })))
             .flatten();
-        let active = self.rail_slot_of(&route);
+        // sidebar-features slice: the modern rail opens Libraries inline, and keeps it open on a
+        // library page while focus is off the rail
+        let accordion = if on_rail { self.rail_state.accordion } else { library.is_some() };
+        let open = if self.chrome.inline() { accordion && opening && self.chrome.rows() > 0 } else { d.nav.tabs.popover_opener.is_some() };
+        self.chrome.members(open, &mut d.nav.tabs.strip);
+        let active = self.rail_slot_of(&route)
+            .or_else(|| library.as_ref().and_then(|section| self.chrome.slot_of_library(section)));
         d.nav.tabs.strip_fallback = Some(super::chrome::item_key(super::chrome::Dest::Home));
-        // Initial Sidebar Focus names the item the rail is entered on, while it is on the rail
-        let entry = super::chrome::entry_dest(&session.ui_prefs).and_then(|dest| self.chrome.slot_of(dest)).or(active);
-        d.nav.tabs.strip_active = entry.and_then(|slot| d.nav.tabs.strip.get(slot)).map(|m| m.elem);
-        self.rail_state = RailState { active, library, open, focus: self.chrome.focus(focus) };
+        // Initial Sidebar Focus names the item the rail is entered on, while it is on the rail; the
+        // logo takes the entry for the item it stands for and hides
+        let named = super::chrome::entry_dest(&session.ui_prefs);
+        let logo = self.chrome.logo_stands_for();
+        let route_dest = Self::dest_of_route(&route);
+        let key_of = |dest: Option<super::chrome::Dest>, slot: Option<usize>| slot.and_then(|slot| self.chrome.key_of_slot(slot))
+            .or_else(|| (dest.is_some() && dest == logo).then_some(super::chrome::LOGO_KEY));
+        d.nav.tabs.strip_active = named.and_then(|dest| key_of(Some(dest), self.chrome.slot_of(dest)))
+            .or_else(|| key_of(route_dest, active));
+        let bar = (opening && look.layout == crate::ui::widgets::RailLayout::Classic).then(|| focus
+            .and_then(|key| d.nav.tabs.strip.iter().find(|m| m.elem == key.elem))
+            .map(|m| m.target.cy() - crate::ui::theme::sidebar::ITEM_H * 0.5)).flatten();
+        self.rail_state = RailState { active, library, open, focus: self.chrome.focus(focus), accordion,
+            logo_active: logo.is_some() && route_dest == logo, opening, tucked: look.hidden && !on_rail, bar };
     }
 
     /// The rail slot of the destination a page argument is, if it is one.
     fn rail_slot_of(&self, arg: &AppArg) -> Option<usize> {
+        self.chrome.slot_of(Self::dest_of_route(arg)?)
+    }
+
+    /// The rail destination a page argument is, if it is one.
+    fn dest_of_route(arg: &AppArg) -> Option<super::chrome::Dest> {
         use super::chrome::Dest;
-        self.chrome.slot_of(match arg {
+        Some(match arg {
             AppArg::Home => Dest::Home,
             AppArg::Favorites => Dest::Favorites,
             AppArg::Discover => Dest::Discover,
@@ -900,6 +949,9 @@ impl Bridge {
     pub(crate) fn update_chrome(&mut self, d: &Dispatcher<AppHost>, dt: f32) {
         let focus = self.chrome.focus(Self::rail_focus(d));
         let rows = if self.rail_state.open { self.chrome.rows() } else { 0 };
+        // sidebar-features slice: the sidebar's opening, a hidden rail's reveal and the classic bar
+        self.rail.set_shape(self.rail_state.opening, !self.rail_state.tucked);
+        self.rail.set_bar(self.rail_state.bar);
         self.rail.update(self.chrome.slots(), rows, focus, dt);
         self.rail_state.focus = focus;
     }
@@ -1317,7 +1369,9 @@ impl Rig<AppHost> for Bridge {
         let p = crate::ui::Painter::root().alpha(nav.chrome_alpha);
         // While a destination is queued its item is already the active one, on the press frame.
         let active = nav.view_tab.map(|slot| slot as usize).or(self.rail_state.active);
-        self.rail.draw(p, self.chrome.rail(active, self.rail_state.open, self.rail_state.library.as_ref()));
+        let mut read = self.chrome.rail(active, self.rail_state.open, self.rail_state.library.as_ref());
+        read.extra.logo_active = self.rail_state.logo_active; // sidebar-features slice
+        self.rail.draw(p, read);
         crate::ui::widgets::draw_clock(p, self.chrome.clock());
     }
     /// Litefin's global clock is on every page but the player's (`ui/GlobalClock.js`, hidden only by
@@ -1331,7 +1385,8 @@ impl Rig<AppHost> for Bridge {
     /// borrows the SAME captured avatar and focus [`Bridge::draw_chrome`] used; neither value
     /// crosses through a static.
     fn scrim_chrome_read(&self) -> Option<crate::ui::widgets::ChromeRead<'_>> {
-        Some(self.chrome.read(self.rail.slot_focus(self.chrome.slots() - 1)))
+        // sidebar-features slice: and the rail's motion, so the avatar keeps its layout's dress
+        Some(crate::ui::widgets::ChromeRead { rail: Some(&self.rail), ..self.chrome.read(self.rail.slot_focus(self.chrome.slots() - 1)) })
     }
     fn strip_activate(&mut self, entry: EntryId, elem: u32, ret: ReturnState<u32, PageMemory>) {
         self.chrome_reqs.push((entry, elem, ret));
@@ -2699,7 +2754,7 @@ fn rail_activate(d: &mut Dispatcher<AppHost>, rig: &mut Bridge, entry: EntryId, 
     use super::chrome::{Control, Dest};
     let over_settings = d.nav.is_surface(entry);
     let ret = if over_settings {
-        if !matches!(control, Control::Item(Dest::Settings | Dest::Libraries)) {
+        if !matches!(control, Control::Item(Dest::Settings | Dest::Libraries) | Control::Back) {
             d.request(MachineId::Nav, NavOp::Dismiss(entry));
         }
         None
@@ -2715,9 +2770,22 @@ fn rail_activate(d: &mut Dispatcher<AppHost>, rig: &mut Bridge, entry: EntryId, 
         Control::Item(Dest::Discover) => nav_peer(d, AppArg::Discover, ret),
         Control::Item(Dest::Search) => nav_peer(d, AppArg::Search, ret),
         Control::Item(Dest::Random) => pick_random(d, rig, None),
+        // sidebar-features slice: the modern rail opens its Libraries item inline
+        Control::Item(Dest::Libraries) if rig.chrome.inline() => {
+            rig.rail_state.accordion = !rig.rail_state.accordion;
+            nj_machine::idle::invalidate();
+        }
         Control::Item(Dest::Libraries) => open_rail_popover(d, rig, entry, elem),
         Control::Item(Dest::Settings) => open_settings(d),
         Control::Account => open_account_menu(d),
+        // sidebar-features slice: what BACK does - a BACK to the page the rail is on, its own step
+        // first (Settings walks its inner stack), the container's answer if it has none
+        Control::Back => if let Some(id) = d.nav.instance_of(entry) {
+            d.emit(MachineId::Input, Fx::Deliver(MachineId::Instance(id), Delivery::Screen(ScreenEvent::Input(InputEvent {
+                at: Tick::default(), source: Source::Script,
+                kind: InputKind::Key { key: Key::Back, sym: 0, wcode: 0, edge: Edge::Down, at_edge: true },
+            }))));
+        },
         Control::Library(section) => {
             // The row goes with the popover: focus, and the way back, return to the item that
             // opened it, as LEFT out of the popover does.
@@ -2972,12 +3040,23 @@ pub(crate) fn dev_rail(d: &mut Dispatcher<AppHost>, rig: &mut Bridge, what: &str
     let column: Vec<u32> = d.nav.tabs.strip.iter().filter(|m| m.group == STRIP).map(|m| m.elem).collect();
     if column.is_empty() { return false; }
     if what == "libraries" {
-        let Some(opener) = rig.chrome.slot_of(super::chrome::Dest::Libraries).and_then(|slot| column.get(slot).copied())
+        let Some(opener) = rig.chrome.slot_of(super::chrome::Dest::Libraries).and_then(|slot| rig.chrome.key_of_slot(slot))
             else { return false };
+        if rig.chrome.inline() {
+            // sidebar-features slice: the modern rail's Libraries opens inline, on the item
+            rig.rail_state.accordion = true;
+            d.set_focus_in(Some(FocusKey { entry, elem: opener }), Some(STRIP));
+            nj_machine::idle::invalidate();
+            return true;
+        }
         open_rail_popover(d, rig, entry, opener);
         return true;
     }
-    let Some(&elem) = what.parse::<usize>().ok().and_then(|slot| column.get(slot)) else { return false };
+    // sidebar-features slice: `rail=logo` and `rail=back` name the two extra controls
+    let named = match what { "logo" => Some(super::chrome::LOGO_KEY), "back" => Some(super::chrome::BACK_KEY), _ => None }
+        .filter(|key| column.contains(key));
+    let Some(elem) = named.or_else(|| what.parse::<usize>().ok().and_then(|slot| rig.chrome.key_of_slot(slot)).filter(|key| column.contains(key)))
+        else { return false };
     let from = d.focus();
     let to = FocusKey { entry, elem };
     d.set_focus_in(Some(to), Some(STRIP));
@@ -3043,6 +3122,7 @@ pub(crate) fn open_library(d: &mut Dispatcher<AppHost>, rig: &mut Bridge,
 /// Where the remote is on the rail, as the focus probe spells it.
 enum RailProbe {
     Avatar,
+    /// A column slot, then a popover row (past the slots), then the logo and back controls.
     Item(usize),
     Away,
 }
@@ -3053,6 +3133,8 @@ fn rail_probe(chrome: &super::chrome::ChromeSnapshot, focus: Option<FocusKey<u32
         (Some(slot), _) if slot + 1 == chrome.slots() => RailProbe::Avatar,
         (Some(slot), _) => RailProbe::Item(slot),
         (None, Some(row)) => RailProbe::Item(chrome.slots() + row),
+        // the logo and back controls count on past every row
+        (None, None) if at.logo || at.back => RailProbe::Item(chrome.slots() + chrome.rows() + usize::from(at.back)),
         (None, None) => RailProbe::Away,
     }
 }
@@ -3739,6 +3821,10 @@ mod library_navigation_tests;
 #[cfg(test)]
 #[path = "rail_settings_tests.rs"]
 mod rail_settings_tests;
+
+#[cfg(test)]
+#[path = "sidebar_features_tests.rs"]
+mod sidebar_features_tests;
 
 #[cfg(test)]
 #[path = "library_host_freeze_tests.rs"]

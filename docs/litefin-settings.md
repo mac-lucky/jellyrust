@@ -194,7 +194,7 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 | Overview Max Lines | `pref:detailsOverviewMaxLines` | 2-8, 10, 12, unlimited | 6 | - | exists: Settings > Details page > Overview max lines (`screens/detail/mod.rs` `overview_lines`) |
 | Always Show Detailed View Button | `pref:detailsAlwaysShowSeeMore` | on, off | off | - | exists: Settings > Details page > Always show Show more (the pill is there only for a clamped overview by default, `screens/detail/mod.rs` `compute_hero_chain`) |
 | Hide Ghost Mode Button | `pref:hideGhostMode` | on, off | off | - | feature: ghost-mode |
-| Show Button Names Tooltip | `pref:showActionTooltips` | hidden, floating, cards | floating | - | feature: action-tooltips |
+| Show Button Names Tooltip | `pref:showActionTooltips` | hidden, floating, cards | floating | - | exists: Settings > Details page > Show button names (Floating, the default and every build before it, floats the focused control's name 18 under it; Cards puts that name on a card 12 under it, padding 6x14, the badge ground white .14 inside a 1px .22 edge, radius 8, as Litefin's one tooltip bar wears it in `cards` mode; Hidden names nothing: Play (and Resume) says its word on Litefin's plain 32-a-side pill, `.tooltips-disabled .play-btn`, every Seerr title control says its own on one, as `.seerr-details-page.tooltips-disabled` keeps the buttons' labels, and the text under the row rises 24, the row's foot 20 rather than 44; the Details, Seerr title and Person pages' rows, the three Litefin pages that read it, `ui/widgets.rs` `draw_action_name`) |
 | Hide Original Language Title | `pref:hideOriginalTitle` | on, off | off | - | exists: Settings > Details page > Hide original language title (`screens/detail/hero.rs` `original_title`) |
 | Use Secondary Color for Episode Info | `pref:secondaryTitleSecondaryColor` | on, off | on | - | exists: Settings > Details page > Use secondary color for episode info (`screens/detail/hero.rs` `episode_ink`; on is the accent JellyRust drew) |
 | Show Awards Badges (MDBList plugin on) | `pref:showMdbAwards` | on, off | on | - | feature: mdblist-awards |
@@ -216,24 +216,24 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 
 | Setting (Litefin label) | Key | Values | Litefin default | Household | JellyRust |
 |---|---|---|---|---|---|
-| Sidebar Layout | `pref:sidebarLayoutMode` | classic, modern, modern-collapsed, floating-buttons, floating-island | modern-collapsed | - | feature: sidebar-layouts |
-| Sidebar Mode | `pref:sidebarMode` | shown, collapsed, hidden, mixed (hidden in details) | shown | - | feature: sidebar-hide |
+| Sidebar Layout | `pref:sidebarLayoutMode` | classic, modern, modern-collapsed, floating-buttons, floating-island | modern-collapsed | - | exists: Settings > Sidebar > Sidebar layout (Modern collapsed is the rail every build drew; Classic and Modern open the 350 sidebar over the page while focus is on it, the icons standing still and each name 22.4px beside its icon, Classic with an accent bar sliding to the focused row and the libraries listed under My Media, Modern morphing each 56 capsule into a row capsule and opening Libraries inline; Floating buttons puts each icon on its own action plate, Floating island the nav icons in one 64 wide capsule with the logo and account on round plates and focus growing an icon 1.22 into the accent; every layout's geometry is `ui/widgets_rail_layouts.rs` `RailColumn`, which the focus targets and the draw share) |
+| Sidebar Mode | `pref:sidebarMode` | shown, collapsed, hidden, mixed (hidden in details) | shown | - | feature: content-edge (the row is Settings > Sidebar > Sidebar mode: Always shown, today's; Always collapsed keeps Classic and Modern shut and unnamed, and is Always shown for the other three, as Litefin's `_expand` never opens them; Always hidden rests the rail off screen until LEFT moves focus into it, then slides it in on Expanded Sidebar Color's ground, a sidebar that opens coming in open; Hidden in details does that on a detail or collection page, Litefin's `/details` route, and not beside Settings opened over one; what waits on the group is the pages widening into the hidden rail's column) |
 | Sidebar Items Alignment | `pref:sidebarItemsAlign` | top, center, bottom | center | - | exists: Settings > Sidebar > Sidebar items alignment (`ui/widgets.rs` `rail_item_rect_in`) |
 | Initial Sidebar Focus | `pref:sidebarLayout` (`defaultFocus`) | any visible item | home | - | exists: Settings > Sidebar > Initial sidebar focus (Current page, Home, Favorites, Search, Random, Settings; defaults to Current page, the current page's own item, which this rail has always entered on, where Litefin enters on Home; an item Sidebar Order hides falls back to it; `app/bridge.rs` `capture_chrome`) |
 | Sidebar Selected Color | `litefin:sidebarSelectedColor` | white, accent, grey, black | white | - | exists: Settings > Sidebar > Sidebar selected color (Grey is the secondary text ink, `--jf-text-secondary`; `ui/widgets.rs` `RailLook`) |
 | Sidebar Unselected Color | `litefin:sidebarUnselectedColor` | grey, white, black, accent | grey | - | exists: Settings > Sidebar > Sidebar unselected color (`ui/widgets.rs` `RailLook`) |
 | Collapsed Sidebar Color | `pref:collapsedSidebarColor` | theme, black, semi, tinted-semi, transparent | transparent | - | exists: Settings > Sidebar > Collapsed sidebar color (a plate behind the 100px rail: Theme `#121212`, the nearest stop to Litefin's `#101010`, Black, Semi-transparent at .4, Tinted the accent's dark shade at .85 (the accent panel role `brand_panel_focus`, so it follows the accent), Transparent; `ui/widgets.rs` `draw_rail_plate`) |
-| Expanded Sidebar Color | `pref:expandedSidebarColor` | theme, black, semi, tinted-semi, transparent | theme | - | feature: sidebar-layouts |
+| Expanded Sidebar Color | `pref:expandedSidebarColor` | theme, black, semi, tinted-semi, transparent | theme | - | exists: Settings > Sidebar > Expanded sidebar color (the ground of a Classic or Modern sidebar while it is open, and of a hidden rail while it shows, as Litefin's `_updateTransparentCollapsed` picks it; the same five plates as Collapsed Sidebar Color, Theme the Theme Mode's sidebar ground) |
 | Bottom Nav Bar Color (mobile) | `pref:bottomNavBarColor` | same five | theme | - | none: the mobile bottom bar only |
-| Litefin Logo | `pref:logoSettings` | visible, settings, home, hidden | visible | - | feature: logo-button |
-| Keep Dedicated Sidebar Button (logo mapped) | `pref:keepSidebarNavButton` | on, off | off | - | feature: logo-button |
-| Sidebar Back Button | `pref:sidebarBackButton` | auto (desktop and web only), all, disabled | auto | - | feature: sidebar-back-button |
+| Litefin Logo | `pref:logoSettings` | visible, settings, home, hidden | visible | - | exists: Settings > Sidebar > Logo (Visible, today's picture; Visible as Settings and Visible as Home make the logo the column's first control, focused on the layout's squircle, plate or capsule and named in the pill, doing what that item does and standing in for it as the current item and Initial Sidebar Focus's; Hidden drops the logo header and the band starts under the padding; `app/chrome.rs` `logo_dest`) |
+| Keep Dedicated Sidebar Button (logo mapped) | `pref:keepSidebarNavButton` | on, off | off | - | exists: Settings > Sidebar > Keep dedicated sidebar button (off, the item the logo stands for leaves the rail; on, it stays beside the logo; `app/chrome.rs` `rail_order`) |
+| Sidebar Back Button | `pref:sidebarBackButton` | auto (desktop and web only), all, disabled | auto | - | exists: Settings > Sidebar > Sidebar back button (All platforms puts a back control, a 36 circle in a 52 row, under the logo whenever there is a page or Settings to go back from, with its own key, doing what BACK does; Desktop and web only, the default, and Disabled put none on a television, Litefin's `_updateBackButtonState`) |
 | Sidebar Icon Shadows | `pref:sidebarIconShadows` | none, shadow | none | - | exists: Settings > Sidebar > Sidebar icon shadows (the icons' own masks in soft offset copies, a plate shadow under the logo and the account picture; `ui/widgets.rs` `draw_rail_icon_shadow`) |
-| Sidebar Logo Color | `litefin:sidebarLogoColor` | icon-colors, follow-theme, white, black | icon-colors | - | feature: logo-mark |
+| Sidebar Logo Color | `litefin:sidebarLogoColor` | icon-colors, follow-theme, white, black | icon-colors | - | exists: Settings > Sidebar > Sidebar logo color (Icon colors, today's full-colour tile; Follow theme, White and Black draw JellyRust's one-colour mark, the tile's silhouette `assets/icons/brand-mark.svg` that the sign-in pane already tints, in the accent, white or black, and in the accent's ink while it is a focused control) |
 | Disable Sidebar Animation | `pref:disableSidebarAnimation` | on, off | off | - | exists: Settings > Sidebar > Disable sidebar animation (on, the 1.08 pop, the inks, the label pill and the popover land in the frame focus moves, as Litefin's `.no-animation` drops every transition; `ui/widgets.rs` `RailRender::set_instant`) |
-| Show Collapsed Library Icons | `pref:showCollapsedLibraryIcons` | on, off | off | - | feature: rail-library-icons |
-| Hide Sidebar Library Header | `pref:hideSidebarLibraryHeader` | on, off | off | - | feature: rail-library-icons |
-| Sidebar Order | `pref:sidebarLayout` (`items`) | per item: up, down, hide | user, home, discover, favorites, search, random, syncplay, livetv (hidden), settings, libraries | - | exists: Settings > Sidebar > Home position to Settings position (each item's place, 1 at the top, or Hidden; Home and Settings cannot be hidden, Litefin's modern-layout lock; the default is Litefin's modern order, Home, Favorites, Search, Random, Libraries, Settings; `app/chrome.rs` `rail_order`) |
+| Show Collapsed Library Icons | `pref:showCollapsedLibraryIcons` | on, off | off | - | exists: Settings > Sidebar > Show collapsed library icons (each library becomes a column item of its own in Libraries' place, its own icon, key and name pill, walked by UP and DOWN and opening its library, in place of the popover or the inline list; a column taller than its band scrolls to keep focus centred; `app/chrome.rs` `refresh_libraries`) |
+| Hide Sidebar Library Header | `pref:hideSidebarLibraryHeader` | on, off | off | - | exists: Settings > Sidebar > Hide sidebar library header (the My Media caps over the Classic sidebar's library list while it is open are left out; the other layouts draw no header, as Litefin's) |
+| Sidebar Order | `pref:sidebarLayout` (`items`) | per item: up, down, hide | user, home, discover, favorites, search, random, syncplay, livetv (hidden), settings, libraries | - | exists: Settings > Sidebar > Home position to Settings position (each item's place, 1 at the top, or Hidden; Home and Settings cannot be hidden, Litefin's modern-layout lock, though the Logo row may stand in for either; the default is Litefin's modern order, Home, Favorites, Search, Random, Libraries, Settings; `app/chrome.rs` `rail_order`) |
 | My Media Order | `pref:sidebarLayout` (`libraryItems`) | per library: up, down, hide | the server's view order | - | exists: Settings > Home > Library order and Show in My Media (the account's `OrderedViews` and `MyMediaExcludes` order and filter `/UserViews`, which the Libraries popover lists, `jf/api.rs` `sections`; unlike Litefin's local list they also order Home's My Media row) |
 
 ## 6. Player OSD
@@ -542,21 +542,9 @@ have (My Media lists only the libraries it opens, `jf/convert.rs` `view_item_typ
 - `details-title-style`: Title and Icon Style. Its logo-only value draws the clear logo large in
   the title's place (and swaps an episode's subtitle to its own name); JellyRust draws the logo
   box and the text title together, Litefin's `both`.
-- `action-tooltips`: Show Button Names Tooltip. Its `cards` value needs name cards on the action
-  row; JellyRust floats the focused control's name, Litefin's `floating`.
 - `ghost-mode`: Hide Ghost Mode Button. Needs incognito playback (no progress reports) and its
   button.
 - `card-badges`: Show Version Counts. Needs a media version count badge on cards.
-- `sidebar-layouts`: Sidebar Layout, Expanded Sidebar Color. Needs the classic, modern,
-  floating-buttons and floating-island rails; the expanded colour grounds a sidebar that opens,
-  and this rail never expands (focus shows a label pill).
-- `sidebar-hide`: Sidebar Mode. Always Hidden and Hidden in Details need a rail that stays off
-  screen until focus enters it and pages that widen into its column; Always Shown and Always
-  Collapsed are the one rail JellyRust draws (the modern-collapsed sidebar never expands,
-  `Sidebar.js:_expand`).
-- `logo-button`: Litefin Logo, Keep Dedicated Sidebar Button. Visible as Settings or Home makes the
-  logo a focusable rail control with a focus state and a label pill, and hides the item it
-  stands for; JellyRust's logo is a picture, never focused (Hidden alone would be a switch).
 - `theme-songs`: Play Theme Songs, Play Theme Songs Once, Theme Song Volume. Needs audio playback
   of an item's theme song outside the video player.
 - `hdr-dimming`: OSD HDR Darker White, HDR Text Color, HDR Text Opacity, PGS HDR Opacity. Needs
@@ -625,15 +613,14 @@ have (My Media lists only the libraries it opens, `jf/convert.rs` `view_item_typ
   Details rows, Library shelves, Favorites and Discover build their rows and page pitches from the
   100% box (`RowStyle::HOME`, `RowStyle::EPISODE`), so each needs both to follow the step as
   Home's do (`screens/home/mod.rs` `style`).
+- `content-edge`: Sidebar Mode's Always hidden and Hidden in details, whose rail exists: Litefin's
+  `#page-container` then starts at x 0 and the page widens into the rail's column, where
+  JellyRust's pages keep their 100px edge. Every page's layout constants are built from
+  `ui/consts.rs` `CONTENT_LEFT` (the rows' `RowStyle::HOME`, the poster grid, the details split,
+  the hero copy, the Settings menu), most of them `const`, so each would have to follow a
+  published content edge instead.
 - `live-tv`: Hide Live TV from My Media. JellyRust has no Live TV page for the tile to open, so My
   Media lists only the libraries it opens (`jf/api.rs` `home_shelves`); showing it needs that page.
-- `sidebar-back-button`: Sidebar Back Button. All adds a back control to the rail, a new item with
-  its own key and BACK's behaviour; Auto is none on a TV, the rail JellyRust draws.
-- `logo-mark`: Sidebar Logo Color. Its values other than icon colours draw a one-colour logo, and
-  JellyRust's mark is a full-colour app tile (`pkg/icon.png`) with no silhouette to tint.
-- `rail-library-icons`: Show Collapsed Library Icons, Hide Sidebar Library Header. Lists each
-  library as its own rail item, with its own keys and focus routes, in place of the Libraries
-  popover (`app/chrome.rs`); the header heads that list, and the popover has none.
 
 ## Accent swatches (ThemeColorModal)
 
@@ -728,10 +715,10 @@ Rows per status, across all sixteen tables (361 rows):
 
 | Status | Rows |
 |---|---|
-| `exists` | 248 |
+| `exists` | 257 |
 | `fixed` | 1 |
 | `new: S1` | 1 |
-| `feature` | 52 |
+| `feature` | 43 |
 | `out` | 16 |
 | `none` | 43 |
 
@@ -742,8 +729,8 @@ Per category:
 | 1. Display | 40 | 30 | 1 | 1 | 3 | 0 | 5 |
 | 2. Layout | 26 | 17 | 0 | 0 | 7 | 2 | 0 |
 | 3. Home | 39 | 30 | 0 | 0 | 6 | 2 | 1 |
-| 4. Details Page | 25 | 14 | 0 | 0 | 9 | 2 | 0 |
-| 5. Sidebar | 19 | 9 | 0 | 0 | 9 | 0 | 1 |
+| 4. Details Page | 25 | 15 | 0 | 0 | 8 | 2 | 0 |
+| 5. Sidebar | 19 | 17 | 0 | 0 | 1 | 0 | 1 |
 | 6. Player OSD | 30 | 28 | 0 | 0 | 2 | 0 | 0 |
 | 7. Playback | 62 | 42 | 0 | 0 | 4 | 0 | 16 |
 | 8. Subtitles | 44 | 36 | 0 | 0 | 5 | 0 | 3 |
@@ -760,12 +747,12 @@ Rows per feature group:
 
 | Feature | Rows |
 |---|---|
-| `action-tooltips` | 1 |
 | `alpha-filter` | 1 |
 | `alpha-picker-right` | 1 |
 | `card-badges` | 1 |
 | `card-blurhash` | 1 |
 | `card-scaling` | 1 |
+| `content-edge` | 1 |
 | `details-layouts` | 3 |
 | `details-sections` | 2 |
 | `details-title-style` | 1 |
@@ -780,17 +767,11 @@ Rows per feature group:
 | `live-tv` | 1 |
 | `local-intros` | 1 |
 | `login-layouts` | 1 |
-| `logo-button` | 2 |
-| `logo-mark` | 1 |
 | `mdblist-awards` | 1 |
 | `mp2-audio` | 1 |
 | `profile-pin` | 2 |
-| `rail-library-icons` | 2 |
 | `rows-modern` | 3 |
 | `screen-lock` | 1 |
 | `scroll-snap` | 1 |
-| `sidebar-back-button` | 1 |
-| `sidebar-hide` | 1 |
-| `sidebar-layouts` | 2 |
 | `subtitle-fonts` | 2 |
 | `theme-songs` | 3 |

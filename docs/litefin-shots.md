@@ -64,8 +64,12 @@ Rail triggers:
   connected Discover is the slot under Home and every later item moves one down (Settings 6, the
   account 7); a `uiprefs=` that moves or hides items (`sidebar_<item>=<place>`, 6 Hidden) renumbers
   them in its order. `rail=libraries`
-  opens the Libraries popover as its OK does, on the library on screen (else the first). It gives
-  up after 20 s.
+  opens the Libraries popover as its OK does, on the library on screen (else the first), or, on
+  the Modern sidebar, opens Libraries inline and puts the remote on it. `rail=logo` and
+  `rail=back` put the remote on the logo control (Logo Visible as Settings or Home) and the back
+  control (Sidebar back button All platforms, with a page to go back from); the slot numbers count
+  only the items, so neither moves them, and with Show collapsed library icons each library is an
+  item in Libraries' place. It gives up after 20 s.
 - Over Settings: with `settings=<page>` the rail belongs to the Settings page, so the same `rail`
   values shoot it beside Settings (Settings is the current item there, and the popover still
   opens on the library under it).

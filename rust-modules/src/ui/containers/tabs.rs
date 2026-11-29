@@ -69,6 +69,9 @@ pub struct TabContainer<H: Host> {
     /// The rail item whose popover is open. The application opens it; the dispatcher closes it
     /// (LEFT, BACK, or UP/DOWN past an end) and hands focus back to this item.
     pub popover_opener: Option<H::Elem>,
+    /// How far right the rail overlays the page this frame (an open sidebar); the page's pointer
+    /// stops left of it are covered. 0 while it overlays nothing.
+    pub strip_cover: f32,
     /// The selected pill: the destination's while a transition is in flight (`ui::nav::view_tab`).
     pub selected: usize,
 }
@@ -82,6 +85,7 @@ impl<H: Host> TabContainer<H> {
             strip_fallback: None,
             strip_active: None,
             popover_opener: None,
+            strip_cover: 0.0,
             selected: 0,
         }
     }

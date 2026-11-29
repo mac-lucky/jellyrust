@@ -1492,6 +1492,16 @@ impl RepeatGate {
 /// cadence has to be applied by the surface that receives it. Same number, same feel, one owner.
 pub(crate) const PANEL_REPEAT_MS: u32 = 110;
 
+// ---- sidebar-features slice
+/// Show Button Names Tooltip as the action rows draw it (`ui::widgets::draw_action_name`): the
+/// Details, Seerr title and Person pages' rows, as Litefin's three pages read the one setting.
+pub(crate) fn action_names(t: crate::catalog::session::ui_prefs::ActionTooltips) -> crate::ui::widgets::ActionNames {
+    use crate::catalog::session::ui_prefs::ActionTooltips as T;
+    use crate::ui::widgets::ActionNames as N;
+    match t { T::Hidden => N::Hidden, T::Floating => N::Floating, T::Cards => N::Cards }
+}
+// ---- end sidebar-features slice
+
 #[cfg(test)]
 mod repeat_gate_tests {
     use super::{RepeatGate, PANEL_REPEAT_MS};

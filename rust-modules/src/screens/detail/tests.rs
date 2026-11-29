@@ -1231,7 +1231,7 @@ fn hero_action_row_hit_matches_the_drawn_controls_at_every_set_size() {
                     {
                         for scroll in [0.0, 48.0] {
                             screen.scroll = Spring::at(scroll);
-                            let widths = hero::hero_pill_w(&measure, restart);
+                            let widths = hero::hero_pill_w(&measure, false, restart);
                             let mut stops = Vec::new();
                             let mut drawn = Vec::new();
                             for (i, control) in controls[..n].iter().enumerate() {
@@ -4087,7 +4087,7 @@ fn hide_unfocused_borders_takes_the_idle_ring_off_play_alone() {
         let screen = bare(&guard, sid, "106");
         let set = screen.hero_set(test_store().view());
         assert_eq!(set.restart, resume_ms > 0);
-        let play = hero::hero_btn_rect_at(set, 0, 500.0, hero::hero_pill_w(&measure, set.restart));
+        let play = hero::hero_btn_rect_at(set, 0, 500.0, hero::hero_pill_w(&measure, false, set.restart));
         // the idle action rings, and whether one is Play's
         let rings = || {
             let prims = capture_prims(|| screen.draw_buttons(crate::ui::Painter::recording(), &context, 500.0));
@@ -4472,3 +4472,42 @@ fn a_refetching_page_prewarms_once_the_refetch_has_landed() {
 #[path = "theme_light_tests.rs"]
 mod theme_light_tests;
 // ---- end theme-light slice
+
+// ---- sidebar-features slice
+/// **Show Button Names Tooltip on the action row**: Floating and Cards keep Play a circle with its
+/// name under it; Hidden names nothing, so Play says its word on a pill as Litefin's
+/// `.tooltips-disabled .play-btn` does, and the row's focus targets follow the drawn pill.
+#[test]
+fn hidden_button_names_put_play_on_its_pill() {
+    use crate::catalog::session::ui_prefs::ActionTooltips;
+    use crate::ui::widgets::ActionNames;
+    let d = Detail { kind: "movie".into(), title: "Tears".into(), part: "/p".into(), dur_ms: 120_000, ..Default::default() };
+    let guard = install(d);
+    let mut screen = bare(&guard, ServerId::UNSET, "movie");
+    let measure = crate::ui::fixture::FixtureMeasure;
+    let context = cx(&measure, None);
+    let set = screen.hero_set(test_store().view());
+    assert!(!set.restart);
+    let play_w = |screen: &DetailScreen| Focusable::<TestHost>::place(screen, &hero::ELEM_PLAY, &context, At::SpringTarget).unwrap().rest_rect.w;
+    for (pref, names, pill) in [(ActionTooltips::Floating, ActionNames::Floating, false), (ActionTooltips::Cards, ActionNames::Cards, false),
+        (ActionTooltips::Hidden, ActionNames::Hidden, true)] {
+        screen.prefs.action_tooltips = pref;
+        assert_eq!((screen.action_names(), screen.play_pill(set)), (names, pill), "{pref:?}");
+        let w = play_w(&screen);
+        assert_eq!(w > hero::CD * 1.2, pill, "{pref:?}: Play is {w} wide, its focus pop included");
+        // the pill is sized for the word drawn in it, Play, not Resume
+        let want = hero::hero_pill_w(&measure, pill, false) * hero::ctl_peak(hero::HeroCtl::Play);
+        assert!((w - want).abs() < 0.01, "{pref:?}: Play is {w} wide, its word's pill {want}");
+        if pill {
+            assert!(hero::hero_pill_w(&measure, true, false) < hero::hero_pill_w(&measure, true, true), "Play is the shorter word here");
+        }
+    }
+    // Litefin's row is 20 above the text under it with no name, 44 with one
+    let d = test_store().view().current().expect("the installed item");
+    screen.prefs.action_tooltips = ActionTooltips::Hidden;
+    let unnamed = screen.compute_hero_chain(Some(d), &measure);
+    screen.prefs.action_tooltips = ActionTooltips::Floating;
+    let named = screen.compute_hero_chain(Some(d), &measure);
+    assert_eq!((named.btn_y, named.overview_y - unnamed.overview_y), (unnamed.btn_y, 24.0), "Hidden lifts the text under the row 24");
+}
+// ---- end sidebar-features slice

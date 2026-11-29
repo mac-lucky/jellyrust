@@ -635,6 +635,33 @@ pub(crate) struct UiPrefs {
     #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
     pub(crate) text_scale: TextScale,
     // ---- end display-look slice
+    // ---- sidebar-features slice: Litefin's rail layouts, Sidebar Mode, Expanded Sidebar Color, the
+    // logo and back controls, the library icons and the action row's names (`docs/litefin-settings.md`
+    // 4 and 5). Each default is Litefin's, which is the rail and the action row every build drew.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) sidebar_layout: SidebarLayout,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) sidebar_mode: SidebarMode,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) sidebar_expanded: SidebarExpanded,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) logo_settings: LogoSettings,
+    /// Keep Dedicated Sidebar Button: the item the logo stands for stays on the rail.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) keep_sidebar_button: bool,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) sidebar_back_button: SidebarBackButton,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) sidebar_logo_color: SidebarLogoColor,
+    /// Show Collapsed Library Icons: each library is a rail item of its own.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) collapsed_library_icons: bool,
+    /// Hide Sidebar Library Header: the classic sidebar's My Media title is left out.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) hide_sidebar_library_header: bool,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) action_tooltips: ActionTooltips,
+    // ---- end sidebar-features slice
     #[serde(flatten)]
     pub(crate) extensions: BTreeMap<String, Value>,
 }
@@ -1592,6 +1619,9 @@ pub(crate) use display_misc::*;
 // display-look slice
 mod display_look;
 pub(crate) use display_look::*;
+// sidebar-features slice
+mod sidebar_features;
+pub(crate) use sidebar_features::*;
 
 #[cfg(test)]
 mod tests {

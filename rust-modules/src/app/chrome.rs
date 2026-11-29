@@ -1,10 +1,13 @@
 //! Application-owned data for the shared rail (`docs/litefin-look.md` 3, Litefin's modern-collapsed
-//! sidebar). Capture before stepping a frame; paint consumes borrowed entries and never opens the
-//! session file or polls the Browse vocabulary.
+//! sidebar, and the other layouts Settings > Sidebar picks, `ui/widgets_rail_layouts.rs`). Capture
+//! before stepping a frame; paint consumes borrowed entries and never opens the session file or
+//! polls the Browse vocabulary.
 //!
 //! Every rail control is keyed `STRIP_BASE + stable id`: a nav item by its fixed id, the account
-//! avatar by its own, and a library row of the Libraries popover by an id interned for its section
-//! the first time the directory publishes it and never handed to another, so a library leaving the
+//! avatar, the logo control and the back control by their own, and a library (a row of the
+//! Libraries popover or of the modern rail's inline list, or a column item of its own with Show
+//! Collapsed Library Icons and on the open classic rail) by an id interned for its section the
+//! first time the directory publishes it and never handed to another, so a library leaving the
 //! server renumbers nothing.
 
 use crate::screens::registry::LibrarySectionIdentity;
@@ -34,6 +37,8 @@ pub(crate) enum Control {
     Item(Dest),
     Account,
     Library(LibrarySectionIdentity),
+    /// sidebar-features slice: the back control, which does what BACK does.
+    Back,
 }
 
 struct Item {
@@ -59,6 +64,9 @@ const ITEMS: [Item; 7] = [
     Item { dest: Dest::Settings, id: 2, icon: Icon::Settings, icon_on: Icon::SettingsFill, label: nj_platform::i18n::msg::sidebar_settings },
 ];
 const ACCOUNT_ID: u32 = 4;
+/// sidebar-features slice: the logo while it is a control, and the back control.
+const LOGO_ID: u32 = 8;
+const BACK_ID: u32 = 9;
 /// Library rows take ids from here up, interned per section.
 const LIBRARY_ID_BASE: u32 = 0x100;
 
@@ -76,6 +84,9 @@ pub(crate) const fn item_key(dest: Dest) -> u32 {
 
 /// The avatar's rail key.
 pub(crate) const ACCOUNT_KEY: u32 = STRIP_BASE + ACCOUNT_ID;
+/// sidebar-features slice: the logo control's and the back control's rail keys.
+pub(crate) const LOGO_KEY: u32 = STRIP_BASE + LOGO_ID;
+pub(crate) const BACK_KEY: u32 = STRIP_BASE + BACK_ID;
 
 /// The destination a Sidebar setting names.
 fn dest_of(item: crate::catalog::session::RailItem) -> Dest {
@@ -90,9 +101,21 @@ fn dest_of(item: crate::catalog::session::RailItem) -> Dest {
     }
 }
 
-/// The items Sidebar Order lists, top first (Libraries still only while there is a library).
+/// The items Sidebar Order lists, top first (Libraries still only while there is a library),
+/// without the one the logo stands for unless Keep Dedicated Sidebar Button holds it.
 pub(crate) fn rail_order(prefs: &crate::catalog::session::UiPrefs) -> Vec<Dest> {
-    prefs.sidebar_order.shown().map(dest_of).collect()
+    let stood_for = logo_dest(prefs).filter(|_| !prefs.keep_sidebar_button);
+    prefs.sidebar_order.shown().map(dest_of).filter(|dest| Some(*dest) != stood_for).collect()
+}
+
+/// sidebar-features slice: the item Litefin Logo makes the logo a control for, if it does.
+pub(crate) fn logo_dest(prefs: &crate::catalog::session::UiPrefs) -> Option<Dest> {
+    use crate::catalog::session::ui_prefs::LogoSettings;
+    match prefs.logo_settings {
+        LogoSettings::Settings => Some(Dest::Settings),
+        LogoSettings::Home => Some(Dest::Home),
+        LogoSettings::Visible | LogoSettings::Hidden => None,
+    }
 }
 
 /// The item Initial Sidebar Focus enters the rail on; `None` for the current page's own.
@@ -113,16 +136,57 @@ pub(crate) fn rail_look(prefs: &crate::catalog::session::UiPrefs) -> widgets::Ra
             C::Transparent => RailPlate::Transparent,
         },
         shadows: prefs.sidebar_icon_shadows,
+        ..sidebar_look(prefs)
+    }
+}
+
+/// sidebar-features slice: the rail Sidebar Layout, Sidebar Mode, Expanded Sidebar Color, Litefin
+/// Logo, Sidebar Logo Color and Hide Sidebar Library Header draw. `hidden` is the page's (Sidebar
+/// Mode Hidden, or Hidden in Details on a detail page), which the bridge sets.
+fn sidebar_look(prefs: &crate::catalog::session::UiPrefs) -> widgets::RailLook {
+    use crate::catalog::session::ui_prefs::{LogoSettings, SidebarExpanded as E, SidebarLayout as L, SidebarLogoColor as C, SidebarMode};
+    use widgets::{RailLayout, RailLogoInk, RailPlate};
+    widgets::RailLook {
+        layout: match prefs.sidebar_layout {
+            L::Classic => RailLayout::Classic, L::Modern => RailLayout::Modern, L::ModernCollapsed => RailLayout::ModernCollapsed,
+            L::FloatingButtons => RailLayout::FloatingButtons, L::FloatingIsland => RailLayout::FloatingIsland,
+        },
+        expanded_plate: match prefs.sidebar_expanded {
+            E::Theme => RailPlate::Theme, E::Black => RailPlate::Black, E::Semi => RailPlate::Semi, E::TintedSemi => RailPlate::TintedSemi,
+            E::Transparent => RailPlate::Transparent,
+        },
+        logo: match prefs.sidebar_logo_color { C::IconColors => RailLogoInk::Tile, C::FollowTheme => RailLogoInk::Accent, C::White => RailLogoInk::White,
+            C::Black => RailLogoInk::Black },
+        logo_hidden: prefs.logo_settings == LogoSettings::Hidden,
+        fixed: prefs.sidebar_mode == SidebarMode::Collapsed,
+        header_hidden: prefs.hide_sidebar_library_header,
+        ..widgets::RailLook::default()
     }
 }
 
 /// A rail label measured and elided to `max` at the rung the rail draws it on.
 fn rail_text(label: &str, max: f32, bold: bool, measure: &dyn Measure) -> (std::ffi::CString, f32) {
-    let size = widgets::RAIL_TEXT;
+    text_at(label, widgets::RAIL_TEXT, max, bold, measure)
+}
+
+/// `label` elided to `max` at `size`, and its width.
+fn text_at(label: &str, size: std::os::raw::c_int, max: f32, bold: bool, measure: &dyn Measure) -> (std::ffi::CString, f32) {
     let text = std::ffi::CString::new(nj_gfx::text::elide_by(label, max, false, |t| measure.width_str(t, size, bold)))
         .unwrap_or_default();
     let w = measure.width(&text, size, bold);
     (text, w)
+}
+
+/// sidebar-features slice: a name as an open sidebar writes it beside the icon (measured bold, as
+/// the current page's is drawn).
+fn wide_text(label: &str, measure: &dyn Measure) -> std::ffi::CString {
+    text_at(label, widgets::RAIL_WIDE_TEXT, crate::ui::theme::sidebar::EXPANDED_TEXT_MAX, true, measure).0
+}
+
+/// A nav or library entry: the pill's name and the open sidebar's.
+fn entry(icon: Icon, icon_on: Icon, label: &str, max: f32, bold: bool, wide: std::ffi::CString, measure: &dyn Measure) -> RailEntry {
+    let (label, label_w) = rail_text(label, max, bold, measure);
+    RailEntry { icon, icon_on, label, label_w, wide }
 }
 
 /// One library row of the popover.
@@ -131,6 +195,42 @@ struct Library {
     key: u32,
     title: String,
     kind: SecKind,
+}
+
+impl Library {
+    fn marks(&self) -> (Icon, Icon) {
+        match self.kind {
+            SecKind::Movie => (Icon::LibraryMovies, Icon::LibraryMoviesFill),
+            SecKind::Show => (Icon::LibraryTv, Icon::LibraryTvFill),
+        }
+    }
+}
+
+/// sidebar-features slice: how the column carries the libraries this frame.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+struct Shape {
+    layout: widgets::RailLayout,
+    /// Show Collapsed Library Icons, or the classic rail's open list: each library is a column item
+    /// standing where Libraries stands.
+    column_libraries: bool,
+    /// The classic My Media header stands over them.
+    header: bool,
+}
+
+/// sidebar-features slice: the controls the column carries besides its items.
+#[derive(Default)]
+struct Extras {
+    /// The logo is a control standing for this item, its name for the pill.
+    logo: Option<(Dest, std::ffi::CString, f32)>,
+    /// The back control and its name.
+    back: Option<(std::ffi::CString, f32)>,
+    /// The classic My Media header's caps, before item `n`.
+    header: Option<(usize, std::ffi::CString)>,
+    brand: std::ffi::CString,
+    /// Where the remote is in the column (an overflowing column scrolls to it).
+    spot: Option<widgets::RailSpot>,
+    /// The sidebar is open: each control's name beside it is the control's to hover and click.
+    open: bool,
 }
 
 #[derive(Default)]
@@ -142,8 +242,9 @@ pub(crate) struct ChromeSnapshot {
     pub(crate) discover: bool,
     /// What [`Self::discover`] was when the items were last built.
     discover_shown: bool,
-    /// The visible nav items' destinations and keys, parallel to `items`.
-    dests: Vec<(Dest, u32)>,
+    /// The column's destinations and keys, parallel to `items`: a nav item's destination, or `None`
+    /// for a library standing in the column (sidebar-features slice).
+    dests: Vec<(Option<Dest>, u32)>,
     items: Vec<RailEntry>,
     libraries: Vec<Library>,
     rows: Vec<RailEntry>,
@@ -154,6 +255,7 @@ pub(crate) struct ChromeSnapshot {
     thumb: String,
     name: std::ffi::CString,
     name_w: f32,
+    name_wide: std::ffi::CString,
     clock: std::ffi::CString,
     /// The minute and the format [`Self::clock`] was last written for.
     clock_minute: Option<(i64, crate::catalog::session::TimeFormat)>,
@@ -161,6 +263,10 @@ pub(crate) struct ChromeSnapshot {
     look: widgets::RailLook,
     /// display-look slice: the Text scale the labels were measured at (0 before the first).
     text_scale: u8,
+    /// sidebar-features slice: the column's shape wanted and the one the items were built for.
+    shape: Shape,
+    shape_shown: Shape,
+    extras: Extras,
 }
 
 impl ChromeSnapshot {
@@ -179,6 +285,41 @@ impl ChromeSnapshot {
             self.order = order;
             self.items.clear();
         }
+    }
+
+    /// sidebar-features slice: the column's controls this frame. `logo`: the item the logo stands
+    /// for; `back`: the back control is up; `open`: the sidebar is open (a classic rail lists the
+    /// libraries then); `column_libraries`: Show Collapsed Library Icons.
+    pub(crate) fn set_controls(&mut self, logo: Option<Dest>, back: bool, open: bool, column_libraries: bool, measure: &dyn Measure) {
+        let classic = self.look.layout == widgets::RailLayout::Classic;
+        self.extras.open = open;
+        let column_libraries = column_libraries || (classic && open);
+        self.shape = Shape { layout: self.look.layout, column_libraries, header: classic && open && !self.look.header_hidden };
+        if self.extras.logo.as_ref().map(|(dest, ..)| *dest) != logo {
+            self.extras.logo = logo.map(|dest| {
+                let label = ITEMS.iter().find(|item| item.dest == dest).map_or("", |item| (item.label)());
+                let (text, w) = rail_text(label, widgets::RAIL_LABEL_TEXT_MAX, true, measure);
+                (dest, text, w)
+            });
+        }
+        if back != self.extras.back.is_some() {
+            self.extras.back = back.then(|| rail_text(nj_platform::i18n::msg::settings_back(), widgets::RAIL_LABEL_TEXT_MAX, true, measure));
+        }
+        if self.extras.brand.is_empty() {
+            self.extras.brand = std::ffi::CString::new(crate::catalog::identity::PRODUCT).unwrap_or_default();
+        }
+    }
+
+    /// sidebar-features slice: where the remote is, for the scroll of a column taller than its band.
+    pub(crate) fn track(&mut self, focus: Option<FocusKey<u32>>) {
+        let elem = focus.map(|focus| focus.elem);
+        self.extras.spot = elem.and_then(|elem| self.dests.iter().position(|(_, key)| *key == elem).map(widgets::RailSpot::Item)
+            .or_else(|| self.inline().then(|| self.libraries.iter().position(|lib| lib.key == elem).map(widgets::RailSpot::Row)).flatten()));
+    }
+
+    /// The modern rail opens its Libraries item inline rather than in a popover.
+    pub(crate) fn inline(&self) -> bool {
+        self.look.layout == widgets::RailLayout::Modern && !self.shape.column_libraries
     }
 
     pub(crate) fn refresh_with_profile(&mut self, measure: &dyn Measure, directory: DirectoryView<'_>,
@@ -200,6 +341,7 @@ impl ChromeSnapshot {
             self.thumb = current.map(|user| user.thumb).unwrap_or_default();
             let label = crate::screens::account_menu::chip_label(&account);
             (self.name, self.name_w) = rail_text(&label, widgets::RAIL_LABEL_TEXT_MAX, true, measure);
+            self.name_wide = wide_text(&label, measure);
             self.profile_generation = Some(generation);
         }
     }
@@ -211,6 +353,7 @@ impl ChromeSnapshot {
             .filter_map(|s| Some((LibrarySectionIdentity { sid: s.sid?, key: s.key }, s.kind, s.row.title.as_str())))
             .collect();
         let same = sections.len() == self.libraries.len() && !self.items.is_empty() && self.discover == self.discover_shown
+            && self.shape == self.shape_shown
             && sections.iter().zip(&self.libraries).all(|((id, kind, title), lib)|
                 *id == lib.identity && *kind == lib.kind && *title == lib.title);
         if same { return; }
@@ -218,15 +361,16 @@ impl ChromeSnapshot {
             let key = self.intern(&identity);
             Library { identity, key, title: title.to_owned(), kind }
         }).collect();
+        // the popover's rows, which the modern rail also opens inline under Libraries
+        let sub_max = crate::ui::theme::sidebar::EXPANDED_W - 2.0 * (crate::ui::theme::sidebar::SUB_ROW_PAD_X + crate::ui::theme::sidebar::SUB_ROW_ICON_LEAD)
+            - crate::ui::theme::sidebar::SUB_ROW_ICON_W;
         self.rows = self.libraries.iter().map(|lib| {
-            let (label, label_w) = rail_text(&lib.title, widgets::RAIL_ROW_TEXT_MAX, false, measure);
-            let (icon, icon_on) = match lib.kind {
-                SecKind::Movie => (Icon::LibraryMovies, Icon::LibraryMoviesFill),
-                SecKind::Show => (Icon::LibraryTv, Icon::LibraryTvFill),
-            };
-            RailEntry { icon, icon_on, label, label_w }
+            let (icon, icon_on) = lib.marks();
+            let wide = text_at(&lib.title, widgets::RAIL_SUB_TEXT, sub_max, true, measure).0;
+            entry(icon, icon_on, &lib.title, widgets::RAIL_ROW_TEXT_MAX, false, wide, measure)
         }).collect();
         self.discover_shown = self.discover;
+        self.shape_shown = self.shape;
         let mut ordered: Vec<&Item> = if self.order.is_empty() { ITEMS.iter().filter(|item| item.dest != Dest::Discover).collect() }
             else { self.order.iter().filter_map(|dest| ITEMS.iter().find(|item| item.dest == *dest)).collect() };
         // Discover is not one of Sidebar Order's items: it sits under Home while Seerr is connected
@@ -235,10 +379,31 @@ impl ChromeSnapshot {
             ordered.insert(at, ITEMS.iter().find(|item| item.dest == Dest::Discover).expect("Discover is one of the items"));
         }
         let visible = ordered.into_iter().filter(|item| item.dest != Dest::Libraries || !self.libraries.is_empty());
-        (self.dests, self.items) = visible.map(|item| {
-            let (label, label_w) = rail_text((item.label)(), widgets::RAIL_LABEL_TEXT_MAX, true, measure);
-            ((item.dest, STRIP_BASE + item.id), RailEntry { icon: item.icon, icon_on: item.icon_on, label, label_w })
-        }).unzip();
+        self.dests.clear();
+        self.items.clear();
+        self.extras.header = None;
+        let classic = self.shape.layout == widgets::RailLayout::Classic;
+        for item in visible {
+            if item.dest == Dest::Libraries && self.shape.column_libraries {
+                // sidebar-features slice: each library in Libraries' place, its own item
+                if self.shape.header {
+                    let caps = nj_platform::i18n::msg::home_my_media().to_uppercase();
+                    self.extras.header = Some((self.items.len(), std::ffi::CString::new(caps).unwrap_or_default()));
+                }
+                for lib in &self.libraries {
+                    let (icon, icon_on) = lib.marks();
+                    self.dests.push((None, lib.key));
+                    self.items.push(entry(icon, icon_on, &lib.title, widgets::RAIL_LABEL_TEXT_MAX, true, wide_text(&lib.title, measure), measure));
+                }
+                continue;
+            }
+            if item.dest == Dest::Libraries && classic {
+                continue; // the classic rail has no Libraries item: its list shows while it is open
+            }
+            let label = (item.label)();
+            self.dests.push((Some(item.dest), STRIP_BASE + item.id));
+            self.items.push(entry(item.icon, item.icon_on, label, widgets::RAIL_LABEL_TEXT_MAX, true, wide_text(label, measure), measure));
+        }
     }
 
     fn intern(&mut self, identity: &LibrarySectionIdentity) -> u32 {
@@ -253,7 +418,10 @@ impl ChromeSnapshot {
     /// What a rail key is, while it is published.
     pub(crate) fn control(&self, elem: u32) -> Option<Control> {
         if elem == ACCOUNT_KEY { return Some(Control::Account); }
-        self.dests.iter().find(|(_, key)| *key == elem).map(|(dest, _)| Control::Item(*dest))
+        // sidebar-features slice: the logo acts as the item it stands for
+        if elem == LOGO_KEY { return self.extras.logo.as_ref().map(|(dest, ..)| Control::Item(*dest)); }
+        if elem == BACK_KEY { return self.extras.back.is_some().then_some(Control::Back); }
+        self.dests.iter().find_map(|(dest, key)| (*key == elem).then_some(*dest).flatten()).map(Control::Item)
             .or_else(|| self.libraries.iter().find(|lib| lib.key == elem).map(|lib| Control::Library(lib.identity.clone())))
     }
 
@@ -269,15 +437,35 @@ impl ChromeSnapshot {
 
     /// The column slot of a destination, if it is on the rail.
     pub(crate) fn slot_of(&self, dest: Dest) -> Option<usize> {
-        self.dests.iter().position(|(d, _)| *d == dest)
+        self.dests.iter().position(|(d, _)| *d == Some(dest))
+    }
+
+    /// sidebar-features slice: the column slot of a library standing in the column.
+    pub(crate) fn slot_of_library(&self, section: &LibrarySectionIdentity) -> Option<usize> {
+        let key = self.library_key(section)?;
+        self.dests.iter().position(|(d, k)| d.is_none() && *k == key)
+    }
+
+    /// The key at column slot `slot` (the avatar's past the items).
+    pub(crate) fn key_of_slot(&self, slot: usize) -> Option<u32> {
+        if slot == self.items.len() { return Some(ACCOUNT_KEY); }
+        self.dests.get(slot).map(|(_, key)| *key)
+    }
+
+    /// The item the logo stands for, while it is a control.
+    pub(crate) fn logo_stands_for(&self) -> Option<Dest> {
+        self.extras.logo.as_ref().map(|(dest, ..)| *dest)
     }
 
     /// Where the remote is on the rail, from the engine's focus.
     pub(crate) fn focus(&self, focus: Option<FocusKey<u32>>) -> RailFocus {
         let Some(elem) = focus.map(|focus| focus.elem) else { return RailFocus::default() };
+        let slot = if elem == ACCOUNT_KEY { Some(self.items.len()) } else { self.dests.iter().position(|(_, key)| *key == elem) };
         RailFocus {
-            slot: if elem == ACCOUNT_KEY { Some(self.items.len()) } else { self.dests.iter().position(|(_, key)| *key == elem) },
-            row: self.libraries.iter().position(|lib| lib.key == elem),
+            slot,
+            row: slot.is_none().then(|| self.libraries.iter().position(|lib| lib.key == elem)).flatten(),
+            logo: elem == LOGO_KEY && self.extras.logo.is_some(),
+            back: elem == BACK_KEY && self.extras.back.is_some(),
         }
     }
 
@@ -290,14 +478,48 @@ impl ChromeSnapshot {
         self.rows.len()
     }
 
-    /// Publish the rail's members: the column, then (while `open`) the popover's rows.
+    /// The column's geometry with the popover (or the modern rows) `open`.
+    pub(crate) fn column(&self, open: bool) -> widgets::RailColumn {
+        let inline = (open && self.inline()).then(|| self.slot_of(Dest::Libraries).map(|o| (o, self.libraries.len()))).flatten();
+        widgets::RailColumn::new(self.look, self.items.len(), widgets::RailParts {
+            back: self.extras.back.is_some(),
+            header: self.extras.header.as_ref().map(|(n, _)| *n),
+            inline,
+            focus: self.extras.spot,
+        })
+    }
+
+    /// Publish the rail's members: the logo and back controls, the column (the modern rows open
+    /// inline under Libraries), the avatar, then (while `open`) the popover's rows.
+    /// While the sidebar is open each control's pointer box spans the sidebar, its name included;
+    /// its focus target stays the 100 wide slot.
     pub(crate) fn members(&self, open: bool, out: &mut Vec<StripMember<u32>>) {
         out.clear();
-        let n = self.items.len();
-        out.extend(self.dests.iter().enumerate().map(|(i, (_, key))| StripMember::new(*key, widgets::rail_item_rect_in(i, n, self.look.align))));
-        out.push(StripMember::new(ACCOUNT_KEY, widgets::RAIL_AVATAR));
-        let Some(opener) = self.slot_of(Dest::Libraries).filter(|_| open) else { return };
-        let popover = widgets::rail_popover_rect(widgets::rail_item_rect_in(opener, n, self.look.align), self.libraries.len());
+        let col = self.column(open);
+        let member = |key: u32, r: crate::ui::Rect| {
+            let drawn = if self.extras.open { crate::ui::Rect { w: crate::ui::theme::sidebar::EXPANDED_W - r.x, ..r } } else { r };
+            StripMember { drawn, ..StripMember::new(key, r) }
+        };
+        if self.extras.logo.is_some() {
+            out.push(member(LOGO_KEY, col.logo_slot()));
+        }
+        if self.extras.back.is_some() {
+            out.push(member(BACK_KEY, col.back_slot()));
+        }
+        let opener = self.slot_of(Dest::Libraries);
+        let inline = open && self.inline();
+        for (i, (_, key)) in self.dests.iter().enumerate() {
+            let r = col.item(i);
+            // an item scrolled out of an overflowing column's band is not drawn: nothing to point at
+            let clip = if col.shows(r) { crate::ui::Rect::FULL } else { crate::ui::Rect::default() };
+            out.push(StripMember { clip, ..member(*key, r) });
+            if inline && opener == Some(i) {
+                out.extend(self.libraries.iter().enumerate().map(|(j, lib)| StripMember::new(lib.key, col.row(j))));
+            }
+        }
+        out.push(member(ACCOUNT_KEY, widgets::RAIL_AVATAR));
+        let Some(opener) = opener.filter(|_| open && !inline) else { return };
+        let popover = widgets::rail_popover_rect(col.item(opener), self.libraries.len());
         out.extend(self.libraries.iter().enumerate()
             .map(|(j, lib)| StripMember::new(lib.key, widgets::rail_row_rect(popover, j)).in_popover()));
     }
@@ -306,12 +528,13 @@ impl ChromeSnapshot {
         // The avatar is drawn against the BROWSED server, which is read where the chrome is
         // published: the library does not ask which server is current.
         AvatarRead { src: crate::catalog::current_server().raw(), thumb: &self.thumb,
-            name: &self.name, name_w: self.name_w }
+            name: &self.name, name_w: self.name_w, wide: &self.name_wide }
     }
 
     /// The rail as paint reads it. `active` is the current page's slot; `open` whether the
     /// popover is up; `library` the section on screen.
     pub(crate) fn rail(&self, active: Option<usize>, open: bool, library: Option<&LibrarySectionIdentity>) -> RailRead<'_> {
+        let x = &self.extras;
         RailRead {
             items: &self.items,
             active,
@@ -320,11 +543,20 @@ impl ChromeSnapshot {
             row_active: library.and_then(|section| self.libraries.iter().position(|lib| lib.identity == *section)),
             opener: self.slot_of(Dest::Libraries).unwrap_or(0),
             look: self.look,
+            extra: widgets::RailExtra {
+                logo: x.logo.as_ref().map(|(_, text, w)| (text.as_c_str(), *w)),
+                logo_active: false,
+                back: x.back.as_ref().map(|(text, w)| (text.as_c_str(), *w)),
+                header: x.header.as_ref().map(|(n, caps)| (*n, caps.as_c_str())),
+                inline: self.inline(),
+                brand: (!x.brand.is_empty()).then_some(x.brand.as_c_str()),
+                focus: x.spot,
+            },
         }
     }
 
     pub(crate) fn read(&self, avatar_focus: f32) -> ChromeRead<'_> {
-        ChromeRead { avatar: self.avatar(), avatar_focus, look: self.look }
+        ChromeRead { avatar: self.avatar(), avatar_focus, look: self.look, rail: None }
     }
 
     /// Advance the clock to `unix_s` in `format`, reading the local time only when the minute or
@@ -351,6 +583,7 @@ impl ChromeSnapshot {
         self.profile_generation = Some(1);
         self.thumb.clear();
         (self.name, self.name_w) = rail_text(name, widgets::RAIL_LABEL_TEXT_MAX, true, measure);
+        self.name_wide = wide_text(name, measure);
     }
 }
 
@@ -667,6 +900,219 @@ mod tests {
         let production = src.split("#[cfg(test)]").next().unwrap();
         assert!(!production.contains("crate::browse::"),
             "Chrome must read only its retained Browse directory");
+    }
+
+    // ---- sidebar-features slice
+
+    fn keys(snapshot: &ChromeSnapshot, open: bool) -> Vec<(u32, nj_machine::machine::GroupId)> {
+        let mut members = Vec::new();
+        snapshot.members(open, &mut members);
+        members.iter().map(|m| (m.elem, m.group)).collect()
+    }
+
+    /// The defaults are today's rail: no logo or back control, the Libraries item and its popover,
+    /// whatever the snapshot is told about controls it does not carry.
+    #[test]
+    fn the_sidebar_features_defaults_are_todays_rail() {
+        use crate::catalog::session::UiPrefs;
+        let directory = directory(&[(0, 1, SecKind::Movie, "Filmy"), (0, 2, SecKind::Show, "Seriale")]);
+        let mut snapshot = snapshot(&directory);
+        let before = keys(&snapshot, true);
+        let prefs = UiPrefs::default();
+        snapshot.set_look(rail_look(&prefs));
+        snapshot.set_controls(logo_dest(&prefs), false, false, prefs.collapsed_library_icons, &crate::ui::fixture::FixtureMeasure);
+        snapshot.refresh(&crate::ui::fixture::FixtureMeasure, directory.view());
+        assert_eq!(keys(&snapshot, true), before);
+        assert_eq!(rail_look(&prefs), widgets::RailLook::default());
+        assert!(!snapshot.inline());
+        assert_eq!(snapshot.control(LOGO_KEY), None);
+        assert_eq!(snapshot.control(BACK_KEY), None);
+        // the open sidebar is never asked of the default layout, but even told so it stays itself
+        snapshot.set_controls(None, false, true, false, &crate::ui::fixture::FixtureMeasure);
+        snapshot.refresh(&crate::ui::fixture::FixtureMeasure, directory.view());
+        assert_eq!(keys(&snapshot, true), before);
+    }
+
+    /// **Show Collapsed Library Icons**: each library is its own column item in Libraries' place,
+    /// keyed by its own interned key and opening its library, in place of the popover; off is
+    /// today's popover.
+    #[test]
+    fn collapsed_library_icons_put_each_library_on_the_rail() {
+        use crate::ui::containers::tabs::{POPOVER, STRIP};
+        let directory = directory(&[(0, 1, SecKind::Movie, "Filmy"), (0, 2, SecKind::Show, "Seriale")]);
+        let mut snapshot = snapshot(&directory);
+        let libs = [snapshot.library_key(&section(0, 1)).unwrap(), snapshot.library_key(&section(0, 2)).unwrap()];
+        snapshot.set_controls(None, false, false, true, &crate::ui::fixture::FixtureMeasure);
+        snapshot.refresh(&crate::ui::fixture::FixtureMeasure, directory.view());
+        let col: Vec<u32> = keys(&snapshot, true).into_iter().map(|(k, g)| { assert_eq!(g, STRIP, "no popover"); k }).collect();
+        let order = [item_key(Dest::Home), item_key(Dest::Favorites), item_key(Dest::Search), item_key(Dest::Random), libs[0], libs[1],
+            item_key(Dest::Settings), ACCOUNT_KEY];
+        assert_eq!(col, order, "the libraries stand where Libraries stood, UP and DOWN walking through them");
+        assert_eq!(snapshot.slot_of(Dest::Libraries), None);
+        assert_eq!(snapshot.control(libs[1]), Some(Control::Library(section(0, 2))));
+        assert_eq!(snapshot.slot_of_library(&section(0, 2)), Some(5));
+        assert_eq!(snapshot.focus(Some(FocusKey { entry: EntryId(1), elem: libs[0] })).slot, Some(4));
+        let mut members = Vec::new();
+        snapshot.members(false, &mut members);
+        assert_eq!(members[4].target, widgets::rail_item_rect(4, 7), "seven items re-centre the block");
+        assert_eq!(snapshot.rail(None, false, None).items[4].icon, Icon::LibraryMovies, "its own icon");
+        // off again: the Libraries item and its popover
+        snapshot.set_controls(None, false, false, false, &crate::ui::fixture::FixtureMeasure);
+        snapshot.refresh(&crate::ui::fixture::FixtureMeasure, directory.view());
+        assert!(keys(&snapshot, true).iter().any(|(_, g)| *g == POPOVER));
+        assert!(snapshot.slot_of(Dest::Libraries).is_some());
+    }
+
+    /// **The classic rail lists the libraries while it is open**, under its My Media header unless
+    /// Hide Sidebar Library Header leaves it out; shut, it carries no Libraries item and no list
+    /// (unless the library icons are on).
+    #[test]
+    fn the_classic_rail_lists_its_libraries_under_my_media_while_open() {
+        use crate::catalog::session::ui_prefs::SidebarLayout;
+        use crate::catalog::session::UiPrefs;
+        let _language = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
+        let directory = directory(&[(0, 1, SecKind::Movie, "Filmy"), (0, 2, SecKind::Show, "Seriale")]);
+        let mut snapshot = snapshot(&directory);
+        let libs = [snapshot.library_key(&section(0, 1)).unwrap(), snapshot.library_key(&section(0, 2)).unwrap()];
+        for hide in [false, true] {
+            let prefs = UiPrefs { sidebar_layout: SidebarLayout::Classic, hide_sidebar_library_header: hide, ..Default::default() };
+            snapshot.set_look(rail_look(&prefs));
+            snapshot.set_controls(None, false, false, false, &crate::ui::fixture::FixtureMeasure);
+            snapshot.refresh(&crate::ui::fixture::FixtureMeasure, directory.view());
+            let shut: Vec<u32> = keys(&snapshot, false).into_iter().map(|(k, _)| k).collect();
+            assert_eq!(shut, [item_key(Dest::Home), item_key(Dest::Favorites), item_key(Dest::Search), item_key(Dest::Random),
+                item_key(Dest::Settings), ACCOUNT_KEY], "shut: no Libraries item, no list");
+            snapshot.set_controls(None, false, true, false, &crate::ui::fixture::FixtureMeasure);
+            snapshot.refresh(&crate::ui::fixture::FixtureMeasure, directory.view());
+            let open: Vec<u32> = keys(&snapshot, false).into_iter().map(|(k, _)| k).collect();
+            assert_eq!(open, [item_key(Dest::Home), item_key(Dest::Favorites), item_key(Dest::Search), item_key(Dest::Random),
+                libs[0], libs[1], item_key(Dest::Settings), ACCOUNT_KEY], "open: the list in Libraries' place");
+            let read = snapshot.rail(None, false, None);
+            assert_eq!(read.extra.header.map(|(n, caps)| (n, caps.to_str().unwrap().to_owned())),
+                (!hide).then(|| (4, "MY MEDIA".to_owned())), "hide={hide}");
+            let col = snapshot.column(false);
+            let mut members = Vec::new();
+            snapshot.members(false, &mut members);
+            assert_eq!(members[4].target, col.item(4));
+            if !hide {
+                assert_eq!(col.item(4).y - col.item(3).y, 72.0 + crate::ui::theme::sidebar::HEADER_LIST_H, "the header over them");
+            }
+        }
+    }
+
+    /// **The modern rail opens Libraries inline**: its rows are column members under it, walked by
+    /// UP and DOWN, the items after them moved down; shut, the column is the Libraries item alone.
+    #[test]
+    fn the_modern_rail_opens_its_libraries_inline() {
+        use crate::catalog::session::ui_prefs::SidebarLayout;
+        use crate::catalog::session::UiPrefs;
+        use crate::ui::containers::tabs::STRIP;
+        let directory = directory(&[(0, 1, SecKind::Movie, "Filmy"), (0, 2, SecKind::Show, "Seriale")]);
+        let mut snapshot = snapshot(&directory);
+        let libs = [snapshot.library_key(&section(0, 1)).unwrap(), snapshot.library_key(&section(0, 2)).unwrap()];
+        snapshot.set_look(rail_look(&UiPrefs { sidebar_layout: SidebarLayout::Modern, ..Default::default() }));
+        snapshot.set_controls(None, false, true, false, &crate::ui::fixture::FixtureMeasure);
+        snapshot.refresh(&crate::ui::fixture::FixtureMeasure, directory.view());
+        assert!(snapshot.inline());
+        let open = keys(&snapshot, true);
+        assert!(open.iter().all(|(_, g)| *g == STRIP), "inline, not a popover");
+        let open: Vec<u32> = open.into_iter().map(|(k, _)| k).collect();
+        assert_eq!(open, [item_key(Dest::Home), item_key(Dest::Favorites), item_key(Dest::Search), item_key(Dest::Random),
+            item_key(Dest::Libraries), libs[0], libs[1], item_key(Dest::Settings), ACCOUNT_KEY]);
+        let mut members = Vec::new();
+        snapshot.members(true, &mut members);
+        let col = snapshot.column(true);
+        assert_eq!((members[5].target, members[6].target), (col.row(0), col.row(1)));
+        assert_eq!(members[7].target.y, members[4].target.y + 72.0 + 2.0 * crate::ui::theme::sidebar::SUB_ROW_H);
+        assert_eq!(snapshot.focus(Some(FocusKey { entry: EntryId(1), elem: libs[1] })).row, Some(1));
+        assert_eq!(keys(&snapshot, false).len(), 7, "shut: the Libraries item alone");
+    }
+
+    /// **The logo and back controls lead the column**, keyed apart from every item, the logo acting
+    /// as the item it stands for, the back control as BACK; the items stand under them.
+    #[test]
+    fn the_logo_and_back_controls_lead_the_column() {
+        let directory = directory(&[(0, 1, SecKind::Movie, "Filmy")]);
+        let mut snapshot = snapshot(&directory);
+        snapshot.set_controls(Some(Dest::Settings), true, false, false, &crate::ui::fixture::FixtureMeasure);
+        snapshot.refresh(&crate::ui::fixture::FixtureMeasure, directory.view());
+        let mut members = Vec::new();
+        snapshot.members(false, &mut members);
+        assert_eq!((members[0].elem, members[1].elem), (LOGO_KEY, BACK_KEY));
+        let col = snapshot.column(false);
+        assert_eq!((members[0].target, members[1].target), (col.logo_slot(), col.back_slot()));
+        assert_eq!(members[2].target, col.item(0), "the items under the back control");
+        assert!(members[2].target.y > widgets::rail_item_rect(0, 6).y);
+        assert_eq!(snapshot.control(LOGO_KEY), Some(Control::Item(Dest::Settings)));
+        assert_eq!(snapshot.control(BACK_KEY), Some(Control::Back));
+        let f = snapshot.focus(Some(FocusKey { entry: EntryId(1), elem: LOGO_KEY }));
+        assert!(f.logo && !f.back && f.slot.is_none());
+        assert_eq!(snapshot.key_of_slot(0), Some(item_key(Dest::Home)), "slot 0 is still the first item");
+        assert_eq!(snapshot.key_of_slot(snapshot.slots() - 1), Some(ACCOUNT_KEY));
+        let read = snapshot.rail(None, false, None);
+        assert_eq!(read.extra.logo.map(|(t, _)| t.to_bytes().is_empty()), Some(false), "the logo's pill names Settings");
+        assert!(read.extra.back.is_some());
+        snapshot.set_controls(None, false, false, false, &crate::ui::fixture::FixtureMeasure);
+        snapshot.members(false, &mut members);
+        assert!(members.iter().all(|m| m.elem != LOGO_KEY && m.elem != BACK_KEY), "and both go");
+        assert_eq!(snapshot.control(LOGO_KEY), None);
+    }
+
+    /// The rail look Sidebar Layout, Sidebar Mode, Expanded Sidebar Color, Litefin Logo, Sidebar
+    /// Logo Color and Hide Sidebar Library Header pick, and the logo's item gone from Sidebar Order.
+    #[test]
+    fn the_sidebar_features_rows_pick_their_rail() {
+        use crate::catalog::session::ui_prefs::{LogoSettings, SidebarExpanded, SidebarLayout, SidebarLogoColor, SidebarMode};
+        use crate::catalog::session::UiPrefs;
+        use widgets::{RailLayout, RailLogoInk, RailPlate};
+        let l = |p: UiPrefs| rail_look(&p);
+        assert_eq!(SidebarLayout::LADDER.map(|sidebar_layout| l(UiPrefs { sidebar_layout, ..Default::default() }).layout),
+            [RailLayout::Classic, RailLayout::Modern, RailLayout::ModernCollapsed, RailLayout::FloatingButtons, RailLayout::FloatingIsland]);
+        assert_eq!(SidebarExpanded::LADDER.map(|sidebar_expanded| l(UiPrefs { sidebar_expanded, ..Default::default() }).expanded_plate),
+            [RailPlate::Theme, RailPlate::Black, RailPlate::Semi, RailPlate::TintedSemi, RailPlate::Transparent]);
+        assert_eq!(SidebarLogoColor::LADDER.map(|sidebar_logo_color| l(UiPrefs { sidebar_logo_color, ..Default::default() }).logo),
+            [RailLogoInk::Tile, RailLogoInk::Accent, RailLogoInk::White, RailLogoInk::Black]);
+        assert_eq!(SidebarMode::LADDER.map(|sidebar_mode| l(UiPrefs { sidebar_mode, ..Default::default() }).fixed),
+            [false, true, false, false]);
+        assert!(l(UiPrefs { logo_settings: LogoSettings::Hidden, ..Default::default() }).logo_hidden);
+        assert!(l(UiPrefs { hide_sidebar_library_header: true, ..Default::default() }).header_hidden);
+        let order = |logo_settings, keep_sidebar_button| rail_order(&UiPrefs { logo_settings, keep_sidebar_button, ..Default::default() });
+        assert!(!order(LogoSettings::Settings, false).contains(&Dest::Settings));
+        assert!(order(LogoSettings::Settings, true).contains(&Dest::Settings));
+        assert!(!order(LogoSettings::Home, false).contains(&Dest::Home));
+        assert_eq!(order(LogoSettings::Hidden, false), order(LogoSettings::Visible, false), "a picture or nothing hides no item");
+        assert_eq!(LogoSettings::LADDER.map(|logo_settings| logo_dest(&UiPrefs { logo_settings, ..Default::default() })),
+            [None, Some(Dest::Settings), Some(Dest::Home), None]);
+    }
+
+    /// **An overflowing column points only at what it draws**: with the library icons on and more
+    /// items than the band holds, focus near the foot scrolls the column, and the items scrolled
+    /// out of the band (over the logo and back controls) take no pointer, so the logo is the one
+    /// stop under the pointer there; the drawn items keep theirs.
+    #[test]
+    fn an_overflowing_columns_undrawn_items_take_no_pointer() {
+        let sections: Vec<_> = (1..=10).map(|key| (0, key, SecKind::Movie, "Filmy")).collect();
+        let directory = directory(&sections);
+        let mut snapshot = snapshot(&directory);
+        snapshot.set_controls(Some(Dest::Settings), true, false, true, &crate::ui::fixture::FixtureMeasure);
+        snapshot.refresh(&crate::ui::fixture::FixtureMeasure, directory.view());
+        let last = snapshot.library_key(&section(0, 10)).unwrap();
+        snapshot.track(Some(FocusKey { entry: EntryId(1), elem: last }));
+        let col = snapshot.column(false);
+        assert!(col.overflows());
+        let mut members = Vec::new();
+        snapshot.members(false, &mut members);
+        let visible = |m: &StripMember<u32>| { let v = m.drawn.intersect(m.clip); (v.w > 0.0 && v.h > 0.0).then_some(v) };
+        let items: Vec<_> = members.iter().filter(|m| ![LOGO_KEY, BACK_KEY, ACCOUNT_KEY].contains(&m.elem)).collect();
+        assert!(items.iter().any(|m| !col.shows(m.target)), "some item is scrolled out of the band");
+        for &m in &items {
+            assert_eq!(visible(m).is_some(), col.shows(m.target), "{:?}", m.target);
+        }
+        for control in [LOGO_KEY, BACK_KEY] {
+            let at = members.iter().find(|m| m.elem == control).unwrap().target;
+            let under: Vec<u32> = members.iter().filter(|&m| visible(m).is_some_and(|v| v.contains(at.cx(), at.cy()))).map(|m| m.elem).collect();
+            assert_eq!(under, [control], "nothing undrawn over the control");
+        }
     }
 
     #[test]

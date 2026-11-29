@@ -5238,7 +5238,8 @@ const K_TAB_SCROLL: f32 = 240.0;
 // the foot, and the item's NAME only as a tooltip pill beside the focused icon. The Libraries item
 // opens a floating popover listing the server's libraries. Geometry and inks are `theme::sidebar`;
 // what the items ARE is the application's (`app::chrome`), which hands this module captured
-// entries and keys, never a Browse or session type.
+// entries and keys, never a Browse or session type. Litefin's other layouts, Sidebar Mode and the
+// logo and back controls are `widgets_rail_layouts.rs` (sidebar-features slice).
 
 /// The overshoot every rail motion shares — the squircle's 1.08 pop, the label pill and the
 /// popover opening — Litefin's 250 ms `cubic-bezier(0.34,1.56,0.64,1)` (2.5): ~10% past the
@@ -5273,6 +5274,9 @@ pub(crate) struct RailEntry {
     pub(crate) icon_on: crate::ui::icons::Icon,
     pub(crate) label: CString,
     pub(crate) label_w: f32,
+    /// sidebar-features slice: the name as an open sidebar writes it beside the icon, elided to its
+    /// column ([`theme::sidebar::EXPANDED_TEXT_MAX`] at [`RAIL_WIDE_TEXT`]).
+    pub(crate) wide: CString,
 }
 
 /// The account avatar at the foot of the rail, captured by the application.
@@ -5284,6 +5288,8 @@ pub(crate) struct AvatarRead<'a> {
     /// The tooltip: the account's name, or what its menu offers when nobody is signed in.
     pub(crate) name: &'a CStr,
     pub(crate) name_w: f32,
+    /// sidebar-features slice: the name as an open sidebar writes it ([`RailEntry::wide`]).
+    pub(crate) wide: &'a CStr,
 }
 
 /// The borrowed shared-chrome publication used by both its normal paint and the account menu's
@@ -5294,6 +5300,9 @@ pub(crate) struct ChromeRead<'a> {
     pub(crate) avatar_focus: f32,
     /// The rail's Sidebar look, which the lifted avatar wears too.
     pub(crate) look: RailLook,
+    /// sidebar-features slice: the rail's own motion, where the layouts other than Modern
+    /// Collapsed stand the avatar this frame (`None`: today's Modern Collapsed mark).
+    pub(crate) rail: Option<&'a RailRender>,
 }
 
 /// What the rail draws this frame.
@@ -5311,13 +5320,15 @@ pub(crate) struct RailRead<'a> {
     pub(crate) opener: usize,
     /// How the viewer's Sidebar settings dress it (browse-look slice).
     pub(crate) look: RailLook,
+    /// sidebar-features slice: the controls the column carries besides its items.
+    pub(crate) extra: RailExtra<'a>,
 }
 
 // ---- browse-look slice: the Sidebar settings' look of the rail
 /// How the viewer's Sidebar settings dress the rail. The default is the rail every build before
 /// them drew: the block centred, the current page's icon white, the others grey, no plate and no
 /// shadows.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) struct RailLook {
     pub(crate) align: RailAlign,
     /// Sidebar Selected Color: the current page's icon at rest.
@@ -5326,6 +5337,29 @@ pub(crate) struct RailLook {
     pub(crate) idle: RailIdleInk,
     pub(crate) plate: RailPlate,
     pub(crate) shadows: bool,
+    // sidebar-features slice
+    pub(crate) layout: RailLayout,
+    /// Expanded Sidebar Color: the ground of an open sidebar, and of a hidden rail while it shows.
+    pub(crate) expanded_plate: RailPlate,
+    /// Sidebar Logo Color.
+    pub(crate) logo: RailLogoInk,
+    /// Litefin Logo Hidden: no logo header at all.
+    pub(crate) logo_hidden: bool,
+    /// Sidebar Mode Always Collapsed: a layout that opens never does, and names nothing.
+    pub(crate) fixed: bool,
+    /// Sidebar Mode Hidden (or Hidden in Details on a detail page): off screen until focus is on it.
+    pub(crate) hidden: bool,
+    /// Hide Sidebar Library Header: the classic rail's My Media title is left out.
+    pub(crate) header_hidden: bool,
+}
+
+impl Default for RailLook {
+    /// The rail every build before the Sidebar settings drew.
+    fn default() -> Self {
+        Self { align: RailAlign::default(), selected: RailInk::default(), idle: RailIdleInk::default(), plate: RailPlate::default(),
+            shadows: false, layout: RailLayout::default(), expanded_plate: RailPlate::Theme, logo: RailLogoInk::default(),
+            logo_hidden: false, fixed: false, hidden: false, header_hidden: false }
+    }
 }
 
 /// Sidebar Items Alignment: where the item block sits in the band between logo and account.
@@ -5395,6 +5429,9 @@ impl RailLook {
 pub(crate) struct RailFocus {
     pub(crate) slot: Option<usize>,
     pub(crate) row: Option<usize>,
+    /// sidebar-features slice: the logo control, the back control.
+    pub(crate) logo: bool,
+    pub(crate) back: bool,
 }
 
 /// The logo, centred at x=50, y=60 (3).
@@ -5503,11 +5540,25 @@ pub(crate) struct RailRender {
     logo: std::cell::Cell<u32>,
     /// Disable Sidebar Animation (browse-look slice): every spring lands at once.
     instant: bool,
+    /// sidebar-features slice: the logo and back controls' focus, the sidebar's opening and a
+    /// hidden rail's reveal (both 0..1, no overshoot), and the classic rail's sliding focus bar
+    /// (its top and its opacity), each toward the target its setter last named.
+    logo_focus: Spring,
+    back_focus: Spring,
+    expand: Spring,
+    reveal: Spring,
+    bar_y: Spring,
+    bar_a: Spring,
+    opening: bool,
+    revealing: bool,
+    bar_target: Option<f32>,
 }
 
 impl RailRender {
     pub(crate) fn new() -> Self {
-        Self { slots: Vec::new(), rows: Vec::new(), open: Spring::at(0.0), logo: std::cell::Cell::new(0), instant: false }
+        Self { slots: Vec::new(), rows: Vec::new(), open: Spring::at(0.0), logo: std::cell::Cell::new(0), instant: false,
+            logo_focus: Spring::at(0.0), back_focus: Spring::at(0.0), expand: Spring::at(0.0), reveal: Spring::at(1.0),
+            bar_y: Spring::at(0.0), bar_a: Spring::at(0.0), opening: false, revealing: true, bar_target: None }
     }
 
     /// Disable Sidebar Animation: the pop, the colours, the label and the popover reach their
@@ -5530,6 +5581,10 @@ impl RailRender {
         for (i, s) in self.slots.iter_mut().enumerate() {
             step(s, if focus.slot == Some(i) { 1.0 } else { 0.0 });
         }
+        // sidebar-features slice
+        step(&mut self.logo_focus, if focus.logo { 1.0 } else { 0.0 });
+        step(&mut self.back_focus, if focus.back { 1.0 } else { 0.0 });
+        self.step_shape(dt);
         if rows == 0 {
             // A closed popover leaves nothing to animate out (Litefin hides it at once); the next
             // opening starts from its own scale again.
@@ -5571,6 +5626,10 @@ impl RailRender {
     /// picks a plate.
     pub(crate) fn draw(&self, p: Painter, read: RailRead<'_>) {
         let look = read.look;
+        // sidebar-features slice: every other rail, Sidebar Mode and the logo and back controls
+        if !read.plain() {
+            return self.draw_shaped(p, read);
+        }
         draw_rail_plate(p, look);
         draw_rail_logo(p, self.logo_tex(), look);
         let n = read.items.len();
@@ -5586,14 +5645,13 @@ impl RailRender {
             draw_rail_label(p, RAIL_AVATAR, read.avatar.name, read.avatar.name_w, avatar_f);
         }
         if open {
-            self.draw_popover(p, read);
+            self.draw_popover(p, read, rail_item_rect_in(read.opener, n, look.align));
         }
     }
 
-    fn draw_popover(&self, p: Painter, read: RailRead<'_>) {
+    fn draw_popover(&self, p: Painter, read: RailRead<'_>, opener: Rect) {
         use theme::sidebar as sb;
-        let n = read.items.len();
-        let panel = rail_popover_rect(rail_item_rect_in(read.opener, n, read.look.align), read.rows.len());
+        let panel = rail_popover_rect(opener, read.rows.len());
         let o = self.open.pos;
         let a = rail_amount(o);
         if a <= 0.004 {
@@ -5630,6 +5688,11 @@ impl Default for RailRender {
         Self::new()
     }
 }
+
+// sidebar-features slice: Litefin's other rails, Sidebar Mode, the logo and back controls
+#[path = "widgets_rail_layouts.rs"]
+mod rail_layouts;
+pub(crate) use rail_layouts::*;
 
 /// One nav item: idle no squircle and the outline mark in Sidebar Unselected Color's ink (grey by
 /// default); active a white .14 squircle and the filled mark in Sidebar Selected Color's (white by
@@ -5760,12 +5823,13 @@ pub(crate) fn draw_clock(p: Painter, text: &CStr) {
 /// On `nav::chrome_alpha`, the alpha the rail is drawn on.
 pub(crate) fn redraw_rail_avatar(read: crate::ui::screen::ScrimLiftRead<'_>) {
     let Some(chrome) = read.chrome else { return };
-    crate::ui::guard(|| draw_rail_avatar(
-        Painter::root().alpha(crate::ui::nav::chrome_alpha()),
-        chrome.avatar,
-        chrome.avatar_focus,
-        chrome.look,
-    ));
+    let p = Painter::root().alpha(crate::ui::nav::chrome_alpha());
+    // sidebar-features slice: every other rail lifts the avatar in its own dress
+    let shaped = chrome.rail.filter(|_| chrome.look.layout != RailLayout::ModernCollapsed || chrome.look.hidden);
+    crate::ui::guard(|| match shaped {
+        Some(rail) => rail.lift_avatar(p, chrome.avatar, chrome.avatar_focus, chrome.look),
+        None => draw_rail_avatar(p, chrome.avatar, chrome.avatar_focus, chrome.look),
+    });
 }
 
 // ---- PageError: Litefin's `.page-error` box, a page's "nothing to show" ------------------------
@@ -6348,6 +6412,91 @@ pub(crate) fn action_scale(pop: f32, peak: f32) -> f32 {
 pub(crate) fn action_pill_w(label_w: f32) -> f32 {
     2.0 * ACTION_PILL_PAD + ACTION_ICON + BTN_ICON_GAP + label_w
 }
+
+// ---- sidebar-features slice: Show Button Names Tooltip
+/// How an action row names its focused control (Show Button Names Tooltip).
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub(crate) enum ActionNames {
+    /// No name: Play and Resume say their word on the control.
+    Hidden,
+    /// The name floating under the control, no plate.
+    #[default]
+    Floating,
+    /// The name on a card under the control.
+    Cards,
+}
+
+/// The pill a control says its word on while Hidden names nothing: Litefin's plain
+/// `.details-actions .btn`, padding 0 32 (the compact 22 is `:not(.tooltips-disabled)` only).
+pub(crate) const ACTION_WORD_PAD: f32 = 32.0;
+
+/// [`action_pill_w`] on that pill's 32 a side.
+pub(crate) fn action_word_pill_w(label_w: f32) -> f32 {
+    action_pill_w(label_w) + 2.0 * (ACTION_WORD_PAD - ACTION_PILL_PAD)
+}
+
+/// The name's rung, 18.4px weight 600 (`.action-btn-tooltip-text`).
+pub(crate) const ACTION_NAME_SZ: c_int = theme::size::lf::S18;
+/// The card: padding 6x14, its top 12 under the control (the floating text's is 18), the text's
+/// 1.3 line.
+const NAME_CARD_PAD_X: f32 = 14.0;
+const NAME_CARD_PAD_Y: f32 = 6.0;
+const NAME_CARD_DY: f32 = 12.0;
+const NAME_CARD_LINE: f32 = 1.3;
+
+/// The focused control's name under `control` (Litefin's `.action-btn-tooltip-bar`): Floating
+/// draws it with its cap top `dy` below the control, Cards on a card 12 below it, Hidden nothing.
+pub(crate) fn draw_action_name(p: Painter, name: &CStr, control: Rect, dy: f32, style: ActionNames,
+    measure: &dyn nj_machine::machine::Measure) {
+    match style {
+        ActionNames::Hidden => {}
+        ActionNames::Floating => {
+            Label::new(name.as_ptr(), ACTION_NAME_SZ, theme::text_primary())
+                .bold()
+                .h(HAlign::Center)
+                .v(VAlign::CapTop)
+                .draw(p, Rect::new(control.cx() - 200.0, control.y + control.h + dy, 400.0, 0.0));
+        }
+        ActionNames::Cards => draw_name_card(p, name, action_name_card(name, control, measure)),
+    }
+}
+
+/// The name card itself, its name centred in it ([`action_name_card`] sizes it).
+pub(crate) fn draw_name_card(p: Painter, name: &CStr, card: Rect) {
+    p.rect_rimmed_w(card, theme::radius::name_card(), theme::name_card_fill(), theme::name_card_fill(), theme::name_card_rim(), 0.0, 1.0);
+    Label::new(name.as_ptr(), ACTION_NAME_SZ, theme::text_primary()).bold().h(HAlign::Center).v(VAlign::Middle).draw(p, card);
+}
+
+/// The name card's box under `control`.
+pub(crate) fn action_name_card(name: &CStr, control: Rect, measure: &dyn nj_machine::machine::Measure) -> Rect {
+    let w = measure.width(name, ACTION_NAME_SZ, true) + 2.0 * NAME_CARD_PAD_X;
+    let h = ACTION_NAME_SZ as f32 * NAME_CARD_LINE + 2.0 * NAME_CARD_PAD_Y;
+    Rect::new(control.cx() - w * 0.5, control.y + control.h + NAME_CARD_DY, w, h)
+}
+
+#[cfg(test)]
+mod action_name_tests {
+    use super::*;
+
+    /// Show Button Names Tooltip's three faces: nothing, the floating name, the name on a card 12
+    /// under the control, centred on it and padded 14 a side.
+    #[test]
+    fn the_focused_controls_name_is_hidden_floating_or_on_a_card() {
+        let _serial = nj_base::testlock::serial();
+        let m = crate::ui::fixture::FixtureMeasure;
+        let control = Rect::new(400.0, 600.0, ACTION_D, ACTION_D);
+        let name = c"Mark as watched";
+        let drawn = |style| crate::ui::draw_census::capture(|| draw_action_name(Painter::recording(), name, control, 18.0, style, &m));
+        assert!(drawn(ActionNames::Hidden).is_empty(), "Hidden draws nothing");
+        let card = action_name_card(name, control, &m);
+        assert_eq!((card.cx(), card.y), (control.cx(), control.y + control.h + 12.0));
+        assert_eq!(card.w, nj_machine::machine::Measure::width(&m, name, ACTION_NAME_SZ, true) + 28.0);
+        assert!(drawn(ActionNames::Cards).iter().any(|(_, r)| *r == card), "the card under the control");
+        assert!(!drawn(ActionNames::Floating).iter().any(|(_, r)| *r == card), "floating text has no card");
+        assert_eq!(ActionNames::default(), ActionNames::Floating, "today's floating name");
+    }
+}
+// ---- end sidebar-features slice
 
 impl Button {
     pub fn new(label: *const c_char, sz: c_int, frame: Rect) -> Self {

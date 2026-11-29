@@ -352,13 +352,16 @@ pub(crate) fn hero_pill_label(has_restart: bool) -> &'static CStr {
 pub(crate) const CD: f32 = crate::ui::widgets::ACTION_D;
 /// The Resume pill's label size.
 pub(crate) const PILL_SZ: c_int = theme::size::lf::S20;
-/// The floating name under the focused control: 18.4/600 white (`.action-btn-tooltip-text`).
-pub(crate) const NAME_SZ: c_int = theme::size::lf::S18;
+// The focused control's name is `widgets::draw_action_name`'s (sidebar-features slice).
 
-/// The Play control's width: the 72px circle, or the Resume pill while there is a resume point.
-pub(crate) fn hero_pill_w(measure: &dyn Measure, has_restart: bool) -> f32 {
-    if has_restart {
-        crate::ui::widgets::action_pill_w(measure.width(hero_pill_label(true), PILL_SZ, true))
+/// The Play control's width: the 72px circle, the compact Resume pill while there is a resume
+/// point, or (`unnamed`, nothing named under the row) the plain pill round the word it says.
+pub(crate) fn hero_pill_w(measure: &dyn Measure, unnamed: bool, has_restart: bool) -> f32 {
+    let word = || measure.width(hero_pill_label(has_restart), PILL_SZ, true);
+    if unnamed {
+        crate::ui::widgets::action_word_pill_w(word())
+    } else if has_restart {
+        crate::ui::widgets::action_pill_w(word())
     } else {
         CD
     }
@@ -1177,8 +1180,9 @@ mod tests {
         assert_eq!(ctl_name(HeroCtl::MarkUnwatched, false, true), mark_show_unwatched_label());
         assert_eq!(ctl_name(HeroCtl::Tracks, false, false), tracks_label());
         let m = crate::ui::fixture::FixtureMeasure;
-        assert_eq!(hero_pill_w(&m, false), CD);
-        assert!(hero_pill_w(&m, true) > CD);
+        assert_eq!(hero_pill_w(&m, false, false), CD);
+        assert!(hero_pill_w(&m, false, true) > CD);
+        assert_eq!(hero_pill_w(&m, true, true) - hero_pill_w(&m, false, true), 20.0, "Hidden: Litefin's 32 a side, not the compact 22");
         assert!(ctl_active(HeroCtl::MarkUnwatched) && !ctl_active(HeroCtl::MarkWatched));
         assert_eq!(ctl_icon(HeroCtl::MarkWatched), ctl_icon(HeroCtl::MarkUnwatched));
         assert!(ctl_active(HeroCtl::Unfavorite) && !ctl_active(HeroCtl::Favorite), "a favourite wears the accent");
