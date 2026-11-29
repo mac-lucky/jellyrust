@@ -390,6 +390,7 @@ class Bench:
                 k, v = word.split("=", 1)
                 env[k] = v
         os.utime(self.repo / TOUCH_FILE, None)
+        self.warm = dict.fromkeys(self.warm, False)  # the host test builds see the touched lib.rs too
         secs, _ = self.cargo.run(arm_argv(self.cfg), env, "ARM staticlib rebuild")
         lib = self.repo / self.cfg["RUST_LIB"]
         if not lib.is_file():

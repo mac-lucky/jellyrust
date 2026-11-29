@@ -57,7 +57,7 @@ if os.environ.get("FAKE_FAIL_ON_EDIT") and "build-bench edit" in "".join(read(p)
     sys.exit(101)
 if "--no-run" in args:
     # cargo judges a path package by mtime: a restored file is stale until the next build
-    sig = "".join(read(p) for p in EDITED) + str([os.stat(p).st_mtime_ns for p in EDITED])
+    sig = "".join(read(p) for p in EDITED) + str([os.stat(p).st_mtime_ns for p in EDITED + ("src/lib.rs",)])
     state = os.environ["FAKE_STATE"] + "." + (os.environ.get("CARGO_TARGET_DIR") or "target").replace("/", "_")
     fresh = read(state) == sig and not os.environ.get("FAKE_ALWAYS_DIRTY")
     open(state, "w").write(sig)
@@ -323,6 +323,20 @@ class SkipTests(unittest.TestCase):
         with Sandbox() as sb:
             out = sb.repo.parent / "m.json"
             proc = sb.run("--runs", "3", "--only", "noop,leaf-inc", "--cold", "--json", str(out))
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            noop = next(s for s in json.loads(out.read_text())["scenarios"] if s["id"] == "noop")
+            self.assertEqual([s["app_rebuilt"] for s in noop["samples"]], [False, False, False])
+            self.assertNotIn("UNEXPECTED", proc.stdout)
+
+    def test_the_arm_row_s_touch_does_not_make_the_next_noop_look_stale(self):
+        # The ARM row touches lib.rs, which the host test build sees too: the next round's no-op
+        # row must warm that tree first rather than time its rebuild.
+        with Sandbox() as sb:
+            lib = sb.repo / "rust-modules/target/arm-unknown-linux-gnueabi/release/libnativejelly_modules.a"
+            lib.parent.mkdir(parents=True)
+            lib.write_bytes(b"old")
+            out = sb.repo.parent / "a.json"
+            proc = sb.run("--runs", "3", "--only", "noop,arm", "--json", str(out))
             self.assertEqual(proc.returncode, 0, proc.stderr)
             noop = next(s for s in json.loads(out.read_text())["scenarios"] if s["id"] == "noop")
             self.assertEqual([s["app_rebuilt"] for s in noop["samples"]], [False, False, False])
