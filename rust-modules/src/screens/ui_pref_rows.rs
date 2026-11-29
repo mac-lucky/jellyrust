@@ -55,6 +55,8 @@ use crate::catalog::session::ui_prefs::{ActionTooltips, LogoSettings, SidebarBac
 use crate::catalog::session::ui_prefs::{DetailsLayout, EpisodeLayout, TitleStyle};
 // playback-tech slice
 use crate::catalog::session::ui_prefs::HdrTextColor;
+// profiles-library slice
+use crate::catalog::session::ui_prefs::{AlphaPosition, LoginLayout};
 use super::family::HomeRowsList;
 use crate::ui::form::RowKind;
 use crate::ui::table::Row;
@@ -963,7 +965,27 @@ switch!("prefer_fmp_four_hls", Player, msg::settings_playback_tech_prefer_fmp4, 
 switch!("force_fmp_four_hls", Player, msg::settings_playback_tech_force_fmp4, msg::settings_playback_tech_force_fmp4_detail,
     force_fmp4_hls),
 // ---- end playback-tech slice
+// ---- profiles-library slice: Login Page Layout and Alphabet Selector Position on the Layout page and
+// Alphabet Quick-Jump Action on the Performance page, each at its place in Litefin's tab
+// (`PROFILES_LIBRARY_PLACES`)
+choice!("login_layout", Layout, msg::settings_profiles_library_login_layout, msg::settings_profiles_library_login_layout_detail,
+    login_layout: LoginLayout, [msg::settings_profiles_library_login_layout_classic, msg::settings_profiles_library_login_layout_modern]),
+choice!("alpha_position", Layout, msg::settings_profiles_library_alpha_position, msg::settings_profiles_library_alpha_position_detail,
+    alpha_position: AlphaPosition, [msg::settings_profiles_library_alpha_position_top, msg::settings_profiles_library_alpha_position_right]),
+switch!("alpha_quick_jump", Performance, msg::settings_profiles_library_alpha_jump, msg::settings_profiles_library_alpha_jump_detail,
+    !alpha_filter),
+// ---- end profiles-library slice
 ];
+
+// ---- profiles-library slice
+/// Where each of the slice's rows stands among its page's rows, Litefin's Layout and Performance
+/// tabs' order: after the row named, or at the page's head for `None`.
+const PROFILES_LIBRARY_PLACES: [(&str, Option<&str>); 3] = [
+    ("login_layout", None),
+    ("alpha_position", Some("grid_columns")),
+    ("alpha_quick_jump", Some("library_page_size")),
+];
+// ---- end profiles-library slice
 
 // ---- sidebar-features slice
 /// Where each of the slice's rows stands among its page's rows, Litefin's Sidebar and Details tabs'
@@ -1460,6 +1482,7 @@ pub(crate) fn rows_in(table: &'static [UiPrefRow], category: SettingsCategory) -
     let rows = seat_browse_look(rows, &CONTROLS_DEBUG_PLACES); // controls-debug slice
     let rows = seat_browse_look(rows, &SIDEBAR_FEATURES_PLACES); // sidebar-features slice
     let rows = seat_browse_look(rows, &DETAILS_FEATURES_PLACES); // details-features slice
+    let rows = seat_browse_look(rows, &PROFILES_LIBRARY_PLACES); // profiles-library slice
     let mut rows = seat_display_misc(rows); // display-misc slice
     // Litefin's Display tab in its order, over every slice's seat on that page
     if category == SettingsCategory::Display {
@@ -1729,7 +1752,7 @@ pub(crate) mod tests {
     #[test]
     fn the_layout_and_sidebar_rows_follow_litefins_tabs() {
         let _language = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
-        let keys = |c| rows_in(UI_PREF_ROWS, c).map(|(_, r)| r.key).filter(|k| !browse_look_key(k) && !sidebar_features_key(k) && !details_features_key(k))
+        let keys = |c| rows_in(UI_PREF_ROWS, c).map(|(_, r)| r.key).filter(|k| !browse_look_key(k) && !sidebar_features_key(k) && !details_features_key(k) && !profiles_library_key(k))
             .collect::<Vec<_>>();
         assert_eq!(keys(SettingsCategory::Layout), ["grid_columns", "swap_episode_titles", "card_labels", "loop_text",
             "hide_episode_counts", "hide_progress_bar", "episode_badges"]);
@@ -1894,12 +1917,50 @@ pub(crate) mod tests {
         SIDEBAR_FEATURES_PLACES.iter().any(|(k, _)| *k == key)
     }
 
+    // profiles-library slice
+    pub(super) fn profiles_library_key(key: &str) -> bool {
+        PROFILES_LIBRARY_PLACES.iter().any(|(k, _)| *k == key)
+    }
+
+    /// profiles-library slice: Login page layout leads the Layout page and Alphabet selector
+    /// position follows Items per row, Alphabet quick-jump follows Items per page on the Performance
+    /// page, Litefin's places; each reads today's sign-in and alphabet at its default and writes its
+    /// own field.
+    #[test]
+    fn the_profiles_library_rows_stand_at_litefins_places() {
+        use crate::catalog::session::ui_prefs::{AlphaPosition, LoginLayout};
+        let _language = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
+        let keys = |c| rows_in(UI_PREF_ROWS, c).map(|(_, r)| r.key).collect::<Vec<_>>();
+        let layout = keys(SettingsCategory::Layout);
+        assert_eq!(layout[0], "login_layout");
+        let at = |key: &str| layout.iter().position(|k| *k == key).unwrap();
+        assert_eq!(at("alpha_position"), at("grid_columns") + 1);
+        let performance = keys(SettingsCategory::Performance);
+        let at = |key: &str| performance.iter().position(|k| *k == key).unwrap();
+        assert_eq!(at("alpha_quick_jump"), at("library_page_size") + 1);
+        let defaults = UiPrefs::default();
+        let shown = |key| row(key).unwrap().table_row(&defaults);
+        let value = |key| shown(key).value.unwrap_or_default();
+        assert_eq!(value("login_layout"), "Modern", "the sign-in every build drew (and the household's)");
+        assert_eq!(value("alpha_position"), "Top");
+        assert_eq!(shown("alpha_quick_jump").toggle, Some(true), "on: a letter jumps, as it always has");
+        let mut p = UiPrefs::default();
+        (row("login_layout").unwrap().set)(&mut p, 0);
+        (row("alpha_position").unwrap().set)(&mut p, 1);
+        (row("alpha_quick_jump").unwrap().set)(&mut p, 0);
+        assert_eq!((p.login_layout, p.alpha_position, p.alpha_filter), (LoginLayout::Classic, AlphaPosition::Right, true));
+        let text = serde_json::to_value(&p).unwrap();
+        assert_eq!((text["login_layout"].as_str(), text["alpha_position"].as_str()), (Some("classic"), Some("right")),
+            "Litefin's own values");
+        assert!(serde_json::to_value(UiPrefs::default()).unwrap().get("login_layout").is_none(), "a default is not written");
+    }
+
     /// Litefin's Layout, Home and Sidebar tabs, row for row in its order around the rows other
     /// slices placed, each new row reading today's look at its default.
     #[test]
     fn the_browse_look_rows_stand_in_litefins_order() {
         let _language = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
-        let keys = |c| rows_in(UI_PREF_ROWS, c).map(|(_, r)| r.key).filter(|k| !HOME_ROWS.contains(k) && !display_misc_key(k) && !sidebar_features_key(k) && !details_features_key(k))
+        let keys = |c| rows_in(UI_PREF_ROWS, c).map(|(_, r)| r.key).filter(|k| !HOME_ROWS.contains(k) && !display_misc_key(k) && !sidebar_features_key(k) && !details_features_key(k) && !profiles_library_key(k))
             .collect::<Vec<_>>();
         assert_eq!(keys(SettingsCategory::Layout), ["grid_columns", "card_size", "card_label_scale", "swap_episode_titles", "card_labels",
             "card_label_align", "loop_text", "badge_style", "card_ratings", "card_rating_source", "card_rating_icon",
@@ -2074,7 +2135,8 @@ pub(crate) mod tests {
         (row("use_items_search").unwrap().set)(&mut hints, 0);
         assert!(hints.search_hints, "off asks Search Hints");
         assert_eq!(scroll_motion(&p), ScrollMotion::default());
-        let performance: Vec<_> = rows_in(UI_PREF_ROWS, SettingsCategory::Performance).filter(|(_, r)| !details_features_key(r.key)).collect();
+        let performance: Vec<_> = rows_in(UI_PREF_ROWS, SettingsCategory::Performance)
+            .filter(|(_, r)| !details_features_key(r.key) && !profiles_library_key(r.key)).collect();
         assert_eq!(performance.len(), 12);
         for (_, r) in &performance {
             for v in 0..r.choice().map_or(2, |o| o.len()) as u8 {

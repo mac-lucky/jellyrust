@@ -775,3 +775,185 @@ fn walking_through_one_sections_heading_is_not_a_restore_in_the_next() {
     assert_eq!(at, Some(page.shelves[0].group),
         "Shows: the head seat follows the shelves; Movies' heading cursor is no restore here");
 }
+
+// ---- profiles-library slice
+
+/// A Library built under `prefs`, its grid landed and focus on grid cell (`row`, `col`).
+fn alpha_page(prefs: impl FnOnce(&mut crate::catalog::session::UiPrefs), row: usize, col: usize)
+    -> (Fixture, LibraryScreen, FocusEngine<u32>) {
+    assert!(crate::catalog::session::ui_prefs::save(prefs));
+    let (mut fixture, mut page, mut engine) = opened_before_its_shelves(SecKind::Movie, Opened::Unfocused);
+    land_shelves(&mut fixture, &mut page, &mut engine);
+    fixture.step(&mut page, &mut engine, ScreenEvent::App(AppMsg::Library(LibraryCmd::FocusGrid { row, col })));
+    (fixture, page, engine)
+}
+
+fn focused_letter(page: &LibraryScreen, engine: &FocusEngine<u32>) -> Option<char> {
+    engine.read(OWNER).current.and_then(|key| page.pair.master.letter_of(key.elem))
+}
+
+/// **Alphabet Selector Position: Right** draws the letters down a column fixed at the screen's
+/// right, vertically centred inside the safe area, and the grid narrows beside it and loses the
+/// bar's band above it; the page at the default keeps the top bar exactly as before.
+#[test]
+fn the_right_hand_alphabet_column_stands_beside_a_narrower_grid() {
+    let _guard = nj_base::testlock::serial();
+    let _session = crate::catalog::session::TempSession::new("library-alpha-right-layout");
+    let (_, top, _) = alpha_page(|_| {}, 0, 0);
+    assert!(!top.layout.alpha_right() && !top.pair.master.vertical, "Top is the default");
+    let (_, page, _) = alpha_page(|p| p.alpha_position = crate::catalog::session::ui_prefs::AlphaPosition::Right, 0, 0);
+    assert!(page.layout.alpha_right() && page.target_layout.alpha_right() && page.pair.master.vertical);
+    let rail = &page.pair.master;
+    assert!(rail.shown(), "the column is up over the grid");
+    let (x, y, h) = layout::alpha_column(layout::ALPHABET.len());
+    assert!(crate::ui::consts::inside_safe(Rect::new(x, y, layout::COLUMN_W, h)), "the column is inside the safe area");
+    assert!(((y + h * 0.5) - crate::ui::consts::SCR_H * 0.5).abs() < 0.5, "vertically centred");
+    assert!(page.layout.grid_right() < x, "the grid ends before the column: {} vs {x}", page.layout.grid_right());
+    assert_eq!(page.layout.cols(), top.layout.cols(), "as many posters a row");
+    assert!(page.layout.card_w() < top.layout.card_w(), "narrower posters");
+    assert!((top.layout.grid_top() - page.layout.grid_top() - (layout::ALPHA_H + 20.0)).abs() < 0.01,
+        "the grid rises by the bar's band");
+    let slots: Vec<_> = (0..layout::ALPHABET.len()).filter_map(|i| <RailPart as Focusable<TestHost>>::place(rail,
+        &rail.elems[i], &Fixture::new(1, 1, 0).cx(&FocusEngine::new()), At::Drawn)).map(|p| p.rect).collect();
+    assert_eq!(slots.len(), layout::ALPHABET.len());
+    assert!(slots.windows(2).all(|w| w[1].y > w[0].y && w[1].x == w[0].x), "one letter under another");
+}
+
+/// While letters jump, the column plates the letter of the title in view, as the top bar marks it
+/// (Litefin's `.alpha-btn.active` in scroll mode, either position).
+#[test]
+fn the_right_hand_column_marks_the_letter_in_view_while_letters_jump() {
+    use crate::ui::draw_census::{capture_prims, capture_runs, declares};
+    let _guard = nj_base::testlock::serial();
+    let _session = crate::catalog::session::TempSession::new("library-alpha-right-in-view");
+    let (fixture, page, _) =
+        alpha_page(|p| p.alpha_position = crate::catalog::session::ui_prefs::AlphaPosition::Right, 0, 0);
+    let rail = &page.pair.master;
+    assert!(rail.vertical && !rail.filter, "premise: the column, letters jump");
+    let in_view = rail.letter_for_item(0);
+    let label = layout::ALPHABET.chars().nth(in_view).unwrap().to_string();
+    let cx = fixture.cx(&FocusEngine::new());
+    let mut runs = Vec::new();
+    let prims = capture_prims(|| runs = capture_runs(|| {
+        let mut f = DrawFrame::new(&cx, crate::ui::Painter::recording());
+        rail.draw_with_current(&mut f, Rect::FULL, Some(0));
+    }));
+    assert!(declares(&prims, crate::ui::theme::pin_lf::alpha_active_plate()), "the letter in view stands on its plate");
+    assert!(runs.iter().any(|r| r.text == label && r.ink == crate::ui::theme::brand_active_ink()), "{label} in the accent: {runs:?}");
+}
+
+/// The column's own focus axis and edge routes, Litefin's: RIGHT from the grid's last column
+/// enters it on the focused title's letter, UP and DOWN walk the letters, LEFT goes back to the
+/// grid where it was, UP from the first letter reaches the controls and RIGHT from the controls
+/// comes back to the column; the grid's UP goes to the controls, never through the column.
+#[test]
+fn the_right_hand_column_walks_up_and_down_and_its_edges_lead_back() {
+    let _guard = nj_base::testlock::serial();
+    let _session = crate::catalog::session::TempSession::new("library-alpha-right-focus");
+    let (fixture, mut page, mut engine) =
+        alpha_page(|p| p.alpha_position = crate::catalog::session::ui_prefs::AlphaPosition::Right, 0, 0);
+    let last = page.layout.cols() - 1;
+    fixture.step(&mut page, &mut engine, ScreenEvent::App(AppMsg::Library(LibraryCmd::FocusGrid { row: 0, col: last })));
+    let cell = engine.read(OWNER).current;
+    assert_eq!(page.grid_position(cell), Some((0, last)));
+    fixture.direction(&mut page, &mut engine, Dir::Right);
+    assert_eq!(focused_letter(&page, &engine), Some('A'), "on the focused title's letter");
+    fixture.direction(&mut page, &mut engine, Dir::Down);
+    assert_eq!(focused_letter(&page, &engine), Some('B'));
+    fixture.direction(&mut page, &mut engine, Dir::Up);
+    fixture.direction(&mut page, &mut engine, Dir::Up);
+    assert_eq!(focused_letter(&page, &engine), Some('#'));
+    fixture.direction(&mut page, &mut engine, Dir::Right);
+    assert_eq!(focused_letter(&page, &engine), Some('#'), "RIGHT goes nowhere from the column");
+    fixture.direction(&mut page, &mut engine, Dir::Left);
+    assert_eq!(engine.read(OWNER).current, cell, "LEFT is back on the grid where it was");
+    fixture.direction(&mut page, &mut engine, Dir::Right);
+    fixture.direction(&mut page, &mut engine, Dir::Up);
+    fixture.direction(&mut page, &mut engine, Dir::Up);
+    let control = engine.read(OWNER).current.map(|k| k.elem);
+    assert!(control.is_some_and(|e| page.toolbar_elems().contains(&e)), "UP from # reaches the controls: {control:?}");
+    let mut links = Vec::new();
+    <LibraryScreen as Screen<TestHost>>::links(&page, &mut links);
+    let rail = page.pair.groups_config().master;
+    assert!(links.iter().any(|l| l.from == page.toolbar && l.dir == Dir::Right && l.to == rail), "RIGHT from the controls");
+    assert!(!links.iter().any(|l| l.to == rail && matches!(l.dir, Dir::Up | Dir::Down)), "no vertical door into the column");
+    fixture.step(&mut page, &mut engine, ScreenEvent::App(AppMsg::Library(LibraryCmd::FocusGrid { row: 0, col: 0 })));
+    fixture.direction(&mut page, &mut engine, Dir::Up);
+    let up = engine.read(OWNER).current.map(|k| k.elem);
+    assert!(up.is_some_and(|e| page.toolbar_elems().contains(&e)), "the grid's UP is the controls: {up:?}");
+}
+
+/// **Alphabet Quick-Jump Action off** filters the grid to a letter's titles: OK on a letter asks
+/// for that letter's listing and stays on the letter; the same letter again lifts the filter;
+/// another letter replaces it. On (the default), a letter jumps as before and asks for nothing.
+#[test]
+fn a_letter_filters_the_grid_and_the_same_letter_lifts_it() {
+    let _guard = nj_base::testlock::serial();
+    let _session = crate::catalog::session::TempSession::new("library-alpha-filter");
+    let letter_elem = |page: &LibraryScreen, c: char| page.pair.master.elems[layout::ALPHABET.find(c).unwrap()];
+    let (fixture, mut page, mut engine) = alpha_page(|_| {}, 0, 0);
+    assert!(!page.pair.master.filter, "on by default: letters jump");
+    let elem = letter_elem(&page, 'Z');
+    fixture.step(&mut page, &mut engine, ScreenEvent::Activate(elem));
+    assert!(page.pending.grid().is_none(), "a jump asks for no other listing");
+    let (fixture, mut page, mut engine) = alpha_page(|p| p.alpha_filter = true, 0, 0);
+    assert!(page.pair.master.filter);
+    let c = letter_elem(&page, 'C');
+    fixture.step(&mut page, &mut engine, ScreenEvent::Activate(c));
+    assert_eq!(page.pending.grid().map(|(_, a)| a.clone()), Some(GridAction::Letter(Some('C'))), "C's titles");
+    assert!(page.grid_fade.is_swapping(), "the grid reloads under the fade");
+    fixture.step(&mut page, &mut engine, ScreenEvent::Activate(c));
+    assert_eq!(page.pending.grid().map(|(_, a)| a.clone()), Some(GridAction::Letter(None)), "C again lifts it");
+    let hash = letter_elem(&page, '#');
+    fixture.step(&mut page, &mut engine, ScreenEvent::Activate(hash));
+    assert_eq!(page.pending.grid().map(|(_, a)| a.clone()), Some(GridAction::Letter(Some('#'))));
+    let apps = fixture.step(&mut page, &mut engine, ScreenEvent::WillLeave(nj_machine::machine::Leave::Deeper));
+    assert!(apps.iter().any(|app| matches!(app, AppFx::Store(_, StoreCmd::Browse(BrowseCmd::Addressed {
+        work: LibraryWork::Commit { query: Some(crate::stores::browse::QueryEdit::Letter(Some('#'))), .. }, .. })))),
+        "the edit is committed to the store");
+}
+
+/// The bar marks the letter applied while letters filter (Litefin's `.alpha-btn.active`), and is
+/// entered on it.
+#[test]
+fn the_bar_marks_and_enters_on_the_letter_applied() {
+    let _guard = nj_base::testlock::serial();
+    let _session = crate::catalog::session::TempSession::new("library-alpha-active");
+    let mut rail = RailPart::new(ENTRY, GroupId(9)).with_mode(false, true);
+    rail.elems = (0..layout::ALPHABET.len() as u32).map(|i| 900 + i).collect();
+    assert!(!rail.applied());
+    rail.set_active_for_test(Some('D'));
+    assert!(rail.applied());
+    let from = Placed { rect: Rect::FULL, rest_rect: Rect::FULL, clip: Rect::FULL, index: Some(0) };
+    let fixture = Fixture::new(1, 1, 0);
+    let seat = <RailPart as Focusable<TestHost>>::seat(&rail, GroupId(9), from, &fixture.cx(&FocusEngine::new()));
+    assert_eq!(rail.letter_of(seat.elem), Some('D'), "entered on the letter applied");
+    rail.set_active_for_test(None);
+    rail.set_starts_for_test(&[("A".into(), 0), ("C".into(), 3)], 5);
+    let from = Placed { index: Some(3), ..from };
+    let seat = <RailPart as Focusable<TestHost>>::seat(&rail, GroupId(9), from, &fixture.cx(&FocusEngine::new()));
+    assert_eq!(rail.letter_of(seat.elem), Some('C'), "none applied: on the focused title's letter");
+}
+
+/// **A letter filter the page cannot show is lifted**: applied while letters filtered, then
+/// Alphabet Quick-Jump turned back on, the listing the page opens on, or enters from another
+/// library, is lifted to the whole library rather than left filtered with no letter marked and no
+/// way to undo it; a page whose letters filter keeps it.
+#[test]
+fn a_letter_filter_a_jumping_page_cannot_show_is_lifted() {
+    let _guard = nj_base::testlock::serial();
+    let _session = crate::catalog::session::TempSession::new("library-alpha-hidden-letter");
+    let lifts = |apps: &[AppFx]| apps.iter().any(|app| matches!(app, AppFx::Store(_, StoreCmd::Browse(BrowseCmd::Addressed {
+        work: LibraryWork::Commit { query: Some(crate::stores::browse::QueryEdit::Letter(None)), .. }, .. }))));
+    for filter in [false, true] {
+        let (mut fixture, mut page, mut engine) = alpha_page(|p| p.alpha_filter = filter, 0, 0);
+        fixture.listing = fixture.listing.clone().with_letter(Some('C'));
+        let mounted = fixture.step(&mut page, &mut engine, ScreenEvent::Mount);
+        let entered = fixture.step(&mut page, &mut engine, ScreenEvent::StoreChanged(StoreId::Browse.ord(), 1));
+        assert_eq!(lifts(&mounted), !filter, "opened (filtering: {filter})");
+        assert_eq!(lifts(&entered), !filter, "entered (filtering: {filter})");
+        fixture.listing = fixture.listing.clone().with_letter(None);
+        assert!(!lifts(&fixture.step(&mut page, &mut engine, ScreenEvent::StoreChanged(StoreId::Browse.ord(), 1))),
+            "nothing to lift");
+    }
+}

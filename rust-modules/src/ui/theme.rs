@@ -3047,3 +3047,43 @@ pub(crate) use look::wear_look_for_test;
 #[path = "theme_look_tests.rs"]
 mod look_tests;
 // ---- end display-look slice
+
+// ---- profiles-library slice: the profile PIN pad (Litefin's `pin-dialog.css`) and the Library's
+// right-hand alphabet column (`library.css`, `data-alpha-picker-position="right"`)
+pub mod pin_lf {
+    use super::{palette, ramp, with_a};
+
+    /// The pad's edge, white .1 (`.settings-modal`).
+    #[inline]
+    pub fn panel_rim() -> [f32; 4] {
+        ramp(0.10, 0.10)
+    }
+    /// A key at rest, white .06 (`.pin-key`).
+    #[inline]
+    pub fn key_fill() -> [f32; 4] {
+        ramp(0.06, 0.06)
+    }
+    /// A key's rim at rest, white .12.
+    #[inline]
+    pub fn key_rim() -> [f32; 4] {
+        ramp(0.12, 0.12)
+    }
+    /// The right-hand alphabet column: the mode's panel at .75 (`rgba(18,18,22,.75)` over black).
+    #[inline]
+    pub fn alpha_column() -> [f32; 4] {
+        with_a(palette().ground.panel, 0.75)
+    }
+    /// Its edge, white .12.
+    #[inline]
+    pub fn alpha_column_rim() -> [f32; 4] {
+        ramp(0.12, 0.12)
+    }
+    /// The plate under the column's active letter, white .12.
+    #[inline]
+    pub fn alpha_active_plate() -> [f32; 4] {
+        ramp(0.12, 0.12)
+    }
+    /// The column's corner, 28.
+    pub const ALPHA_COLUMN_RAD: f32 = 28.0;
+}
+// ---- end profiles-library slice

@@ -3,7 +3,8 @@
 //!
 //! The Session owner speaks plex.tv only, so a Jellyfin sign-in never passes through it. Adopting
 //! one registers the seat, keeps the token (`jf::store`) and queues the same landing a Session
-//! handoff takes (`bridge::follow_auth_landing`), which installs the server and enters Home.
+//! handoff takes (`bridge::follow_auth_landing`), which installs the server and enters Home, or
+//! (profiles-library slice) Who's watching first when the profile signed in to waits for its PIN.
 use crate::jf::store::Stored;
 use crate::screens::registry::{JfAuthCmd, JfAuthReply};
 use nj_base::eventlog::log;
@@ -147,7 +148,8 @@ pub(super) fn at_boot(session: &crate::catalog::session::Session) -> Option<Kept
         && crate::jf::auth::probe(&origin, client_id).is_ok_and(ours)
     {
         log("boot: the server refused the stored Jellyfin sign-in — asking for it again");
-        crate::jf::store::forget_user(&stored.server, &stored.user_id);
+        // profiles-library slice: their profile's PIN waits for the sign-in again
+        crate::jf::store::forget_refused(&stored.server, &stored.user_id);
         let roster = crate::jf::store::roster();
         let _ = nj_base::storage_worker::submit_retained(move || crate::jf::store::persist(&roster));
         return Some(Kept::SignInAgain(sign_in_again(stored)));
@@ -214,6 +216,13 @@ pub(super) fn pick_user(pages: &mut crate::ui::dispatch::Dispatcher<super::bridg
         return;
     };
     let Some(origin) = user.origin() else { return };
+    // profiles-library slice: a profile with a PIN goes on only once it was entered, whichever page
+    // asked (the sign-in page's BACK and its "On this TV" people too); Who's watching asks for it
+    if !crate::jf::store::profile_open(&user) {
+        log("jf: who's watching - that profile waits for its PIN");
+        super::bridge::nav_root(pages, crate::screens::registry::AppArg::Profiles);
+        return;
+    }
     if roster.current().is_some_and(|live| live.same_user(&user)) {
         log("jf: who's watching — the signed-in user carries on");
         enter_signed_in(pages, bridge);
@@ -239,7 +248,8 @@ pub(super) fn pick_user(pages: &mut crate::ui::dispatch::Dispatcher<super::bridg
 pub(super) fn reauth_user(pages: &mut crate::ui::dispatch::Dispatcher<super::bridge::AppHost>,
     bridge: &mut super::bridge::Bridge, index: usize) {
     let Some(user) = crate::jf::store::roster().users.get(index).cloned() else { return };
-    crate::jf::store::forget_user(&user.server, &user.user_id);
+    // profiles-library slice: their profile's PIN waits for the sign-in again
+    crate::jf::store::forget_refused(&user.server, &user.user_id);
     let roster = crate::jf::store::roster();
     let _ = nj_base::storage_worker::submit_retained(move || crate::jf::store::persist(&roster));
     log("jf: who's watching — the server refused that user's sign-in; asking for it again");
@@ -526,7 +536,8 @@ mod tests {
         let _g = nj_base::testlock::serial();
         let _t = crate::catalog::session::TempSession::new("jf-boot-revoked");
         let server = Server::new(401);
-        let alex = kept(&server.origin, "alex", "revoked-token", "alex");
+        // profiles-library slice: with a profile PIN, which the refusal does not take away
+        let alex = Stored { pin: Some(crate::jf::store::ProfilePin::new("2468")), ..kept(&server.origin, "alex", "revoked-token", "alex") };
         let mut roster = crate::jf::store::Roster::default();
         roster.remember(alex.clone());
         let session = session_holding(roster);
@@ -537,6 +548,9 @@ mod tests {
         nj_base::storage_worker::drain_for_test();
         assert!(crate::jf::store::roster().users.is_empty(), "the refused sign-in is not kept");
         assert!(crate::jf::store::load(&crate::catalog::session::load()).is_none(), "nor on the next launch");
+        crate::jf::store::remember(Stored { token: "fresh-token".into(), pin: None, ..alex.clone() });
+        assert!(crate::jf::store::current().and_then(|u| u.pin).is_some_and(|p| p.verify("2468")),
+            "signed in again, their profile still asks for its PIN");
         crate::jf::store::forget_everything();
         crate::jf::seat::reset_for_test();
     }

@@ -711,6 +711,17 @@ pub(crate) struct UiPrefs {
     #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
     pub(crate) force_mp2: ForceState,
     // ---- end playback-tech slice
+    // ---- profiles-library slice: Litefin's Login Page Layout, Alphabet Selector Position and
+    // Alphabet Quick-Jump Action (`docs/litefin-settings.md` 2 and 9), each defaulting to what every
+    // build before it drew. A switch whose Litefin default is on is stored as its opposite.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) login_layout: LoginLayout,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) alpha_position: AlphaPosition,
+    /// Alphabet Quick-Jump Action, switched off: a letter filters the Library's grid to its titles.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) alpha_filter: bool,
+    // ---- end profiles-library slice
     #[serde(flatten)]
     pub(crate) extensions: BTreeMap<String, Value>,
 }
@@ -1677,6 +1688,9 @@ pub(crate) use details_features::*;
 // playback-tech slice
 mod playback_tech;
 pub(crate) use playback_tech::*;
+// profiles-library slice
+mod profiles_library;
+pub(crate) use profiles_library::*;
 
 #[cfg(test)]
 mod tests {

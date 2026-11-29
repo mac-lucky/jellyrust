@@ -44,6 +44,7 @@ fn base_inputs() -> CategoryInputs {
         language: nj_platform::i18n::Preference::System, plaintext: Vec::new(),
         ui_rows: UI_PREF_ROWS, ui: vec![Default::default(); UI_PREF_ROWS.len()],
         account: Vec::new(), account_retry: false, seerr: Default::default(), mdblist: Default::default(),
+        pin: Some(true),
     }
 }
 

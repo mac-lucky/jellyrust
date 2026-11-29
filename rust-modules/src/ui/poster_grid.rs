@@ -36,7 +36,13 @@ pub(crate) const STYLE: RowStyle = RowStyle { w: CARD_W, h: CARD_H, gap: GAP, ma
 /// [`STYLE`] at `cols` columns across the same content box and gap (the Library's Items per row):
 /// `(1720 + 20) / cols - 20` boxes, so the last picture's right edge stays where seven put it.
 pub(crate) const fn style_for(cols: usize) -> RowStyle {
-    let box_w = (SCR_W - CONTENT_LEFT - 2.0 * PAGE_PAD_X + BOX_GAP) / cols as f32 - BOX_GAP;
+    style_within(cols, 0.0)
+}
+
+/// profiles-library slice: [`style_for`] across a content box `reserve` narrower at its right (the
+/// Library beside its right-hand alphabet column), so the last picture's right edge moves in by it.
+pub(crate) const fn style_within(cols: usize, reserve: f32) -> RowStyle {
+    let box_w = (SCR_W - CONTENT_LEFT - 2.0 * PAGE_PAD_X - reserve + BOX_GAP) / cols as f32 - BOX_GAP;
     let (w, h) = card_image(box_w, 1.5);
     RowStyle { w, h, ..STYLE }
 }

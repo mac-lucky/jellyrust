@@ -341,6 +341,37 @@ mod replay_budget_tests {
     }
 }
 
+/// profiles-library slice: **Litefin's startup gate.** A boot signed in to a profile that waits
+/// for its PIN (`jf::store::profile_locked`: the app starts with every profile PIN still to be
+/// entered) opens on Who's watching, whatever Automatically Sign In says and however few users
+/// are kept; `None` lands as before.
+fn pin_gate_at_boot() -> Option<AppArg> {
+    crate::jf::store::profile_locked().then(|| {
+        log("boot: the signed-in profile has a PIN - asking who's watching");
+        AppArg::Profiles
+    })
+}
+
+#[cfg(test)]
+mod pin_gate_tests {
+    /// profiles-library slice: **a boot into a profile with a PIN opens on Who's watching**, even
+    /// alone on the television; one without a PIN, or let in, lands as before.
+    #[test]
+    fn a_boot_into_a_profile_that_waits_for_its_pin_asks_who_is_watching() {
+        let _g = nj_base::testlock::serial();
+        crate::jf::store::forget_everything();
+        let alex = crate::jf::store::Stored { server: "https://jf.example.org:443".into(), token: "t".into(),
+            user_id: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".into(), ..Default::default() };
+        crate::jf::store::set_live(Some(alex.clone()));
+        assert!(super::pin_gate_at_boot().is_none(), "no PIN: no gate");
+        crate::jf::store::set_pin(&alex.server, &alex.user_id, Some(crate::jf::store::ProfilePin::new("2468")));
+        assert!(matches!(super::pin_gate_at_boot(), Some(super::AppArg::Profiles)), "nothing has let them in yet");
+        crate::jf::store::pin_entered(&alex.profile_key());
+        assert!(super::pin_gate_at_boot().is_none());
+        crate::jf::store::forget_everything();
+    }
+}
+
 /// Resolve the server half of a direct dev-screen request.
 ///
 /// An absent trigger preserves the historical `nativejelly-play=<rk>` contract and uses the current
@@ -1298,7 +1329,9 @@ pub(crate) unsafe fn construct(
             // underneath so choosing them again costs nothing — unless Automatically Sign In is
             // on, which enters as the last user exactly as a single-user television does.
             let kept = crate::jf::store::roster().users.len();
-            if jf_stored.is_some() && kept > 1 && !session.auto_sign_in() {
+            if let Some(gate) = pin_gate_at_boot() {
+                gate
+            } else if jf_stored.is_some() && kept > 1 && !session.auto_sign_in() {
                 log(&format!("boot: {kept} Jellyfin users kept — asking who's watching"));
                 AppArg::Profiles
             } else if ask_first_run() {
@@ -1410,6 +1443,7 @@ pub(crate) unsafe fn construct(
         diagnostics: crate::app::diagnostics::Diagnostics::default(),
         debug_overlay: Default::default(),
         backgrounded: false,
+        secret_keys: Vec::new(),
         player,
         adapters,
         repause_at,

@@ -269,7 +269,7 @@ fn the_unencrypted_connection_switch_shows_the_grant_and_revokes_it_at_once() {
     let mut out = Vec::new();
     let mut present = Present::new();
     let mut fx = Effects::new(&mut out, MachineId::Session, &mut present);
-    page.activate(page.form.key_at(row).unwrap().0, cx(None).views, &mut fx);
+    page.activate(page.form.key_at(row).unwrap().0, 0, cx(None).views, &mut fx);
     assert_eq!(crate::catalog::grant::granted_origin("lan-machine"), None, "revoked before the write lands");
     assert!(!crate::catalog::grant::allowed_under(crate::catalog::CredentialPolicy::HttpsOnly, &lan));
     assert_eq!(page.state.plaintext, vec![false], "the switch shows the answer optimistically");
@@ -318,7 +318,7 @@ fn turning_an_unencrypted_connection_on_asks_the_shared_question_first() {
     let mut out = Vec::new();
     let mut present = Present::new();
     let mut fx = Effects::new(&mut out, MachineId::Session, &mut present);
-    page.activate(page.form.key_at(row).unwrap().0, cx(None).views, &mut fx);
+    page.activate(page.form.key_at(row).unwrap().0, 0, cx(None).views, &mut fx);
     assert!(page.alert.is_open(), "ON asks before anything is recorded");
     assert_eq!(page.state.plaintext, vec![false]);
     assert!(crate::catalog::grant::choices(&[], &crate::catalog::session::peek().account_token).is_empty(),
@@ -354,6 +354,7 @@ pub(super) fn inputs_for(signed_in: bool) -> CategoryInputs {
         language: nj_platform::i18n::Preference::System, plaintext: Vec::new(),
         ui_rows: UI_PREF_ROWS, ui: vec![Default::default(); UI_PREF_ROWS.len()],
         account: Vec::new(), account_retry: false, seerr: Default::default(), mdblist: Default::default(),
+        pin: signed_in.then_some(true),
     }
 }
 
@@ -471,7 +472,7 @@ fn a_ui_preference_toggle_flips_in_place_on_its_category_page() {
     let mut out = Vec::new();
     let mut present = Present::new();
     let mut fx = Effects::new(&mut out, MachineId::Session, &mut present);
-    page.activate(key, cx(None).views, &mut fx);
+    page.activate(key, 0, cx(None).views, &mut fx);
     let reply = out.into_iter().find_map(|st| match st.fx {
         Fx::App(AppFx::Preferences(super::super::registry::PreferenceCmd::Ui { key: "test_clock_hidden", value: 1, reply })) => Some(reply),
         _ => None,
@@ -505,6 +506,75 @@ fn a_seerr_check_landing_later_updates_the_plugins_card() {
     page.step(&ScreenEvent::Tick(Tick::default()), &cx(None), &mut fx);
     assert!(detail(&page).contains("2.7.3"), "{}", detail(&page));
     store::set(Stored::default());
+}
+
+/// profiles-library slice: **Require PIN for this profile** on the Account page, Litefin's
+/// Profile PIN rows: listed with a Jellyfin user signed in, off; switching it on opens the PIN pad
+/// for a new PIN, which (entered twice) the user keeps as its verifier and Change PIN appears;
+/// switching it off asks for the PIN first, and the right one takes it away; the pad traps focus
+/// and keeps its keys out of the log while it is up.
+#[test]
+fn require_pin_sets_changes_and_removes_the_profiles_pin() {
+    let _g = nj_base::testlock::serial();
+    let _sess = multi_user_session("account-profile-pin");
+    crate::jf::store::forget_everything();
+    let alex = crate::jf::store::Stored { server: "https://jf.example.org:443".into(), token: "t".into(),
+        user_id: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".into(), user_name: "Alex".into(), ..Default::default() };
+    crate::jf::store::set_live(Some(alex.clone()));
+    let mut page = CategoryPage::new(EntryId(0), SettingsCategory::Account, cx(None).views);
+    let require = page.form.index_of(&RowId::RequirePin).expect("Require PIN is listed");
+    assert_eq!(require, 0, "it leads the page, as Litefin's Profile PIN section");
+    assert_eq!(page.toggle_at(require), Some(false));
+    assert!(page.form.index_of(&RowId::ChangePin).is_none(), "Change PIN only while one is set");
+    let press = |page: &mut CategoryPage, id: RowId| {
+        let mut out = Vec::new();
+        let mut present = Present::new();
+        let mut fx = Effects::new(&mut out, MachineId::Session, &mut present);
+        let key = page.form.key_at(page.form.index_of(&id).unwrap()).unwrap().0;
+        page.activate(key, 0, cx(None).views, &mut fx);
+    };
+    let finish = |page: &mut CategoryPage| {
+        let done = page.pin.settle_for_test(0).expect("the pad finished");
+        let mut out = Vec::new();
+        let mut present = Present::new();
+        let mut fx = Effects::new(&mut out, MachineId::Session, &mut present);
+        page.pin_done(done, cx(None).views, &mut fx);
+    };
+    press(&mut page, RowId::RequirePin);
+    assert!(page.pin.is_open() && <CategoryPage as Screen<InnerHost>>::secret_entry(&page));
+    let mut groups = Vec::new();
+    Focusable::<InnerHost>::groups(&page, &cx(None), &mut groups);
+    assert_eq!(groups.iter().map(|g| g.id).collect::<Vec<_>>(), [PIN_GROUP], "the pad traps focus");
+    assert_eq!(page.pin.subtitle_for_test(), nj_platform::i18n::msg::settings_profiles_library_pin_new());
+    page.pin.type_for_test("2468", 0);
+    page.pin.type_for_test("2468", 0);
+    finish(&mut page);
+    let kept = crate::jf::store::current().and_then(|u| u.pin).expect("the PIN is kept");
+    assert!(kept.verify("2468"));
+    assert!(!crate::jf::store::profile_locked(), "whoever set it goes on without being asked it");
+    assert_eq!(page.toggle_at(require), Some(true));
+    assert!(page.form.index_of(&RowId::ChangePin).is_some(), "Change PIN while one is set");
+    // Change PIN: the current one, then a new one twice
+    press(&mut page, RowId::ChangePin);
+    page.pin.type_for_test("2468", 0);
+    assert_eq!(page.pin.settle_for_test(0), None, "on to the new PIN");
+    page.pin.type_for_test("1357", 0);
+    page.pin.type_for_test("1357", 0);
+    finish(&mut page);
+    assert!(crate::jf::store::current().and_then(|u| u.pin).is_some_and(|p| p.verify("1357") && !p.verify("2468")));
+    // off: the PIN first
+    press(&mut page, RowId::RequirePin);
+    page.pin.type_for_test("0000", 0);
+    assert_eq!(page.pin.settle_for_test(0), None, "a wrong PIN keeps it");
+    assert!(crate::jf::store::current().and_then(|u| u.pin).is_some());
+    page.pin.type_for_test("1357", 0);
+    finish(&mut page);
+    assert!(crate::jf::store::current().and_then(|u| u.pin).is_none(), "the right PIN takes it away");
+    assert_eq!(page.toggle_at(require), Some(false));
+    assert!(!page.pin.is_open() && !<CategoryPage as Screen<InnerHost>>::secret_entry(&page));
+    crate::jf::store::pin_passed(&alex.profile_key());
+    crate::jf::store::forget_everything();
+    nj_base::storage_worker::drain_for_test();
 }
 
 impl CategoryPage {

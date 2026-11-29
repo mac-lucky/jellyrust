@@ -29,6 +29,8 @@ pub(super) enum GridAction {
     /// The Genres tab's drill-in (`QueryEdit::Drill`): into one genre, or out of it.
     Drill { id: Option<String> },
     LibraryType(crate::browse::LibraryType),
+    /// profiles-library slice: the alphabet's letter filter (`QueryEdit::Letter`), on or off.
+    Letter(Option<char>),
 }
 
 #[derive(Clone, Debug, Default)]
@@ -49,7 +51,7 @@ impl PendingTransactions {
     pub(super) fn flush(&mut self) -> Option<(GridTarget, GridAction)> { self.grid.take() }
 }
 
-pub(super) const SHAPE: &str = "PendingTransactions{grid:Option<{target:{epoch:u32,sid:u32,section:u64,query:u32},action:Sort{key:str,desc:bool}|Unwatched{desired:bool}|Genre{id:Option<str>}|Drill{id:Option<str>}|LibraryType{code:u32}}>}";
+pub(super) const SHAPE: &str = "PendingTransactions{grid:Option<{target:{epoch:u32,sid:u32,section:u64,query:u32},action:Sort{key:str,desc:bool}|Unwatched{desired:bool}|Genre{id:Option<str>}|Drill{id:Option<str>}|LibraryType{code:u32}|Letter{c:Option<u32>}}>}";
 
 impl nj_machine::machine::LogicalState for PendingTransactions {
     fn write(&self, c: &mut nj_machine::machine::Canon) {
@@ -63,6 +65,7 @@ impl nj_machine::machine::LogicalState for PendingTransactions {
                 GridAction::Genre { id } => { c.u32(2).option(id.as_deref(), |c, id| { c.str(id); }); }
                 GridAction::LibraryType(kind) => { c.u32(3).u32(kind.code()); }
                 GridAction::Drill { id } => { c.u32(4).option(id.as_deref(), |c, id| { c.str(id); }); }
+                GridAction::Letter(letter) => { c.u32(5).option(*letter, |c, l| { c.u32(u32::from(l)); }); }
             }
         });
     }

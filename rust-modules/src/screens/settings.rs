@@ -864,6 +864,10 @@ impl<H: DirectoryLike> Screen<H> for RouteSurface {
     fn name(&self) -> &'static str {
         self.top_word()
     }
+    // profiles-library slice: the top page's PIN pad
+    fn secret_entry(&self) -> bool {
+        self.top().is_some_and(|i| i.screen.secret_entry())
+    }
     fn state(&self) -> &dyn LogicalState {
         // the surface itself, so the hash covers the inner stack — see the `LogicalState` impl
         self
@@ -1296,10 +1300,17 @@ enum RowId {
     MdbList,
     /// controls-debug slice - About: Device Specifications.
     DeviceInfo,
+    /// profiles-library slice - Account: Require PIN for this profile, and Change PIN while on.
+    RequirePin,
+    ChangePin,
 }
 
 /// The first key of the per-server switches: past every fixed [`RowId`] key.
 const PLAINTEXT_KEY_BASE: u32 = 1000;
+/// profiles-library slice: the Account page's PIN pad, its group and its keys' elements, past the
+/// alert's two answers.
+const PIN_GROUP: GroupId = GroupId(0x5049_4e00);
+const PIN_BASE: u32 = super::registry::ALERT + 0x100;
 /// The first key of the UI preference rows: past the per-server switches.
 const UI_KEY_BASE: u32 = 2000;
 /// The first key of the account rows: past the UI preference rows.
@@ -1320,6 +1331,8 @@ impl FormId for RowId {
             RowId::Seerr => 12,
             RowId::MdbList => 13,
             RowId::DeviceInfo => 40,
+            RowId::RequirePin => 41, // profiles-library slice
+            RowId::ChangePin => 42,
             // the bases; `category_form` adds the position (`item_keyed`)
             RowId::Plaintext(_) => PLAINTEXT_KEY_BASE,
             RowId::Ui(_) => UI_KEY_BASE,
@@ -1342,6 +1355,9 @@ enum Action {
     UiToggle(&'static str),
     /// Load the account rows again.
     AccountRetry,
+    /// profiles-library slice: the profile PIN's switch and its Change PIN.
+    RequirePin,
+    ChangePin,
 }
 
 /// The focus key of the row that opens `page` on the page beneath it, for a boot trail's seats:
@@ -1447,6 +1463,9 @@ struct CategoryInputs {
     seerr: super::seerr::Card,
     /// mdblist slice - Plugins: the MDBList row's switch state and status line.
     mdblist: super::mdblist::Card,
+    /// profiles-library slice - Account: with a Jellyfin user signed in, whether their profile has
+    /// a PIN; `None` (no PIN rows) otherwise.
+    pin: Option<bool>,
 }
 
 /// **Unencrypted connections**: one input per server the signed-in account answered the
@@ -1543,6 +1562,7 @@ fn category_inputs(sess: &crate::catalog::session::Session, directory: crate::st
         account_retry: false,
         seerr: super::seerr::Card::live(),
         mdblist: super::mdblist::Card::live(),
+        pin: crate::jf::store::current().map(|u| u.pin.is_some()),
     }
 }
 
@@ -1576,6 +1596,13 @@ fn category_form(category: SettingsCategory, inputs: &CategoryInputs) -> Form<Ro
                 door(msg::settings_root_back_title(), msg::settings_root_back_detail()));
         }
         C::Account => {
+            // profiles-library slice: Litefin's Profile PIN rows lead its Account tab
+            let pin = inputs.pin.filter(|_| signed_in);
+            main = main.item_if(pin.is_some(), RowId::RequirePin, RowKind::Toggle, Action::RequirePin,
+                Row::new(msg::settings_profiles_library_pin_require()).detail(msg::settings_profiles_library_pin_require_detail())
+                    .toggle(pin == Some(true)))
+                .item_if(pin == Some(true), RowId::ChangePin, RowKind::Button, Action::ChangePin,
+                    Row::new(msg::settings_profiles_library_pin_change()).detail(msg::settings_profiles_library_pin_change_detail()));
             main = main.item_if(signed_in && inputs.multi_user, RowId::AutoSignIn, RowKind::Toggle, Action::AutoSignIn,
                 Row::new(msg::settings_auto_sign_in_title()).detail(msg::settings_auto_sign_in_detail()).toggle(inputs.auto_sign_in));
             let has_plaintext = signed_in && !inputs.plaintext.is_empty();
@@ -1658,6 +1685,8 @@ pub(crate) struct CategoryPage {
     /// The rows this page keeps in the Jellyfin account (Home, Details): their load and the
     /// snapshot the pickers they open start from.
     account: super::preferences::AccountRows,
+    /// profiles-library slice: the PIN pad Require PIN and Change PIN open (`screens::pin_pad`).
+    pin: super::pin_pad::PinPad,
 }
 
 struct CategoryState {
@@ -1733,6 +1762,7 @@ impl CategoryPage {
             seerr_seen: crate::seerr::store::revision(),
             mdblist_seen: crate::mdblist::store::revision(),
             account: super::preferences::AccountRows::new(category),
+            pin: super::pin_pad::PinPad::new(PIN_GROUP, PIN_BASE),
             state: CategoryState {
                 category,
                 sel: RowKey(0),
@@ -1786,7 +1816,7 @@ impl CategoryPage {
     }
 
     /// Activate the row whose focus key is `key` (an `Activate` element or the RIGHT rule's).
-    fn activate(&mut self, key: u32, directory: crate::stores::browse::DirectoryView<'_>,
+    fn activate(&mut self, key: u32, now: u32, directory: crate::stores::browse::DirectoryView<'_>,
         fx: &mut Effects<'_, InnerHost>) {
         let Some(action) = form_activate(&self.form, key, fx) else {
             return;
@@ -1820,6 +1850,19 @@ impl CategoryPage {
                 self.account.retry(fx);
                 self.rebuild(directory);
                 fx.invalidate(Provenance::Input);
+            }
+            // profiles-library slice: on, a new PIN twice; off, the PIN first; Change, the PIN and
+            // then a new one twice (Litefin's Account tab)
+            Action::RequirePin | Action::ChangePin => {
+                use super::pin_pad::PinTask;
+                let Some(user) = crate::jf::store::current() else { return };
+                let task = match (action, user.pin.is_some()) {
+                    (Action::ChangePin, true) => PinTask::Change,
+                    (Action::ChangePin, false) => return,
+                    (_, true) => PinTask::Verify,
+                    (_, false) => PinTask::Set,
+                };
+                self.pin.open(task, user.pin.clone(), &user.profile_key(), now, MachineId::Instance(InstanceId(0)), fx);
             }
             Action::Plaintext(ServerMachineId(machine)) => {
                 use crate::catalog::session::PlaintextChoice;
@@ -1864,6 +1907,34 @@ impl CategoryPage {
         }
     }
 
+    /// profiles-library slice: the PIN pad closed. A new PIN is kept (as its verifier) on the user
+    /// signed in, the right PIN for Require PIN's switch takes theirs away, and either is written
+    /// with the sign-in; then focus is back on the row.
+    fn pin_done(&mut self, done: super::pin_pad::PinDone, directory: crate::stores::browse::DirectoryView<'_>,
+        fx: &mut Effects<'_, InnerHost>) {
+        use super::pin_pad::PinDone;
+        let pin = match done {
+            PinDone::Set(pin) => Some(Some(pin)),
+            PinDone::Verified => Some(None),
+            PinDone::Cancelled => None,
+        };
+        if let (Some(pin), Some(user)) = (pin, crate::jf::store::current()) {
+            let on = pin.is_some();
+            if on {
+                // whoever just set it is at the television: the profile goes on without asking it
+                crate::jf::store::pin_entered(&user.profile_key());
+            }
+            if crate::jf::store::set_pin(&user.server, &user.user_id, pin) {
+                let roster = crate::jf::store::roster();
+                let _ = nj_base::storage_worker::submit_retained(move || crate::jf::store::persist(&roster));
+                nj_base::eventlog::log(if on { "settings: a profile PIN was set" } else { "settings: the profile PIN was removed" });
+            }
+        }
+        plaintext_question::enter_group(fx, MachineId::Instance(InstanceId(0)), GroupId(0));
+        self.rebuild(directory);
+        fx.invalidate(Provenance::Input);
+    }
+
     /// The question was answered: send the one command it became (a *Connect* shows the switch
     /// on at once; Session records it and re-finds the server), and hand focus back to the table.
     fn alert_answer(&mut self, cmd: Option<crate::auth::SessionCmd>, directory: crate::stores::browse::DirectoryView<'_>,
@@ -1890,6 +1961,15 @@ impl Machine<InnerHost> for CategoryPage {
         cx: &Cx<'_, InnerHost>,
         fx: &mut Effects<'_, InnerHost>,
     ) -> Handled {
+        // profiles-library slice: the open PIN pad answers first
+        match self.pin.step(ev, cx) {
+            super::pin_pad::PinStep::Pass => {}
+            super::pin_pad::PinStep::Done(handled) => return handled,
+            super::pin_pad::PinStep::Finished(done) => {
+                self.pin_done(done, cx.views, fx);
+                return Handled::Yes;
+            }
+        }
         match self.alert.step(ev, cx) {
             AlertStep::Pass => {}
             AlertStep::Done(handled) => return handled,
@@ -1907,6 +1987,14 @@ impl Machine<InnerHost> for CategoryPage {
                 Handled::Yes
             }
             ScreenEvent::Tick(t) => {
+                // profiles-library slice: the PIN pad's worker and its back-off clock
+                let (done, changed) = self.pin.poll(t.ms);
+                if changed {
+                    fx.invalidate(Provenance::Input);
+                }
+                if let Some(done) = done {
+                    self.pin_done(done, cx.views, fx);
+                }
                 // the account rows land under the page's own, so the seat a fresh page took stays put
                 let mut landed = self.session_watch.changed() | self.pending.ui.poll() | self.account.tick(fx);
                 for pending in [&mut self.pending.auto_sign_in, &mut self.pending.trailer] {
@@ -1960,7 +2048,7 @@ impl Machine<InnerHost> for CategoryPage {
                 Handled::Yes
             }
             ScreenEvent::Activate(e) => {
-                self.activate(*e, cx.views, fx);
+                self.activate(*e, cx.tick.ms, cx.views, fx);
                 Handled::Yes
             }
             ScreenEvent::Input(nj_machine::machine::InputEvent {
@@ -1969,7 +2057,7 @@ impl Machine<InnerHost> for CategoryPage {
             }) => {
                 // rule 8: RIGHT on a row that opens nested content enters it, exactly as OK does
                 if let Some(key) = cx.focus.current.and_then(|k| form_right_target(&self.form, k.elem)) {
-                    self.activate(key, cx.views, fx);
+                    self.activate(key, cx.tick.ms, cx.views, fx);
                 }
                 Handled::Yes
             }
@@ -1982,38 +2070,57 @@ impl Machine<InnerHost> for CategoryPage {
 /// focus, spec 7.3 step 7), exactly as Privacy & data's delete alert.
 impl Focusable<InnerHost> for CategoryPage {
     fn groups(&self, cx: &Cx<'_, InnerHost>, out: &mut Vec<GroupSpec>) {
+        // profiles-library slice: the open PIN pad's keys alone
+        if self.pin.groups(out) {
+            return;
+        }
         if !self.alert.groups(out) {
             Focusable::<InnerHost>::groups(&self.view(), cx, out)
         }
     }
     fn group_of(&self, key: &u32, cx: &Cx<'_, InnerHost>) -> Option<GroupId> {
+        if let Some(group) = self.pin.group_of(*key) {
+            return group;
+        }
         match self.alert.group_of(*key) {
             Some(answer) => answer,
             None => Focusable::<InnerHost>::group_of(&self.view(), key, cx),
         }
     }
     fn neighbour(&self, key: FocusKey<u32>, dir: Dir, cx: &Cx<'_, InnerHost>) -> Step<u32> {
+        if let Some(step) = self.pin.neighbour(key, dir) {
+            return step;
+        }
         match self.alert.neighbour(key, dir) {
             Some(step) => step,
             None => Focusable::<InnerHost>::neighbour(&self.view(), key, dir, cx),
         }
     }
     fn place(&self, key: &u32, cx: &Cx<'_, InnerHost>, at: At) -> Option<Placed> {
+        if let Some(placed) = self.pin.place(*key) {
+            return placed;
+        }
         match self.alert.place(*key) {
             Some(placed) => placed,
             None => Focusable::<InnerHost>::place(&self.view(), key, cx, at),
         }
     }
     fn reconcile(&self, want: FocusKey<u32>, cx: &Cx<'_, InnerHost>) -> FocusKey<u32> {
+        if let Some(key) = self.pin.reconcile(want) {
+            return key;
+        }
         if let Some(key) = self.alert.reconcile(want) {
             return key;
         }
-        if self.alert.owns(want.elem) {
+        if self.alert.owns(want.elem) || self.pin.owns(want.elem) {
             return FocusKey { entry: self.entry, elem: self.state.sel.0 };
         }
         Focusable::<InnerHost>::reconcile(&self.view(), want, cx)
     }
     fn seat(&self, g: GroupId, from: Placed, cx: &Cx<'_, InnerHost>) -> FocusKey<u32> {
+        if let Some(key) = self.pin.seat(g, self.entry) {
+            return key;
+        }
         match self.alert.seat(g, self.entry) {
             Some(key) => key,
             None => Focusable::<InnerHost>::seat(&self.view(), g, from, cx),
@@ -2042,6 +2149,10 @@ impl Screen<InnerHost> for CategoryPage {
             crate::ui::screen::Part::<InnerHost>::draw(&mut v, f, Rect::FULL);
         }
         self.alert.draw(f, self.entry);
+        self.pin.draw(f, self.entry); // profiles-library slice
+    }
+    fn secret_entry(&self) -> bool {
+        self.pin.is_open()
     }
     fn render(&self) -> RenderStrategy {
         RenderStrategy::Page

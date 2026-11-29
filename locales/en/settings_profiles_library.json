@@ -1,0 +1,89 @@
+{
+  "settings.profiles_library.login_layout": {
+    "value": "Login page layout",
+    "description": "Settings row title on the Layout page (Litefin's Login Page Layout)."
+  },
+  "settings.profiles_library.login_layout.detail": {
+    "value": "How the sign-in page is drawn.",
+    "description": "Settings row description: Login page layout."
+  },
+  "settings.profiles_library.login_layout.classic": {
+    "value": "Classic",
+    "description": "Login page layout option: one centred column under the app's name."
+  },
+  "settings.profiles_library.login_layout.modern": {
+    "value": "Modern",
+    "description": "Login page layout option: the app's name in a pane on the left, the form beside it."
+  },
+  "settings.profiles_library.alpha_position": {
+    "value": "Alphabet selector position",
+    "description": "Settings row title on the Layout page (Litefin's Alphabet Selector Position)."
+  },
+  "settings.profiles_library.alpha_position.detail": {
+    "value": "Where a library's A to Z letters stand.",
+    "description": "Settings row description: Alphabet selector position."
+  },
+  "settings.profiles_library.alpha_position.top": {
+    "value": "Top",
+    "description": "Alphabet selector position option: a row of letters above the grid."
+  },
+  "settings.profiles_library.alpha_position.right": {
+    "value": "Right",
+    "description": "Alphabet selector position option: a column of letters at the right of the screen."
+  },
+  "settings.profiles_library.alpha_jump": {
+    "value": "Alphabet quick-jump",
+    "description": "Settings row title on the Performance page (Litefin's Alphabet Quick-Jump Action)."
+  },
+  "settings.profiles_library.alpha_jump.detail": {
+    "value": "Off, a letter shows only its titles.",
+    "description": "Settings row description: Alphabet quick-jump; off, the grid lists only the letter's titles until it is pressed again."
+  },
+  "settings.profiles_library.pin.require": {
+    "value": "Require PIN for this profile",
+    "description": "Settings row title on the Account page (Litefin's Require PIN for this profile)."
+  },
+  "settings.profiles_library.pin.require.detail": {
+    "value": "Its PIN is asked for on Who's watching.",
+    "description": "Settings row description: Require PIN for this profile."
+  },
+  "settings.profiles_library.pin.change": {
+    "value": "Change PIN",
+    "description": "Settings row title on the Account page while a PIN is set, and the PIN pad's title while a new PIN is entered."
+  },
+  "settings.profiles_library.pin.change.detail": {
+    "value": "Set a new 4-digit PIN for this profile.",
+    "description": "Settings row description: Change PIN."
+  },
+  "settings.profiles_library.pin.enter": {
+    "value": "Enter PIN",
+    "description": "PIN pad title: the profile's PIN is asked for."
+  },
+  "settings.profiles_library.pin.set": {
+    "value": "Set PIN",
+    "description": "PIN pad title: a new PIN is being set."
+  },
+  "settings.profiles_library.pin.new": {
+    "value": "Enter a new 4-digit PIN",
+    "description": "PIN pad line under the title: the first entry of a new PIN."
+  },
+  "settings.profiles_library.pin.confirm": {
+    "value": "Re-enter your PIN to confirm",
+    "description": "PIN pad line under the title: the new PIN again."
+  },
+  "settings.profiles_library.pin.wrong": {
+    "value": "Wrong PIN",
+    "description": "PIN pad line under the title after a wrong PIN."
+  },
+  "settings.profiles_library.pin.mismatch": {
+    "value": "PINs did not match",
+    "description": "PIN pad line under the title when the second entry of a new PIN was another PIN."
+  },
+  "settings.profiles_library.pin.wait": {
+    "value": "Too many tries. Try again in {seconds} s",
+    "description": "PIN pad line under the title after several wrong PINs: it counts down to the next try.",
+    "args": {
+      "seconds": "i64"
+    }
+  }
+}

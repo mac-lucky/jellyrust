@@ -27,6 +27,14 @@
 //! the plaintext answers they outlive every sign-out (the server needs them to sign anyone in
 //! again) and go only with Delete all local data. Every write to the live roster hands them to the
 //! transports (`nj_net::net::proxy_headers`, [`project_headers`]).
+//!
+//! **A profile's PIN** ([`ProfilePin`], Settings > Account > Require PIN for this profile) is a
+//! field of that user's own entry, so it is kept where their token is (the protected half of the
+//! session record) and goes with them: signing them out, or Delete all local data, removes it.
+//! A sign-in the server refused is not a sign-out: the user is forgotten but their PIN is kept
+//! for their next sign-in ([`forget_refused`]). It is a salted PBKDF2 verifier, never the digits.
+//! The wrong-PIN back-off ([`pin_wait`]) and which profile has been let in past its PIN
+//! ([`profile_open`], [`profile_locked`]) are this process's alone.
 use super::auth::SignedIn;
 use super::seat::Seat;
 use crate::catalog::session::Session;
@@ -63,7 +71,47 @@ pub struct Stored {
     /// a different basis would present the token from a device the server never issued it to.
     #[serde(default)]
     pub device_user: String,
+    /// profiles-library slice: Require PIN for this profile, its verifier; absent while off.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pin: Option<ProfilePin>,
 }
+
+// ---- profiles-library slice: Require PIN for this profile
+/// **A profile's PIN as something a PIN is checked against, never the PIN** (Litefin's
+/// `pinManager`, which keeps a salted digest per user): `session::PinVerifier`'s salted
+/// PBKDF2-HMAC-SHA-256, the Plex Home PIN's verifier. Its `Debug` names no salt or hash, so a
+/// [`Stored`] printed anywhere carries neither.
+#[derive(Clone, Default, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct ProfilePin(pub crate::catalog::session::PinVerifier);
+
+impl ProfilePin {
+    /// A verifier for `digits` under a fresh salt. Slow by design (PBKDF2): call it off the frame
+    /// thread.
+    pub fn new(digits: &str) -> Self {
+        Self(crate::catalog::session::PinVerifier::new(digits))
+    }
+
+    /// Do `digits` reproduce this verifier? Slow by design, as [`ProfilePin::new`].
+    pub fn verify(&self, digits: &str) -> bool {
+        self.0.verify(digits)
+    }
+}
+
+impl std::fmt::Debug for ProfilePin {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("ProfilePin(..)")
+    }
+}
+
+impl PartialEq for ProfilePin {
+    fn eq(&self, other: &Self) -> bool {
+        (&self.0.salt, &self.0.hash, self.0.iters) == (&other.0.salt, &other.0.hash, other.0.iters)
+    }
+}
+
+impl Eq for ProfilePin {}
+// ---- end profiles-library slice
 
 impl Stored {
     /// The profile key this user's pins, searches and offsets are filed under.
@@ -82,6 +130,7 @@ impl Stored {
             server_name: s.server_name.clone(),
             server_version: s.server_version.clone(),
             device_user: s.device_user.clone(),
+            pin: None,
         }
     }
 
@@ -193,6 +242,10 @@ pub struct Roster {
     pub plaintext: Vec<PlaintextAllow>,
     /// connection-features slice: each server's reverse proxy headers, one entry per address.
     pub headers: Vec<ServerHeaders>,
+    /// profiles-library slice: the PINs of users whose sign-in the server refused
+    /// ([`Roster::forget_refused`]), each a [`Stored`] holding only who it is and the PIN, until
+    /// they sign in again ([`Roster::remember`] gives it back).
+    pub refused_pins: Vec<Stored>,
 }
 
 impl Roster {
@@ -207,6 +260,9 @@ impl Roster {
     pub fn remember(&mut self, s: Stored) -> Vec<Stored> {
         let (mut gone, kept): (Vec<Stored>, Vec<Stored>) = std::mem::take(&mut self.users).into_iter().partition(|u| u.same_user(&s));
         self.users = kept;
+        // profiles-library slice: a fresh sign-in of a user kept here keeps their profile's PIN
+        let refused = self.refused_pins.iter().position(|p| p.same_user(&s)).map(|i| self.refused_pins.remove(i));
+        let s = Stored { pin: s.pin.clone().or_else(|| gone.iter().find_map(|u| u.pin.clone())).or(refused.and_then(|p| p.pin)), ..s };
         self.recent = Some(RecentServer::of(&s));
         self.users.insert(0, s);
         gone.extend(self.users.drain(MAX_USERS.min(self.users.len())..));
@@ -239,6 +295,25 @@ impl Roster {
         true
     }
 
+    /// profiles-library slice: stop keeping a user whose sign-in the server refused (revoked, or
+    /// expired), keeping their profile's PIN for when they sign in again: a refused token is not a
+    /// sign-out, which is what takes a PIN away.
+    pub fn forget_refused(&mut self, server: &str, user_id: &str) -> bool {
+        let probe = Stored { server: server.to_owned(), user_id: user_id.to_owned(), ..Stored::default() };
+        let kept = self.users.iter().find(|u| u.same_user(&probe)).and_then(|u| {
+            let pin = u.pin.clone()?;
+            Some(Stored { server: u.server.clone(), server_id: u.server_id.clone(), user_id: u.user_id.clone(), pin: Some(pin),
+                ..Stored::default() })
+        });
+        if let Some(kept) = kept {
+            self.refused_pins.retain(|p| !p.same_user(&kept));
+            self.refused_pins.push(kept);
+            let over = self.refused_pins.len().saturating_sub(MAX_USERS);
+            self.refused_pins.drain(..over);
+        }
+        self.forget(server, user_id)
+    }
+
     /// Sign every user out and keep only the server signed in to last.
     pub fn sign_out_all(&mut self) {
         self.users.clear();
@@ -254,8 +329,10 @@ impl Roster {
         let plaintext = (!self.plaintext.is_empty()).then(|| serde_json::to_value(&self.plaintext).ok()).flatten();
         // connection-features slice
         let headers = (!self.headers.is_empty()).then(|| serde_json::to_value(&self.headers).ok()).flatten();
+        // profiles-library slice
+        let refused = (!self.refused_pins.is_empty()).then(|| serde_json::to_value(&self.refused_pins).ok()).flatten();
         if self.users.is_empty() {
-            if recent.is_none() && plaintext.is_none() && headers.is_none() {
+            if recent.is_none() && plaintext.is_none() && headers.is_none() && refused.is_none() {
                 return None;
             }
             let mut value = serde_json::json!({ "version": VERSION });
@@ -268,6 +345,9 @@ impl Roster {
             }
             if let Some(headers) = headers {
                 object.insert("proxy_headers".into(), headers);
+            }
+            if let Some(refused) = refused {
+                object.insert("refused_pins".into(), refused);
             }
             return Some(value);
         }
@@ -284,6 +364,9 @@ impl Roster {
         }
         if let Some(headers) = headers {
             object.insert("proxy_headers".into(), headers);
+        }
+        if let Some(refused) = refused {
+            object.insert("refused_pins".into(), refused);
         }
         Some(value)
     }
@@ -322,15 +405,24 @@ impl Roster {
             .into_iter()
             .filter(|h| Origin::parse(&h.server).is_some() && !h.headers.is_empty())
             .collect();
-        if users.is_empty() && recent.is_none() && plaintext.is_empty() && headers.is_empty() {
+        // profiles-library slice: a kept PIN names its user
+        let refused_pins: Vec<Stored> = value
+            .get("refused_pins")
+            .and_then(|r| serde_json::from_value::<Vec<Stored>>(r.clone()).ok())
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|p| p.pin.is_some() && !p.user_id.is_empty())
+            .collect();
+        if users.is_empty() && recent.is_none() && plaintext.is_empty() && headers.is_empty() && refused_pins.is_empty() {
             return None;
         }
-        Some(Roster { users, active, recent, plaintext, headers })
+        Some(Roster { users, active, recent, plaintext, headers, refused_pins })
     }
 }
 
 static ROSTER: Mutex<Roster> =
-    Mutex::new(Roster { users: Vec::new(), active: None, recent: None, plaintext: Vec::new(), headers: Vec::new() });
+    Mutex::new(Roster { users: Vec::new(), active: None, recent: None, plaintext: Vec::new(), headers: Vec::new(),
+        refused_pins: Vec::new() });
 
 /// Moves on every write to the live roster ([`changed`]), so a reader that keeps an answer about
 /// the active user can tell, from one atomic load, that it has to ask again.
@@ -373,8 +465,13 @@ fn with_roster<T>(f: impl FnOnce(&mut Roster) -> T) -> T {
 /// proxy headers to the transports.
 fn changed<T>(f: impl FnOnce(&mut Roster) -> T) -> T {
     let out = with_roster(|r| {
+        let was = r.current().map(Stored::profile_key); // profiles-library slice
         let out = f(r);
         project_headers(r);
+        let now = r.current().map(Stored::profile_key);
+        if now != was {
+            relock_unless(now);
+        }
         out
     });
     GENERATION.fetch_add(1, Ordering::AcqRel);
@@ -559,6 +656,7 @@ pub fn forget_everything() {
     changed(|r| *r = Roster::default());
     // connection-features slice
     *SIGN_IN_SERVER.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    lock_profiles(); // profiles-library slice: nobody is let in any more
 }
 
 /// The server signed in to last, kept through a sign-out for the sign-in screen's *Recent* row.
@@ -602,6 +700,12 @@ pub fn forget_user(server: &str, user_id: &str) -> bool {
     changed(|r| r.forget(server, user_id))
 }
 
+/// profiles-library slice: [`forget_user`] for a sign-in the server refused, which keeps the
+/// user's PIN for their next sign-in ([`Roster::forget_refused`]). Memory only.
+pub fn forget_refused(server: &str, user_id: &str) -> bool {
+    changed(|r| r.forget_refused(server, user_id))
+}
+
 /// Every user kept, most recently signed in first, and which one is active.
 pub fn roster() -> Roster {
     with_roster(|r| r.clone())
@@ -616,6 +720,100 @@ pub fn current() -> Option<Stored> {
 pub fn signed_in_name() -> Option<String> {
     current().map(|s| if s.user_name.is_empty() { s.server_name } else { s.user_name })
 }
+
+// ---- profiles-library slice: Require PIN for this profile
+/// Give the kept user `user_id` (on `server`) the PIN `pin`, or none. Memory only; [`persist`]
+/// writes it. `false` when no such user is kept.
+pub fn set_pin(server: &str, user_id: &str, pin: Option<ProfilePin>) -> bool {
+    let probe = Stored { server: server.to_owned(), user_id: user_id.to_owned(), ..Stored::default() };
+    changed(|r| match r.users.iter_mut().find(|u| u.same_user(&probe)) {
+        Some(user) => {
+            user.pin = pin;
+            true
+        }
+        None => false,
+    })
+}
+
+/// Wrong PINs in a row before the pad makes the next try wait ([`PIN_WAIT_MS`]).
+pub const PIN_TRIES: u32 = 5;
+/// How long the pad waits after [`PIN_TRIES`] wrong PINs in a row, in frame milliseconds.
+pub const PIN_WAIT_MS: u32 = 30_000;
+
+/// Each profile's wrong PINs in a row and when its wait ends (frame ms), by profile key. This
+/// process's alone: a relaunch starts the count afresh. A convenience lock like Litefin's (which
+/// keeps no count at all), not a guard against someone who can relaunch the app.
+static PIN_FAILS: Mutex<Vec<(String, u32, u32)>> = Mutex::new(Vec::new());
+
+/// How long the pad for the profile `key` still waits at frame time `now`, in ms; 0 for none.
+pub fn pin_wait(key: &str, now: u32) -> u32 {
+    let fails = PIN_FAILS.lock().unwrap_or_else(|e| e.into_inner());
+    fails.iter().find(|(k, ..)| k == key).map_or(0, |&(_, _, until)| until.saturating_sub(now))
+}
+
+/// A wrong PIN for the profile `key` at frame time `now`: the wait it starts, 0 until the
+/// [`PIN_TRIES`]th in a row (and each one after it) starts [`PIN_WAIT_MS`].
+pub fn pin_failed(key: &str, now: u32) -> u32 {
+    let mut fails = PIN_FAILS.lock().unwrap_or_else(|e| e.into_inner());
+    let at = match fails.iter().position(|(k, ..)| k == key) {
+        Some(at) => at,
+        None => {
+            fails.push((key.to_owned(), 0, 0));
+            fails.len() - 1
+        }
+    };
+    let entry = &mut fails[at];
+    entry.1 += 1;
+    if entry.1 >= PIN_TRIES {
+        entry.2 = now.saturating_add(PIN_WAIT_MS);
+        PIN_WAIT_MS
+    } else {
+        0
+    }
+}
+
+/// The right PIN for the profile `key`: its count starts again.
+pub fn pin_passed(key: &str) {
+    PIN_FAILS.lock().unwrap_or_else(|e| e.into_inner()).retain(|(k, ..)| k != key);
+}
+
+/// The one profile let in past its PIN since the app started or last came back
+/// ([`lock_profiles`]), by key: its PIN was entered or set at this television ([`pin_entered`]),
+/// and it is the active profile or on its way to being it. Every other profile with a PIN waits
+/// for it, so the app starts locked, and another profile becoming the active one locks it again
+/// ([`changed`]).
+static LET_IN: Mutex<Option<String>> = Mutex::new(None);
+
+/// The PIN of the profile `key` was entered (or set) here: the app may go on as it.
+pub fn pin_entered(key: &str) {
+    *LET_IN.lock().unwrap_or_else(|e| e.into_inner()) = Some(key.to_owned());
+}
+
+/// Every profile with a PIN waits for it again (the app back from the background).
+pub fn lock_profiles() {
+    *LET_IN.lock().unwrap_or_else(|e| e.into_inner()) = None;
+}
+
+/// May the app go on as `user` without asking their PIN? Yes without one, else only once it was
+/// entered ([`pin_entered`]). Every way into a kept user checks this (`app::jf_login::pick_user`;
+/// a fresh sign-in, through [`profile_locked`] in `app::bridge::follow_auth_landing`).
+pub fn profile_open(user: &Stored) -> bool {
+    user.pin.is_none() || LET_IN.lock().unwrap_or_else(|e| e.into_inner()).as_deref() == Some(user.profile_key().as_str())
+}
+
+/// Does the active profile wait for its PIN?
+pub fn profile_locked() -> bool {
+    current().is_some_and(|u| !profile_open(&u))
+}
+
+/// Another profile became the active one: the one let in stays so only if it is that profile.
+fn relock_unless(active: Option<String>) {
+    let mut let_in = LET_IN.lock().unwrap_or_else(|e| e.into_inner());
+    if *let_in != active {
+        *let_in = None;
+    }
+}
+// ---- end profiles-library slice
 
 fn candidates() -> Vec<PathBuf> {
     nj_base::paths::jellyfin_candidates()
@@ -1089,5 +1287,152 @@ mod tests {
         std::fs::write(&p, b"not json").unwrap();
         assert!(load_from(std::slice::from_ref(&p)).is_none());
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    // ---- profiles-library slice
+
+    /// **A profile's PIN at rest is its salted verifier, never the digits**: it is kept on the
+    /// user's own entry in the session record's protected half, reads back whole and still answers
+    /// for the digits, and an older build's record without one reads as no PIN.
+    #[test]
+    fn a_profile_pin_is_kept_as_a_salted_verifier_with_the_sign_in() {
+        use crate::catalog::session;
+        const DIGITS: &str = "7395"; // test digits, no one's PIN
+        let _g = nj_base::testlock::serial();
+        let t = session::TempSession::new("jf-store-pin");
+        forget_everything();
+        let alex = user("alex", "ta");
+        set_live(Some(alex.clone()));
+        assert!(set_pin(&alex.server, &alex.user_id, Some(ProfilePin::new(DIGITS))));
+        assert!(!set_pin(&alex.server, "nobody", None), "only a kept user has a PIN");
+        assert!(persist(&roster()));
+        let text = String::from_utf8(std::fs::read(t.path()).unwrap()).unwrap();
+        assert!(!text.contains(&format!("\"{DIGITS}\"")), "the digits are not kept: {text}");
+        let on_disk: serde_json::Value = serde_json::from_str(&text).unwrap();
+        let pin = &on_disk["jellyfin"]["users"][0]["pin"];
+        let mut keys: Vec<&str> = pin.as_object().unwrap().keys().map(String::as_str).collect();
+        keys.sort_unstable();
+        assert_eq!(keys, ["hash", "iters", "salt"], "a salt, a hash and a count: {pin}");
+        assert_eq!(pin["salt"].as_str().unwrap().len(), 32);
+        let back = from_session(&session::load()).and_then(|r| r.current().cloned()).unwrap();
+        assert!(back.pin.as_ref().is_some_and(|p| p.verify(DIGITS) && !p.verify("7396")));
+        assert_eq!(format!("{back:?}").matches("ProfilePin(..)").count(), 1, "its Debug names no salt or hash");
+        let older: Stored = serde_json::from_value(serde_json::json!({"server": alex.server, "token": "t", "user_id": "u"})).unwrap();
+        assert!(older.pin.is_none());
+        forget_everything();
+    }
+
+    /// The PIN is the user's: a fresh sign-in of the same person keeps it, signing them out takes
+    /// it away, and Delete all local data takes every one.
+    #[test]
+    fn a_profile_pin_goes_with_its_user() {
+        let _g = nj_base::testlock::serial();
+        forget_everything();
+        let (alex, sam) = (user("alex", "ta"), user("sam", "ts"));
+        remember(sam.clone());
+        remember(alex.clone());
+        let pin = ProfilePin::new("2468");
+        assert!(set_pin(&alex.server, &alex.user_id, Some(pin.clone())));
+        remember(Stored { token: "ta2".into(), ..alex.clone() });
+        assert_eq!(current().and_then(|u| u.pin), Some(pin), "a fresh sign-in keeps the PIN");
+        assert_eq!(roster().users.iter().find(|u| u.user_id == sam.user_id).unwrap().pin, None, "only theirs");
+        assert!(forget_user(&alex.server, &alex.user_id));
+        remember(alex.clone());
+        assert_eq!(current().and_then(|u| u.pin), None, "signed out, the PIN went with them");
+        set_pin(&sam.server, &sam.user_id, Some(ProfilePin::new("1357")));
+        forget_everything();
+        assert!(roster().users.is_empty(), "Delete all local data keeps no one, and no PIN");
+    }
+
+    /// The fifth wrong PIN in a row starts the wait, each wrong one after it starts it again, the
+    /// wait runs out on the frame clock, and the right PIN starts the count afresh.
+    #[test]
+    fn wrong_pins_in_a_row_start_a_wait() {
+        let _g = nj_base::testlock::serial();
+        let key = "jf:store-backoff";
+        pin_passed(key);
+        for _ in 1..PIN_TRIES {
+            assert_eq!(pin_failed(key, 1_000), 0);
+        }
+        assert_eq!(pin_wait(key, 1_000), 0, "no wait before the last try");
+        assert_eq!(pin_failed(key, 1_000), PIN_WAIT_MS);
+        assert_eq!(pin_wait(key, 2_000), PIN_WAIT_MS - 1_000);
+        assert_eq!(pin_wait("jf:someone-else", 2_000), 0, "each profile counts its own");
+        assert_eq!(pin_wait(key, 1_000 + PIN_WAIT_MS), 0);
+        assert_eq!(pin_failed(key, 40_000), PIN_WAIT_MS, "a wrong PIN after the wait waits again");
+        pin_passed(key);
+        assert_eq!(pin_wait(key, 40_001), 0);
+        assert_eq!(pin_failed(key, 40_001), 0, "the count starts afresh");
+        pin_passed(key);
+    }
+
+    /// **A profile with a PIN waits for it until it is entered**, and only that profile is let in:
+    /// the app back from the background locks it again, and so does another profile becoming the
+    /// active one in between; a kept user who is not the active one is open only once their own
+    /// PIN was entered (a pick on Who's watching), and never through another's.
+    #[test]
+    fn only_the_profile_whose_pin_was_entered_is_let_in() {
+        let _g = nj_base::testlock::serial();
+        forget_everything();
+        lock_profiles();
+        let (alex, sam) = (user("alex", "ta"), user("sam", "ts"));
+        remember(sam.clone());
+        set_live(Some(alex.clone()));
+        assert!(!profile_locked(), "no PIN, nothing to wait for");
+        set_pin(&alex.server, &alex.user_id, Some(ProfilePin::new("2468")));
+        set_pin(&sam.server, &sam.user_id, Some(ProfilePin::new("1357")));
+        assert!(profile_locked(), "a PIN is asked for until it is entered");
+        let kept = |name: &Stored| roster().users.into_iter().find(|u| u.user_id == name.user_id).unwrap();
+        pin_entered(&alex.profile_key());
+        assert!(!profile_locked() && profile_open(&kept(&alex)));
+        assert!(!profile_open(&kept(&sam)), "Alex's PIN opens nobody else");
+        lock_profiles();
+        assert!(profile_locked(), "back from the background it is asked again");
+        pin_entered(&alex.profile_key());
+        set_pin(&alex.server, &alex.user_id, Some(ProfilePin::new("2469")));
+        assert!(!profile_locked(), "a write that leaves Alex active keeps them let in");
+        assert!(activate(&sam.server, &sam.user_id) && activate(&alex.server, &alex.user_id));
+        assert!(profile_locked(), "Sam was active in between: Alex waits again");
+        pin_entered(&sam.profile_key());
+        assert!(profile_open(&kept(&sam)) && profile_locked(), "Sam's PIN, entered on the way to Sam, opens Sam alone");
+        assert!(activate(&sam.server, &sam.user_id));
+        assert!(!profile_locked(), "and Sam goes on as themselves");
+        forget_everything();
+        assert!(!profile_open(&Stored { pin: Some(ProfilePin::new("1357")), ..sam }), "Delete all local data lets no one in");
+    }
+
+    /// **A sign-in the server refused keeps its PIN**: the user is no longer kept, but their PIN
+    /// waits, at rest in the record, for their next sign-in, which takes it back; signing them out
+    /// then takes it away, and Delete all local data takes any still waiting.
+    #[test]
+    fn a_refused_sign_in_keeps_its_pin_for_the_next_one() {
+        use crate::catalog::session;
+        let _g = nj_base::testlock::serial();
+        let _t = session::TempSession::new("jf-store-refused-pin");
+        forget_everything();
+        let (alex, sam) = (user("alex", "ta"), user("sam", "ts"));
+        remember(sam.clone());
+        remember(alex.clone());
+        let pin = ProfilePin::new("2468");
+        assert!(set_pin(&alex.server, &alex.user_id, Some(pin.clone())));
+        assert!(forget_refused(&alex.server, &alex.user_id));
+        assert!(forget_refused(&sam.server, &sam.user_id), "Sam had no PIN to keep");
+        assert!(roster().users.is_empty(), "neither sign-in is kept");
+        assert_eq!(roster().refused_pins.len(), 1, "only Alex's PIN waits");
+        assert!(persist(&roster()));
+        forget_everything();
+        let reloaded = from_session(&session::load()).expect("the PIN keeps the record");
+        assert!(reloaded.users.is_empty() && reloaded.refused_pins[0].token.is_empty(), "no token at rest with it");
+        changed(|r| *r = reloaded);
+        remember(Stored { token: "ta2".into(), ..alex.clone() });
+        assert_eq!(current().and_then(|u| u.pin), Some(pin), "signed in again, the PIN is back");
+        assert!(roster().refused_pins.is_empty());
+        assert!(forget_user(&alex.server, &alex.user_id));
+        remember(alex.clone());
+        assert_eq!(current().and_then(|u| u.pin), None, "a sign-out still takes it away");
+        set_pin(&alex.server, &alex.user_id, Some(ProfilePin::new("1357")));
+        forget_refused(&alex.server, &alex.user_id);
+        forget_everything();
+        assert!(roster().refused_pins.is_empty(), "Delete all local data keeps no PIN");
     }
 }

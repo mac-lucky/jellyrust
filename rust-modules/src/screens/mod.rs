@@ -66,3 +66,5 @@ pub(crate) mod device_info;
 pub(crate) mod fallback_font;
 /// display-misc slice: the idle screensaver (Settings > Display > Display time).
 pub(crate) mod screensaver;
+/// profiles-library slice: the profile PIN pad Who's watching and Settings > Account host.
+pub(crate) mod pin_pad;

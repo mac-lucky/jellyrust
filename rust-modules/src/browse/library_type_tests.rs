@@ -317,4 +317,35 @@ mod tests {
         assert!(requests[4].contains("/library/sections/2/firstCharacter?type=4"));
         server.join().unwrap();
     }
+
+    /// profiles-library slice: **Alphabet Quick-Jump off filters the grid to one letter**: the
+    /// listing asks for that letter's titles (# for the titles before A) under every listing type,
+    /// requeries once per change, keeps the letter apart from the counts the bar is drawn from, and
+    /// lifts it with `None` or a change of type.
+    #[test]
+    fn a_letter_filter_asks_for_its_titles_and_leaves_the_letter_counts_alone() {
+        let _guard = nj_base::testlock::serial();
+        let mut state = BrowseState::default();
+        seed_two_source_table_for_owner_test(&mut state);
+        state.set_cur(0);
+        let key = state.states[0].letters_key();
+        let gen = state.query_gen();
+        assert!(state.set_letter(Some('C')));
+        assert_ne!(state.query_gen(), gen, "a letter is another listing");
+        assert_eq!(state.states[0].query_filters(SecKind::Movie), vec![("firstCharacter".into(), "C".into())]);
+        assert_eq!(state.listing_snapshot().view().letter(), Some('C'));
+        assert_eq!(state.states[0].letters_key(), key, "the bar's counts are the whole listing's");
+        let gen = state.query_gen();
+        assert!(state.set_letter(Some('C')));
+        assert_eq!(state.query_gen(), gen, "the same letter again is no new query");
+        assert!(state.set_letter(Some('#')));
+        assert_eq!(state.states[0].query_filters(SecKind::Movie), vec![("nameLessThan".into(), "A".into())]);
+        assert!(state.set_library_type(LibraryType::Collections));
+        assert!(state.listing_snapshot().view().letter().is_none(), "another type lists all of itself");
+        assert!(state.set_letter(Some('B')));
+        assert_eq!(state.states[0].query_filters(SecKind::Movie),
+            vec![("type".into(), "18".into()), ("firstCharacter".into(), "B".into())], "whatever the type");
+        assert!(state.set_letter(None));
+        assert!(state.listing_snapshot().view().letter().is_none());
+    }
 }

@@ -506,6 +506,9 @@ struct SecState {
     /// [`genre`](Self::genre) is a Genres-tab drill-in's (`QueryEdit::Drill`): the Library page's
     /// view of one genre, not the reader's FILTER choice, so a page that did not open it drops it.
     drill: bool,
+    /// profiles-library slice: the alphabet's letter filter (`QueryEdit::Letter`), `#` for the
+    /// titles before A. Not a filter the letter counts are asked under.
+    letter: Option<char>,
     // menus (kept across re-queries)
     sorts: Arc<Vec<SortEntry>>,
     genres: Arc<Vec<GenreEntry>>,
@@ -666,6 +669,7 @@ impl Default for SecState {
             unwatched: false,
             genre: None,
             drill: false,
+            letter: None,
             sorts: Arc::default(),
             genres: Arc::default(),
             genres_done: false,
@@ -711,6 +715,14 @@ impl SecState {
         let mut filters = Vec::new();
         if let Some(kind) = self.library_type.plex_type(section_kind) {
             filters.push(("type".into(), kind.to_string()));
+        }
+        // profiles-library slice: one letter's titles, Litefin's `NameStartsWith` (`NameLessThan=A`
+        // for #), whatever the listing type
+        if let Some(letter) = self.letter {
+            filters.push(match letter {
+                '#' => ("nameLessThan".into(), "A".into()),
+                letter => ("firstCharacter".into(), letter.to_string()),
+            });
         }
         if !self.library_type.filters() {
             return filters;
@@ -1113,6 +1125,16 @@ impl BrowseState {
         self.requery();
         true
     }
+    /// profiles-library slice: the alphabet's letter filter on (`Some`) or off.
+    fn set_letter(&mut self, letter: Option<char>) -> bool {
+        let current = self.cur();
+        let Some(state) = self.states.get_mut(current) else { return false };
+        if state.letter != letter {
+            state.letter = letter;
+            self.requery();
+        }
+        true
+    }
     fn set_library_type(&mut self, library_type: LibraryType) -> bool {
         let current = self.cur();
         if !self.section_kind(current).is_some_and(|kind| LibraryType::offered(kind).contains(&library_type)) {
@@ -1130,6 +1152,7 @@ impl BrowseState {
         state.sort_desc = false;
         state.genre = None;
         state.drill = false;
+        state.letter = None; // profiles-library slice
         state.genres = Arc::default();
         state.genres_done = false;
         state.letters = Arc::default();
@@ -1369,8 +1392,10 @@ impl BrowseState {
         let epoch = self.table_epoch();
         let asked = self.states[current].letters_key();
         let filters: Vec<(String, String)> = if filtered {
+            // the letter filter (profiles-library slice) is not one the counts are asked under: every
+            // letter stays offered while one is applied
             self.states[current].query_filters(self.sections[current].kind)
-                .into_iter().filter(|(term, _)| term != "type").collect()
+                .into_iter().filter(|(term, _)| !matches!(term.as_str(), "type" | "firstCharacter" | "nameLessThan")).collect()
         } else {
             Vec::new()
         };
@@ -1469,6 +1494,7 @@ impl BrowseState {
                     Some(QueryEdit::Genre(id)) => self.set_genre_by_id(id.as_deref()),
                     Some(QueryEdit::Drill(id)) => self.set_drill(id.as_deref()),
                     Some(QueryEdit::LibraryType(library_type)) => self.set_library_type(library_type),
+                    Some(QueryEdit::Letter(letter)) => self.set_letter(letter), // profiles-library slice
                     None => true,
                 }
             }

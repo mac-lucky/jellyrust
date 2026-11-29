@@ -15,6 +15,14 @@
 //! roster again, and either carries on as the user already signed in or switches to the one picked
 //! (`app::jf_login::pick_user`); a server that cannot be reached says so on the page it lands on.
 //! BACK carries on as the signed-in user when there is one — this screen is a question, not a gate.
+//!
+//! **A profile with a PIN** (profiles-library slice, Settings > Account > Require PIN for this
+//! profile) is asked for it first, on the PIN pad over this screen (`screens::pin_pad`): the pick
+//! goes on only once it is entered. BACK into the signed-in profile asks for it too while that
+//! profile waits for it, i.e. when the app started or came back into it
+//! (`jf::store::profile_locked`). The loop's pick checks the same (`jf::store::profile_open`), and
+//! a fresh sign-in into such a profile lands here (`app::bridge::follow_auth_landing`), so no
+//! other page's way into a profile skips it.
 
 use std::borrow::Cow;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
@@ -39,11 +47,14 @@ use nj_platform::i18n::msg;
 
 use super::registry::{word, AppFx, AppLike, JfAuthCmd, JfAuthReply, LoopReq};
 
-pub(crate) const SHAPE: &str = "JfUsersScreen{entry:u32,users:u32,active:Option<u32>,checking:Option<u32>}";
+pub(crate) const SHAPE: &str = "JfUsersScreen{entry:u32,users:u32,active:Option<u32>,checking:Option<u32>,pin:PinPad{open:bool,task:u32,phase:u32,entered:u32,note:u32,working:bool},then:Option<Pick|Back(u32)>}";
 
 /// The *Add user* tile's element; a person's element is their position in the roster.
 const ADD: u32 = 1000;
 const GROUP: GroupId = GroupId(0);
+/// profiles-library slice: the PIN pad's keys, past every tile.
+const PIN_GROUP: GroupId = GroupId(1);
+const PIN_BASE: u32 = 2000;
 /// Every kept user and *Add user*.
 const TILES: usize = crate::jf::store::MAX_USERS + 1;
 /// How the circles stand: Litefin's full tiles, four to a row, for up to two rows; more in two
@@ -70,6 +81,18 @@ const FOOTER_MARK: f32 = 28.0;
 struct Person {
     id: String,
     name: String,
+    /// profiles-library slice: their profile's PIN and the key it is kept under.
+    pin: Option<crate::jf::store::ProfilePin>,
+    key: String,
+}
+
+/// profiles-library slice: what the PIN pad is open for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Then {
+    /// Picking the person at this position.
+    Pick(usize),
+    /// BACK into the signed-in person, at this position.
+    Back(usize),
 }
 
 pub(crate) struct JfUsersScreen {
@@ -84,6 +107,9 @@ pub(crate) struct JfUsersScreen {
     checking: Option<(u8, Receiver<JfAuthReply>)>,
     spin: nj_machine::motion::Phase,
     spin_ms: f32,
+    /// profiles-library slice: the PIN pad, and what it is open for.
+    pin: super::pin_pad::PinPad,
+    then: Option<Then>,
 }
 
 impl JfUsersScreen {
@@ -95,6 +121,8 @@ impl JfUsersScreen {
             .map(|u| Person {
                 id: u.user_id.clone(),
                 name: if u.user_name.trim().is_empty() { u.user_id.clone() } else { u.user_name.clone() },
+                pin: u.pin.clone(),
+                key: u.profile_key(),
             })
             .collect();
         let server = roster
@@ -118,6 +146,8 @@ impl JfUsersScreen {
             checking: None,
             spin: nj_machine::motion::Phase::default(),
             spin_ms: 0.0,
+            pin: super::pin_pad::PinPad::new(PIN_GROUP, PIN_BASE),
+            then: None,
         }
     }
 
@@ -207,21 +237,55 @@ impl JfUsersScreen {
         ));
     }
 
-    fn activate<H: AppLike>(&mut self, elem: u32, fx: &mut Effects<'_, H>) {
-        if self.checking.is_some() {
+    fn activate<H: AppLike>(&mut self, elem: u32, now: u32, fx: &mut Effects<'_, H>) {
+        if self.checking.is_some() || self.pin.is_open() {
             return;
         }
         match self.tile_of(elem) {
             Some(i) if i == self.people.len() => fx.push(Fx::App(AppFx::Loop(LoopReq::AccountAddUser))),
-            Some(i) => {
-                let (tx, rx) = mpsc::channel();
-                let index = i as u8;
-                self.checking = Some((index, rx));
-                fx.push(Fx::App(AppFx::JfAuth(JfAuthCmd::CheckKept { index, reply: tx })));
-                fx.invalidate(Provenance::Input);
-            }
+            // profiles-library slice: their PIN first
+            Some(i) if self.people[i].pin.is_some() => self.ask_pin(Then::Pick(i), now, fx),
+            Some(i) => self.check(i, fx),
             None => {}
         }
+    }
+
+    /// Ask the server whether it still honours the person at `i` (`drain` has its answer).
+    fn check<H: AppLike>(&mut self, i: usize, fx: &mut Effects<'_, H>) {
+        let (tx, rx) = mpsc::channel();
+        let index = i as u8;
+        self.checking = Some((index, rx));
+        fx.push(Fx::App(AppFx::JfAuth(JfAuthCmd::CheckKept { index, reply: tx })));
+        fx.invalidate(Provenance::Input);
+    }
+
+    /// profiles-library slice: open the PIN pad on the person `then` is about.
+    fn ask_pin<H: AppLike>(&mut self, then: Then, now: u32, fx: &mut Effects<'_, H>) {
+        let (Then::Pick(i) | Then::Back(i)) = then;
+        let Some(person) = self.people.get(i) else { return };
+        let me = fx.from();
+        self.pin.open(super::pin_pad::PinTask::Verify, person.pin.clone(), &person.key, now, me, fx);
+        self.then = Some(then);
+    }
+
+    /// profiles-library slice: the PIN pad closed. The right PIN goes on with what it was asked
+    /// for: BACK into the signed-in profile lets it in at once (`jf::store::pin_entered`, which the
+    /// loop's pick checks); a pick goes on to the server's check, whose answer lets the profile in
+    /// (`drain`), so a pick abandoned meanwhile lets nobody in. BACK out of the pad returns to the
+    /// tile it was asked about.
+    fn pin_done<H: AppLike>(&mut self, done: super::pin_pad::PinDone, fx: &mut Effects<'_, H>) {
+        match (done, self.then.take()) {
+            (super::pin_pad::PinDone::Verified, Some(Then::Pick(i))) => self.check(i, fx),
+            (super::pin_pad::PinDone::Verified, Some(Then::Back(i))) => {
+                if let Some(person) = self.people.get(i) {
+                    crate::jf::store::pin_entered(&person.key);
+                }
+                fx.push(Fx::App(AppFx::Loop(LoopReq::PickJellyfinUser(i as u8))));
+            }
+            (_, Some(Then::Pick(i) | Then::Back(i))) => self.reseat(self.elem_of(i), fx),
+            _ => {}
+        }
+        fx.invalidate(Provenance::Input);
     }
 
     /// The server's answer about the person picked: revoked (`BadCredentials`, a 401) means sign in
@@ -238,6 +302,11 @@ impl JfUsersScreen {
             Err(TryRecvError::Disconnected) => Err(crate::jf::auth::AuthError::Unreachable),
         };
         self.checking = None;
+        // profiles-library slice: a profile with a PIN, entered on the way here (`pin_done`), is let
+        // in now that its pick goes on, to the server or to its password
+        if let Some(person) = self.people.get(usize::from(index)).filter(|p| p.pin.is_some()) {
+            crate::jf::store::pin_entered(&person.key);
+        }
         let req = match verdict {
             Err(crate::jf::auth::AuthError::BadCredentials) => LoopReq::ReauthJellyfinUser(index),
             _ => LoopReq::PickJellyfinUser(index),
@@ -248,8 +317,14 @@ impl JfUsersScreen {
 
     /// BACK: carry on as the user signed in underneath, or hand the screen to the television when
     /// nobody is (the last one just signed out).
-    fn back<H: AppLike>(&mut self, fx: &mut Effects<'_, H>) {
+    fn back<H: AppLike>(&mut self, now: u32, fx: &mut Effects<'_, H>) {
+        // profiles-library slice: a pick still being checked is abandoned, its answer goes nowhere
+        self.checking = None;
         let req = match self.active.filter(|&i| i < self.people.len()) {
+            // profiles-library slice: a signed-in profile that waits for its PIN asks for it
+            Some(i) if self.people[i].pin.is_some() && crate::jf::store::profile_locked() => {
+                return self.ask_pin(Then::Back(i), now, fx);
+            }
             Some(i) => LoopReq::PickJellyfinUser(i as u8),
             None => LoopReq::BackAtRoot,
         };
@@ -302,6 +377,10 @@ impl JfUsersScreen {
 
 impl<H: AppLike> Focusable<H> for JfUsersScreen {
     fn groups(&self, _cx: &Cx<'_, H>, out: &mut Vec<GroupSpec>) {
+        // profiles-library slice: the open PIN pad's keys alone (a modal traps focus)
+        if self.pin.groups(out) {
+            return;
+        }
         let extent = (0..self.tiles()).map(|i| self.tile_rect(i)).reduce(|a, b| a.union(b)).unwrap_or(Rect::FULL);
         out.push(GroupSpec {
             id: GROUP,
@@ -315,35 +394,63 @@ impl<H: AppLike> Focusable<H> for JfUsersScreen {
         });
     }
     fn group_of(&self, key: &u32, _cx: &Cx<'_, H>) -> Option<GroupId> {
+        if let Some(group) = self.pin.group_of(*key) {
+            return group;
+        }
         self.tile_of(*key).map(|_| GROUP)
     }
     /// LEFT/RIGHT along a row, UP/DOWN to the same column of the row above or below (the nearest
     /// tile of a shorter last row).
     fn neighbour(&self, key: FocusKey<u32>, dir: Dir, _cx: &Cx<'_, H>) -> Step<u32> {
+        if let Some(step) = self.pin.neighbour(key, dir) {
+            return step;
+        }
         match self.tile_of(key.elem).and_then(|i| self.step_from(i, dir)) {
             Some(j) => Step::Move(self.key(self.elem_of(j))),
             None => Step::Edge,
         }
     }
     fn place(&self, key: &u32, _cx: &Cx<'_, H>, _at: At) -> Option<Placed> {
+        if let Some(placed) = self.pin.place(*key) {
+            return placed;
+        }
         let i = self.tile_of(*key)?;
         let rect = self.tile_rect(i);
         Some(Placed { rect, rest_rect: rect, clip: Rect::FULL, index: Some(i as u32) })
     }
     fn reconcile(&self, want: FocusKey<u32>, _cx: &Cx<'_, H>) -> FocusKey<u32> {
+        if let Some(key) = self.pin.reconcile(want) {
+            return key;
+        }
         if self.tile_of(want.elem).is_some() { want } else { self.key(self.first()) }
     }
-    fn seat(&self, _g: GroupId, _from: Placed, _cx: &Cx<'_, H>) -> FocusKey<u32> {
-        self.key(self.first())
+    fn seat(&self, g: GroupId, _from: Placed, _cx: &Cx<'_, H>) -> FocusKey<u32> {
+        self.pin.seat(g, self.entry).unwrap_or_else(|| self.key(self.first()))
     }
 }
 
 impl<H: AppLike> Machine<H> for JfUsersScreen {
     type Ev = ScreenEvent<H>;
     fn step(&mut self, ev: &Self::Ev, cx: &Cx<'_, H>, fx: &mut Effects<'_, H>) -> Handled {
+        // profiles-library slice: the open PIN pad answers first
+        match self.pin.step(ev, cx) {
+            super::pin_pad::PinStep::Pass => {}
+            super::pin_pad::PinStep::Done(handled) => return handled,
+            super::pin_pad::PinStep::Finished(done) => {
+                self.pin_done(done, fx);
+                return Handled::Yes;
+            }
+        }
         match ev {
             ScreenEvent::Mount => self.reseat(self.first(), fx),
             ScreenEvent::Tick(t) => {
+                let (done, changed) = self.pin.poll(t.ms);
+                if changed {
+                    fx.invalidate(Provenance::Input);
+                }
+                if let Some(done) = done {
+                    self.pin_done(done, fx);
+                }
                 self.drain(fx);
                 if self.checking.is_some() {
                     self.spin_ms = self.spin.advance(*t, &mut fx.present());
@@ -351,11 +458,14 @@ impl<H: AppLike> Machine<H> for JfUsersScreen {
                 let focused = cx.focus.current.filter(|k| k.entry == self.entry).and_then(|k| self.tile_of(k.elem));
                 self.pop.step(focused, t.dt());
             }
-            ScreenEvent::Unmount => self.checking = None,
-            ScreenEvent::Activate(elem) => self.activate(*elem, fx),
+            ScreenEvent::Unmount => {
+                self.checking = None;
+                self.pin.close();
+            }
+            ScreenEvent::Activate(elem) => self.activate(*elem, cx.tick.ms, fx),
             ScreenEvent::FocusMoved { .. } => fx.invalidate(Provenance::Input),
             ScreenEvent::Input(input) => match input.kind {
-                InputKind::Key { key: Key::Back, edge: Edge::Down, .. } => self.back(fx),
+                InputKind::Key { key: Key::Back, edge: Edge::Down, .. } => self.back(cx.tick.ms, fx),
                 _ => return Handled::No,
             },
             _ => return Handled::No,
@@ -391,7 +501,9 @@ impl<H: AppLike> Screen<H> for JfUsersScreen {
             self.draw_tile(p, i, focus == Some(i), 1.0 + (LOGIN_AVATAR_POP - 1.0) * pop);
         }
         self.draw_footer(p, f.measure);
-        if f.records_stops() {
+        // profiles-library slice: the PIN pad over the page, whose tiles take no pointer meanwhile
+        self.pin.draw(f, self.entry);
+        if f.records_stops() && !self.pin.is_open() {
             for i in 0..self.tiles() {
                 let rect = self.tile_rect(i);
                 f.stop(
@@ -410,6 +522,9 @@ impl<H: AppLike> Screen<H> for JfUsersScreen {
     }
     fn render(&self) -> RenderStrategy {
         RenderStrategy::Page
+    }
+    fn secret_entry(&self) -> bool {
+        self.pin.is_open()
     }
     fn focus_source(&self) -> FocusSource {
         FocusSource::Engine
@@ -430,6 +545,14 @@ impl LogicalState for JfUsersScreen {
         });
         c.option(self.checking.as_ref().map(|(i, _)| *i), |c, i| {
             c.u32(u32::from(i));
+        });
+        // profiles-library slice: the pad as its count and phase, never its digits
+        self.pin.write(c);
+        c.option(self.then, |c, then| {
+            match then {
+                Then::Pick(i) => c.u32(0).u32(i as u32),
+                Then::Back(i) => c.u32(1).u32(i as u32),
+            };
         });
     }
     fn probe(&self, out: &mut String) {
@@ -455,7 +578,7 @@ mod tests {
 
     fn screen(names: &[&str], active: Option<usize>) -> JfUsersScreen {
         let mut s = JfUsersScreen::new(EntryId(3));
-        s.people = names.iter().map(|n| Person { id: format!("id-{n}"), name: n.to_string() }).collect();
+        s.people = names.iter().map(|n| Person { id: format!("id-{n}"), name: n.to_string(), pin: None, key: format!("jf:{n}") }).collect();
         s.active = active;
         s
     }
@@ -533,17 +656,127 @@ mod tests {
         }
     }
 
+    /// profiles-library slice: **a profile with a PIN asks for it first.** OK on them opens the PIN
+    /// pad and asks the server nothing; a wrong PIN leaves the pad up with its calm line and goes
+    /// nowhere; the right one goes on to the server's check; BACK out of the pad returns to their
+    /// tile. A profile without one is checked at once, as before.
+    #[test]
+    fn a_profile_with_a_pin_asks_for_it_before_the_pick() {
+        use crate::jf::store::{self, ProfilePin, Stored};
+        let _g = nj_base::testlock::serial();
+        store::forget_everything();
+        let kept = |id: &str, name: &str| Stored { server: "https://jf.example.org:443".into(), token: "t".into(),
+            user_id: id.into(), user_name: name.into(), ..Default::default() };
+        store::remember(kept("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "Sam"));
+        store::remember(kept("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "Alex"));
+        assert!(store::set_pin("https://jf.example.org:443", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", Some(ProfilePin::new("7395"))));
+        let mut s = JfUsersScreen::new(EntryId(3));
+        assert_eq!((s.people[0].name.as_str(), s.people[1].name.as_str()), ("Alex", "Sam"));
+        assert_eq!(requests(&mut s, |s, fx| s.activate(1, 0, fx)), []);
+        assert!(s.pin.is_open() && s.checking.is_none(), "the PIN first, no server asked");
+        assert!(<JfUsersScreen as Screen<TestHost>>::secret_entry(&s), "the loop keeps its keys out of the log");
+        s.pin.type_for_test("0000", 0);
+        assert_eq!(s.pin.settle_for_test(0), None);
+        assert!(s.pin.is_open() && s.checking.is_none(), "a wrong PIN goes nowhere");
+        assert_eq!(s.pin.subtitle_for_test(), msg::settings_profiles_library_pin_wrong());
+        s.pin.type_for_test("7395", 0);
+        let done = s.pin.settle_for_test(0).expect("the right PIN");
+        assert!(!store::profile_open(&store::roster().users[1]), "premise: Sam waits for their PIN");
+        assert_eq!(requests(&mut s, |s, fx| s.pin_done(done, fx)), []);
+        assert_eq!(s.checking.as_ref().map(|(i, _)| *i), Some(1), "then the server is asked, as for anyone");
+        assert!(!store::profile_open(&store::roster().users[1]), "Sam is let in only once the pick goes on (`drain`)");
+        s.checking = None;
+        // BACK out of the pad: back on the tile, nothing picked
+        assert_eq!(requests(&mut s, |s, fx| s.activate(1, 0, fx)), []);
+        assert_eq!(requests(&mut s, |s, fx| { s.pin.close(); s.pin_done(super::super::pin_pad::PinDone::Cancelled, fx) }), []);
+        assert!(!s.pin.is_open() && s.checking.is_none() && s.then.is_none());
+        // no PIN, no pad
+        assert_eq!(requests(&mut s, |s, fx| s.activate(0, 0, fx)), []);
+        assert!(!s.pin.is_open() && s.checking.is_some());
+        store::pin_passed(&s.people[1].key);
+        store::forget_everything();
+    }
+
+    /// profiles-library slice: **a pick abandoned while the server is asked lets nobody in.** Sam's
+    /// right PIN goes on to the server's check; BACK meanwhile carries on as Alex, who has no PIN,
+    /// and drops the check, and Sam still waits for their PIN, so no later way into Sam (the
+    /// sign-in page's "On this TV") skips it. The pick that goes on, refused or not, lets Sam in.
+    #[test]
+    fn a_pick_abandoned_while_it_is_checked_lets_nobody_in() {
+        use crate::jf::auth::AuthError;
+        use crate::jf::store::{self, ProfilePin, Stored};
+        let _g = nj_base::testlock::serial();
+        store::forget_everything();
+        let kept = |id: &str, name: &str| Stored { server: "https://jf.example.org:443".into(), token: "t".into(),
+            user_id: id.into(), user_name: name.into(), ..Default::default() };
+        store::remember(kept("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "Sam"));
+        store::remember(kept("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "Alex"));
+        assert!(store::set_pin("https://jf.example.org:443", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", Some(ProfilePin::new("7395"))));
+        let mut s = JfUsersScreen::new(EntryId(3));
+        assert_eq!((s.active, s.people[1].name.as_str()), (Some(0), "Sam"), "premise: Alex is signed in");
+        let sam = || store::roster().users[1].clone();
+        let sams_right_pin = |s: &mut JfUsersScreen| {
+            assert_eq!(requests(s, |s, fx| s.activate(1, 0, fx)), []);
+            s.pin.type_for_test("7395", 0);
+            let done = s.pin.settle_for_test(0).expect("the right PIN");
+            assert_eq!(requests(s, |s, fx| s.pin_done(done, fx)), []);
+            assert_eq!(s.checking.as_ref().map(|(i, _)| *i), Some(1), "the server is asked");
+        };
+        sams_right_pin(&mut s);
+        assert!(!store::profile_open(&sam()), "not before the pick goes on");
+        assert_eq!(requests(&mut s, |s, fx| s.back(0, fx)), [LoopReq::PickJellyfinUser(0)], "BACK carries on as Alex");
+        assert!(s.checking.is_none(), "and abandons the pick");
+        assert!(!store::profile_open(&sam()), "Sam still waits for their PIN");
+        for (verdict, want) in [(Ok(()), LoopReq::PickJellyfinUser(1)), (Err(AuthError::BadCredentials), LoopReq::ReauthJellyfinUser(1))] {
+            store::lock_profiles();
+            sams_right_pin(&mut s);
+            // Stand in for the app's worker, which holds the sender while it asks.
+            let (tx, rx) = mpsc::channel();
+            s.checking = Some((1, rx));
+            tx.send(JfAuthReply::Checked(1, verdict)).unwrap();
+            assert_eq!(requests(&mut s, |s, fx| s.drain(fx)), [want]);
+            assert!(store::profile_open(&sam()), "{want:?} goes on as Sam");
+        }
+        store::pin_passed(&s.people[1].key);
+        store::forget_everything();
+    }
+
+    /// profiles-library slice: **BACK into a profile that waits for its PIN asks for it**: started
+    /// or come back into Who's watching (`jf::store::lock_profiles`), BACK opens the pad on the
+    /// signed-in person and their PIN carries on as them; once let through, BACK is BACK.
+    #[test]
+    fn back_into_a_locked_profile_asks_for_its_pin() {
+        use crate::jf::store::{self, ProfilePin, Stored};
+        let _g = nj_base::testlock::serial();
+        store::forget_everything();
+        store::set_live(Some(Stored { server: "https://jf.example.org:443".into(), token: "t".into(),
+            user_id: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".into(), user_name: "Alex".into(), ..Default::default() }));
+        store::set_pin("https://jf.example.org:443", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Some(ProfilePin::new("2468")));
+        store::lock_profiles();
+        let mut s = JfUsersScreen::new(EntryId(3));
+        assert_eq!(s.active, Some(0));
+        assert_eq!(requests(&mut s, |s, fx| s.back(0, fx)), [], "not before the PIN");
+        assert!(s.pin.is_open());
+        s.pin.type_for_test("2468", 0);
+        let done = s.pin.settle_for_test(0).expect("the right PIN");
+        assert_eq!(requests(&mut s, |s, fx| s.pin_done(done, fx)), [LoopReq::PickJellyfinUser(0)]);
+        assert!(!store::profile_locked(), "let through");
+        assert_eq!(requests(&mut s, |s, fx| s.back(0, fx)), [LoopReq::PickJellyfinUser(0)], "BACK is BACK again");
+        store::pin_passed(&s.people[0].key);
+        store::forget_everything();
+    }
+
     /// OK on a person checks them with the server first, then asks the loop for that position — or,
     /// refused, for their password again; OK on *Add user* asks for the add flow; BACK resumes the
     /// user signed in underneath, or hands the screen back when nobody is.
     #[test]
     fn picks_and_back_are_requests_the_loop_performs() {
         let mut s = screen(&["Alex", "Sam"], Some(0));
-        assert_eq!(requests(&mut s, |s, fx| s.activate(ADD, fx)), [LoopReq::AccountAddUser]);
-        assert_eq!(requests(&mut s, |s, fx| s.activate(7, fx)), [], "no such person");
-        assert_eq!(requests(&mut s, |s, fx| s.back(fx)), [LoopReq::PickJellyfinUser(0)]);
+        assert_eq!(requests(&mut s, |s, fx| s.activate(ADD, 0, fx)), [LoopReq::AccountAddUser]);
+        assert_eq!(requests(&mut s, |s, fx| s.activate(7, 0, fx)), [], "no such person");
+        assert_eq!(requests(&mut s, |s, fx| s.back(0, fx)), [LoopReq::PickJellyfinUser(0)]);
         s.active = None;
-        assert_eq!(requests(&mut s, |s, fx| s.back(fx)), [LoopReq::BackAtRoot]);
+        assert_eq!(requests(&mut s, |s, fx| s.back(0, fx)), [LoopReq::BackAtRoot]);
 
         use crate::jf::auth::AuthError;
         for (verdict, want) in [
@@ -551,8 +784,8 @@ mod tests {
             (Err(AuthError::BadCredentials), LoopReq::ReauthJellyfinUser(1)),
             (Err(AuthError::Unreachable), LoopReq::PickJellyfinUser(1)),
         ] {
-            assert_eq!(requests(&mut s, |s, fx| s.activate(1, fx)), [], "a pick asks the server first");
-            assert_eq!(requests(&mut s, |s, fx| s.activate(0, fx)), [], "one pick at a time");
+            assert_eq!(requests(&mut s, |s, fx| s.activate(1, 0, fx)), [], "a pick asks the server first");
+            assert_eq!(requests(&mut s, |s, fx| s.activate(0, 0, fx)), [], "one pick at a time");
             // Stand in for the app's worker, which holds the sender while it asks.
             let (tx, rx) = mpsc::channel();
             assert_eq!(s.checking.replace((1, rx)).map(|(i, _)| i), Some(1), "checking Sam");

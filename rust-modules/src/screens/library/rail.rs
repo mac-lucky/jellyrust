@@ -1,9 +1,15 @@
 //! Litefin's alphabet bar (`docs/litefin-look.md` 6): one centred pill of `#` and A..Z between
 //! the controls and the grid, owned by MasterDetail as the master. Only Input owns its focused or
 //! remembered letter; OK on a letter jumps the grid to its first title.
+//!
+//! profiles-library slice: Alphabet Selector Position's Right puts the same letters down a column
+//! fixed at the screen's right ([`RailPart::vertical`]), walked with UP and DOWN, LEFT back to the
+//! grid; Alphabet Quick-Jump Action's off makes a letter filter the grid to its titles instead
+//! ([`RailPart::filter`]), and the bar then marks the letter applied, not the one in view.
 use std::ffi::CString;
 use super::identity::KeyRegistry;
-use super::layout::{alpha_bar, ALPHABET, ALPHA_H, ALPHA_PAD_X, ALPHA_PAD_Y, LETTER, LETTER_GAP};
+use super::layout::{alpha_bar, alpha_column, ALPHABET, ALPHA_H, ALPHA_PAD_X, ALPHA_PAD_Y, COLUMN_LETTER_GAP, COLUMN_LETTER_H,
+    COLUMN_LETTER_W, COLUMN_PAD_X, COLUMN_PAD_Y, COLUMN_W, LETTER, LETTER_GAP};
 use crate::screens::registry::{LibraryIdentity, LibraryLike, LibrarySectionIdentity};
 use crate::ui::frame::Budget;
 use nj_machine::machine::{Canon, Cx, EntryId, FocusKey, GroupId};
@@ -14,6 +20,11 @@ use crate::ui::{Rect, theme};
 /// A focused or in-view letter pops 1.2 (6 Alphabet bar): the 18px letter is drawn on the
 /// 22px rung and its disc grows with it.
 pub(super) const LETTER_POP: f32 = 1.2;
+/// profiles-library slice: the column's focused letter pops 1.35 toward the grid, 4 to the left;
+/// its applied letter 1.18 on a plate (`library.css`, the right-hand selector).
+const COLUMN_POP: f32 = 1.35;
+const COLUMN_POP_DX: f32 = -4.0;
+const COLUMN_ACTIVE_POP: f32 = 1.18;
 
 pub(super) struct RailPart {
     entry: EntryId,
@@ -26,6 +37,13 @@ pub(super) struct RailPart {
     target_y: f32,
     /// The page shows the bar: a grid under its controls, sorted by title.
     shown: bool,
+    /// profiles-library slice: the letters stand in the right-hand column (Alphabet Selector
+    /// Position), and a letter filters the grid rather than jumping it (Alphabet Quick-Jump Action
+    /// off); both read when the page is built.
+    pub(super) vertical: bool,
+    pub(super) filter: bool,
+    /// The letter the grid is filtered to, its index in [`ALPHABET`].
+    active: Option<usize>,
 }
 
 /// Each bar letter's first grid index: the first title under that letter or the next letter the
@@ -40,11 +58,36 @@ pub(super) fn letter_starts(letters: &[(String, usize)], total: usize) -> Vec<us
 }
 
 impl RailPart {
-    pub(super) const SHAPE: &'static str = "LibraryRail{group:u32,elems:[u32],labels:[str],starts:[u32],rect:{x:f32,y:f32,w:f32,h:f32},target_y:f32,shown:bool}";
+    pub(super) const SHAPE: &'static str = "LibraryRail{group:u32,elems:[u32],labels:[str],starts:[u32],rect:{x:f32,y:f32,w:f32,h:f32},target_y:f32,shown:bool,vertical:bool,filter:bool,active:Option<u32>}";
 
     pub(super) fn new(entry: EntryId, group: GroupId) -> Self {
         Self { entry, group, elems: Vec::new(), labels: Vec::new(), starts: Vec::new(),
-            rect: Rect::new(0.0, 0.0, 0.0, 0.0), target_y: 0.0, shown: false }
+            rect: Rect::new(0.0, 0.0, 0.0, 0.0), target_y: 0.0, shown: false, vertical: false, filter: false, active: None }
+    }
+
+    /// profiles-library slice: the bar's position and its letters' action, as the settings say.
+    pub(super) fn with_mode(self, vertical: bool, filter: bool) -> Self {
+        Self { vertical, filter, ..self }
+    }
+
+    /// A letter filter is applied (while letters filter).
+    pub(super) fn applied(&self) -> bool {
+        self.active.is_some()
+    }
+
+    #[cfg(test)]
+    pub(super) fn set_starts_for_test(&mut self, letters: &[(String, usize)], total: usize) {
+        self.starts = letter_starts(letters, total);
+    }
+
+    #[cfg(test)]
+    pub(super) fn set_active_for_test(&mut self, letter: Option<char>) {
+        self.active = letter.and_then(|c| ALPHABET.find(c));
+    }
+
+    /// The letter the grid is filtered to, by its label.
+    pub(super) fn letter_of(&self, elem: u32) -> Option<char> {
+        self.elems.iter().position(|e| *e == elem).and_then(|i| ALPHABET.chars().nth(i))
     }
 
     pub(super) fn clear_projection(&mut self) {
@@ -52,7 +95,7 @@ impl RailPart {
     }
 
     pub(super) fn write(&self, c: &mut Canon) {
-        let Self { entry: _, group, elems, labels, starts, rect, target_y, shown } = self;
+        let Self { entry: _, group, elems, labels, starts, rect, target_y, shown, vertical, filter, active } = self;
         c.u32(group.0).seq(elems.len());
         for elem in elems { c.u32(*elem); }
         c.seq(labels.len());
@@ -60,12 +103,20 @@ impl RailPart {
         c.seq(starts.len());
         for index in starts { c.u32(*index as u32); }
         c.f32(rect.x).f32(rect.y).f32(rect.w).f32(rect.h).f32(*target_y).bool(*shown);
+        c.bool(*vertical).bool(*filter).option(*active, |c, i| { c.u32(i as u32); });
     }
 
     pub(super) fn refresh<H: LibraryLike>(&mut self, cx: &Cx<'_, H>, keys: &mut KeyRegistry) {
         let view = H::listing(cx);
         let Some(id) = view.id() else { self.clear_projection(); return };
-        if view.total() <= 0 || !view.rail_available() { self.clear_projection(); return; }
+        // profiles-library slice: a letter applied stays undoable on the bar whatever the listing
+        // holds and however it is sorted
+        self.active = view.letter().filter(|_| self.filter).and_then(|c| ALPHABET.find(c));
+        let filtering = self.active.is_some() || (self.filter && view.letters().len() > 1);
+        if (view.total() <= 0 && self.active.is_none()) || !(view.rail_available() || filtering) {
+            self.clear_projection();
+            return;
+        }
         let letters: Vec<_> = view.letters().iter().enumerate()
             .map(|(index, (label, _))| (label.clone(), view.letter_start(index))).collect();
         self.starts = letter_starts(&letters, view.total() as usize);
@@ -78,10 +129,17 @@ impl RailPart {
     }
 
     /// Place the bar: its top as drawn and at the spring target, and whether the page shows it.
+    /// The right-hand column stands where it stands, whatever the page's scroll.
     pub(super) fn set_geometry(&mut self, y: f32, target_y: f32, shown: bool) {
-        let (x, w) = alpha_bar(ALPHABET.len());
-        self.rect = Rect::new(x, y, w, ALPHA_H);
-        self.target_y = target_y;
+        if self.vertical {
+            let (x, y, h) = alpha_column(ALPHABET.len());
+            self.rect = Rect::new(x, y, COLUMN_W, h);
+            self.target_y = y;
+        } else {
+            let (x, w) = alpha_bar(ALPHABET.len());
+            self.rect = Rect::new(x, y, w, ALPHA_H);
+            self.target_y = target_y;
+        }
         self.shown = shown;
     }
 
@@ -100,6 +158,10 @@ impl RailPart {
 
     fn slot(&self, index: usize, at: At) -> Rect {
         let y = match at { At::Drawn => self.rect.y, At::SpringTarget => self.target_y };
+        if self.vertical {
+            return Rect::new(self.rect.x + COLUMN_PAD_X, y + COLUMN_PAD_Y + index as f32 * (COLUMN_LETTER_H + COLUMN_LETTER_GAP),
+                COLUMN_LETTER_W, COLUMN_LETTER_H);
+        }
         Rect::new(self.rect.x + ALPHA_PAD_X + index as f32 * (LETTER + LETTER_GAP), y + ALPHA_PAD_Y, LETTER, LETTER)
     }
 
@@ -113,12 +175,16 @@ impl RailPart {
         }
     }
 
-    /// `current` is the grid index the reader is looking at: its letter wears the accent.
+    /// `current` is the grid index the reader is looking at: its letter wears the accent (the
+    /// letter applied, while letters filter).
     pub(super) fn draw_with_current<H: LibraryLike>(&self, f: &mut DrawFrame<'_, '_, H>, _frame: Rect, current: Option<usize>) {
         if !self.eligible(f.cx) || !crate::ui::on_axis(self.rect.y, self.rect.h, crate::ui::consts::SCR_H, 0.0) { return; }
+        let current = if self.filter { self.active } else { current.map(|index| self.letter_for_item(index)) };
+        if self.vertical {
+            return self.draw_column(f, current);
+        }
         let p = f.painter.alpha(f.page_alpha);
         p.rect(self.rect, theme::browse_lf::ALPHA_BAR_RAD, theme::browse_lf::alpha_bar(), theme::browse_lf::alpha_bar(), 0.0);
-        let current = current.map(|index| self.letter_for_item(index));
         for (index, label) in self.labels.iter().enumerate() {
             let slot = self.slot(index, At::Drawn);
             let focused = f.focus.current == Some(FocusKey { entry: self.entry, elem: self.elems[index] });
@@ -140,14 +206,54 @@ impl RailPart {
         }
         self.record_stops(f);
     }
+
+    /// profiles-library slice: the right-hand column (`library.css`): the mode's panel at .75
+    /// inside a white .12 edge, each letter on the 16 rung (Litefin's 13px is under the ladder's
+    /// floor) in the secondary ink; the applied letter on a white .12 plate in the accent, popped
+    /// 1.18 (the letter in view while letters jump, as the top bar marks it); the focused one in
+    /// the primary button's focused pair under its border, popped 1.35 toward the grid.
+    fn draw_column<H: LibraryLike>(&self, f: &mut DrawFrame<'_, '_, H>, current: Option<usize>) {
+        let p = f.painter.alpha(f.page_alpha);
+        let rad = crate::ui::theme::pin_lf::ALPHA_COLUMN_RAD;
+        p.rect(self.rect, rad, theme::pin_lf::alpha_column(), theme::pin_lf::alpha_column(), 0.0);
+        p.rring(self.rect, rad, 1.0, theme::pin_lf::alpha_column_rim());
+        for (index, label) in self.labels.iter().enumerate() {
+            let slot = self.slot(index, At::Drawn);
+            let focused = f.focus.current == Some(FocusKey { entry: self.entry, elem: self.elems[index] });
+            let (rect, size, ink) = if focused {
+                let pill = slot.scaled(COLUMN_POP);
+                let pill = Rect::new(pill.x + COLUMN_POP_DX, pill.y, pill.w, pill.h);
+                let b = theme::primary_button();
+                p.rect(pill, pill.w * 0.5, b.focus_fill, b.focus_fill, 0.0);
+                if let Some(ring) = b.focus_border {
+                    p.rring(pill, pill.w * 0.5, theme::PRIMARY_FOCUS_BORDER_W, ring);
+                }
+                (pill, theme::size::lf::S22, b.focus_ink)
+            } else if current == Some(index) {
+                let plate = slot.scaled(COLUMN_ACTIVE_POP);
+                p.rect(plate, plate.w * 0.5, theme::pin_lf::alpha_active_plate(), theme::pin_lf::alpha_active_plate(), 0.0);
+                (plate, theme::size::lf::S18, theme::brand_active_ink())
+            } else {
+                (slot, theme::size::lf::S16, theme::text_secondary())
+            };
+            crate::ui::label::Label::new(label.as_ptr(), size, ink).bold()
+                .h(crate::ui::label::HAlign::Center).draw(p, rect);
+        }
+        self.record_stops(f);
+    }
 }
 
 impl<H: LibraryLike> Focusable<H> for RailPart {
     fn groups(&self, cx: &Cx<'_, H>, out: &mut Vec<GroupSpec>) {
         if !self.eligible(cx) { return; }
-        out.push(GroupSpec { id: self.group, kind: GroupKind::Row { wrap: false }, seat: Seat::First,
-            reachable: AxisMask::VERTICAL,
-            edge: [EdgeRule::Geometric, EdgeRule::Geometric, EdgeRule::Stop, EdgeRule::Stop],
+        // profiles-library slice: the right-hand column is entered sideways and left by the page's
+        // links (LEFT to the grid, UP to the controls), so each of its edges stops
+        let (kind, reachable, edge) = if self.vertical {
+            (GroupKind::Column, AxisMask::HORIZONTAL, [EdgeRule::Stop; 4])
+        } else {
+            (GroupKind::Row { wrap: false }, AxisMask::VERTICAL, [EdgeRule::Geometric, EdgeRule::Geometric, EdgeRule::Stop, EdgeRule::Stop])
+        };
+        out.push(GroupSpec { id: self.group, kind, seat: Seat::First, reachable, edge,
             extent: Rect::new(self.rect.x, self.target_y, self.rect.w, self.rect.h), len: self.elems.len(), elem: ElemKind::Bare });
     }
     fn group_of(&self, elem: &u32, cx: &Cx<'_, H>) -> Option<GroupId> {
@@ -155,8 +261,9 @@ impl<H: LibraryLike> Focusable<H> for RailPart {
     }
     fn neighbour(&self, key: FocusKey<u32>, dir: Dir, _: &Cx<'_, H>) -> Step<u32> {
         let Some(index) = self.elems.iter().position(|elem| *elem == key.elem) else { return Step::Edge };
-        let next = match dir { Dir::Left => index.checked_sub(1),
-            Dir::Right => (index + 1 < self.elems.len()).then_some(index + 1), _ => None };
+        let (back, on) = if self.vertical { (Dir::Up, Dir::Down) } else { (Dir::Left, Dir::Right) };
+        let next = if dir == back { index.checked_sub(1) }
+            else if dir == on { (index + 1 < self.elems.len()).then_some(index + 1) } else { None };
         next.map_or(Step::Edge, |i| Step::Move(FocusKey { entry: self.entry, elem: self.elems[i] }))
     }
     fn place(&self, elem: &u32, cx: &Cx<'_, H>, at: At) -> Option<Placed> {
@@ -171,7 +278,10 @@ impl<H: LibraryLike> Focusable<H> for RailPart {
         }
     }
     fn seat(&self, _: GroupId, from: Placed, _: &Cx<'_, H>) -> FocusKey<u32> {
-        let index = self.letter_for_item(from.index.unwrap_or(0) as usize);
+        // profiles-library slice: while letters filter, the bar is entered on the letter applied
+        // (Litefin's `enterTo: 'active-element'`), else, as ever, on the focused title's
+        let in_view = self.letter_for_item(from.index.unwrap_or(0) as usize);
+        let index = if self.filter { self.active.unwrap_or(in_view) } else { in_view };
         FocusKey { entry: self.entry, elem: self.elems.get(index).copied().unwrap_or(0) }
     }
 }

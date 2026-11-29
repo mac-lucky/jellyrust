@@ -1,0 +1,23 @@
+{
+  "settings.profiles_library.login_layout": "Login page layout",
+  "settings.profiles_library.login_layout.detail": "How the sign-in page is drawn.",
+  "settings.profiles_library.login_layout.classic": "Classic",
+  "settings.profiles_library.login_layout.modern": "Modern",
+  "settings.profiles_library.alpha_position": "Alphabet selector position",
+  "settings.profiles_library.alpha_position.detail": "Where a library's A to Z letters stand.",
+  "settings.profiles_library.alpha_position.top": "Top",
+  "settings.profiles_library.alpha_position.right": "Right",
+  "settings.profiles_library.alpha_jump": "Alphabet quick-jump",
+  "settings.profiles_library.alpha_jump.detail": "Off, a letter shows only its titles.",
+  "settings.profiles_library.pin.require": "Require PIN for this profile",
+  "settings.profiles_library.pin.require.detail": "Its PIN is asked for on Who's watching.",
+  "settings.profiles_library.pin.change": "Change PIN",
+  "settings.profiles_library.pin.change.detail": "Set a new 4-digit PIN for this profile.",
+  "settings.profiles_library.pin.enter": "Enter PIN",
+  "settings.profiles_library.pin.set": "Set PIN",
+  "settings.profiles_library.pin.new": "Enter a new 4-digit PIN",
+  "settings.profiles_library.pin.confirm": "Re-enter your PIN to confirm",
+  "settings.profiles_library.pin.wrong": "Wrong PIN",
+  "settings.profiles_library.pin.mismatch": "PINs did not match",
+  "settings.profiles_library.pin.wait": "Too many tries. Try again in {seconds} s"
+}

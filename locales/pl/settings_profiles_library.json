@@ -1,0 +1,23 @@
+{
+  "settings.profiles_library.login_layout": "Układ strony logowania",
+  "settings.profiles_library.login_layout.detail": "Jak rysowana jest strona logowania.",
+  "settings.profiles_library.login_layout.classic": "Klasyczny",
+  "settings.profiles_library.login_layout.modern": "Nowoczesny",
+  "settings.profiles_library.alpha_position": "Położenie wyboru alfabetu",
+  "settings.profiles_library.alpha_position.detail": "Gdzie stoją litery od A do Z biblioteki.",
+  "settings.profiles_library.alpha_position.top": "U góry",
+  "settings.profiles_library.alpha_position.right": "Po prawej",
+  "settings.profiles_library.alpha_jump": "Szybki skok alfabetu",
+  "settings.profiles_library.alpha_jump.detail": "Wył.: litera pokazuje tylko swoje tytuły.",
+  "settings.profiles_library.pin.require": "Wymagaj PIN-u dla tego profilu",
+  "settings.profiles_library.pin.require.detail": "Na ekranie Kto ogląda pyta o jego PIN.",
+  "settings.profiles_library.pin.change": "Zmień PIN",
+  "settings.profiles_library.pin.change.detail": "Ustaw nowy 4-cyfrowy PIN tego profilu.",
+  "settings.profiles_library.pin.enter": "Wpisz PIN",
+  "settings.profiles_library.pin.set": "Ustaw PIN",
+  "settings.profiles_library.pin.new": "Wpisz nowy 4-cyfrowy PIN",
+  "settings.profiles_library.pin.confirm": "Wpisz PIN ponownie, aby potwierdzić",
+  "settings.profiles_library.pin.wrong": "Zły PIN",
+  "settings.profiles_library.pin.mismatch": "PIN-y się nie zgadzają",
+  "settings.profiles_library.pin.wait": "Za dużo prób. Spróbuj ponownie za {seconds} s"
+}

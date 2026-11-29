@@ -35,6 +35,8 @@ struct ListingData {
     drill: bool,
     unwatched: bool,
     cursor: Option<Arc<super::Cursor>>,
+    /// profiles-library slice: the letter filter as applied.
+    letter: Option<char>,
 }
 
 impl ListingSnapshot {
@@ -85,6 +87,15 @@ impl ListingSnapshot {
         if let Some(data) = &mut self.data {
             data.total = total as i64;
             data.items.resize(total);
+        }
+        self
+    }
+
+    /// profiles-library slice: a listing filtered to one letter.
+    #[cfg(test)]
+    pub(crate) fn with_letter(mut self, letter: Option<char>) -> Self {
+        if let Some(data) = &mut self.data {
+            data.letter = letter;
         }
         self
     }
@@ -148,6 +159,7 @@ impl ListingSnapshot {
                 drill: false,
                 unwatched: false,
                 cursor: None,
+                letter: None,
             }),
         }
     }
@@ -242,6 +254,10 @@ impl<'a> ListingView<'a> {
     pub(crate) fn library_type(self) -> super::LibraryType {
         self.0.data.as_ref().map_or(super::LibraryType::default(), |s| s.library_type)
     }
+    /// profiles-library slice: the alphabet's letter filter as applied (`QueryEdit::Letter`).
+    pub(crate) fn letter(self) -> Option<char> {
+        self.0.data.as_ref().and_then(|s| s.letter)
+    }
     pub(crate) fn rail_available(self) -> bool {
         self.id().is_some()
             && self
@@ -321,6 +337,7 @@ impl super::BrowseState {
                     drill: state.drill,
                     unwatched: state.unwatched,
                     cursor: state.cursor.clone(),
+                    letter: state.letter,
                 }),
         }
     }

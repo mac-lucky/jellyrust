@@ -166,7 +166,8 @@ fn every_moved_row_is_reachable_under_its_category() {
     assert_eq!(rows_of(C::Home), [RowId::Favourites].into_iter().chain(ui(C::Home)).collect::<Vec<_>>());
     assert_eq!(rows_of(C::Details), [RowId::TrailerAutoplay].into_iter().chain(ui(C::Details)).collect::<Vec<_>>());
     assert_eq!(rows_of(C::Controls), [RowId::RootBack].into_iter().chain(ui(C::Controls)).collect::<Vec<_>>());
-    assert_eq!(rows_of(C::Account), [RowId::AutoSignIn]);
+    // profiles-library slice: Litefin's Profile PIN rows lead its Account tab
+    assert_eq!(rows_of(C::Account), [RowId::RequirePin, RowId::ChangePin, RowId::AutoSignIn]);
     // controls-debug slice: Device specifications after About, as Litefin's About tab lists it
     assert_eq!(rows_of(C::About), [RowId::Privacy, RowId::Legal, RowId::About, RowId::DeviceInfo]);
     // mdblist slice: MDBList's door beside Seerr's; controls-debug slice: Skip Intro & Outro after them
@@ -184,7 +185,7 @@ fn every_moved_row_is_reachable_under_its_category() {
     assert!(rows_of(C::Libraries).is_empty());
     // performance-fixed slice: the Performance page is its local rows alone, in Litefin's order
     assert_eq!(rows_of(C::Performance), ["use_items_search", "vertical_scroll", "horizontal_scroll", "scroll_smoothing", "scroll_physics",
-        "scroll_alignment", "library_page_size", "only_blurhash_backdrop", "disable_card_scaling", "disable_blurhash", "disable_focus_restore",
+        "scroll_alignment", "library_page_size", "alpha_quick_jump", "only_blurhash_backdrop", "disable_card_scaling", "disable_blurhash", "disable_focus_restore",
         "disable_home_cache", "disable_library_cache"].map(RowId::Ui));
     // subtitles-osd slice: the Player OSD page is its local rows alone
     assert_eq!(rows_of(C::Osd), ui(C::Osd).collect::<Vec<_>>());

@@ -87,7 +87,11 @@ JellyRust stores the address, name, identifier and version of the Jellyfin serve
 and for each person signed in on this television (up to twelve, listed on the Who's watching?
 screen) their user name and user identifier there, the access token that server issued to this
 television and the device identifier it was issued under, in one file created with mode 0600. It
-never stores your password. If you set up Seerr, the Seerr switch, the server address and the API
+never stores your password. If a person turns on Require PIN for this profile (Settings >
+Account), their profile's PIN is kept with their sign-in as a salted one-way verifier, never the
+digits themselves, and no PIN digit reaches the event log. When the server refuses a person's
+sign-in (the token was revoked or expired), their sign-in is removed but that verifier is kept, with
+their user and server identifiers and no token, until they sign in again. If you set up Seerr, the Seerr switch, the server address and the API
 key are kept with the sign-in, in the same place, and so are MDBList's switches and API key if you
 set it up, and your server's reverse proxy headers if you add any. The ratings MDBList answers are
 held in memory only. The Wake-on-LAN switches and the server's MAC address are kept with the app's
@@ -106,7 +110,7 @@ one you install, has it compiled out, and its recordings never leave the device 
 ## Retention
 
 Signing out removes that one person's Jellyfin sign-in from this television (their user name and
-identifier there, and the access token) and asks the server to revoke the token; everyone else
+identifier there, the access token and their profile's PIN) and asks the server to revoke the token; everyone else
 signed in stays. When the last person signs out, the address, name and identifier of the server
 signed in to last are kept, with no user or token, so the sign-in screen can offer it under Recent;
 signing in to another server replaces it. A server's reverse proxy headers are kept with that

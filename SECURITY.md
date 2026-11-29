@@ -28,7 +28,12 @@ looking at:
   is being watched is a valid report; see [PRIVACY.md](PRIVACY.md) for the contract that is meant
   to hold.
 - **The Jellyfin sign-in file.** `jellyfin.json` holds the server address, the user, and the access
-  token that server issued, never the password. It is written 0600 through the same atomic door as
+  token that server issued, never the password. A user who turned on Require PIN for this profile
+  also has their profile PIN there as a salted PBKDF2-HMAC-SHA-256 verifier, never the digits (kept
+  through a refused sign-in until the user signs in again); the
+  PIN is a local convenience lock, not a security boundary against someone who can read the file.
+  A PIN digit, or the key presses or pointer clicks that typed one, reaching the event log or the recorder is in
+  scope. It is written 0600 through the same atomic door as
   the session file, and is **not** encrypted with the Key Manager. A way to read it from another
   process, or to make the app write it somewhere world-readable, is in scope. So is any path where
   the password outlives the sign-in request.

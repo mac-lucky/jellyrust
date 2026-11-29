@@ -276,6 +276,9 @@ pub(crate) struct App {
     /// foreground pair at every cold launch with no background before it, and Show profiles when
     /// returning to the app answers only a real return.
     pub(crate) backgrounded: bool,
+    /// profiles-library slice: the keys pressed while a secret field was up and not yet let go,
+    /// whose repeats and release are kept out of the log and the recorder too (`run::secret_event`).
+    secret_keys: Vec<u32>,
     /// **The Player machine** (restructure spec §2.2, phase 9): the playback session that was
     /// `route::decision::SESSION`, the app-switch lifecycle that was `App.foreground`, and this
     /// frame's tick. Reached as a parameter from here down — `crate::player::machine`'s doc says

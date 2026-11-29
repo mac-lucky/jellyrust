@@ -90,7 +90,7 @@ fn the_display_rows_fit_in_every_language_and_mode() {
                     signed_in: true, multi_user: true, library_count: 0, auto_sign_in: false, trailer_autoplay: true,
                     language: nj_platform::i18n::Preference::System, plaintext: Vec::new(), ui_rows: UI_PREF_ROWS,
                     ui: vec![prefs; UI_PREF_ROWS.len()], account: Vec::new(), account_retry: false, seerr: Default::default(),
-                    mdblist: Default::default(),
+                    mdblist: Default::default(), pin: None,
                 };
                 let mut form = FormTable::<RowId, Action, SettingsPage>::new(super::super::registry::BAND);
                 super::super::family::style_page_table(&mut form.table);

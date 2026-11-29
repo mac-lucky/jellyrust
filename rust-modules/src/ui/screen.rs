@@ -172,6 +172,12 @@ pub trait Screen<H: Host>: Machine<H, Ev = ScreenEvent<H>> + Focusable<H> {
     fn glides(&self) -> bool {
         false
     }
+    /// **Is the page taking secret input right now?** (profiles-library slice) A page that answers
+    /// `true` while a PIN is typed into it has every key press and text event kept out of the event
+    /// log and the recorder, as a page named by the application's own list is.
+    fn secret_entry(&self) -> bool {
+        false
+    }
     /// The page's declared `Link`s (§7.3 step 3) — the strip→hero door among them.
     fn links(&self, _out: &mut Vec<Link>) {}
     fn focus_source(&self) -> FocusSource {

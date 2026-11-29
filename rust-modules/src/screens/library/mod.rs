@@ -94,6 +94,13 @@ fn focus_restore_off() -> bool {
     crate::catalog::session::peek().ui_prefs.focus_restore_off
 }
 
+/// profiles-library slice: the alphabet's position (in the right-hand column?) and its letters'
+/// action (a filter?), read when the page is built like Items per row.
+fn alpha_mode() -> (bool, bool) {
+    let prefs = &crate::catalog::session::peek().ui_prefs;
+    (prefs.alpha_position == crate::catalog::session::ui_prefs::AlphaPosition::Right, prefs.alpha_filter)
+}
+
 /// Which of Litefin's library views is up: a listing type's grid, the Genres tab's rows, or one
 /// genre's grid (its interned Jellyfin genre id), entered from its row's heading. The page's
 /// memory keeps it, so a remount from memory reopens the view the reader left.
@@ -271,12 +278,14 @@ impl LibraryScreen {
     /// has current.
     pub(crate) fn new(entry: EntryId, instance: InstanceId, wanted: Option<LibrarySectionIdentity>) -> Self {
         // Items per row is read when the page is built, like every setting that shapes a page.
+        let (alpha_right, alpha_filter) = alpha_mode();
         let layout = Layout::new(&[], 0, false)
-            .with_poster_cols(usize::from(crate::catalog::session::peek().ui_prefs.grid_columns.0));
+            .with_poster_cols(usize::from(crate::catalog::session::peek().ui_prefs.grid_columns.0))
+            .with_alpha_right(alpha_right);
         Self {
             entry, instance, wanted, kind: SecKind::Movie, on_library: false, listed: Default::default(), keys: KeyRegistry::default(),
             pair: MasterDetail::new(
-                RailPart::new(entry, RAIL_GROUP), GridPart::new(entry, GRID_GROUP),
+                RailPart::new(entry, RAIL_GROUP).with_mode(alpha_right, alpha_filter), GridPart::new(entry, GRID_GROUP),
                 MasterDetailLayout { master: Rect::FULL, detail: Rect::FULL },
                 MasterDetailGroups { master: RAIL_GROUP, detail: GRID_GROUP },
                 MasterDetailPolicy::new(MasterSide::Right, Follow::OnCommit), Regions,
@@ -347,6 +356,19 @@ impl LibraryScreen {
             StoreCmd::Browse(BrowseCmd::Addressed { target, work }))));
     }
 
+    /// profiles-library slice: a letter filter applied while letters filtered (Alphabet Quick-Jump
+    /// off) would be neither shown nor liftable on a page whose letters jump: the listing it is
+    /// found on, opened or entered, is lifted to the whole library. Idempotent in the store.
+    fn drop_hidden_letter<H: LibraryLike>(&self, cx: &Cx<'_, H>, fx: &mut Effects<'_, H>) {
+        if self.pair.master.filter || H::listing(cx).letter().is_none() {
+            return;
+        }
+        if let Some(target) = self.address(cx) {
+            self.store(target, LibraryWork::Commit { select: false, choice: false,
+                query: Some(crate::stores::browse::QueryEdit::Letter(None)) }, fx);
+        }
+    }
+
     fn sync<H: LibraryLike>(&mut self, cx: &Cx<'_, H>) {
         let listing = H::listing(cx);
         self.listed = listing.library_type();
@@ -369,8 +391,9 @@ impl LibraryScreen {
             self.toolbar = group("toolbar-group");
             self.tabs = group("tabs-group");
             if self.pair.groups_config() != groups {
+                let mode = (self.pair.master.vertical, self.pair.master.filter);
                 self.pair = MasterDetail::new(
-                    RailPart::new(self.entry, groups.master), GridPart::new(self.entry, groups.detail),
+                    RailPart::new(self.entry, groups.master).with_mode(mode.0, mode.1), GridPart::new(self.entry, groups.detail),
                     MasterDetailLayout { master: Rect::FULL, detail: Rect::FULL }, groups,
                     MasterDetailPolicy::new(MasterSide::Right, Follow::OnCommit), Regions,
                 );
@@ -511,11 +534,12 @@ impl LibraryScreen {
             || (self.section.is_some() && self.on_library && self.readout == Readout::Empty));
         let episodes = self.layout.is_episodes();
         let poster_cols = self.layout.poster_cols();
+        let alpha_right = self.layout.alpha_right(); // profiles-library slice
         self.layout = if self.readout == Readout::Failed {
             Layout::failed(&pitches)
-        } else { Layout::new(&pitches, rows, grid_head) }.with_episodes(episodes).with_poster_cols(poster_cols)
+        } else { Layout::new(&pitches, rows, grid_head) }.with_episodes(episodes).with_poster_cols(poster_cols).with_alpha_right(alpha_right)
             .with_drill(drill).with_grid_bands(self.pair.detail.band_geometry());
-        self.target_layout = Layout::new(&targets, rows, grid_head).with_episodes(episodes).with_poster_cols(poster_cols)
+        self.target_layout = Layout::new(&targets, rows, grid_head).with_episodes(episodes).with_poster_cols(poster_cols).with_alpha_right(alpha_right)
             .with_drill(drill).with_grid_focus(grid_focus.map(|index| index / self.layout.cols()));
         if self.grid_reset_pending {
             self.scroll_target = self.target_layout.head_reveal();
@@ -526,8 +550,10 @@ impl LibraryScreen {
         self.layout.empty = self.readout == Readout::Empty;
         self.target_layout.empty = self.layout.empty;
         self.pair.detail.set_geometry(self.layout, self.scroll.pos, self.target_layout, self.scroll_target);
+        // profiles-library slice: a letter applied keeps the bar up over its empty answer, to undo it
+        let filtered = self.pair.master.applied();
         self.pair.master.set_geometry(self.layout.alpha_y(self.scroll.pos), self.target_layout.alpha_y(self.scroll_target),
-            self.layout.grid_head && self.readout != Readout::Empty);
+            self.layout.grid_head && (self.readout != Readout::Empty || filtered));
     }
 
     /// The listing's grid is on the page: everywhere but the Genres tab's rows.
@@ -627,6 +653,10 @@ impl LibraryScreen {
         } else if let Some(index) = self.shelves.iter().position(|row|
             row.elems.contains(&key.elem) || row.heading_elem() == Some(key.elem)) {
             Some(self.target_layout.shelf_reveal(index))
+        } else if region_of_elem(key.elem) == Some(KeyRegion::Rail) && self.layout.alpha_right() {
+            // profiles-library slice: the right-hand column stands still over the page; walking it
+            // moves nothing under it
+            None
         } else if matches!(key.elem, SHUFFLE | TYPE | SORT | FILTER) || region_of_elem(key.elem) == Some(KeyRegion::Rail) {
             // The controls and the alphabet keep the whole head in view while the document's
             // top has room for it: they lead the page's first block.
@@ -744,6 +774,20 @@ impl LibraryScreen {
             self.shuffle(cx, fx);
             return Handled::Yes;
         }
+        if region_of_elem(elem) == Some(KeyRegion::Rail) && self.pair.master.filter {
+            // profiles-library slice: Alphabet Quick-Jump off, a letter filters the grid to its
+            // titles and the same letter again lifts it (Litefin's `NameStartsWith`); focus stays
+            // on the letter, as Litefin's
+            let Some(letter) = self.pair.master.letter_of(elem) else { return Handled::Yes };
+            let Some(target) = self.address(cx) else { return Handled::Yes };
+            let applied = self.pending.grid().and_then(|(_, action)| match action {
+                GridAction::Letter(letter) => Some(*letter),
+                _ => None,
+            }).unwrap_or(H::listing(cx).letter());
+            let edit = crate::stores::browse::QueryEdit::Letter((applied != Some(letter)).then_some(letter));
+            self.step(&ScreenEvent::App(AppMsg::LibraryEdit { target, edit }), cx, fx);
+            return Handled::Yes;
+        }
         if region_of_elem(elem) == Some(KeyRegion::Rail) {
             // A letter jumps the grid to its first title and goes there (Litefin 6).
             self.follow(elem, fx);
@@ -814,6 +858,7 @@ impl LibraryScreen {
             GridAction::Genre { id } => crate::stores::browse::QueryEdit::Genre(id),
             GridAction::Drill { id } => crate::stores::browse::QueryEdit::Drill(id),
             GridAction::LibraryType(kind) => crate::stores::browse::QueryEdit::LibraryType(kind),
+            GridAction::Letter(letter) => crate::stores::browse::QueryEdit::Letter(letter),
         })) {
             self.store(target, LibraryWork::Commit { select: false, choice: false, query: Some(query) }, fx);
         }
@@ -955,8 +1000,12 @@ impl<H: LibraryLike> Machine<H> for LibraryScreen {
                             query: Some(crate::stores::browse::QueryEdit::Drill(None)) }, fx);
                     }
                 }
+                self.drop_hidden_letter(cx, fx); // profiles-library slice
             }
-            ScreenEvent::StoreChanged(..) => { self.sync(cx); }
+            ScreenEvent::StoreChanged(..) => {
+                self.sync(cx);
+                self.drop_hidden_letter(cx, fx); // profiles-library slice
+            }
             ScreenEvent::RestoreMemory(PageMemory::Library(memory)) => { self.restore(memory); self.sync(cx); }
             ScreenEvent::Enter(_) => { self.live = true; self.sync(cx); }
             ScreenEvent::Cover => { self.live = false; }
@@ -986,6 +1035,7 @@ impl<H: LibraryLike> Machine<H> for LibraryScreen {
                     QueryEdit::Genre(id) => GridAction::Genre { id: id.clone() },
                     QueryEdit::Drill(id) => GridAction::Drill { id: id.clone() },
                     QueryEdit::LibraryType(kind) => GridAction::LibraryType(*kind),
+                    QueryEdit::Letter(letter) => GridAction::Letter(*letter),
                 };
                 if matches!(&action, GridAction::Unwatched { desired } if *desired == H::listing(cx).unwatched())
                     && self.address(cx) == Some(target)
@@ -1469,11 +1519,27 @@ impl<H: LibraryLike> Screen<H> for LibraryScreen {
         if self.readout == Readout::Failed { document.push(STATUS_GROUP); }
         // The alphabet bar is a block of the document between the controls and the grid, so
         // none of MasterDetail's side doors apply: UP and DOWN are its only ways in and out.
-        if self.pair.master.shown() { document.push(self.pair.groups_config().master); }
-        if self.grid_shown() && !self.pair.detail.elems.is_empty() { document.push(self.pair.groups_config().detail); }
+        let rail = self.pair.groups_config().master;
+        let column = self.pair.master.shown() && self.pair.master.vertical;
+        if self.pair.master.shown() && !column { document.push(rail); }
+        let grid = self.grid_shown() && !self.pair.detail.elems.is_empty();
+        if grid { document.push(self.pair.groups_config().detail); }
         for pair in document.windows(2) {
             out.push(Link { from: pair[0], dir: Dir::Down, to: pair[1] });
             out.push(Link { from: pair[1], dir: Dir::Up, to: pair[0] });
+        }
+        // profiles-library slice: the right-hand column stands beside the document, Litefin's edge
+        // routes: RIGHT into it from the grid and from the controls, LEFT back to the grid, UP to
+        // the controls
+        if column {
+            if grid {
+                out.push(Link { from: self.pair.groups_config().detail, dir: Dir::Right, to: rail });
+                out.push(Link { from: rail, dir: Dir::Left, to: self.pair.groups_config().detail });
+            }
+            if self.layout.grid_head {
+                out.push(Link { from: self.toolbar, dir: Dir::Right, to: rail });
+                out.push(Link { from: rail, dir: Dir::Up, to: self.toolbar });
+            }
         }
     }
     fn as_any(&self) -> Option<&dyn std::any::Any> { Some(self) }

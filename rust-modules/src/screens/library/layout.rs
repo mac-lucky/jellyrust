@@ -53,6 +53,34 @@ pub(super) const ALPHA_PAD_Y: f32 = 12.0;
 pub(super) const ALPHA_H: f32 = LETTER + 2.0 * ALPHA_PAD_Y;
 /// Litefin's alphabet, the bar's fixed letters (`LibraryPage.js` `alphaPickerChars`).
 pub(super) const ALPHABET: &str = "#ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+// ---- profiles-library slice: Alphabet Selector Position's Right (`library.css`,
+// `data-alpha-picker-position="right"`): the letters down a column fixed at the screen's right,
+// vertically centred, 30 wide and 32 high a letter with 1 above and below, in a pill padded 8 x 4.
+// Litefin docks it 20 from the edge; here it stands at the overscan frame (`consts::SAFE`).
+pub(super) const COLUMN_LETTER_W: f32 = 30.0;
+pub(super) const COLUMN_LETTER_H: f32 = 32.0;
+pub(super) const COLUMN_LETTER_GAP: f32 = 2.0;
+pub(super) const COLUMN_PAD_X: f32 = 4.0;
+pub(super) const COLUMN_PAD_Y: f32 = 8.0;
+pub(super) const COLUMN_W: f32 = COLUMN_LETTER_W + 2.0 * COLUMN_PAD_X;
+/// The grid's air before the column (Litefin keeps the content 80 off the edge for a 38 column 20
+/// in: about this much between them).
+const COLUMN_AIR: f32 = 24.0;
+/// The column's left edge.
+pub(super) const COLUMN_X: f32 = crate::ui::consts::SAFE.x + crate::ui::consts::SAFE.w - COLUMN_W;
+/// How much narrower the grid's content box is beside the column, so its last card ends
+/// [`COLUMN_AIR`] before it.
+pub(super) const COLUMN_RESERVE: f32 = CARD_RIGHT - (COLUMN_X - COLUMN_AIR);
+/// The controls row down to the grid's first row without the bar between them: [`GRID_HEAD_H`]
+/// less the bar's container (the bar and 10 above and below it).
+pub(super) const GRID_HEAD_H_RIGHT: f32 = GRID_HEAD_H - ALPHA_H - 20.0;
+
+/// The column's rect for `letters` letters.
+pub(super) fn alpha_column(letters: usize) -> (f32, f32, f32) {
+    let h = letters as f32 * COLUMN_LETTER_H + letters.saturating_sub(1) as f32 * COLUMN_LETTER_GAP + 2.0 * COLUMN_PAD_Y;
+    (COLUMN_X, (SCR_H - h) * 0.5, h)
+}
+// ---- end profiles-library slice
 /// The controls row and the alphabet bar above the grid, down to the grid's first row
 /// (`library.png`: the first poster's top at y=393).
 pub(super) const GRID_HEAD_H: f32 = 193.0;
@@ -91,17 +119,20 @@ pub(super) struct Layout {
     drill: bool,
     /// The poster grid's columns (Items per row), read when the page is built.
     poster_cols: usize,
+    /// profiles-library slice: the alphabet stands in a column at the right (Alphabet Selector
+    /// Position), read when the page is built: the grid narrows beside it and its head loses the bar.
+    alpha_right: bool,
     pitches: [f32; MAX_SHELVES],
     grid_bands: [GridBand; MAX_GRID_BANDS],
 }
 
 impl Layout {
-    pub(super) const SHAPE: &'static str = "LibraryLayout{shelves:u32,rows:u32,grid_head:bool,status:bool,empty:bool,episodes:bool,drill:bool,poster_cols:u32,pitches:[f32;24],grid_bands:[(row:u32,expansion:f32)]}";
+    pub(super) const SHAPE: &'static str = "LibraryLayout{shelves:u32,rows:u32,grid_head:bool,status:bool,empty:bool,episodes:bool,drill:bool,poster_cols:u32,alpha_right:bool,pitches:[f32;24],grid_bands:[(row:u32,expansion:f32)]}";
 
     pub(super) fn write(&self, c: &mut nj_machine::machine::Canon) {
-        let Self { shelves, rows, grid_head, status, empty, episodes, drill, poster_cols, pitches, grid_bands } = self;
+        let Self { shelves, rows, grid_head, status, empty, episodes, drill, poster_cols, alpha_right, pitches, grid_bands } = self;
         c.u32(*shelves as u32).u32(*rows as u32).bool(*grid_head).bool(*status).bool(*empty).bool(*episodes).bool(*drill)
-            .u32(*poster_cols as u32);
+            .u32(*poster_cols as u32).bool(*alpha_right);
         for pitch in pitches { c.f32(*pitch); }
         c.seq(grid_bands.iter().filter(|band| band.row != usize::MAX).count());
         for band in grid_bands.iter().filter(|band| band.row != usize::MAX) {
@@ -123,6 +154,7 @@ impl Layout {
             episodes: false,
             drill: false,
             poster_cols: crate::ui::poster_grid::COLS,
+            alpha_right: false,
             pitches,
             grid_bands: [GridBand::CLOSED; MAX_GRID_BANDS],
         }
@@ -140,6 +172,22 @@ impl Layout {
     pub(super) fn with_poster_cols(self, cols: usize) -> Self { Self { poster_cols: cols.clamp(1, crate::ui::poster_grid::COLS), ..self } }
 
     pub(super) fn poster_cols(&self) -> usize { self.poster_cols }
+
+    /// profiles-library slice: the alphabet in its right-hand column.
+    pub(super) fn with_alpha_right(self, alpha_right: bool) -> Self { Self { alpha_right, ..self } }
+
+    pub(super) fn alpha_right(&self) -> bool { self.alpha_right }
+
+    /// The grid content box's right edge: the band's, or short of the right-hand alphabet column.
+    pub(super) fn card_right(&self) -> f32 {
+        if self.alpha_right { CARD_RIGHT - COLUMN_RESERVE } else { CARD_RIGHT }
+    }
+
+    /// The controls row down to the grid's first row: [`GRID_HEAD_H`], without the bar's
+    /// container when the bar is the right-hand column.
+    pub(super) fn grid_head_h(&self) -> f32 {
+        if self.alpha_right { GRID_HEAD_H_RIGHT } else { GRID_HEAD_H }
+    }
 
     pub(super) fn with_grid_bands(mut self, bands: [GridBand; MAX_GRID_BANDS]) -> Self {
         self.grid_bands = bands;
@@ -172,7 +220,7 @@ impl Layout {
 
     pub(super) fn cols(&self) -> usize {
         if self.episodes { EPISODE_COLS }
-        else if self.drill { ((CARD_RIGHT - CARD_LEFT + DRILL_PITCH - RowStyle::HOME.w) / DRILL_PITCH) as usize }
+        else if self.drill { ((self.card_right() - CARD_LEFT + DRILL_PITCH - RowStyle::HOME.w) / DRILL_PITCH) as usize }
         else { self.poster_cols }
     }
 
@@ -183,14 +231,16 @@ impl Layout {
     pub(super) fn style(&self) -> RowStyle {
         let style = if self.episodes {
             let gap = crate::ui::poster_grid::GAP;
-            let w = (CARD_RIGHT - CARD_LEFT - (EPISODE_COLS - 1) as f32 * gap) / EPISODE_COLS as f32;
+            let w = (self.card_right() - CARD_LEFT - (EPISODE_COLS - 1) as f32 * gap) / EPISODE_COLS as f32;
             RowStyle { w, h: w * RowStyle::EPISODE.h / RowStyle::EPISODE.w, gap, ..RowStyle::EPISODE }
         } else if self.drill {
             RowStyle { gap: DRILL_PITCH - RowStyle::HOME.w, ..RowStyle::HOME }
+        } else if self.alpha_right {
+            crate::ui::poster_grid::style_within(self.poster_cols, COLUMN_RESERVE)
         } else {
             crate::ui::poster_grid::style_for(self.poster_cols)
         };
-        RowStyle { margin_x: CARD_LEFT, ..style }.with_right_reserve(SCR_W - CARD_RIGHT)
+        RowStyle { margin_x: CARD_LEFT, ..style }.with_right_reserve(SCR_W - self.card_right())
     }
 
     pub(super) fn card_w(&self) -> f32 { self.style().w }
@@ -234,7 +284,7 @@ impl Layout {
     }
 
     pub(super) fn grid_top(&self) -> f32 {
-        self.grid_block_top() + if self.grid_head { GRID_HEAD_H } else { 0.0 }
+        self.grid_block_top() + if self.grid_head { self.grid_head_h() } else { 0.0 }
     }
 
     pub(super) fn controls_y(&self, scroll: f32) -> f32 { CONTENT_TOP + self.grid_block_top() - scroll }

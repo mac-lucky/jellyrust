@@ -2389,7 +2389,11 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
 // Previous pin: 0x5047_c847_fe66_9dcf. details-features slice: `PageMemory`'s detail spot and
 // DetailScreen's restore spot remember two more sections, Next Up and More From This Season
 // (`saved_col:[i32;11]`).
-const SCREEN_SHAPES_PIN: u64 = 0x74b4_5464_aeea_f5bd;
+// Previous pin: 0x74b4_5464_aeea_f5bd. profiles-library slice: Who's watching records its PIN pad
+// (open, task, phase, digit count, note, check running; never the digits) and what it is open for;
+// the Library's layout records the right-hand alphabet column, its rail the column, the letter
+// filter mode and the letter applied, and its pending edit the letter filter.
+const SCREEN_SHAPES_PIN: u64 = 0xf031_ef52_9aad_3c80;
 
 #[cfg(test)]
 mod arg_tests {

@@ -508,6 +508,17 @@ where
         if phase == "live" && self.page_image.is_held() { "held" } else { phase }
     }
 
+    /// profiles-library slice: is the screen taking input now (the topmost surface, else the top
+    /// page) typing a secret (`Screen::secret_entry`)?
+    pub fn secret_entry(&self) -> bool {
+        let surface = self.nav.modals.surfaces.iter().rev()
+            .find(|s| s.phase != super::containers::modal::Phase::Hidden);
+        match surface {
+            Some(s) => s.entry.inst.as_ref().is_some_and(|i| i.screen.secret_entry()),
+            None => self.top_screen().is_some_and(|screen| screen.secret_entry()),
+        }
+    }
+
     /// The topmost surface's heartbeat word, if a surface is up.
     pub fn top_surface_name(&self) -> Option<&'static str> {
         self.nav

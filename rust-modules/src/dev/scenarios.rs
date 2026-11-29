@@ -259,6 +259,34 @@ pub(crate) fn record_jf_account(origin: &crate::catalog::Origin, token: &str, cl
     crate::jf::seat::register_with(origin, crate::jf::seat::Seat { is_administrator: me.policy.is_administrator, ..signed_in.seat() });
     crate::jf::store::set_live(Some(crate::jf::store::Stored::new(origin, &signed_in)));
     nj_base::eventlog::log("jfaccount: the injected Jellyfin token is the signed-in account");
+    arm_jf_users(origin, &signed_in);
+}
+
+/// profiles-library slice: `/tmp/nativejelly-jfusers=<name>,<name>...` keeps more users of the
+/// injected server beside the `jfaccount` one for this run, so Who's watching has several people
+/// (a pick of one of them signs in with the injected token); `/tmp/nativejelly-jfpin=<4 digits>`
+/// gives the signed-in profile that PIN for this run, so the app opens on Who's watching asking for
+/// it. Memory only, like the account; the PIN is never logged. Absent in shipping builds.
+fn arm_jf_users(origin: &crate::catalog::Origin, account: &crate::jf::auth::SignedIn) {
+    if let Some(names) = nj_base::devtrig::read("jfusers") {
+        let names: Vec<&str> = names.trim().split(',').map(str::trim).filter(|n| !n.is_empty()).collect();
+        for (i, name) in names.iter().enumerate() {
+            let user = crate::jf::auth::SignedIn {
+                user_id: format!("{:032x}", 0xfeed_0000_u64 + i as u64), user_name: (*name).to_owned(), ..account.clone()
+            };
+            crate::jf::store::remember(crate::jf::store::Stored::new(origin, &user));
+        }
+        crate::jf::store::activate(&origin.base(), &account.user_id);
+        nj_base::eventlog::log(&format!("jfusers: {} more user(s) kept for this run", names.len()));
+    }
+    if let Some(digits) = nj_base::devtrig::read("jfpin").map(|d| d.trim().to_owned()) {
+        if digits.len() == crate::screens::pin_pad::PIN_LEN && digits.bytes().all(|b| b.is_ascii_digit()) {
+            crate::jf::store::set_pin(&origin.base(), &account.user_id, Some(crate::jf::store::ProfilePin::new(&digits)));
+            nj_base::eventlog::log("jfpin: the signed-in profile has a PIN for this run");
+        } else {
+            nj_base::eventlog::log("jfpin: not four digits; ignored");
+        }
+    }
 }
 
 /// `/tmp/nativejelly-pickuser=<index>` — force the boot picker and auto-select that roster tile.

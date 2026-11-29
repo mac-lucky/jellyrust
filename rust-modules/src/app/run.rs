@@ -693,6 +693,43 @@ fn ingest_text(app: &mut App, text: &str, panel: bool, source: nj_machine::machi
     nj_machine::idle::invalidate();
 }
 
+/// profiles-library slice: **is this event's payload secret?** A secret field is up
+/// (`bridge::secret_text_entry`), or the event comes from a key pressed while one was and not yet
+/// let go (its auto-repeats, a keyboard's repeated character, its release): a PIN pad closes on
+/// the frame its worker answers, while the last digit's key may still be held.
+fn secret_event(app: &mut App, et: u32) -> bool {
+    let secret = super::bridge::secret_text_entry(&app.pages);
+    if et != SDL_KEYDOWN && et != SDL_KEYUP {
+        return secret || (matches!(et, SDL_TEXTINPUT | SDL_TEXTEDITING) && !app.secret_keys.is_empty());
+    }
+    let sym = decode_key(&app.ev).2;
+    match (et == SDL_KEYDOWN, app.secret_keys.iter().position(|&held| held == sym)) {
+        (true, None) if secret => app.secret_keys.push(sym),
+        (down, Some(at)) => {
+            if !down {
+                app.secret_keys.swap_remove(at);
+            }
+            return true;
+        }
+        _ => {}
+    }
+    secret
+}
+
+/// profiles-library slice: **a pointer event's place goes in the recording** unless a secret field
+/// is up (`secret_event`), as for a key: a PIN pad's keys stand at fixed places, so a click spells
+/// its digit, and the run is then no longer recordable.
+fn rec_pointer(app: &mut App, secret: bool, kind: &str, x: f32, y: f32) {
+    if app.boot_initial.is_some() {
+        return;
+    }
+    if secret {
+        app.rec.refuse("secret text entry is not recorded");
+    } else {
+        app.rec.input(super::recorder::enc_pointer(kind, x as i32, y as i32));
+    }
+}
+
 /// One polled event. Shared by ordinary polling and ordered FIFO/replay ingestion.
 unsafe fn ingest_sdl_event(app: &mut App, fr: &mut Frame) {
     ingest_sdl_event_with_window(app, fr, nj_platform::tv::window::grab);
@@ -736,6 +773,7 @@ unsafe fn ingest_sdl_event_with_window(app: &mut App, fr: &mut Frame,
     if super::screensaver::swallow(app, et, clock::now()) {
         return;
     }
+    let secret = secret_event(app, et); // profiles-library slice
     if et == SDL_KEYDOWN
         || et == SDL_KEYUP
         || et == SDL_TEXTINPUT
@@ -765,7 +803,7 @@ unsafe fn ingest_sdl_event_with_window(app: &mut App, fr: &mut Frame,
         };
         // A secret field's typed bytes never reach the log (`bridge::secret_text_entry`): its text
         // events, and its key events too, whose keysym is the character on a hardware keyboard.
-        let raw = if super::bridge::secret_text_entry(&app.pages) { "<withheld>" } else { hex.as_str() };
+        let raw = if secret { "<withheld>" } else { hex.as_str() };
         log(&format!(
             "[{}] {what} type=0x{et:x} raw={raw}",
             clock::now()
@@ -907,9 +945,14 @@ unsafe fn ingest_sdl_event_with_window(app: &mut App, fr: &mut Frame,
             // stops it (`end_playback_for_exit`), and Who's watching comes up instead. Only after a
             // background: the cold launch's own foreground pair has none before it.
             let users = crate::jf::store::roster().users.len();
-            if std::mem::take(&mut app.backgrounded)
-                && super::bridge::profiles_on_resume(&app.pages, crate::catalog::session::peek().ui_prefs.profiles_on_resume, users)
-            {
+            let returned = std::mem::take(&mut app.backgrounded);
+            let on_resume = crate::catalog::session::peek().ui_prefs.profiles_on_resume;
+            if returned && on_resume {
+                // profiles-library slice: a profile with a PIN waits for it again, whatever page is
+                // up (BACK on Who's watching and the sign-in page's ways out then ask for it)
+                crate::jf::store::lock_profiles();
+            }
+            if returned && super::bridge::profiles_on_resume(&app.pages, on_resume, users) {
                 log("LIFECYCLE: foreground shows the profiles (Show profiles when returning to the app)");
                 if let Some(pos_ns) = app.player.lifecycle.parked_ns() {
                     crate::route::report_parked(&mut app.player.session, crate::catalog::TimelineState::Stopped, pos_ns,
@@ -959,7 +1002,7 @@ unsafe fn ingest_sdl_event_with_window(app: &mut App, fr: &mut Frame,
             controlled_key_input(app, event);
             return;
         }
-        if super::bridge::secret_text_entry(&app.pages) {
+        if secret {
             // a hardware keyboard's keysym is the typed character: not recordable either
             app.rec.refuse("secret text entry is not recorded");
         } else {
@@ -1238,9 +1281,7 @@ unsafe fn ingest_sdl_event_with_window(app: &mut App, fr: &mut Frame,
         app.ptr.last_motion = app.last_input;
         app.ptr.cur_hidden = false;
         let (mx, my) = ptr_xy(&app.ev);
-        if app.boot_initial.is_none() {
-            app.rec.input(super::recorder::enc_pointer("pointer", mx as i32, my as i32));
-        }
+        rec_pointer(app, secret, "pointer", mx, my);
         if app.ptr.prev_mx >= 0.0 {
             app.ptr.mot_accum += (mx - app.ptr.prev_mx).abs() + (my - app.ptr.prev_my).abs();
         }
@@ -1307,9 +1348,7 @@ unsafe fn ingest_sdl_event_with_window(app: &mut App, fr: &mut Frame,
         app.last_input = clock::now();
         {
             let (cx, cy) = ptr_xy(&app.ev);
-            if app.boot_initial.is_none() {
-                app.rec.input(super::recorder::enc_pointer("click", cx as i32, cy as i32));
-            }
+            rec_pointer(app, secret, "click", cx, cy);
         }
         // The button is DOWN from here until its up, which is the whole of what the pointer
         // machine now records about it: motion in that window is a DRAG (§7.5) rather than a
@@ -1366,9 +1405,7 @@ unsafe fn ingest_sdl_event_with_window(app: &mut App, fr: &mut Frame,
         app.last_input = clock::now();
         {
             let (cx, cy) = ptr_xy(&app.ev);
-            if app.boot_initial.is_none() {
-                app.rec.input(super::recorder::enc_pointer("release", cx as i32, cy as i32));
-            }
+            rec_pointer(app, secret, "release", cx, cy);
         }
         // a click that armed the tvOS press (a detail card) releases on the button-up,
         // the pointer's twin of the OK key-up: without it the dip would sit there until
@@ -2660,6 +2697,8 @@ pub(crate) unsafe fn report(app: &mut App, fr: &mut Frame) {
                     elem: app
                         .pages
                         .focus_record()
+                        // profiles-library slice: a PIN pad's focused key is the digit it types
+                        .filter(|_| !super::bridge::secret_text_entry(&app.pages))
                         .map_or(-1, |(_, elem, _)| elem as i32),
                 },
                 // The one OWNED page, so its cursor comes from the focus engine rather than
@@ -3352,6 +3391,7 @@ mod lifecycle_regression_tests {
             diagnostics: Default::default(),
             debug_overlay: Default::default(),
             backgrounded: false,
+            secret_keys: Vec::new(),
             player: crate::player::machine::Player::new(),
             adapters: Adapters {
                 player: crate::player::adapter::PlayerAdapter::new(unsafe {
@@ -3798,6 +3838,319 @@ mod lifecycle_regression_tests {
         assert!(raws.iter().all(|raw| !tail.contains(raw.as_str())), "no key or text event on the page logged its bytes: {tail}");
         assert!(!tail.contains(KEY) && !tail.contains(&hex), "{tail}");
         crate::mdblist::store::set(Default::default());
+    }
+
+    /// profiles-library slice: **a profile PIN reaches no log**, by the Seerr and MDBList keys' road
+    /// (the tests above). On Who's watching, OK on a profile with a PIN opens its pad; the remote's
+    /// number keys typed through the loop's own ingress (`SDL_KEYDOWN`/`SDL_KEYUP`, the keysym the
+    /// digit) reach the pad, which refuses the wrong PIN, and the event log written meanwhile holds
+    /// neither the digits nor their events' bytes, only that a wrong PIN was refused.
+    #[test]
+    fn a_profile_pin_typed_through_the_loop_reaches_no_log() {
+        use nj_machine::machine::{Key, Tick};
+        const WRONG: &str = "8642"; // test digits, no one's PIN
+        let _serial = nj_base::testlock::serial();
+        let _session = crate::catalog::session::TempSession::new("profile-pin-log");
+        crate::jf::store::forget_everything();
+        let kept = |id: &str, name: &str| crate::jf::store::Stored { server: "https://jf.example.org:443".into(),
+            token: "t".into(), user_id: id.into(), user_name: name.into(), ..Default::default() };
+        crate::jf::store::remember(kept("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "Sam"));
+        crate::jf::store::remember(kept("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "Alex"));
+        crate::jf::store::set_pin("https://jf.example.org:443", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            Some(crate::jf::store::ProfilePin::new("1357")));
+        let mut app = app();
+        let mut now = 0;
+        let mut step = |app: &mut App, keys: &[Key]| {
+            now += 16;
+            let mut inputs: Vec<_> = std::mem::take(&mut app.inputs);
+            inputs.extend(keys.iter().map(|&k| crate::ui::fixture::key(k, Tick { ms: now, dt_us: 0 })));
+            super::super::bridge::frame(&mut app.pages, &mut app.bridge, Tick { ms: now, dt_us: 16_000 }, inputs);
+        };
+        super::super::bridge::nav_root(&mut app.pages, AppArg::Profiles);
+        for _ in 0..10 { step(&mut app, &[]); }
+        assert!(!super::super::bridge::secret_text_entry(&app.pages), "premise: no pad yet");
+        for k in [Key::Right, Key::Ok] {
+            step(&mut app, &[k]);
+            for _ in 0..5 { step(&mut app, &[]); }
+        }
+        assert!(super::super::bridge::secret_text_entry(&app.pages), "premise: Sam's PIN pad is up");
+        let log = nj_base::eventlog::events_log();
+        let before = std::fs::metadata(&log).map_or(0, |m| m.len());
+        let mut fr = Frame::begin(&app.player.session, app.bridge.metadata_view());
+        let as_hex = |ev: &[u8]| ev[..48].iter().map(|b| format!("{b:02x}")).collect::<String>();
+        let mut raws = Vec::new();
+        for digit in WRONG.bytes() {
+            for down in [true, false] {
+                app.ev = super::super::events::encode_key(u32::from(digit), 0, down);
+                raws.push(as_hex(&app.ev[..]));
+                event(&mut app, &mut fr, if down { SDL_KEYDOWN } else { SDL_KEYUP });
+            }
+            step(&mut app, &[]);
+        }
+        let mut tail = String::new();
+        for _ in 0..1000 {
+            step(&mut app, &[]);
+            tail = std::fs::read(&log).map(|b| String::from_utf8_lossy(b.get(before as usize..).unwrap_or(&b)).into_owned())
+                .unwrap_or_default();
+            if tail.contains("pin: a wrong PIN was refused") { break; }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert!(tail.contains("pin: a wrong PIN was refused"), "the digits reached the pad, which refused them: {tail}");
+        assert!(super::super::bridge::secret_text_entry(&app.pages), "the pad stays up after a wrong PIN");
+        assert!(tail.contains("raw=<withheld>"), "the key events were logged without their bytes: {tail}");
+        assert!(raws.iter().all(|raw| !tail.contains(raw.as_str())), "no key event on the pad logged its bytes: {tail}");
+        assert!(!tail.contains(WRONG), "{tail}");
+        crate::jf::store::pin_passed(&crate::jf::store::roster().users[1].profile_key());
+        crate::jf::store::forget_everything();
+    }
+
+    /// profiles-library slice: Show profiles when returning to the app brings Who's watching up
+    /// for a signed-in profile with a PIN even when nobody else is kept, so its PIN is asked again.
+    #[test]
+    fn a_profile_with_a_pin_is_asked_who_is_watching_on_return() {
+        let _serial = nj_base::testlock::serial();
+        let _session = crate::catalog::session::TempSession::new("profiles-on-resume-pin");
+        crate::jf::store::forget_everything();
+        let alex = crate::jf::store::Stored { server: "https://jf.example.org:443".into(), token: "t".into(),
+            user_id: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".into(), ..Default::default() };
+        crate::jf::store::set_live(Some(alex.clone()));
+        let mut app = app();
+        super::super::bridge::nav_root(&mut app.pages, AppArg::Home);
+        super::super::bridge::frame(&mut app.pages, &mut app.bridge, nj_machine::machine::Tick { ms: 16, dt_us: 16_000 }, Vec::new());
+        assert!(!super::super::bridge::profiles_on_resume(&app.pages, true, 1), "one user, no PIN: no question");
+        crate::jf::store::set_pin(&alex.server, &alex.user_id, Some(crate::jf::store::ProfilePin::new("1357")));
+        assert!(super::super::bridge::profiles_on_resume(&app.pages, true, 1), "a PIN is asked for again");
+        assert!(!super::super::bridge::profiles_on_resume(&app.pages, false, 1), "only with the setting on");
+        crate::jf::store::forget_everything();
+    }
+
+    /// profiles-library slice: one kept user, Alex, signed in with a PIN, on a fresh loop.
+    fn alex_with_a_pin(digits: &str) -> (App, crate::jf::store::Stored) {
+        crate::jf::store::forget_everything();
+        let alex = crate::jf::store::Stored { server: "https://jf.example.org:443".into(), token: "t".into(),
+            user_id: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".into(), user_name: "Alex".into(), ..Default::default() };
+        crate::jf::store::set_live(Some(alex.clone()));
+        crate::jf::store::set_pin(&alex.server, &alex.user_id, Some(crate::jf::store::ProfilePin::new(digits)));
+        (app(), alex)
+    }
+
+    /// profiles-library slice: **the right PIN's last key reaches no log either.** The pad closes on
+    /// the frame its worker answers, before that key comes back up: its auto-repeats and its
+    /// release, logged once the pad is gone, still carry no bytes, and the PIN's digits are nowhere
+    /// in the log.
+    #[test]
+    fn the_last_key_of_a_right_pin_reaches_no_log_after_the_pad_closes() {
+        const DIGITS: &str = "2468"; // test digits, no one's PIN
+        let _serial = nj_base::testlock::serial();
+        let _session = crate::catalog::session::TempSession::new("profile-pin-last-key");
+        let _roster = RosterForgotten;
+        let (mut app, alex) = alex_with_a_pin(DIGITS);
+        crate::jf::store::lock_profiles();
+        let mut t = 0;
+        // a frame that hands the loop's own input to the pages and performs what they ask, as the loop does
+        let step = |app: &mut App, t: &mut u32| {
+            *t += 16;
+            let inputs = std::mem::take(&mut app.inputs);
+            super::super::bridge::frame(&mut app.pages, &mut app.bridge, nj_machine::machine::Tick { ms: *t, dt_us: 16_000 }, inputs);
+            loop_requests(app);
+        };
+        super::super::bridge::nav_root(&mut app.pages, AppArg::Profiles);
+        settle_frames(&mut app, &mut t);
+        app.inputs.push(crate::ui::fixture::key(nj_machine::machine::Key::Back, nj_machine::machine::Tick { ms: t, dt_us: 0 }));
+        for _ in 0..10 { step(&mut app, &mut t); }
+        assert!(super::super::bridge::secret_text_entry(&app.pages), "premise: BACK into the locked profile asks its PIN");
+        let log = nj_base::eventlog::events_log();
+        let before = std::fs::metadata(&log).map_or(0, |m| m.len());
+        let mut fr = Frame::begin(&app.player.session, app.bridge.metadata_view());
+        let as_hex = |ev: &[u8]| ev[..48].iter().map(|b| format!("{b:02x}")).collect::<String>();
+        let mut raws = Vec::new();
+        let mut send = |app: &mut App, fr: &mut Frame, ev: [u8; 128], et: u32| {
+            app.ev = ev;
+            raws.push(as_hex(&app.ev[..]));
+            event(app, fr, et);
+        };
+        let key = |digit: u8, down: bool| super::super::events::encode_key(u32::from(digit), 0, down);
+        let (last, first) = DIGITS.as_bytes().split_last().unwrap();
+        for &digit in first {
+            send(&mut app, &mut fr, key(digit, true), SDL_KEYDOWN);
+            send(&mut app, &mut fr, key(digit, false), SDL_KEYUP);
+            step(&mut app, &mut t);
+        }
+        send(&mut app, &mut fr, key(*last, true), SDL_KEYDOWN);
+        for _ in 0..1000 {
+            step(&mut app, &mut t);
+            if !super::super::bridge::secret_text_entry(&app.pages) { break; }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert!(!super::super::bridge::secret_text_entry(&app.pages), "the right PIN closed the pad");
+        // still held: the remote's auto-repeat, and a keyboard's repeated character, after the pad
+        const REPEATS: usize = 2;
+        for _ in 0..REPEATS {
+            send(&mut app, &mut fr, super::super::events::encode_key_repeat(u32::from(*last), 0), SDL_KEYDOWN);
+        }
+        let typed = crate::textinput::encode_event(std::str::from_utf8(std::slice::from_ref(last)).unwrap());
+        send(&mut app, &mut fr, typed, SDL_TEXTINPUT);
+        send(&mut app, &mut fr, key(*last, false), SDL_KEYUP);
+        for _ in 0..40 { step(&mut app, &mut t); }
+        assert!(matches!(app.route(), AppArg::Home | AppArg::Onboard), "and went on as Alex, got {:?}", app.route().id());
+        let tail = std::fs::read(&log).map(|b| String::from_utf8_lossy(b.get(before as usize..).unwrap_or(&b)).into_owned())
+            .unwrap_or_default();
+        assert_eq!(tail.matches("raw=<withheld>").count(), 2 * DIGITS.len() + REPEATS + 1,
+            "every press, repeat and release, withheld: {tail}");
+        assert!(raws.iter().all(|raw| !tail.contains(raw.as_str())), "no key event of the PIN logged its bytes: {tail}");
+        assert!(!tail.contains(DIGITS), "{tail}");
+        assert!(app.secret_keys.is_empty(), "every key let go");
+        crate::jf::store::pin_passed(&alex.profile_key());
+    }
+
+    /// profiles-library slice: **a PIN clicked with the pointer reaches no recording either.** The
+    /// pad's keys stand at fixed places, so a click's place spells its digit as a key's code does:
+    /// with the pad up, a pointer move, click or release ends the recording, as a key does, before
+    /// its place is written, and the frame after it (the click's hit on a pad key) writes nothing.
+    #[test]
+    fn a_pin_clicked_with_the_pointer_reaches_no_recording() {
+        use nj_machine::machine::{Key, Tick};
+        let _serial = nj_base::testlock::serial();
+        let _session = crate::catalog::session::TempSession::new("profile-pin-pointer");
+        let _roster = RosterForgotten;
+        let (mut app, alex) = alex_with_a_pin("2468");
+        crate::jf::store::lock_profiles();
+        let mut t = 0;
+        super::super::bridge::nav_root(&mut app.pages, AppArg::Profiles);
+        settle_frames(&mut app, &mut t);
+        let initial = super::super::bootstrap::Initial::synthetic_home(1, 32517, None).unwrap();
+        let sink = crate::ui::rec::MemSink::default();
+        let segments = sink.segments.clone();
+        app.rec = super::super::recorder::Recplay::recording_with_sink(&initial, Box::new(sink)).unwrap();
+        app.rec.tick(initial.clock_start, 0.0);
+        let mut fr = Frame::begin(&app.player.session, app.bridge.metadata_view());
+        let pointer = |app: &mut App, fr: &mut Frame, et: u32| {
+            app.ev = [0; 128];
+            app.ev[20..24].copy_from_slice(&960i32.to_ne_bytes());
+            app.ev[24..28].copy_from_slice(&700i32.to_ne_bytes());
+            event(app, fr, et);
+        };
+        pointer(&mut app, &mut fr, SDL_MOUSEMOTION);
+        assert_eq!(app.rec.failure(), None, "premise: with no pad up a pointer move is recorded");
+        app.inputs.push(crate::ui::fixture::key(Key::Back, Tick { ms: t, dt_us: 0 }));
+        for _ in 0..10 {
+            t += 16;
+            let inputs = std::mem::take(&mut app.inputs);
+            super::super::bridge::frame(&mut app.pages, &mut app.bridge, Tick { ms: t, dt_us: 16_000 }, inputs);
+            loop_requests(&mut app);
+        }
+        assert!(super::super::bridge::secret_text_entry(&app.pages), "premise: BACK into the locked profile asks its PIN");
+        for et in [SDL_MOUSEMOTION, SDL_MOUSEBUTTONDOWN, SDL_MOUSEBUTTONUP] {
+            pointer(&mut app, &mut fr, et);
+        }
+        assert_eq!(app.rec.failure(), Some("secret text entry is not recorded"));
+        let inputs = std::mem::take(&mut app.inputs);
+        app.pages.frame_with(&mut app.bridge, Tick { ms: t + 16, dt_us: 16_000 }, inputs, Vec::new(), &mut app.rec, false);
+        app.rec.end_frame(&|| 0);
+        let written = String::from_utf8_lossy(&segments.borrow().concat()).into_owned();
+        assert_eq!(written.matches("\"kind\":\"pointer\"").count(), 1, "the move before the pad alone: {written}");
+        assert!(!written.contains("\"click\"") && !written.contains("\"release\""), "{written}");
+        crate::jf::store::pin_passed(&alex.profile_key());
+    }
+
+    /// profiles-library slice: **coming back asks the PIN again, whatever page was up.** With Show
+    /// profiles when returning on, a PIN profile let in and left on Home comes back to Who's
+    /// watching, waiting for the PIN; left on Who's watching or the sign-in page, which stay up,
+    /// it waits for it all the same, so their ways out ask for it. Off, nothing is asked again.
+    #[test]
+    fn coming_back_locks_a_profile_pin_whichever_page_was_up() {
+        let _serial = nj_base::testlock::serial();
+        let _session = crate::catalog::session::TempSession::new("profile-pin-on-return");
+        let _roster = RosterForgotten;
+        for (on, left) in [(true, AppArg::Home), (true, AppArg::Profiles), (true, AppArg::Login), (false, AppArg::Home)] {
+            assert!(crate::catalog::session::ui_prefs::save(|p| p.profiles_on_resume = on));
+            let (mut app, alex) = alex_with_a_pin("2468");
+            crate::jf::store::pin_entered(&alex.profile_key());
+            let mut t = 0;
+            super::super::bridge::nav_root(&mut app.pages, left.clone());
+            settle_frames(&mut app, &mut t);
+            assert!(!crate::jf::store::profile_locked(), "premise: let in");
+            let mut fr = Frame::begin(&app.player.session, app.bridge.metadata_view());
+            event(&mut app, &mut fr, 0x104);
+            event(&mut app, &mut fr, 0x105);
+            app.ev[..4].copy_from_slice(&0x106u32.to_ne_bytes());
+            unsafe { ingest_sdl_event_with_window(&mut app, &mut fr, |_| {}); }
+            settle_frames(&mut app, &mut t);
+            assert_eq!(crate::jf::store::profile_locked(), on, "left on {:?}, setting {on}", left.id());
+            let want = if on && matches!(left, AppArg::Home) { AppArg::Profiles } else { left.clone() };
+            assert_eq!(app.route().id(), want.id(), "left on {:?}, setting {on}", left.id());
+        }
+    }
+
+    /// profiles-library slice: **every way into a kept profile asks its PIN**, not only Who's
+    /// watching's tiles: the loop's pick (the sign-in page's BACK and its "On this TV" people send
+    /// it too) goes on as a profile that waits for its PIN only once it was entered, and otherwise
+    /// opens Who's watching, which asks for it.
+    #[test]
+    fn a_pick_from_any_page_waits_for_the_profiles_pin() {
+        let _serial = nj_base::testlock::serial();
+        let _session = crate::catalog::session::TempSession::new("profile-pin-pick");
+        let _roster = RosterForgotten;
+        let (mut app, alex) = alex_with_a_pin("2468");
+        crate::jf::store::lock_profiles();
+        let mut t = 0;
+        super::super::bridge::nav_root(&mut app.pages, AppArg::Login);
+        settle_frames(&mut app, &mut t);
+        super::super::jf_login::pick_user(&mut app.pages, &mut app.bridge, 0);
+        settle_frames(&mut app, &mut t);
+        assert!(matches!(app.route(), AppArg::Profiles), "not without the PIN, got {:?}", app.route().id());
+        crate::jf::store::pin_entered(&alex.profile_key());
+        super::super::bridge::nav_root(&mut app.pages, AppArg::Login);
+        settle_frames(&mut app, &mut t);
+        super::super::jf_login::pick_user(&mut app.pages, &mut app.bridge, 0);
+        settle_frames(&mut app, &mut t);
+        assert!(matches!(app.route(), AppArg::Home | AppArg::Onboard), "once entered, on as Alex, got {:?}", app.route().id());
+    }
+
+    /// profiles-library slice: **a fresh sign-in into a kept profile asks its PIN too.** Alex keeps
+    /// a PIN; signed in on the sign-in page (Add user > Other user on a server with no password, or
+    /// Sign in again after a refused token, whose PIN comes back), the server is installed and Who's
+    /// watching opens, which asks for it, as a boot into Alex does. Once entered, it goes on in.
+    #[test]
+    fn a_sign_in_into_a_profile_with_a_pin_asks_who_is_watching() {
+        let _serial = nj_base::testlock::serial();
+        let _session = crate::catalog::session::TempSession::new("profile-pin-sign-in");
+        let _roster = RosterForgotten;
+        crate::jf::store::forget_everything();
+        // a loopback address nothing answers at: the install below reaches no server
+        let alex = crate::jf::store::Stored { server: "https://127.0.0.1:9".into(), token: "t".into(),
+            user_id: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".into(), user_name: "Alex".into(), ..Default::default() };
+        crate::jf::store::set_live(Some(alex.clone()));
+        crate::jf::store::set_pin(&alex.server, &alex.user_id, Some(crate::jf::store::ProfilePin::new("2468")));
+        crate::jf::store::lock_profiles();
+        let mut app = app();
+        let mut t = 0;
+        let sign_in = |app: &mut App, t: &mut u32| {
+            super::super::bridge::nav_root(&mut app.pages, AppArg::Login);
+            settle_frames(app, t);
+            let signed_in = crate::jf::auth::SignedIn { token: "t2".into(), user_id: alex.user_id.clone(),
+                user_name: alex.user_name.clone(), ..Default::default() };
+            super::super::jf_login::execute(&mut app.bridge,
+                crate::screens::registry::JfAuthCmd::Adopt { origin: alex.origin().unwrap(), signed_in });
+            // the loop's frame and its sign-in landing (`land_results`)
+            for _ in 0..40 {
+                *t += 16;
+                frame(app, *t);
+                if matches!(app.route(), AppArg::Login | AppArg::Profiles) {
+                    super::super::bridge::follow_auth_landing(&mut app.pages, &mut app.bridge);
+                }
+            }
+        };
+        sign_in(&mut app, &mut t);
+        assert!(crate::jf::store::current().and_then(|u| u.pin).is_some_and(|p| p.verify("2468")),
+            "premise: the sign-in kept Alex's PIN");
+        assert!(matches!(app.route(), AppArg::Profiles), "not in without the PIN, got {:?}", app.route().id());
+        crate::jf::store::pin_entered(&alex.profile_key());
+        sign_in(&mut app, &mut t);
+        assert!(matches!(app.route(), AppArg::Home | AppArg::Onboard), "once entered, on as Alex, got {:?}", app.route().id());
+        nj_base::storage_worker::drain_for_test();
+        crate::jf::seat::reset_for_test();
+        crate::catalog::reset_servers_for_test();
     }
 
     /// connection-features slice: **a reverse proxy header's value reaches no log either**, by the

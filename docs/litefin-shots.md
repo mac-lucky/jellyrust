@@ -222,6 +222,18 @@ them arrived (`mock_jf: proxy headers GET /path carried=... missing=...`, names 
 boots the sign-in page, whose Proxy Headers beside Connect opens the same page alone (no category
 list, no rail) for the typed address.
 
+Who's watching, the profile PIN and the alphabet's two options (`screens/pin_pad.rs`,
+`screens/library/rail.rs`) are off or at today's behaviour by default. `jfusers=<name>,<name>`
+keeps more users of the mock server beside the `jfaccount` one for that run (memory only, the
+injected token for each), and `jfpin=<4 digits>` gives the signed-in profile that PIN, so the app
+opens on Who's watching waiting for it (the PIN itself is never logged); `SHOT_KEYS=ok` then opens
+its pad, and `SHOT_KEYS="ok k:49,0"` types a 1 on it (`k:<sym>,<wcode>`, the digit's ASCII code).
+`settings=cat-account` shows Require PIN for this profile and, with `jfpin=`, Change PIN.
+`login uiprefs=login_layout=0` boots the Classic sign-in page. `library uiprefs=alpha_position=1`
+puts the alphabet in its right-hand column, and `uiprefs=alpha_quick_jump=0` makes a letter filter
+the grid (`rail=` does not reach a letter: `SHOT_KEYS` walks to one, e.g. `right right right` from
+the grid's last column into the column, then `down ok`).
+
 Litefin's Controls and Debug rows (`app/colour_keys.rs`, `app/debug_overlay.rs`) are off or at
 today's behaviour by default. `settings=cat-debug` boots the Debug page and `settings=device-info`
 About > Device specifications. A colour button is a remote FIFO token, `red`, `green`, `yellow` or

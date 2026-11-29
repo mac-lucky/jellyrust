@@ -1114,6 +1114,8 @@ fn with_listing_filters(mut b: Q, filters: &[(String, String)]) -> Q {
                 None => b.s("Genres", v),
             },
             "firstCharacter" => b.s("NameStartsWith", v),
+            // profiles-library slice: the alphabet's #, the titles before A
+            "nameLessThan" => b.s("NameLessThan", v),
             _ => b,
         };
     }
@@ -1220,6 +1222,17 @@ mod tests {
         assert_eq!(revives(CredentialPolicy::HttpsOnly, &https, || panic!("not asked")), Revives::Answer);
         assert_eq!(revives(CredentialPolicy::HttpsOnly, &http, || true), Revives::Grant, "allowed, its grant lapsed");
         assert_eq!(revives(CredentialPolicy::HttpsOnly, &http, || false), Revives::Never, "nobody allowed it");
+    }
+
+    /// profiles-library slice: the alphabet's letter filter is Litefin's `NameStartsWith`, and its
+    /// # the titles before A (`NameLessThan=A`).
+    #[test]
+    fn the_letter_filter_asks_for_one_letters_titles() {
+        let q = with_listing_filters(Q::new("/Items"), &[("firstCharacter".into(), "C".into())]).build();
+        assert_eq!(param(&q, "NameStartsWith"), Some("C"), "{q}");
+        let q = with_listing_filters(Q::new("/Items"), &[("nameLessThan".into(), "A".into())]).build();
+        assert_eq!(param(&q, "NameLessThan"), Some("A"), "{q}");
+        assert_eq!(param(&q, "NameStartsWith"), None, "{q}");
     }
 
     #[test]

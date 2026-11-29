@@ -617,6 +617,8 @@ class DemoJf:
             rows = [d for d in rows if genres & set(d.get("Genres", []))]
         if q.get("NameStartsWith"):
             rows = [d for d in rows if d.get("SortName", d["Name"]).lower().startswith(q["NameStartsWith"].lower())]
+        if q.get("NameLessThan"):
+            rows = [d for d in rows if d.get("SortName", d["Name"]).lower() < q["NameLessThan"].lower()]
         played = {"IsUnplayed": False, "IsPlayed": True}
         for f in q.get("Filters", "").split(","):
             if f in played:
@@ -752,7 +754,7 @@ class DemoJf:
 
         if segs == ["System", "Info", "Public"]:
             return j({"Id": SERVER_ID, "ServerName": self.lib.friendly, "Version": "10.11.0",
-                      "StartupWizardCompleted": True})
+                      "ProductName": "Jellyfin Server", "StartupWizardCompleted": True})
         if segs == ["UserViews"]:
             views = user_views(self.views, q)
             return j({"Items": views, "TotalRecordCount": len(views)})
@@ -868,6 +870,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/System/Info/Public":
             return self._send(200, json_bytes({
                 "Id": SERVER_ID, "ServerName": "s00000001", "Version": "10.11.0",
+                "ProductName": "Jellyfin Server",  # the sign-in page's probe checks it
                 "StartupWizardCompleted": True,
             }))
         if path == "/Users/Me":

@@ -415,6 +415,9 @@ pub(crate) enum QueryEdit {
     /// (`ListingView::drilled`). `None` clears it only while it is still the drill's.
     Drill(Option<String>),
     LibraryType(LibraryType),
+    /// profiles-library slice: Alphabet Quick-Jump off, the grid filtered to one letter's titles
+    /// (`#` the titles before A), or not.
+    Letter(Option<char>),
 }
 
 #[derive(Clone, Debug)]

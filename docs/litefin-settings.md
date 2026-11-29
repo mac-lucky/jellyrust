@@ -114,10 +114,10 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 | Media Rows Layout | `pref:mediaRowsLayout` | classic, modern, expanded (Modern Cards), modern-posters, expanding | modern | `classic` | feature: rows-modern |
 | Use Backdrops Instead of Thumbs (expanding, expanded) | `pref:preferBackdropsOverThumbs` | on, off | off | - | feature: rows-modern |
 | Force Expandable Posters (expanding) | `pref:homeForceExpandablePosters` | on, off | off | - | feature: rows-modern |
-| Login Page Layout | `pref:loginPageLayout` | classic, modern | modern | `modern` | feature: login-layouts |
+| Login Page Layout | `pref:loginPageLayout` | classic, modern | modern | `modern` | exists: Settings > Layout > Login page layout (`screens/jf_login.rs`, read when the page opens, so it holds on the sign-in page after a sign-out and on Add user; a fresh install's first sign-in reads the default). Modern, the household's and Litefin's default, is the sign-in every build drew; Classic is Litefin's classic page: no brand pane, the mark and the name over the tagline in the accent, the form in one column centred on the screen under light 1.5rem step titles, intro copy only on Quick Connect and the unencrypted connection's warning, the same fields, focus routes and Quick Connect. Where a step's form needs the whole height (the warning, a long list of people) the head yields to it |
 | Default Library View Mode | `pref:defaultLibraryViewMode` | poster, small-poster, thumb, banner, list | poster | - | feature: library-view-modes |
 | Default Items Per Row | `pref:defaultLibraryGridColumns` (and `:<mode>`) | poster 4-7, small 8/9/10/12, thumb 3-6, banner 2-3, list 1 | poster 7, small 9, thumb 4, banner 3 | - | exists: Settings > Layout > Items per row (the poster view, JellyRust's only one: 4 to 7 posters a row of a library's grid, read when the page opens, `screens/library/layout.rs` `cols`; a poster wider than the classic card asks the transcoder for its own size, `ui/widgets.rs` `poster_res`) |
-| Alphabet Selector Position | `pref:alphaPickerPosition` | top, right | top | - | feature: alpha-picker-right |
+| Alphabet Selector Position | `pref:alphaPickerPosition` | top, right | top | - | exists: Settings > Layout > Alphabet selector position (`screens/library/rail.rs`, `layout.rs`, read when the Library opens). Top is today's pill; Right is the 27 letters down a column fixed at the screen's right and vertically centred, at the overscan frame (`consts::SAFE`) rather than Litefin's 20 px from the edge: UP and DOWN walk it, LEFT goes back to the grid where it was, UP from # reaches the controls, RIGHT from the grid's last column or the controls enters it, on the focused title's letter. The grid's content box narrows to end 24 before it and loses the bar's band above it. Its letters are on the 16 rung (Litefin's 13 px is under the ladder's floor), popped 1.35 toward the grid in the primary button's focused pair |
 | Card Size Scale | `pref:classicCardSizeScale` (also `expanded`, `modernPosters`, `modern`, `expanding` variants) | 100% to 150% | 100% classic, 120% others | - | exists: Settings > Layout > Card size (Home's rows, 100% to 150%: the card box and its margin grow as Litefin's classic row, `ui/card_row.rs` `RowStyle::card_sized`, `screens/home/mod.rs` `style`, and a grown card asks the transcoder for art its own size, `ui/widgets.rs` `poster_res`, `still_res`; the Library's grid has Items per row; the Details page's rows, the Library's shelves, Favorites and Discover keep 100%, waiting on the `card-size-scale` group) |
 | Card Label Scale | `pref:cardLabelScale` | 80% to 150% | 100% | - | exists: Settings > Layout > Card label scale (Home's rows, 100% to 150%: the title and subtitle on the rungs nearest Litefin's 19.2 and 16 px times the step, their line boxes and the 38 under them growing with it, `ui/card_row.rs` `label_type`, `screens/home/mod.rs` `label_h`, `row_foot`; the other screens' cards keep 100%, as their pitches are built from the 100% block; 80% to 95% wait on the `card-label-scale` group) |
 | Swap Episode Title & Subtitle | `pref:swapEpisodeTitles` | on, off | off | - | exists: Settings > Layout > Swap episode title and subtitle (`ui/card_row.rs` `tile_label`) |
@@ -402,7 +402,7 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 | Scroll Focus Alignment | `pref:verticalScrollAlignment` | bottom, middle, top | bottom | - | exists: Performance > Scroll focus alignment (`screens/home/mod.rs` `row_scroll`). Default Top (Litefin's Classic: the row 40 px below the top), not Litefin's Bottom, because it is the Home every build before it drew |
 | Items per page (Library) | `pref:libraryPageSize` | 25, 50, 75, 100, 150, unlimited | 50 | - | exists: Performance > Items per page (Library) (`browse/mod.rs` `next_page_start`): 60, today's, besides Litefin's 25 to 150. Unlimited is Litefin's infinite scroll at 100 a request, which is how this grid always loads, so it is not offered apart from 100 |
 | Episode Queue Window Size | `player:playQueueEpisodeLimit` | 25, 50, 75, 100, 150 | 50 | - | none: the player queue is the episodes before and after the playing one (`jf/playback.rs` `create_play_queue`) and nothing lists a longer window |
-| Alphabet Quick-Jump Action (unlimited pages only) | `pref:alphaPickerScrollMode` | on, off | on | - | feature: alpha-filter |
+| Alphabet Quick-Jump Action (unlimited pages only) | `pref:alphaPickerScrollMode` | on, off | on | - | exists: Performance > Alphabet quick-jump (`screens/library/mod.rs`, `browse/mod.rs` `query_filters`). On is today's jump to the letter; off, a letter filters the grid to its titles (Litefin's `NameStartsWith`, `NameLessThan=A` for #), the same letter again lifts the filter, and the bar marks the letter applied and is entered on it; the letter counts it is drawn from stay the whole listing's, and the bar stays up over a letter with no titles so it can be lifted; a letter applied there is lifted when a Library whose letters jump opens or enters that library. JellyRust's grid always loads as Litefin's unlimited one, so the row applies at every page size |
 | Only Use BlurHash for Details Backdrop | `litefin:onlyBlurHashBackdrop` | on, off | off | - | exists: Performance > Only use BlurHash for details backdrop (`screens/detail/mod.rs` `draw_backdrop`: the BlurHash's four colours; the picture is not fetched) |
 | Light Music Player | `pref:lightMusicPlayer` | on, off | off | - | none: JellyRust plays no music |
 | Low VRAM Mode | `litefin:lowVramMode` | on, off | off | - | none: a CSS GPU-layer switch |
@@ -419,7 +419,7 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 | Setting (Litefin label) | Key | Values | Litefin default | Household | JellyRust |
 |---|---|---|---|---|---|
 | Confirm on Exit | `pref:confirmExit` | on, off | off | - | exists: Controls > Confirm on exit (off; on, BACK at Home's root asks Exit JellyRust? with its focus on Cancel before BACK at a root does what Controls > BACK at a root says, `screens/home/mod.rs` `exit_prompt`; the sign-in, profile and first-run roots do not ask: the sign-in and profile roots leave the app only while nobody is signed in, where the settings read their defaults (`catalog/session/ui_prefs.rs` module doc), and first-run Onboard's BACK goes to the profiles) |
-| Show profiles when returning to the app | `pref:showProfilesOnResume` | on, off | off | - | exists: Controls > Show profiles when returning to the app (`app/run.rs` foreground, `bridge::profiles_on_resume`; Who's watching over the page, with several Jellyfin users kept); a film parked in the background is stopped at the parked position, as closing the app from there stops it, rather than reloaded behind an in-player picker |
+| Show profiles when returning to the app | `pref:showProfilesOnResume` | on, off | off | - | exists: Controls > Show profiles when returning to the app (`app/run.rs` foreground, `bridge::profiles_on_resume`; Who's watching over the page, with several Jellyfin users kept or a signed-in profile with a PIN, which it then asks for); a film parked in the background is stopped at the parked position, as closing the app from there stops it, rather than reloaded behind an in-player picker |
 | Scroll Navigation (wheel) | `pref:hoverScrollNavigation` | on, off | off | `true` | exists: Controls > Scroll navigation (`bridge::wheel_tick`); on, the household value, is what every build did: a notch is one focus step; off, a page that scrolls itself (`Screen::glides`: Home, Library, Detail) takes the notch as a row of scroll |
 | Focus first item in Library | `pref:focusFirstItemLibrary` | on, off | on | - | exists: Controls > Focus first item in Library (`screens/library/mod.rs` `focus_first_item`) |
 | Red Button Action | `pref:remoteRedAction` | none, home, playPause, screensaver, sleepTimer, playerSubtitles, playerAudio, playerSettings, playerSubtitleOffset, playerQueue, playerChapters, playerPlaybackInfo, playerShowOsd, playerToggleOsdLayout, playerPreviousChapter, playerNextChapter, sendWol, randomItem | none | - | exists: Controls > Red button action (`app/colour_keys.rs`, `wcode` 486); Toggle Screensaver (the screensaver comes up on Display time alone, `app/screensaver.rs`), Sleep Timer (no sleep timer), Player: Open Queue Menu (no queue panel) and Player: Toggle Stealth Mode (OSD Layout has no stealth mode) are left out of the picker |
@@ -443,9 +443,9 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 
 | Setting (Litefin label) | Key | Values | Litefin default | Household | JellyRust |
 |---|---|---|---|---|---|
-| Require PIN for this profile | per-user PIN (`pinManager`) | on, off | off | - | feature: profile-pin |
-| Change PIN (PIN on) | - (action) | - | - | - | feature: profile-pin |
-| Remember Last Active User | `pref:rememberLastActiveUser` | on, off | off | - | exists: Settings > System > Automatically Sign In (`catalog/session.rs` `auto_sign_in`) |
+| Require PIN for this profile | per-user PIN (`pinManager`) | on, off | off | - | exists: Settings > Account > Require PIN for this profile (`screens/pin_pad.rs`, `jf/store.rs` `ProfilePin`), per Jellyfin user kept on this TV. A 4-digit PIN from the remote's number keys or the pad's own keys, entered twice, kept only as a salted PBKDF2 verifier on the user's entry beside their token (the session record's protected half), never the digits; the pad's key presses reach no log. Who's watching asks for it before picking that user, and the app started or come back into a profile with one (Show profiles when returning to the app on) opens on Who's watching, where BACK into it asks for it too, as Litefin's startup does; every other way into a kept profile (the sign-in page's BACK and its "On this TV" people) goes through the same check (`app/jf_login.rs` `pick_user`, `jf::store::profile_open`), and a fresh sign-in as that user on the sign-in page installs the server and opens Who's watching, as Litefin's add-user sign-in goes to its profiles page (`app/bridge.rs` `follow_auth_landing`). A wrong PIN is refused with a calm line; five in a row make the pad wait 30 s, a back-off Litefin's pad does not have, kept only while the app runs (a relaunch starts the count afresh). Off asks for the PIN first; signing the user out or Delete all local data removes it, a sign-in the server refused keeps it for the next one |
+| Change PIN (PIN on) | - (action) | - | - | - | exists: Settings > Account > Change PIN, while a PIN is set: the current PIN, then a new one twice |
+| Remember Last Active User | `pref:rememberLastActiveUser` | on, off | off | - | exists: Settings > System > Automatically Sign In (`catalog/session.rs` `auto_sign_in`); a profile with a PIN still opens on Who's watching, as Litefin's startup gate |
 | Reverse Proxy Headers (Configure Headers) | per-server header list | name and value pairs | none | - | exists: Settings > Account > Reverse Proxy Headers, for the server signed in to, and the sign-in page's Proxy Headers beside Connect for the typed address before anyone signs in to it, as Litefin's server step: that page stands alone, with no rail, and the sign-in's lookup sends them to every address it tries for what was typed (an https address's never to a plain-http one), keeping them with the one that answers, as Litefin finds them by the typed address whatever its scheme (`screens/connection.rs`, `screens/jf_login.rs`, `jf/store.rs` `ServerHeaders`, sent by `net/src/net/proxy_headers.rs`); kept as each change is made, where Litefin's dialog has Save and Cancel |
 | Switch Users | - (action) | - | - | - | exists: rail avatar > Switch user (`screens/account_menu.rs`) |
 | Sign Out | - (action) | - | - | - | exists: rail avatar > Sign out (`screens/account_menu.rs`) |
@@ -537,17 +537,10 @@ have (My Media lists only the libraries it opens, `jf/convert.rs` `view_item_typ
   Thumbnails. Needs per-library random art for My Media tiles.
 - `theme-songs`: Play Theme Songs, Play Theme Songs Once, Theme Song Volume. Needs audio playback
   of an item's theme song outside the video player.
-- `profile-pin`: Require PIN for this profile, Change PIN. Needs a local PIN gate on Jellyfin
-  profiles.
 - `local-intros`: Local Intros. Needs pre-roll intros before playback.
 - `scroll-snap`: Reduce Motion (Large Scrolls). Needs a distance rule on the page scrolls: Home's
   rows, the shelves and the Library grid step through `ui/scroll_motion.rs`, and Details steps its
   own spring (`screens/detail/mod.rs`).
-- `alpha-filter`: Alphabet Quick-Jump Action. Its off value filters the grid to one letter's titles
-  (`NameStartsWith`, toggled off on the same letter) instead of jumping to the letter: needs a
-  letter filter in the Library's query and an active letter on the bar. On is what JellyRust does
-  (`screens/library/rail.rs`), and its grid always loads as Litefin's unlimited one, so the row
-  would apply at every page size.
 - `card-blurhash`: Disable BlurHash in Library. Its off value paints each loading Library card
   with its BlurHash; JellyRust decodes a BlurHash only to the four ambient colours
   (`jf/blurhash.rs`), and on, no placeholder, is what it draws.
@@ -572,11 +565,6 @@ have (My Media lists only the libraries it opens, `jf/convert.rs` `view_item_typ
   under the 16 px rung Litefin's type sizes stop at (`theme::size::lf`); `truehd-passthrough`,
   TrueHD Passthrough Force State's enable, the TrueHD bitstream handed to the TV, which the Starfish
   Load cannot name (`player/engine.rs` `audio_payload_codec`), so JellyRust converts it to AC-3.
-- `login-layouts`: Login Page Layout. Its classic value is a second sign-in page design; JellyRust
-  draws Litefin's modern one (`screens/jf_login.rs`).
-- `alpha-picker-right`: Alphabet Selector Position. Right is a vertical A-Z column beside the grid:
-  a second master layout with its own focus axis and edge routes (`screens/library/rail.rs`,
-  `layout.rs`), not a restyle of the top pill.
 - `card-label-scale`: Card Label Scale's 80% to 95%, and the scale off Home. Type sits on
   `theme::size` rungs, and those steps want a subtitle of 12.8 to 15.2 px, below the ladder's 16;
   the Library, Search, Person and Details build their pitches from the 100% block
@@ -689,10 +677,10 @@ Rows per status, across all sixteen tables (361 rows):
 
 | Status | Rows |
 |---|---|
-| `exists` | 272 |
+| `exists` | 277 |
 | `fixed` | 1 |
 | `new: S1` | 1 |
-| `feature` | 27 |
+| `feature` | 22 |
 | `out` | 16 |
 | `none` | 44 |
 
@@ -701,17 +689,17 @@ Per category:
 | Category | Rows | exists | fixed | new | feature | out | none |
 |---|---|---|---|---|---|---|---|
 | 1. Display | 40 | 30 | 1 | 1 | 3 | 0 | 5 |
-| 2. Layout | 26 | 18 | 0 | 0 | 6 | 2 | 0 |
+| 2. Layout | 26 | 20 | 0 | 0 | 4 | 2 | 0 |
 | 3. Home | 39 | 30 | 0 | 0 | 6 | 2 | 1 |
 | 4. Details Page | 25 | 21 | 0 | 0 | 2 | 2 | 0 |
 | 5. Sidebar | 19 | 17 | 0 | 0 | 1 | 0 | 1 |
 | 6. Player OSD | 30 | 29 | 0 | 0 | 1 | 0 | 0 |
 | 7. Playback | 62 | 45 | 0 | 0 | 0 | 0 | 17 |
 | 8. Subtitles | 44 | 39 | 0 | 0 | 2 | 0 | 3 |
-| 9. Performance | 22 | 13 | 0 | 0 | 3 | 1 | 5 |
+| 9. Performance | 22 | 14 | 0 | 0 | 2 | 1 | 5 |
 | 10. Controls | 8 | 8 | 0 | 0 | 0 | 0 | 0 |
 | 11. Plugins | 7 | 3 | 0 | 0 | 1 | 1 | 2 |
-| 12. Account | 6 | 4 | 0 | 0 | 2 | 0 | 0 |
+| 12. Account | 6 | 6 | 0 | 0 | 0 | 0 | 0 |
 | 13. Libraries (administrators only, placed before Backup) | 2 | 2 | 0 | 0 | 0 | 0 | 0 |
 | 14. Backup & Restore | 8 | 0 | 0 | 0 | 0 | 8 | 0 |
 | 15. About | 5 | 2 | 0 | 0 | 0 | 0 | 3 |
@@ -721,8 +709,6 @@ Rows per feature group:
 
 | Feature | Rows |
 |---|---|
-| `alpha-filter` | 1 |
-| `alpha-picker-right` | 1 |
 | `card-blurhash` | 1 |
 | `content-edge` | 1 |
 | `ghost-mode` | 1 |
@@ -732,9 +718,7 @@ Rows per feature group:
 | `library-view-modes` | 1 |
 | `live-tv` | 1 |
 | `local-intros` | 1 |
-| `login-layouts` | 1 |
 | `mdblist-awards` | 1 |
-| `profile-pin` | 2 |
 | `rows-modern` | 3 |
 | `screen-lock` | 1 |
 | `scroll-snap` | 1 |

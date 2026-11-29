@@ -2634,7 +2634,12 @@ pub(crate) fn follow_auth_landing(pages: &mut Dispatcher<AppHost>, bridge: &mut 
         // section discovery lands. It is asked per PROFILE, which is why it sits after the switch
         // rather than after the sign-in.
         bridge.refresh_browse_directory();
-        if crate::stores::browse::onboard::asks(bridge.browse_directory()) {
+        if crate::jf::store::profile_locked() {
+            // profiles-library slice: a sign-in into a kept profile with a PIN (it keeps the PIN)
+            // asks for it on Who's watching first, as a boot into it does; its pick enters
+            nj_base::eventlog::log("login: server installed - the profile waits for its PIN, asking who's watching");
+            nav_root_if_unsettled(pages, AppArg::Profiles);
+        } else if crate::stores::browse::onboard::asks(bridge.browse_directory()) {
             nj_base::eventlog::log("login: server installed — asking which sources feed Home");
             // no `enter()`: rooting the stack at the page is what mounts the owned screen
             // (`boot.rs`), and a ROOT is right because the sweep above has just emptied the tree.
@@ -3483,6 +3488,8 @@ pub(crate) fn secret_text_entry(d: &Dispatcher<AppHost>) -> bool {
     top == Some(crate::screens::seerr::NAME) || top == Some(crate::screens::mdblist::NAME)
         // connection-features slice: a reverse proxy header's value may be a gateway secret
         || top == Some(crate::screens::connection::HEADERS_NAME)
+        // profiles-library slice: a PIN pad is open (Who's watching, Settings > Account)
+        || d.secret_entry()
 }
 
 /// **Does the page under the pointer glide at the screen's edges?** No surface is up and the top
@@ -3688,10 +3695,17 @@ pub(crate) fn wheel_tick(d: &Dispatcher<AppHost>, dy: i32, now: Tick, navigation
 }
 
 /// Show profiles when returning to the app (Settings > Controls): with several Jellyfin users kept
-/// on this television, the app back from the background opens Who's watching, as the account
-/// menu's Switch user does; never over the sign-in, who's-watching or first-run pages.
+/// on this television, or a signed-in profile with a PIN (profiles-library slice: it is asked for
+/// again), the app back from the background opens Who's watching, as the account menu's Switch
+/// user does; never over the sign-in or who's-watching pages, whose ways out ask for the PIN
+/// themselves, and over the first-run page only for a PIN, which finishing it would skip.
 pub(crate) fn profiles_on_resume(d: &Dispatcher<AppHost>, on: bool, users: usize) -> bool {
-    on && users > 1 && d.top_arg().is_some_and(|top| !matches!(top, AppArg::Login | AppArg::Profiles | AppArg::Onboard))
+    let pin = crate::jf::store::current().is_some_and(|u| u.pin.is_some());
+    on && (users > 1 || pin) && d.top_arg().is_some_and(|top| match top {
+        AppArg::Login | AppArg::Profiles => false,
+        AppArg::Onboard => pin,
+        _ => true,
+    })
 }
 // ---- end controls-debug slice
 

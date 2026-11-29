@@ -17,6 +17,14 @@
 //! the server waits for approval. Focus walks the form top to bottom ([`JfLoginScreen::order`]);
 //! Quick Connect's pair is a row.
 //!
+//! **Settings > Layout > Login page layout's Classic** (profiles-library slice, Litefin's classic
+//! `LoginPage` template, `login.css`): no brand pane; the app's mark and name centred over its
+//! tagline in the accent head the page, and the same form stands under them in one column centred
+//! on the screen, with Litefin's light 1.5rem step titles. The intro copy is Litefin's classic
+//! page's: only Quick Connect's instructions and the unencrypted connection's warning. The fields,
+//! the focus routes and Quick Connect are the modern layout's. Where a step's form needs the
+//! screen's whole height (the warning, a long server list) the head yields to it.
+//!
 //! **Without encryption** (approved design "Unencrypted connection consent"): a server that
 //! answers only over plain http, in a build that never sends a credential there on its own, is
 //! asked about once — *Connect without encryption?*, between the address and the sign-in — with
@@ -98,6 +106,24 @@ const _: () = assert!(MAX_PEOPLE + 1 <= 2 * PEOPLE_COLS_COMPACT);
 /// `GroupId(0)` is the container's default fresh-mount target, so the first frame seats with no
 /// correction of its own.
 const GROUP: GroupId = GroupId(0);
+
+// ---- profiles-library slice: the classic layout (`login.css`): an 80 mark 20 before the name, the
+// tagline 16 under them (the logo row's 8 and the tagline's own 8) in the accent at 1.5rem, the form 48 under that (Litefin's 80, less what the
+// television's height spares) in a 1000 column (1200 for the server's list); 1.5rem/300 step titles
+// with 24 under them.
+const CLASSIC_LOGO: f32 = 80.0;
+const CLASSIC_LOGO_GAP: f32 = 20.0;
+const CLASSIC_NAME_SZ: i32 = theme::size::HERO;
+const CLASSIC_TAGLINE_SZ: i32 = theme::size::lf::S24;
+const CLASSIC_TAGLINE_GAP: f32 = 16.0;
+const CLASSIC_TAGLINE_H: f32 = 34.0;
+const CLASSIC_HEAD_H: f32 = CLASSIC_LOGO + CLASSIC_TAGLINE_GAP + CLASSIC_TAGLINE_H;
+const CLASSIC_HEAD_GAP: f32 = 48.0;
+const CLASSIC_W: f32 = 1000.0;
+const CLASSIC_PICK_W: f32 = 1200.0;
+const CLASSIC_TITLE_SZ: i32 = theme::size::lf::S24;
+const CLASSIC_TITLE_GAP: f32 = 24.0;
+// ---- end profiles-library slice
 
 /// Quick Connect is polled, not pushed; the web client asks every five seconds, a television that
 /// is being looked at can afford twice that.
@@ -217,6 +243,9 @@ struct Form {
     buttons: Vec<(u32, Rect)>,
     /// The server's list's column pitch, which bounds a tile's name (`widgets::login_name_span`).
     pitch: f32,
+    /// profiles-library slice: the classic layout's head (the mark, the name and the tagline), when
+    /// it is drawn.
+    head: Option<Rect>,
 }
 
 pub(crate) struct JfLoginScreen {
@@ -248,6 +277,8 @@ pub(crate) struct JfLoginScreen {
     picked: Option<Person>,
     /// *Connect without encryption?*: what is being asked.
     consent: Option<Consent>,
+    /// profiles-library slice: Login page layout's Classic, read when the page is built.
+    classic: bool,
 }
 
 impl JfLoginScreen {
@@ -320,6 +351,7 @@ impl JfLoginScreen {
             people: None,
             picked: None,
             consent: None,
+            classic: crate::catalog::session::peek().ui_prefs.login_layout == crate::catalog::session::ui_prefs::LoginLayout::Classic,
         }
     }
 
@@ -890,13 +922,43 @@ impl JfLoginScreen {
     /// The column the form stands in: centred in the right pane, at most [`FORM_W`] wide; Quick
     /// Connect's is [`QC_W`], and the server's list takes the whole pane.
     fn column(&self) -> Rect {
-        let pane = login_pane();
-        let w = match self.stage {
-            Stage::Pick => pane.w,
-            Stage::QuickConnect => pane.w.min(QC_W),
-            _ => pane.w.min(FORM_W),
+        // profiles-library slice: the classic column is centred on the whole screen
+        let pane = if self.classic { crate::ui::consts::SAFE } else { login_pane() };
+        let w = match (self.stage, self.classic) {
+            (Stage::Pick, false) => pane.w,
+            (Stage::Pick, true) => pane.w.min(CLASSIC_PICK_W),
+            (Stage::QuickConnect, _) => pane.w.min(QC_W),
+            (_, false) => pane.w.min(FORM_W),
+            (_, true) => pane.w.min(CLASSIC_W),
         };
         Rect::new(pane.x + (pane.w - w) * 0.5, pane.y, w, pane.h)
+    }
+
+    /// Where `dir` leads from `elem` ([`Focusable::neighbour`]'s answer), `None` at an edge.
+    fn step_to(&self, elem: u32, dir: Dir) -> Option<u32> {
+        if self.stage == Stage::Pick {
+            return self.grid_step(elem, dir);
+        }
+        if self.stage == Stage::Server {
+            return self.server_step(elem, dir);
+        }
+        let order = self.order();
+        let i = order.iter().position(|&e| e == elem)?;
+        let (back, ahead) = if self.is_row() { (Dir::Left, Dir::Right) } else { (Dir::Up, Dir::Down) };
+        if dir == back {
+            i.checked_sub(1).map(|j| order[j])
+        } else if dir == ahead {
+            order.get(i + 1).copied()
+        } else {
+            None
+        }
+    }
+
+    /// profiles-library slice: does the step explain itself under its title? The modern layout's
+    /// every step does; Litefin's classic page explains only Quick Connect, and here the
+    /// unencrypted connection's warning too, which no step may lose.
+    fn copy_shown(&self) -> bool {
+        !self.classic || matches!(self.stage, Stage::QuickConnect | Stage::Consent)
     }
 
     /// The step's title: the question it asks.
@@ -935,6 +997,11 @@ impl JfLoginScreen {
     }
 
     fn title_view<'t>(&self, title: &'t str) -> TextView<'t> {
+        if self.classic {
+            // Litefin's classic `.login-section h2`: 1.5rem/300, centred
+            return TextView::new(title, CLASSIC_TITLE_SZ, theme::text_primary()).leading(CLASSIC_TITLE_SZ as f32 * 1.3)
+                .h(HAlign::Center);
+        }
         let align = if self.stage == Stage::QuickConnect { HAlign::Center } else { HAlign::Left };
         TextView::new(title, TITLE_SZ, theme::text_primary()).bold().leading(TITLE_SZ as f32 * 1.15).h(align)
     }
@@ -953,7 +1020,7 @@ impl JfLoginScreen {
         let (x, w) = (col.x, col.w);
         let (title, copy) = (self.title_text(), self.copy_text());
         let title_h = self.title_view(&title).with_measure(measure).measure_h(w);
-        let copy_h = self.copy_view(&copy).with_measure(measure).measure_h(w);
+        let copy_h = if self.copy_shown() { self.copy_view(&copy).with_measure(measure).measure_h(w) } else { 0.0 };
         let mut form = Form {
             title: Rect::new(x, 0.0, w, title_h),
             copy: Rect::new(x, title_h + TITLE_GAP, w, copy_h),
@@ -968,9 +1035,15 @@ impl JfLoginScreen {
             recent_caption: None,
             buttons: Vec::new(),
             pitch: PEOPLE_PITCH,
+            head: None,
         };
         let mut y = title_h + TITLE_GAP + copy_h
             + if self.stage == Stage::QuickConnect { QC_COPY_GAP } else { COPY_GAP };
+        if self.classic && !self.copy_shown() {
+            y = title_h + CLASSIC_TITLE_GAP;
+        }
+        // profiles-library slice: the room the classic head and its gap take over the form
+        let head = if self.classic { CLASSIC_HEAD_H + CLASSIC_HEAD_GAP } else { 0.0 };
         let field = |form: &mut Form, y: &mut f32, field: u32| {
             form.labels.push((field, Rect::new(x, *y, w, LABEL_H)));
             *y += LABEL_H + theme::space::XS;
@@ -1070,7 +1143,7 @@ impl JfLoginScreen {
                 // below `tile_scale` only where the measured title and copy leave the rows, the
                 // status band, the caption and Quick Connect less than the safe area's height
                 let below = STATUS_H + LABEL_H + theme::space::MD + LOGIN_CTL_H + (rows - 1) as f32 * theme::space::MD;
-                let room = (crate::ui::consts::SAFE.h - y - below) / rows as f32;
+                let room = (crate::ui::consts::SAFE.h - head - y - below) / rows as f32;
                 // (floored: a server name that wraps the copy for many lines still leaves tiles)
                 let k = self.tile_scale().min((room - (LOGIN_PERSON_H - LOGIN_AVATAR)) / LOGIN_AVATAR)
                     .max(PEOPLE_COMPACT * 0.5);
@@ -1096,7 +1169,14 @@ impl JfLoginScreen {
             }
         }
         let safe = crate::ui::consts::SAFE;
-        let top = safe.y + ((safe.h - y) * 0.5).max(0.0);
+        // profiles-library slice: the classic head and the form are one block centred in the safe
+        // area, the head left out where the form needs its room
+        let head = if head > 0.0 && y + head <= safe.h { head } else { 0.0 };
+        let top = safe.y + ((safe.h - y - head) * 0.5).max(0.0);
+        if head > 0.0 {
+            form.head = Some(Rect::new(safe.x, top, safe.w, CLASSIC_HEAD_H));
+        }
+        let top = top + head;
         let mv = |r: &mut Rect| r.y += top;
         mv(&mut form.title);
         mv(&mut form.copy);
@@ -1460,6 +1540,25 @@ impl JfLoginScreen {
         }
     }
 
+    /// profiles-library slice: the classic layout's head (`.login-header`): the mark and the app's
+    /// name on one centred line, the tagline under them in the accent.
+    fn draw_classic_head(p: Painter, head: Rect, measure: &dyn Measure) {
+        let name = msg::settings_login_brand();
+        let name_w = measure.width_str(name, CLASSIC_NAME_SZ, false);
+        let w = CLASSIC_LOGO + CLASSIC_LOGO_GAP + name_w;
+        let x = head.cx() - w * 0.5;
+        crate::ui::icons::draw(p, crate::ui::icons::Icon::BrandMark, Rect::new(x, head.y, CLASSIC_LOGO, CLASSIC_LOGO),
+            theme::brand_fill());
+        let name_c = cstring(name);
+        Label::new(name_c.as_ptr(), CLASSIC_NAME_SZ, theme::text_primary())
+            .v(VAlign::Middle)
+            .draw(p, Rect::new(x + CLASSIC_LOGO + CLASSIC_LOGO_GAP, head.y, name_w + 1.0, CLASSIC_LOGO));
+        TextView::new(msg::settings_login_tagline(), CLASSIC_TAGLINE_SZ, theme::brand_active_ink())
+            .h(HAlign::Center)
+            .max_lines(1)
+            .draw(p, Rect::new(head.x, head.y + CLASSIC_LOGO + CLASSIC_TAGLINE_GAP, head.w, CLASSIC_TAGLINE_H));
+    }
+
     fn stop<H: AppLike>(&self, f: &mut DrawFrame<'_, '_, H>, p: Painter, elem: u32, rect: Rect) {
         f.stop(
             p,
@@ -1557,23 +1656,7 @@ impl<H: AppLike> Focusable<H> for JfLoginScreen {
     /// The panel is a column: UP/DOWN walk [`JfLoginScreen::order`]. Quick Connect's two buttons
     /// are a row: LEFT/RIGHT walk them. Everything else is an edge.
     fn neighbour(&self, key: FocusKey<u32>, dir: Dir, _cx: &Cx<'_, H>) -> Step<u32> {
-        if self.stage == Stage::Pick {
-            return self.grid_step(key.elem, dir).map_or(Step::Edge, |elem| Step::Move(self.key(elem)));
-        }
-        if self.stage == Stage::Server {
-            return self.server_step(key.elem, dir).map_or(Step::Edge, |elem| Step::Move(self.key(elem)));
-        }
-        let order = self.order();
-        let Some(i) = order.iter().position(|&e| e == key.elem) else { return Step::Edge };
-        let (back, ahead) = if self.is_row() { (Dir::Left, Dir::Right) } else { (Dir::Up, Dir::Down) };
-        let next = if dir == back {
-            i.checked_sub(1).map(|j| order[j])
-        } else if dir == ahead {
-            order.get(i + 1).copied()
-        } else {
-            None
-        };
-        next.map_or(Step::Edge, |elem| Step::Move(self.key(elem)))
+        self.step_to(key.elem, dir).map_or(Step::Edge, |elem| Step::Move(self.key(elem)))
     }
     fn place(&self, key: &u32, cx: &Cx<'_, H>, _at: At) -> Option<Placed> {
         let index = self.elems().position(|e| e == *key)?;
@@ -1693,13 +1776,20 @@ impl<H: AppLike> Screen<H> for JfLoginScreen {
         let p = f.painter;
         // Litefin's sign-in stands on the flat black page (`docs/litefin-look.md` 2.1, 8)
         Painter::root().rect(Rect::FULL, 0.0, theme::surface_app(), theme::surface_app(), 0.0);
-        crate::ui::widgets::draw_login_brand(p, f.measure);
+        if !self.classic {
+            crate::ui::widgets::draw_login_brand(p, f.measure);
+        }
 
         let form = self.form(f.measure);
+        if let Some(head) = form.head {
+            Self::draw_classic_head(p, head, f.measure);
+        }
         let focus = f.focus.current.filter(|k| k.entry == self.entry).map(|k| k.elem);
         let (title, copy) = (self.title_text(), self.copy_text());
         self.title_view(&title).with_measure(f.measure).draw(p, form.title);
-        self.copy_view(&copy).with_measure(f.measure).draw(p, form.copy);
+        if self.copy_shown() {
+            self.copy_view(&copy).with_measure(f.measure).draw(p, form.copy);
+        }
         if let Some(rect) = form.card {
             let change_x = form.buttons.iter().find(|(b, _)| *b == CHANGE).map_or(rect.x + rect.w, |(_, r)| r.x);
             match (self.stage, &self.picked) {
@@ -2115,6 +2205,63 @@ mod tests {
                         assert_eq!(s.grid_step(grid[i - 1], Dir::Right), Some(e), "RIGHT walks the drawn row");
                     } else {
                         assert!(b.y > a.y && s.grid_step(grid[i - 1], Dir::Right).is_none(), "a drawn row ends RIGHT");
+                    }
+                }
+            }
+        }
+    }
+
+    /// profiles-library slice: **Login page layout's Classic.** No brand pane: the head (the mark,
+    /// the name and the tagline) over one column centred on the screen. In every step and every
+    /// shipped language each rect stays in the safe area, the head where there is room for it (the
+    /// server step always has); the copy is the classic page's; and the fields and the focus routes
+    /// are the modern layout's, element for element and direction for direction.
+    #[test]
+    fn the_classic_layout_centres_the_same_form_under_its_head() {
+        use crate::ui::consts::{inside_safe, SCR_W};
+        use nj_base::fontcov::advances::ShippedMeasure;
+        let origin = Origin::parse("http://192.168.1.20:8096").unwrap();
+        let stages = |classic: bool| -> Vec<JfLoginScreen> {
+            let base = |stage: Stage| {
+                let mut s = JfLoginScreen::new(EntryId(1), InstanceId(0));
+                s.classic = classic;
+                s.stage = stage;
+                s.origin = Some(origin.clone());
+                s.server_name = "Living Room".into();
+                s
+            };
+            let mut consent = base(Stage::Consent);
+            consent.consent = Some(Consent { server_id: "abcd".into(), internet: true });
+            let mut pick = adding((0..MAX_PEOPLE).map(|i| person(&format!("user{i}"), true, None)).collect());
+            pick.classic = classic;
+            vec![base(Stage::Server), base(Stage::Credentials), base(Stage::QuickConnect), consent, pick]
+        };
+        for language in nj_platform::i18n::SHIPPED {
+            let _guard = nj_platform::i18n::language_on_this_thread_for_test(language);
+            for (modern, classic) in stages(false).into_iter().zip(stages(true)) {
+                let tag = format!("{} {:?}", language.tag(), classic.stage);
+                let form = classic.form(&ShippedMeasure);
+                let tiles = form.buttons.iter().map(|&(e, r)|
+                    if classic.person(e).is_some() || e == OTHER { Rect::new(r.x, r.y, r.w, r.h + LOGIN_PERSON_H - LOGIN_AVATAR) } else { r });
+                for r in [form.title, form.status].into_iter().chain(classic.copy_shown().then_some(form.copy)).chain(form.head)
+                    .chain(form.card).chain(form.bullets.iter().copied()).chain(form.fields.iter().map(|&(_, r)| r))
+                    .chain(form.labels.iter().map(|&(_, r)| r)).chain(tiles) {
+                    assert!(inside_safe(r), "{tag}: {r:?} leaves the safe area");
+                }
+                let col = classic.column();
+                assert!((col.cx() - SCR_W * 0.5).abs() < 0.5, "{tag}: the column is centred on the screen");
+                assert!(form.title.cy() > form.head.map_or(0.0, |h| h.y + h.h), "{tag}: the title stands under the head");
+                if classic.stage == Stage::Server {
+                    assert!(form.head.is_some(), "{tag}: the server step has its head");
+                }
+                assert!(modern.form(&ShippedMeasure).head.is_none(), "{tag}: the modern page has no head");
+                assert_eq!(classic.copy_shown(), matches!(classic.stage, Stage::QuickConnect | Stage::Consent), "{tag}");
+                assert!(!classic.title_view(&classic.title_text()).with_measure(&ShippedMeasure).truncates(col.w), "{tag}: the title fits");
+                let elems: Vec<u32> = classic.elems().collect();
+                assert_eq!(elems, modern.elems().collect::<Vec<_>>(), "{tag}: the same fields");
+                for &e in &elems {
+                    for dir in [Dir::Up, Dir::Down, Dir::Left, Dir::Right] {
+                        assert_eq!(classic.step_to(e, dir), modern.step_to(e, dir), "{tag}: {e} {dir:?} routes as the modern page");
                     }
                 }
             }
