@@ -184,7 +184,7 @@ pub(super) fn recorded_page(page: SettingsPage, row: Option<&str>)
     let mut s = surface_at(page);
     settle(&mut s);
     let focus = row.map(|key| {
-        let at = crate::screens::ui_pref_rows::UI_PREF_ROWS.iter().position(|r| r.key == key).expect("a UI preference row");
+        let at = super::super::ui_pref_rows::UI_PREF_ROWS.iter().position(|r| r.key == key).expect("a UI preference row");
         FocusKey { entry: s.entry, elem: UI_KEY_BASE + at as u32 }
     });
     let c = cx(focus);
