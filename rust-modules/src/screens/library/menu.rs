@@ -30,6 +30,8 @@ pub(crate) const SHAPE: [&str; 2] = [
 enum Action {
     Edit(QueryEdit),
     Genre,
+    /// library-modes slice: a view of the View Mode picker, by its place in `LibraryView::LADDER`.
+    View(u8),
 }
 
 /// A menu's rows: identity string per focusable row (the stable name focus follows across a
@@ -149,8 +151,11 @@ fn listing_kind(
         .map_or((SecKind::Movie, false), |section| (section.kind, section.row.assorted))
 }
 
-/// The TYPE menu: every [`LibraryType`] the section's kind offers, the current one checked.
-fn type_draft((section_kind, assorted): (SecKind, bool), current: LibraryType) -> MenuDraft {
+/// The TYPE menu: every [`LibraryType`] the section's kind offers, the current one checked, and
+/// under them Litefin's View Mode picker with the listing's `view` checked (none for a listing
+/// whose view is fixed).
+fn type_draft((section_kind, assorted): (SecKind, bool), current: LibraryType,
+    view: Option<crate::catalog::session::ui_prefs::LibraryView>) -> MenuDraft {
     let mut section = MenuSection::new(nj_platform::i18n::msg::browse_library_filter_by());
     let mut selected = None;
     for &kind in LibraryType::offered(section_kind) {
@@ -168,7 +173,26 @@ fn type_draft((section_kind, assorted): (SecKind, bool), current: LibraryType) -
     stamp.tag(u8::from(section_kind == SecKind::Show));
     stamp.tag(u8::from(assorted));
     stamp.u32(current.code());
-    MenuDraft { stamp: stamp.finish(), form: MenuForm::new().section(section), selected }
+    // library-modes slice: Litefin's View Mode picker, the five views under the listing types
+    let mut form = MenuForm::new().section(section);
+    if let Some((views, at)) = view.map(view_section) {
+        stamp.tag(at);
+        form = form.section(views);
+    }
+    MenuDraft { stamp: stamp.finish(), form, selected }
+}
+
+/// library-modes slice: the View Mode menu's views, `current` checked, and its place in the ladder.
+fn view_section(current: crate::catalog::session::ui_prefs::LibraryView) -> (MenuSection, u8) {
+    use crate::catalog::session::ui_prefs::LibraryView;
+    use nj_platform::i18n::msg;
+    let labels: [fn() -> &'static str; 5] = [msg::settings_library_modes_view_poster, msg::settings_library_modes_view_small_poster,
+        msg::settings_library_modes_view_thumb, msg::settings_library_modes_view_banner, msg::settings_library_modes_view_list];
+    let mut section = MenuSection::new(msg::settings_library_modes_view_menu());
+    for (at, (view, label)) in LibraryView::LADDER.iter().zip(labels).enumerate() {
+        section = choice(section, format!("view:{at}"), Action::View(at as u8), Row::new(label()).checked(*view == current));
+    }
+    (section, LibraryView::LADDER.iter().position(|v| *v == current).unwrap_or(0) as u8)
 }
 
 fn filter_draft(unwatched: bool, genre: Option<&GenreEntry>, genres_supported: bool) -> MenuDraft {
@@ -279,6 +303,12 @@ impl LibraryMenu {
             height,
         )
     }
+    /// library-modes slice: the View Mode picker's checks in the ladder's order; none without it.
+    #[cfg(test)]
+    pub(super) fn view_checks(&self) -> Vec<bool> {
+        self.form.table.sections.get(1).map_or_else(Vec::new, |views| views.rows.iter().map(|row| row.checked).collect())
+    }
+
     fn refresh<H: LibraryLike>(&mut self, cx: &Cx<'_, H>) {
         let listing = H::listing(cx);
         if self.desired_unwatched == Some(listing.unwatched()) {
@@ -316,7 +346,10 @@ impl LibraryMenu {
         directory: crate::stores::browse::DirectoryView<'_>,
     ) -> MenuDraft {
         match self.kind {
-            LibraryMenuKind::Type => type_draft(listing_kind(listing, directory), listing.library_type()),
+            // library-modes slice: the View Mode picker checks the view the page draws; none for an
+            // Episodes listing, which always draws the thumb view (Litefin's episode cards)
+            LibraryMenuKind::Type => type_draft(listing_kind(listing, directory), listing.library_type(),
+                self.arg.view.filter(|_| listing.library_type() != LibraryType::Episodes)),
             LibraryMenuKind::Sort => sort_draft(listing.sorts(), listing.sort_index(), listing.sort_desc()),
             LibraryMenuKind::Filter => filter_draft(self.desired_unwatched.unwrap_or(listing.unwatched()),
                 listing.genre(), listing.library_type() == LibraryType::Primary),
@@ -333,6 +366,12 @@ impl LibraryMenu {
             return;
         };
         match action {
+            Action::View(value) => {
+                // the page draws the view at once and keeps it for its listing
+                fx.push(Fx::Deliver(MachineId::Instance(self.arg.host),
+                    Delivery::Screen(ScreenEvent::App(AppMsg::Library(crate::screens::registry::LibraryCmd::SetView(value))))));
+                fx.push(Fx::Nav(NavOp::Dismiss(self.entry)));
+            }
             Action::Genre => {
                 self.kind = LibraryMenuKind::Genre;
                 self.stamp.clear();
@@ -720,7 +759,7 @@ mod tests {
         let mut menu = LibraryMenu::new(EntryId(7), LibraryMenuArg {
             host: nj_machine::machine::InstanceId(8),
             target: SectionAddress { epoch: 11, sid: ServerId::from_raw(1), section: 7 },
-            kind: LibraryMenuKind::Sort, anchor: [0; 4],
+            kind: LibraryMenuKind::Sort, anchor: [0; 4], view: None,
         });
         let mut sorts = vec![
             SortEntry { key: "titleSort".into(), desc_key: String::new(), title: "Title".into(), default_desc: false },
@@ -769,7 +808,7 @@ mod tests {
     fn tv_type_menu_checks_and_commits_each_granularity() {
         let types = [LibraryType::Primary, LibraryType::Seasons, LibraryType::Episodes, LibraryType::Collections];
         for (selected, current) in types.into_iter().enumerate() {
-            let draft = lay(type_draft((SecKind::Show, false), current));
+            let draft = lay(type_draft((SecKind::Show, false), current, None));
             assert_eq!(draft.selected, selected as i32);
             assert_eq!(draft.sections[0].rows.iter().map(|row| row.label.as_str()).collect::<Vec<_>>(),
                 ["TV Shows", "Seasons", "Episodes", "Collections"]);
@@ -778,32 +817,55 @@ mod tests {
             }
             assert!(matches!(draft.rows[selected].1, Action::Edit(QueryEdit::LibraryType(kind)) if kind == current));
         }
-        assert_ne!(type_draft((SecKind::Show, false), LibraryType::Primary).stamp,
-            lay(type_draft((SecKind::Show, false), LibraryType::Episodes)).stamp);
+        assert_ne!(type_draft((SecKind::Show, false), LibraryType::Primary, None).stamp,
+            lay(type_draft((SecKind::Show, false), LibraryType::Episodes, None)).stamp);
+    }
+
+    /// library-modes slice: Litefin's View Mode picker under the listing types, its five views with
+    /// the setting's checked, each row picking its own.
+    #[test]
+    fn the_view_mode_menu_lists_the_five_views_under_the_types() {
+        use crate::catalog::session::ui_prefs::LibraryView;
+        let _language = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
+        let draft = lay(type_draft((SecKind::Movie, false), LibraryType::Primary, Some(LibraryView::Poster)));
+        assert_eq!(draft.sections[1].rows.iter().map(|row| row.label.as_str()).collect::<Vec<_>>(),
+            ["Poster", "Small", "Thumbs", "Banner", "List"]);
+        assert_eq!(lay(type_draft((SecKind::Show, false), LibraryType::Episodes, None)).sections.len(), 1,
+            "an Episodes listing's view is the thumb view: no picker");
+        assert_ne!(type_draft((SecKind::Movie, false), LibraryType::Primary, Some(LibraryView::List)).stamp,
+            lay(type_draft((SecKind::Movie, false), LibraryType::Primary, Some(LibraryView::Poster))).stamp);
+        let (section, at) = view_section(LibraryView::Banner);
+        let laid = lay(MenuDraft { stamp: Vec::new(), form: MenuForm::new().section(section), selected: None });
+        assert_eq!(at, 3);
+        assert_eq!(laid.sections[0].rows.iter().map(|row| row.checked).collect::<Vec<_>>(), [false, false, false, true, false]);
+        for (i, (_, action, _)) in laid.rows.iter().enumerate() {
+            assert!(matches!(action, Action::View(v) if usize::from(*v) == i), "row {i} picks its own view");
+        }
+        assert_eq!(draft.selected, 0, "the menu still opens on the listing type");
     }
 
     #[test]
     fn movie_type_menu_offers_movies_and_collections() {
         for (selected, current) in [LibraryType::Primary, LibraryType::Collections].into_iter().enumerate() {
-            let draft = lay(type_draft((SecKind::Movie, false), current));
+            let draft = lay(type_draft((SecKind::Movie, false), current, None));
             assert_eq!(draft.selected, selected as i32);
             assert_eq!(draft.sections[0].rows.iter().map(|row| row.label.as_str()).collect::<Vec<_>>(),
                 ["Movies", "Collections"]);
             assert!(matches!(draft.rows[selected].1, Action::Edit(QueryEdit::LibraryType(kind)) if kind == current));
         }
         // The same checked row names a different menu in the other kind of library.
-        assert_ne!(type_draft((SecKind::Movie, false), LibraryType::Collections).stamp,
-            lay(type_draft((SecKind::Show, false), LibraryType::Collections)).stamp);
+        assert_ne!(type_draft((SecKind::Movie, false), LibraryType::Collections, None).stamp,
+            lay(type_draft((SecKind::Show, false), LibraryType::Collections, None)).stamp);
     }
 
     #[test]
     fn an_assorted_library_names_its_own_listing_all() {
-        let draft = lay(type_draft((SecKind::Movie, true), LibraryType::Primary));
+        let draft = lay(type_draft((SecKind::Movie, true), LibraryType::Primary, None));
         assert_eq!(draft.sections[0].rows.iter().map(|row| row.label.as_str()).collect::<Vec<_>>(),
             ["All", "Collections"]);
         assert_eq!(draft.selected, 0);
-        assert_ne!(type_draft((SecKind::Movie, true), LibraryType::Primary).stamp,
-            lay(type_draft((SecKind::Movie, false), LibraryType::Primary)).stamp);
+        assert_ne!(type_draft((SecKind::Movie, true), LibraryType::Primary, None).stamp,
+            lay(type_draft((SecKind::Movie, false), LibraryType::Primary, None)).stamp);
     }
 
     #[test]
@@ -845,6 +907,7 @@ mod tests {
                 },
                 kind: LibraryMenuKind::Sort,
                 anchor: [0; 4],
+                view: None,
             },
         );
         menu.apply_draft(sort_draft(&sorts(&["titleSort", "addedAt"]), 0, false));
@@ -880,7 +943,9 @@ mod tests {
         for language in SHIPPED {
             let _guard = language_on_this_thread_for_test(language);
             for kind in [SecKind::Movie, SecKind::Show] {
-                let draft = lay(type_draft((kind, false), LibraryType::Collections));
+                // library-modes slice: with the View Mode picker under the types
+                let draft = lay(type_draft((kind, false), LibraryType::Collections,
+                    Some(crate::catalog::session::ui_prefs::LibraryView::Poster)));
                 let mut table = TableView::new();
                 table.set_sections(draft.sections, draft.selected, false);
                 out.extend(table.menu_cap_failure(&measure, &format!("{} {kind:?}", language.tag())));

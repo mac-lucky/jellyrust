@@ -280,6 +280,9 @@ pub struct SectionQuery<'a> {
     /// `includeMeta=1` — the response's `Meta.Type[]` carries the section's full server-driven
     /// Sort/Filter menus; request it on the first page of a section, skip on later pages.
     pub include_meta: bool,
+    /// library-modes slice: ask each title's Banner image too, for a listing that may draw the
+    /// banner view (`browse`'s `SecState::banner`). Jellyfin only; PMS ignores it.
+    pub banner: bool,
 }
 
 /// Server-side stream selection for a part (`PUT /library/parts/{id}`) — the transcoder

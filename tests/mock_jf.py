@@ -187,6 +187,9 @@ CARD_BADGES = False
 # gives Charge (104, in Home's first row) a second version, for the cards' version count
 VERSIONS = False
 VERSIONED_RKS = (104,)
+# library-modes slice: `--slow-images MS` holds every image answer MS milliseconds, so a capture
+# can see a Library whose cards are still loading (their BlurHash placeholders)
+SLOW_IMAGES_MS = 0
 # A demo film's or series' TMDB id is this plus its ratingKey (synthetic, not TMDB's own):
 # tests/mock_seerr.py --demo serves the same ids, so a detail page's Seerr rows find their title.
 DEMO_TMDB = 900_000
@@ -409,8 +412,10 @@ class DemoJf:
                                           "ChildCount": len(films), "ImageTags": {}, "BackdropImageTags": [],
                                           "UserData": {"PlaybackPositionTicks": 0, "PlayCount": 0, "Played": False}}
         self.dto.update({g: self.boxset(c) for g, c in self.boxsets.items()})
-        for rk, name in RETITLE.items():  # display-misc slice: `--retitle`
-            self.dto[gid(rk)].update(Name=name, SortName=name)
+        for rk, name in RETITLE.items():  # display-misc slice: `--retitle`; library-modes slice: a library too
+            for row in [self.dto.get(gid(rk))] + [v for v in self.views if v["Id"] == gid(rk)]:
+                if row:
+                    row.update(Name=name, SortName=name)
         self.missing = {}
         for season, n, name in MISSING:
             known = self.dto[gid(season)]
@@ -822,6 +827,8 @@ class DemoJf:
         if segs[:1] == ["Items"] and len(segs) == 3 and segs[2] == "Similar" and segs[1] in self.dto:
             return j(self.similar(segs[1], q))
         if segs[:1] == ["Items"] and len(segs) >= 4 and segs[2] == "Images":
+            if SLOW_IMAGES_MS:
+                time.sleep(SLOW_IMAGES_MS / 1000)
             found = self.image(segs[1], segs[3], q)
             return (200, found[1], found[0]) if found else None
         return None
@@ -1058,11 +1065,13 @@ def main():
     p.add_argument("--fallback-font", action="append", default=[], metavar="PATH",
                    help="list this font file as one of the server's fallback fonts (/FallbackFont/Fonts) and serve it")
     p.add_argument("--retitle", action="append", default=[], metavar="RK=NAME",
-                   help="with --demo: rename the item with this ratingKey (a title the bundled fonts lack)")
+                   help="with --demo: rename the item or library with this ratingKey (a title the bundled fonts lack)")
     p.add_argument("--versions", action="store_true",
                    help="with --demo: every film and episode lists MediaSourceCount, and Charge two versions")
     p.add_argument("--intros", default="", metavar="RK[,RK...]",
                    help="with --demo: the items played as intros before every film and episode (Local Intros)")
+    p.add_argument("--slow-images", type=int, default=0, metavar="MS",
+                   help="with --demo: answer every image MS milliseconds late (a Library still loading)")
     p.add_argument("--expect-header", action="append", default=[], metavar="NAME",
                    help="log, per request, whether it carried this reverse proxy header (by name; values never)")
     args = p.parse_args()
@@ -1076,6 +1085,8 @@ def main():
     CARD_BADGES = args.card_badges
     global VERSIONS
     VERSIONS = args.versions
+    global SLOW_IMAGES_MS
+    SLOW_IMAGES_MS = args.slow_images
     global HOME_ROWS
     HOME_ROWS = args.home_rows
     global CHAPTER_SEGMENTS

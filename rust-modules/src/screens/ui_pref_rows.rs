@@ -59,6 +59,8 @@ use crate::catalog::session::ui_prefs::HdrTextColor;
 use crate::catalog::session::ui_prefs::{AlphaPosition, LoginLayout};
 // home-layouts slice
 use crate::catalog::session::ui_prefs::{HeroStyle, MediaRowsLayout};
+// library-modes slice
+use crate::catalog::session::ui_prefs::{BannerColumns, LibraryThumbs, LibraryView, SmallPosterColumns, ThumbColumns};
 use super::family::HomeRowsList;
 use crate::ui::form::RowKind;
 use crate::ui::table::Row;
@@ -77,6 +79,9 @@ pub(crate) enum UiPrefKind {
     /// `value` of the preferences; `true` when that text is the server's (a collection's name).
     /// Its `get` and `set` reach only what an option index can name (`uiprefs=`).
     Page { page: SettingsPage, value: fn(&UiPrefs) -> (String, bool) },
+    /// library-modes slice: a press that does one thing (Regenerate Thumbnails), reading out what
+    /// it does; it writes through the Toggle's path, its `set` ignoring the value.
+    Action(fn() -> &'static str),
 }
 
 /// One local setting's row.
@@ -1009,6 +1014,31 @@ switch!("screen_lock", Osd, msg::settings_player_extras_screen_lock, msg::settin
 switch!("local_intros", Plugins, msg::settings_player_extras_local_intros, msg::settings_player_extras_local_intros_detail,
     local_intros),
 // ---- end player-extras slice
+// ---- library-modes slice: Default Library View Mode and the per-view Items per row on the Layout
+// page, Library Thumbnails and Regenerate Thumbnails on the Home page and Disable BlurHash in Library
+// on the Performance page, each at its place in Litefin's tab (`seat_library_modes`). Items per row
+// is one row a view (`grid_columns` the poster's), listed only under its view, as Litefin swaps
+// its options with the view and hides it for the list (`library_modes_offers`).
+choice!("library_view", Layout, msg::settings_library_modes_view, msg::settings_library_modes_view_detail,
+    library_view: LibraryView, [msg::settings_library_modes_view_poster, msg::settings_library_modes_view_small_poster,
+    msg::settings_library_modes_view_thumb, msg::settings_library_modes_view_banner, msg::settings_library_modes_view_list]),
+number!("small_poster_columns", Layout, msg::settings_look_grid_columns, msg::settings_library_modes_small_columns_detail,
+    small_poster_columns: SmallPosterColumns, [|| "8", || "9", || "10", || "12"]),
+number!("thumb_columns", Layout, msg::settings_look_grid_columns, msg::settings_library_modes_thumb_columns_detail,
+    thumb_columns: ThumbColumns, [|| "3", || "4", || "5", || "6"]),
+number!("banner_columns", Layout, msg::settings_look_grid_columns, msg::settings_library_modes_banner_columns_detail,
+    banner_columns: BannerColumns, [|| "2", || "3"]),
+choice!("library_thumbs", Home, msg::settings_library_modes_thumbs, msg::settings_library_modes_thumbs_detail,
+    library_thumbs: LibraryThumbs, [msg::settings_library_modes_thumbs_off, msg::settings_library_modes_thumbs_static,
+    msg::settings_library_modes_thumbs_dynamic]),
+// A press forgets the kept static picks and moves the count they are drawn by (which refetches
+// Home), whatever the value it carries.
+UiPrefRow { key: "regenerate_thumbs", category: SettingsCategory::Home, kind: UiPrefKind::Action(msg::settings_library_modes_regenerate_action),
+    title: msg::settings_library_modes_regenerate, detail: msg::settings_library_modes_regenerate_detail,
+    get: |_| 0, set: |p, _| { p.library_thumb_seed = p.library_thumb_seed.wrapping_add(1); p.library_thumb_picks.clear(); } },
+switch!("disable_library_blurhash", Performance, msg::settings_library_modes_blurhash, msg::settings_library_modes_blurhash_detail,
+    !library_blurhash),
+// ---- end library-modes slice
 ];
 
 // ---- profiles-library slice
@@ -1020,6 +1050,50 @@ const PROFILES_LIBRARY_PLACES: [(&str, Option<&str>); 3] = [
     ("alpha_quick_jump", Some("library_page_size")),
 ];
 // ---- end profiles-library slice
+
+// ---- library-modes slice
+/// Items per row's rows, one a view, in [`LibraryView::LADDER`]'s order (the list has none).
+const LIBRARY_COLUMNS: [&str; 4] = ["grid_columns", "small_poster_columns", "thumb_columns", "banner_columns"];
+
+/// Is `key` one of the slice's rows? (The older slices' order tests leave them out.)
+#[cfg(test)]
+pub(crate) fn library_modes_key(key: &str) -> bool {
+    ["library_view", "small_poster_columns", "thumb_columns", "banner_columns", "library_thumbs", "regenerate_thumbs",
+        "disable_library_blurhash"].contains(&key)
+}
+
+/// Whether the viewer's settings list the row `key`, as Litefin's tabs show it: Items per row in
+/// the Default Library View Mode's own options and never for the list, Regenerate Thumbnails only
+/// for static thumbnails; `None` for any other row.
+fn library_modes_offers(key: &str) -> Option<bool> {
+    let prefs = || crate::catalog::session::peek().ui_prefs.clone();
+    if let Some(at) = LIBRARY_COLUMNS.iter().position(|k| *k == key) {
+        return Some(LibraryView::LADDER[at] == prefs().library_view);
+    }
+    (key == "regenerate_thumbs").then(|| prefs().library_thumbs == LibraryThumbs::Static)
+}
+
+/// The slice's rows at Litefin's places: Default Library View Mode after Login Page Layout with its
+/// Items per row under it, and what stood after the poster's Items per row (Alphabet Selector
+/// Position, then Card Size and Card Label Scale) after whichever is listed; Library Thumbnails and
+/// Regenerate Thumbnails before Hide Library Labels; Disable BlurHash in Library after Disable
+/// BlurHash.
+fn seat_library_modes(rows: Vec<(usize, &'static UiPrefRow)>) -> Vec<(usize, &'static UiPrefRow)> {
+    let mut rows = seat_browse_look(rows, &[("library_view", Some("login_layout")), ("disable_library_blurhash", Some("disable_blurhash"))]);
+    if rows.iter().any(|(_, r)| r.key == "library_view") {
+        let cols = LIBRARY_COLUMNS.into_iter().find(|k| rows.iter().any(|(_, r)| r.key == *k)).unwrap_or("library_view");
+        rows = seat_browse_look(rows, &[(cols, Some("library_view")), ("alpha_position", Some(cols)),
+            ("card_size", Some("alpha_position")), ("card_label_scale", Some("card_size"))]);
+    }
+    for key in ["library_thumbs", "regenerate_thumbs"] {
+        let (Some(from), Some(before)) = (rows.iter().position(|(_, r)| r.key == key),
+            rows.iter().position(|(_, r)| r.key == "hide_library_labels")) else { continue };
+        let row = rows.remove(from);
+        rows.insert(if from < before { before - 1 } else { before }, row);
+    }
+    rows
+}
+// ---- end library-modes slice
 
 // ---- sidebar-features slice
 /// Where each of the slice's rows stands among its page's rows, Litefin's Sidebar and Details tabs'
@@ -1441,6 +1515,7 @@ pub(crate) fn listed(r: &UiPrefRow) -> bool {
     if let Some(offered) = display_misc_offers(r.key) { return offered; } // display-misc slice
     if let Some(offered) = details_features_offers(r.key) { return offered; } // details-features slice
     if let Some(offered) = home_layouts_offers(r.key) { return offered; } // home-layouts slice
+    if let Some(offered) = library_modes_offers(r.key) { return offered; } // library-modes slice
     // connection-features slice: a server's headers, while there is a server to set them for
     if r.key == "proxy_headers" { return crate::jf::store::this_server().is_some(); }
     !SEERR_ROWS.contains(&r.key) || crate::seerr::live::connected()
@@ -1571,6 +1646,7 @@ pub(crate) fn rows_in(table: &'static [UiPrefRow], category: SettingsCategory) -
     let rows = seat_browse_look(rows, &DETAILS_FEATURES_PLACES); // details-features slice
     let rows = seat_browse_look(rows, &PROFILES_LIBRARY_PLACES); // profiles-library slice
     let rows = seat_browse_look(rows, &PLAYER_EXTRAS_PLACES); // player-extras slice
+    let rows = seat_library_modes(rows); // library-modes slice
     let rows = seat_display_misc(rows); // display-misc slice
     let mut rows = seat_browse_look(rows, &HOME_LAYOUTS_PLACES); // home-layouts slice
     // Litefin's Display tab in its order, over every slice's seat on that page
@@ -1584,13 +1660,13 @@ impl UiPrefRow {
     pub(crate) fn choice(&self) -> Option<&'static [fn() -> &'static str]> {
         match self.kind {
             UiPrefKind::Choice(options) => Some(options),
-            UiPrefKind::Toggle | UiPrefKind::Page { .. } => None,
+            UiPrefKind::Toggle | UiPrefKind::Page { .. } | UiPrefKind::Action(_) => None,
         }
     }
 
     /// The row flips in place (rather than opening a page).
     pub(crate) fn toggles(&self) -> bool {
-        matches!(self.kind, UiPrefKind::Toggle)
+        matches!(self.kind, UiPrefKind::Toggle | UiPrefKind::Action(_))
     }
 
     /// What activating the row does: open its picker or page, or flip it in place.
@@ -1599,6 +1675,7 @@ impl UiPrefRow {
             UiPrefKind::Choice(_) => RowKind::Nav(SettingsPage::Picker(PickerKind::Ui(self.key))),
             UiPrefKind::Toggle => RowKind::Toggle,
             UiPrefKind::Page { page, .. } => RowKind::Nav(page),
+            UiPrefKind::Action(_) => RowKind::Button,
         }
     }
 
@@ -1610,6 +1687,7 @@ impl UiPrefRow {
         match self.kind {
             UiPrefKind::Choice(options) => row.value(options.get(value as usize).map_or("", |label| label())),
             UiPrefKind::Toggle => row.toggle(value != 0),
+            UiPrefKind::Action(label) => row.value(label()),
             UiPrefKind::Page { value, .. } => {
                 let (text, server) = value(prefs);
                 let row = row.value(text);
@@ -1694,8 +1772,9 @@ pub(crate) mod tests {
         for (i, r) in UI_PREF_ROWS.iter().enumerate() {
             assert!(UI_PREF_ROWS.iter().skip(i + 1).all(|o| o.key != r.key), "{} is listed twice", r.key);
             assert!(r.key.bytes().all(|b| b.is_ascii_lowercase() || b == b'_'), "{}: a key is snake_case", r.key);
-            // home-rows slice: a door onto its own page edits nothing here
-            if matches!(r.kind, UiPrefKind::Page { .. }) { continue; }
+            // home-rows slice: a door onto its own page edits nothing here; library-modes slice: nor
+            // does a press (it carries no value: its own test)
+            if matches!(r.kind, UiPrefKind::Page { .. } | UiPrefKind::Action(_)) { continue; }
             let n = r.choice().map_or(2, |o| o.len());
             for v in 0..n as u8 {
                 let mut p = UiPrefs::default();
@@ -1782,7 +1861,7 @@ pub(crate) mod tests {
         let _language = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
         let keys = |c| rows_in(UI_PREF_ROWS, c).map(|(_, r)| r.key)
             .filter(|k| !browse_look_key(k) && !HOME_ROWS.contains(k) && !display_misc_key(k) && !sidebar_features_key(k) && !details_features_key(k)
-                && !home_layouts_key(k) && !player_extras_key(k))
+                && !home_layouts_key(k) && !player_extras_key(k) && !library_modes_key(k))
             .collect::<Vec<_>>();
         assert_eq!(keys(SettingsCategory::Home), ["home_initial_focus", "home_rows_limit", "prefer_episode_images", "next_up_days",
             "hide_library_labels", "hero_carousel", "hero_interval", "hero_count", "hero_ignore_watched", "hero_text_titles"]);
@@ -1841,8 +1920,11 @@ pub(crate) mod tests {
     /// Litefin's Layout and Sidebar tabs, row for row in its order, each editing its own setting.
     #[test]
     fn the_layout_and_sidebar_rows_follow_litefins_tabs() {
+        // library-modes slice: whether Items per row is listed follows the live view, which
+        // other tests set under the serial lock
+        let _serial = nj_base::testlock::serial();
         let _language = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
-        let keys = |c| rows_in(UI_PREF_ROWS, c).map(|(_, r)| r.key).filter(|k| !browse_look_key(k) && !sidebar_features_key(k) && !details_features_key(k) && !profiles_library_key(k) && !home_layouts_key(k))
+        let keys = |c| rows_in(UI_PREF_ROWS, c).map(|(_, r)| r.key).filter(|k| !browse_look_key(k) && !sidebar_features_key(k) && !details_features_key(k) && !profiles_library_key(k) && !home_layouts_key(k) && !library_modes_key(k))
             .collect::<Vec<_>>();
         assert_eq!(keys(SettingsCategory::Layout), ["grid_columns", "swap_episode_titles", "card_labels", "loop_text",
             "hide_episode_counts", "hide_progress_bar", "episode_badges"]);
@@ -2019,6 +2101,9 @@ pub(crate) mod tests {
     #[test]
     fn the_profiles_library_rows_stand_at_litefins_places() {
         use crate::catalog::session::ui_prefs::{AlphaPosition, LoginLayout};
+        // library-modes slice: whether Items per row is listed follows the live view, which
+        // other tests set under the serial lock
+        let _serial = nj_base::testlock::serial();
         let _language = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
         let keys = |c| rows_in(UI_PREF_ROWS, c).map(|(_, r)| r.key).collect::<Vec<_>>();
         let layout = keys(SettingsCategory::Layout);
@@ -2050,8 +2135,11 @@ pub(crate) mod tests {
     /// slices placed, each new row reading today's look at its default.
     #[test]
     fn the_browse_look_rows_stand_in_litefins_order() {
+        // library-modes slice: whether Items per row is listed follows the live view, which
+        // other tests set under the serial lock
+        let _serial = nj_base::testlock::serial();
         let _language = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
-        let keys = |c| rows_in(UI_PREF_ROWS, c).map(|(_, r)| r.key).filter(|k| !HOME_ROWS.contains(k) && !display_misc_key(k) && !sidebar_features_key(k) && !details_features_key(k) && !profiles_library_key(k) && !home_layouts_key(k))
+        let keys = |c| rows_in(UI_PREF_ROWS, c).map(|(_, r)| r.key).filter(|k| !HOME_ROWS.contains(k) && !display_misc_key(k) && !sidebar_features_key(k) && !details_features_key(k) && !profiles_library_key(k) && !home_layouts_key(k) && !library_modes_key(k))
             .collect::<Vec<_>>();
         assert_eq!(keys(SettingsCategory::Layout), ["grid_columns", "card_size", "card_label_scale", "swap_episode_titles", "card_labels",
             "card_label_align", "loop_text", "badge_style", "card_ratings", "card_rating_source", "card_rating_icon",
@@ -2227,7 +2315,7 @@ pub(crate) mod tests {
         assert!(hints.search_hints, "off asks Search Hints");
         assert_eq!(scroll_motion(&p), ScrollMotion::default());
         let performance: Vec<_> = rows_in(UI_PREF_ROWS, SettingsCategory::Performance)
-            .filter(|(_, r)| !details_features_key(r.key) && !profiles_library_key(r.key) && !home_layouts_key(r.key)).collect();
+            .filter(|(_, r)| !details_features_key(r.key) && !profiles_library_key(r.key) && !home_layouts_key(r.key) && !library_modes_key(r.key)).collect();
         assert_eq!(performance.len(), 12);
         for (_, r) in &performance {
             for v in 0..r.choice().map_or(2, |o| o.len()) as u8 {
@@ -2703,5 +2791,72 @@ pub(crate) mod tests {
             }
         }
         crate::ui::table::assert_no_fit_failures(&out);
+    }
+
+    // ---- library-modes slice
+    /// Default library view mode after Login page layout with the default view's own Items per row
+    /// under it (none for the list) and what followed the poster's after that; Library thumbnails
+    /// and, for static thumbnails, Regenerate thumbnails before Hide library labels; Disable BlurHash
+    /// in Library after Disable BlurHash: each reads today's Library and My Media at its default.
+    #[test]
+    fn the_library_modes_rows_stand_at_litefins_places() {
+        use crate::catalog::session::ui_prefs::{save, LibraryThumbs, LibraryView};
+        let _serial = nj_base::testlock::serial();
+        let _session = crate::catalog::session::TempSession::new("library-modes-rows");
+        let _language = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
+        let keys = |c| rows_in(UI_PREF_ROWS, c).map(|(_, r)| r.key).collect::<Vec<_>>();
+        let head = |cols: Option<&'static str>| {
+            let layout = keys(SettingsCategory::Layout);
+            let at = layout.iter().position(|k| *k == "library_view").expect("listed");
+            assert_eq!(layout[at - 1], "login_layout");
+            let want: Vec<&str> = ["library_view"].into_iter().chain(cols).chain(["alpha_position", "card_size", "card_label_scale"]).collect();
+            assert_eq!(&layout[at..at + want.len()], want.as_slice(), "{layout:?}");
+            for other in LIBRARY_COLUMNS.into_iter().filter(|k| Some(*k) != cols) {
+                assert!(!layout.contains(&other), "{other} is another view's");
+            }
+        };
+        head(Some("grid_columns"));
+        for (view, cols) in [(LibraryView::SmallPoster, Some("small_poster_columns")), (LibraryView::Thumb, Some("thumb_columns")),
+            (LibraryView::Banner, Some("banner_columns")), (LibraryView::List, None), (LibraryView::Poster, Some("grid_columns"))] {
+            assert!(save(|p| p.library_view = view));
+            head(cols);
+        }
+        let home = keys(SettingsCategory::Home);
+        let at = |v: &[&str], k: &str| v.iter().position(|x| *x == k);
+        assert_eq!(at(&home, "library_thumbs").map(|i| i + 1), at(&home, "hide_library_labels"));
+        assert!(!home.contains(&"regenerate_thumbs"), "Regenerate is the static thumbnails' row");
+        assert!(save(|p| p.library_thumbs = LibraryThumbs::Static));
+        let home = keys(SettingsCategory::Home);
+        assert_eq!(at(&home, "regenerate_thumbs"), at(&home, "library_thumbs").map(|i| i + 1));
+        assert_eq!(at(&home, "regenerate_thumbs").map(|i| i + 1), at(&home, "hide_library_labels"));
+        let performance = keys(SettingsCategory::Performance);
+        assert_eq!(at(&performance, "disable_library_blurhash"), at(&performance, "disable_blurhash").map(|i| i + 1));
+
+        let p = UiPrefs::default();
+        let shown = |key| row(key).unwrap().table_row(&p);
+        assert_eq!(shown("library_view").value.as_deref(), Some("Poster"));
+        assert_eq!(shown("library_thumbs").value.as_deref(), Some("From Jellyfin"));
+        assert_eq!(shown("disable_library_blurhash").toggle, Some(true), "on: no placeholder, today's Library");
+        assert_eq!(shown("regenerate_thumbs").value.as_deref(), Some("Regenerate"));
+        for (key, n) in [("small_poster_columns", 4), ("thumb_columns", 4), ("banner_columns", 2), ("library_view", 5), ("library_thumbs", 3)] {
+            assert_eq!(row(key).unwrap().choice().unwrap().len(), n, "{key}: one label per option");
+        }
+        let mut q = UiPrefs::default();
+        for (key, v) in [("library_view", 4), ("small_poster_columns", 3), ("thumb_columns", 2), ("banner_columns", 0), ("library_thumbs", 2)] {
+            (row(key).unwrap().set)(&mut q, v);
+        }
+        assert_eq!((q.library_view, q.small_poster_columns.0, q.thumb_columns.0, q.banner_columns.0, q.library_thumbs),
+            (LibraryView::List, 12, 5, 2, LibraryThumbs::Dynamic));
+        (row("disable_library_blurhash").unwrap().set)(&mut q, 0);
+        assert!(q.library_blurhash, "switching it off stores its opposite");
+        let regenerate = row("regenerate_thumbs").unwrap();
+        assert_eq!(regenerate.activation(), RowKind::Button);
+        assert!(regenerate.toggles(), "a press writes through the toggle's path");
+        for n in 1..4 {
+            q.library_thumb_picks.insert("a".repeat(32), "/library/metadata/1/art/x".into());
+            (regenerate.set)(&mut q, 1);
+            assert_eq!(q.library_thumb_seed, n, "each press moves the count");
+            assert!(q.library_thumb_picks.is_empty(), "and forgets the kept picks");
+        }
     }
 }

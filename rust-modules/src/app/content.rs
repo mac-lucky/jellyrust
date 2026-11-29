@@ -857,9 +857,9 @@ fn library_requests(app: &mut App, now: u32) {
         if app.pages.nav.input_owner() != Some(InputOwner::Entry(entry)) || app.route() != AppArg::Library { continue; }
         match request {
             LibraryReq::PublishShelves { .. } => unreachable!(),
-            LibraryReq::Menu { kind, anchor, target } => {
+            LibraryReq::Menu { kind, anchor, target, view } => {
                 app.pages.nav.next_style = crate::ui::containers::modal::Style::Compact;
-                app.pages.request(source, NavOp::Present(AppArg::LibraryMenu(LibraryMenuArg { host: instance, target, kind, anchor })));
+                app.pages.request(source, NavOp::Present(AppArg::LibraryMenu(LibraryMenuArg { host: instance, target, kind, anchor, view })));
             }
             LibraryReq::BackToHome => bridge::nav_home(&mut app.pages, Some(ret)),
             LibraryReq::Shuffle { sid, section } => bridge::pick_random(&mut app.pages, &mut app.bridge, Some((sid, section))),

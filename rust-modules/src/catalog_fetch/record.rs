@@ -8,7 +8,7 @@ use serde_json::{json, Value};
 
 use super::{Landing, LandingClient, SourceBuild};
 
-pub(crate) const SHAPE: &str = "HubsResultV1{gen:u32,seq:u32,sid:u16,client:Option<u32>,token_gen:u32,build:Option<{cw:[{last_viewed_at:i64,m:PmsMovie}],shelves:[{title:str,hub_id:str,key:str,items:[PmsMovie],total:u64}]}>};PmsMovie{sid:u16,sec:i64,title:str,year:i32,rating:str,dur_ns:i64,part:str,thumb:str,still:str,art:str,summary:str,rk:str,vcodec:str,acodec:str,blur:[[f32bits;3];4],has_blur:bool,kind:i32,resume_ms:i64,show_rk:str,season_index:i32,show_title:str,ep_index:i32,unwatched:bool,watched:bool,aired:str,child_count:i64,score:f32,unplayed:i64,critic:f32,favorite:bool,quality:str,versions:i64,wide:str}";
+pub(crate) const SHAPE: &str = "HubsResultV1{gen:u32,seq:u32,sid:u16,client:Option<u32>,token_gen:u32,build:Option<{cw:[{last_viewed_at:i64,m:PmsMovie}],shelves:[{title:str,hub_id:str,key:str,items:[PmsMovie],total:u64}]}>};PmsMovie{sid:u16,sec:i64,title:str,year:i32,rating:str,dur_ns:i64,part:str,thumb:str,still:str,art:str,summary:str,rk:str,vcodec:str,acodec:str,blur:[[f32bits;3];4],has_blur:bool,kind:i32,resume_ms:i64,show_rk:str,season_index:i32,show_title:str,ep_index:i32,unwatched:bool,watched:bool,aired:str,child_count:i64,score:f32,unplayed:i64,critic:f32,favorite:bool,quality:str,versions:i64,wide:str,hash:str,art_hash:str,banner:str,thumb_land:str}";
 
 pub(crate) fn encode(landing: &Landing) -> Value {
     let Landing { gen, seq, sid, client, token_gen, build } = landing;
@@ -113,6 +113,8 @@ mod tests {
             show_title: "Show".into(), ep_index: 4, unwatched: false, watched: true,
             aired: "2026-09-08".into(), child_count: i64::MAX, score: 7.1, unplayed: 7,
             critic: 7.3, favorite: true, quality: "4K HDR".into(), versions: 2, wide: "/thumb-land".into(),
+            hash: "LEHV6nWB2yk8pyo0adR*.7kCMdnj".into(), art_hash: String::new(), banner: "/library/metadata/7/banner/b".into(),
+            thumb_land: "/library/metadata/7/thumbLand/l".into(),
         };
         Landing { gen: 7, seq: 19, sid: m.sid, client: None, token_gen: 5,
             build: Some(SourceBuild {

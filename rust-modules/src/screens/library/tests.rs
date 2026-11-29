@@ -705,7 +705,7 @@ fn actual_sort_menu_traps_engine_navigation_in_its_own_entry() {
     let owner = InputOwner::Entry(entry);
     let arg = crate::screens::registry::LibraryMenuArg { host: InstanceId(19),
         target: page.address(&fixture.cx(None)).unwrap(), kind: crate::screens::registry::LibraryMenuKind::Sort,
-        anchor: [0; 4] };
+        anchor: [0; 4], view: None };
     let mut menu = menu::LibraryMenu::new(entry, arg);
     let mut out = Vec::new();
     let mut present = nj_machine::present::Present::new();

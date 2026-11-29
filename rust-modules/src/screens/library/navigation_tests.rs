@@ -957,3 +957,67 @@ fn a_letter_filter_a_jumping_page_cannot_show_is_lifted() {
             "nothing to lift");
     }
 }
+
+// ---- library-modes slice
+
+/// Every view through the page's own grid: the cards it registers for the pointer are its cells,
+/// one stop a card at that card's column and row, and a point at a card's centre hits it alone;
+/// the D-pad walks its columns through the focus engine; a jumping letter seats its first title,
+/// on screen, and a filtering letter asks for its titles; with the alphabet on top and at the right.
+#[test]
+fn every_view_places_walks_and_jumps_through_the_grid() {
+    use crate::catalog::session::ui_prefs::{AlphaPosition, LibraryView};
+    let _guard = nj_base::testlock::serial();
+    let _session = crate::catalog::session::TempSession::new("library-modes-grid-views");
+    let letter_elem = |page: &LibraryScreen, c: char| page.pair.master.elems[layout::ALPHABET.find(c).unwrap()];
+    for view in LibraryView::LADDER {
+        for position in [AlphaPosition::Top, AlphaPosition::Right] {
+            let tag = format!("{view:?} {position:?}");
+            let (fixture, mut page, mut engine) = alpha_page(|p| { p.library_view = view; p.alpha_position = position; p.alpha_filter = false; }, 0, 0);
+            assert_eq!((page.layout.view(), page.layout.alpha_right()), (view, position == AlphaPosition::Right), "{tag}");
+            let (lay, cols) = (page.layout, page.layout.cols());
+            let cx = fixture.cx(&engine);
+            let mut draw = DrawFrame::new(&cx, crate::ui::Painter::root());
+            page.record_stops(&mut draw);
+            let stops = draw.into_stops();
+            let cards: Vec<_> = stops.iter().filter_map(|s| page.pair.detail.index_of(s.key.elem).map(|i| (i, s))).collect();
+            assert!(cards.len() >= cols.min(24), "{tag}: the first row's cards are pointer targets");
+            for (index, stop) in &cards {
+                // the focused card pops about its cell's centre
+                let rest = stop.rest_rect;
+                assert!((rest.cx() - (lay.cell_x(index % cols) + lay.card_w() * 0.5)).abs() < 0.5
+                    && (rest.w * lay.card_h() - rest.h * lay.card_w()).abs() < 1.0 && rest.w >= lay.card_w() - 0.5,
+                    "{tag}: card {index} stands in its cell: {rest:?}");
+                let hits: Vec<_> = cards.iter().filter(|(_, o)| o.rect.contains(stop.rect.cx(), stop.rect.cy())).map(|(i, _)| *i).collect();
+                assert_eq!(hits, [*index], "{tag}: card {index}'s centre");
+            }
+            if let Some((_, first)) = cards.iter().find(|(i, _)| *i == 0) {
+                assert!(page.layout.grid_right() <= if page.layout.alpha_right() { layout::COLUMN_X } else { layout::CARD_RIGHT } + 0.01
+                    && first.rect.y > 0.0, "{tag}");
+            }
+
+            fixture.step(&mut page, &mut engine, ScreenEvent::App(AppMsg::Library(LibraryCmd::FocusGrid { row: 0, col: 0 })));
+            assert_eq!(page.grid_position(engine.read(OWNER).current), Some((0, 0)), "{tag}");
+            if cols > 1 {
+                fixture.direction(&mut page, &mut engine, Dir::Right);
+                assert_eq!(page.grid_position(engine.read(OWNER).current), Some((0, 1)), "{tag}: RIGHT along the row");
+                fixture.direction(&mut page, &mut engine, Dir::Left);
+            }
+            fixture.direction(&mut page, &mut engine, Dir::Down);
+            assert_eq!(page.grid_position(engine.read(OWNER).current), Some((1, 0)), "{tag}: DOWN a whole row");
+
+            // A..: twelve titles, Z..: twelve (`Fixture::publish`)
+            let z = letter_elem(&page, 'Z');
+            fixture.step(&mut page, &mut engine, ScreenEvent::Activate(z));
+            let at = engine.read(OWNER).current;
+            assert_eq!(page.grid_position(at), Some((12 / cols, 12 % cols)), "{tag}: Z seats its first title");
+            let placed = page.place(&at.unwrap().elem, &fixture.cx(&engine), At::SpringTarget).unwrap().rect;
+            assert!(placed.y >= 0.0 && placed.y + placed.h <= crate::ui::consts::SCR_H, "{tag}: and shows it: {placed:?}");
+
+            let (fixture, mut page, mut engine) = alpha_page(|p| { p.library_view = view; p.alpha_position = position; p.alpha_filter = true; }, 0, 0);
+            let c = letter_elem(&page, 'C');
+            fixture.step(&mut page, &mut engine, ScreenEvent::Activate(c));
+            assert_eq!(page.pending.grid().map(|(_, a)| a.clone()), Some(GridAction::Letter(Some('C'))), "{tag}: C's titles");
+        }
+    }
+}

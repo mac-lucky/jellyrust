@@ -29,6 +29,8 @@ pub(crate) mod card_motion_metrics;
 pub(crate) mod value_chip; // shared label/value/owner capsule used by menu-opening controls
 pub(crate) mod containers; // RESTRUCTURE (spec §6.2): Navigation = TabContainer → NavStack → ModalStack, the transitions, the host fold
 pub(crate) mod collection_tile; // the neutral tile a thumb-less collection draws on every surface
+pub(crate) mod blur_card; // library-modes slice: a loading card's BlurHash placeholder and the poster's fade over it
+pub(crate) mod list_card; // library-modes slice: the Library's list view row (its poster, title and facts)
 pub mod consts;
 pub(crate) mod decision_alert;
 pub(crate) mod decision_prompt;

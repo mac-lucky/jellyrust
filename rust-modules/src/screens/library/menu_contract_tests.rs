@@ -8,6 +8,7 @@ fn menu_arg(kind: LibraryMenuKind, anchor: [u32; 4]) -> LibraryMenuArg {
         },
         kind,
         anchor,
+        view: None,
     }
 }
 

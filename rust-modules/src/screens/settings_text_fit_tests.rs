@@ -165,6 +165,24 @@ fn every_settings_row_fits_its_column_in_every_language() {
     crate::ui::table::assert_no_fit_failures(&out);
 }
 
+/// library-modes slice: the rows a page lists only under another view or static thumbnails (each
+/// view's Items per row, Regenerate thumbnails) fit too, in every shipped language.
+#[test]
+fn the_library_modes_rows_fit_under_every_view() {
+    use crate::catalog::session::ui_prefs::{save, LibraryThumbs, LibraryView};
+    let _serial = nj_base::testlock::serial();
+    let _session = crate::catalog::session::TempSession::new("library-modes-fit");
+    let mut out = Vec::new();
+    for language in SHIPPED {
+        let _guard = language_on_this_thread_for_test(language);
+        for view in LibraryView::LADDER {
+            assert!(save(|p| { p.library_view = view; p.library_thumbs = LibraryThumbs::Static; }));
+            overflowing_pages(&format!("{} {view:?}", language.tag()), &base_inputs(), &mut out);
+        }
+    }
+    crate::ui::table::assert_no_fit_failures(&out);
+}
+
 /// The measure itself: whole pixels per glyph from each shipped face's own metrics, and a longer
 /// string never measures narrower.
 #[test]

@@ -177,6 +177,7 @@ fn retired_library_entry_seeds_its_previous_section_card_and_viewport() {
                 host: d.nav.top_page().unwrap().inst.as_ref().unwrap().id,
                 kind: crate::screens::registry::LibraryMenuKind::Filter,
                 anchor: [0; 4],
+                view: None,
                 target: crate::stores::browse::SectionAddress {
                     epoch: listing_id.epoch,
                     sid: listing_id.sid,

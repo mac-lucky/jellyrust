@@ -217,6 +217,10 @@ pub(crate) enum PreferenceCmd {
     /// list keeps its place, `session::save_layout`); Home lays its rows out again once the session
     /// holds it (`app::bridge` `follow_home_layout`).
     HomeLayout { rows: Vec<crate::catalog::session::HomeLayoutRow>, reply: std::sync::mpsc::Sender<bool> },
+    // library-modes slice
+    /// The Library's View Mode menu's pick for one listing (`ui_prefs::view_pick_key`) to the local
+    /// UI preferences.
+    LibraryView { key: String, view: crate::catalog::session::ui_prefs::LibraryView, reply: std::sync::mpsc::Sender<bool> },
 }
 
 /// **What the item context menu asks of the loop**, once its own `step` has resolved the pressed
@@ -378,7 +382,9 @@ pub(crate) enum HomeCmd {
 pub(crate) enum LibraryReq {
     /// Evaluated after dispatch by the application, where the input owner can report a live arm.
     PublishShelves { target: crate::stores::browse::SectionAddress, hidden_page: bool, at_head: bool },
-    Menu { kind: LibraryMenuKind, anchor: [u32; 4], target: crate::stores::browse::SectionAddress },
+    /// `view`: the view the page draws its listing in (library-modes slice, `LibraryMenuArg::view`).
+    Menu { kind: LibraryMenuKind, anchor: [u32; 4], target: crate::stores::browse::SectionAddress,
+        view: Option<crate::catalog::session::ui_prefs::LibraryView> },
     Play { sid: crate::catalog::ServerId, rk: String, resume_ns: i64 },
     Detail { sid: crate::catalog::ServerId, rk: String },
     ItemMenu { sid: crate::catalog::ServerId, rk: String, from_deck: bool },
@@ -397,6 +403,9 @@ pub(crate) struct LibraryMenuArg {
     pub kind: LibraryMenuKind,
     /// Bit-preserving rest rectangle; valid in canonical arguments without float equality.
     pub anchor: [u32; 4],
+    /// library-modes slice: the view the host page draws its listing in, which the TYPE menu's
+    /// View Mode picker checks. Not in the canon: the menu's own stamp carries the checked view.
+    pub view: Option<crate::catalog::session::ui_prefs::LibraryView>,
 }
 
 impl nj_machine::machine::LogicalState for LibraryMenuArg {
@@ -527,6 +536,9 @@ pub(crate) enum LibraryCmd {
     /// Choose a TYPE menu value exactly as its row does (the screenshot pipeline's and the fps
     /// suite's `nativejelly-libtype`).
     SetType(crate::browse::LibraryType),
+    /// library-modes slice: draw Default Library View Mode's option `n` (`LibraryView::LADDER`),
+    /// as the View Mode menu's view row does.
+    SetView(u8),
     Page(i32),
     Sweep,
     SwitchStep(u32),
@@ -2115,6 +2127,7 @@ pub(crate) fn every_surface_arg() -> Vec<AppArg> {
             },
             kind: LibraryMenuKind::Sort,
             anchor: [0; 4],
+            view: None,
         }),
         AppArg::AccountMenu,
         AppArg::ItemMenu(ItemMenuArg {
@@ -2402,7 +2415,9 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
 // (open, task, phase, digit count, note, check running; never the digits) and what it is open for;
 // the Library's layout records the right-hand alphabet column, its rail the column, the letter
 // filter mode and the letter applied, and its pending edit the letter filter.
-const SCREEN_SHAPES_PIN: u64 = 0xf031_ef52_9aad_3c80;
+// Previous pin: 0xf031_ef52_9aad_3c80. library-modes slice: the Library's layout records the view
+// its grid draws (`LibraryLayout`'s `view`: poster, small poster, thumb, banner or list).
+const SCREEN_SHAPES_PIN: u64 = 0xa703_478f_2015_a07c;
 
 #[cfg(test)]
 mod arg_tests {

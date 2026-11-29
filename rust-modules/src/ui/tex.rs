@@ -134,7 +134,7 @@ fn mutate_cache<R>(f: impl FnOnce(&mut TexCache<PosterKey>) -> R) -> R {
 /// LRU, so the cache never evicts on its own below this — **but see [`TEX_RESIDENT_BYTES_MAX`]**,
 /// the second ceiling that fires long before 64 slots do whenever the resident mix skews toward
 /// backdrops and hero logos rather than posters.
-const CACHE_CAP: usize = 64;
+pub(crate) const CACHE_CAP: usize = 64;
 
 /// **The cache's own residency ceiling — the tex pool's share of `RenderSet` rule (c)'s
 /// `RENDER_BYTES_MAX` (§8.3, `ui/frame/render_set.rs`).** Here is the arithmetic, so a future
@@ -335,7 +335,9 @@ pub const AHEAD_SET_MAX: usize = 30;
 /// rows a screenful spans, partly scrolled (`screens/src/library/lookahead_tests.rs` pins it to
 /// the layout at every scroll position). A source must keep at least this many of its most
 /// recently used slots out of reach of a lookahead claim, which runs in `prepare`, before any draw
-/// of the frame has stamped the cards on screen as in use (`poster.rs`, `AHEAD_PROTECT`).
+/// of the frame has stamped the cards on screen as in use (`poster.rs`, `AHEAD_PROTECT`). The
+/// Library's denser views (small posters, six thumbs a row) paint more and so never claim ahead
+/// (`screens/library/parts.rs`, `prepare_ahead`); their cards alone stay under [`CACHE_CAP`].
 pub const ON_SCREEN_ART_MAX: usize = 30;
 
 /// The at-rest lookahead twin of [`warm_on`]: the same arguments (so the same key a card will

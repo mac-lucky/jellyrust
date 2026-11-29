@@ -154,6 +154,13 @@ pub(super) fn execute(command: PreferenceCmd) {
                 nj_machine::idle::invalidate();
             });
         }
+        // library-modes slice
+        PreferenceCmd::LibraryView { key, view, reply } => {
+            let _ = nj_base::storage_worker::submit_retained(move || {
+                let _ = reply.send(crate::catalog::session::ui_prefs::save(|prefs| { prefs.library_view_picks.insert(key, view); }));
+                nj_machine::idle::invalidate();
+            });
+        }
         PreferenceCmd::Ui { key, value, reply } => {
             // An unknown key (a row a newer table had) writes nothing and reports a failure.
             let Some(row) = crate::screens::ui_pref_rows::row(key) else {
@@ -272,5 +279,21 @@ mod tests {
         let mut forget = session::load();
         forget.set_layout_for(&session::jellyfin_profile_key("ben"), Vec::new());
         assert_eq!(forget.home_layouts.len(), 1, "an empty layout is forgotten");
+    }
+
+    /// library-modes slice: the Library's View Mode pick is kept for its own listing, durably,
+    /// and Default Library View Mode is left as it was.
+    #[test]
+    fn a_library_view_pick_is_kept_for_its_listing_alone() {
+        use crate::catalog::session::ui_prefs::{view_pick_key, LibraryView};
+        let _g = nj_base::testlock::serial();
+        let _session = crate::catalog::session::TempSession::new("library-view-command");
+        let (reply, receipt) = std::sync::mpsc::channel();
+        super::execute(super::PreferenceCmd::LibraryView { key: view_pick_key(5, None), view: LibraryView::List, reply });
+        nj_base::storage_worker::drain_for_test();
+        assert_eq!(receipt.recv(), Ok(true));
+        let prefs = crate::catalog::session::load().ui_prefs;
+        assert_eq!((prefs.library_view_of(5, None), prefs.library_view_of(6, None), prefs.library_view),
+            (LibraryView::List, LibraryView::Poster, LibraryView::Poster));
     }
 }

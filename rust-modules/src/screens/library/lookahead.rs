@@ -19,6 +19,9 @@
 //!   their own art first;
 //! - only a quiet source is asked (`tex::source_idle`): nothing queued, in flight or waiting for
 //!   upload, so a lookahead never competes with a visible card;
+//! - only a grid painting at most [`crate::ui::tex::ON_SCREEN_ART_MAX`] cards asks: that is how
+//!   many of the newest slots the source keeps from a claim, so a denser view (small posters, six
+//!   thumbs a row) asks nothing rather than hand the claim cards on screen;
 //! - at most one card per frame, the nearest not yet held, and the walk ends at the first card the
 //!   source accepted or refused. A fetch completing wakes the page for the next; when every
 //!   candidate is held, or the source has no slot it may give, nothing wakes it again;

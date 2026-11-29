@@ -196,8 +196,68 @@ pub fn ultra_blur(it: &BaseItemDto) -> Option<UltraBlurColors> {
     })
 }
 
+/// library-modes slice: whether a loading Library card wears its BlurHash: Disable BlurHash in
+/// Library off, and Disable BlurHash, which takes every BlurHash away, off too.
+pub fn card_blurhash_on() -> bool {
+    let p = &crate::catalog::session::peek().ui_prefs;
+    p.library_blurhash && !p.blurhash_off
+}
+
+/// library-modes slice: the BlurHash of the item's own `slot` image (`Primary`, `Backdrop`), its
+/// tag's or else the slot's first, while a Library card would wear one ([`card_blurhash_on`]);
+/// `""` otherwise, so a row carries none at the defaults.
+pub fn card_hash(it: &BaseItemDto, slot: &str) -> String {
+    if !card_blurhash_on() {
+        return String::new();
+    }
+    let tag = if slot == "Backdrop" { it.backdrop_image_tags.first() } else { it.image_tags.get(slot) };
+    it.image_blur_hashes.get(slot)
+        .and_then(|m| tag.and_then(|t| m.get(t)).or_else(|| m.values().next()))
+        .cloned().unwrap_or_default()
+}
+
+/// library-modes slice: the item's own Banner image, `""` when the listing sent no Banner tag
+/// (only a listing that may draw the banner view asks for one, `api::listing_image_types`).
+pub fn banner(it: &BaseItemDto) -> String {
+    art_path(&it.id, "banner", it.image_tags.get("Banner").map(String::as_str))
+}
+
+/// library-modes slice: the item's own Thumb image (landscape art, often with the title on it),
+/// `""` without one.
+pub fn thumb_land(it: &BaseItemDto) -> String {
+    art_path(&it.id, "thumbLand", it.image_tags.get("Thumb").map(String::as_str))
+}
+
+/// library-modes slice: the BlurHash of the item's landscape picture: its Thumb image's, else its
+/// backdrop's ([`card_hash`]).
+pub fn land_hash(it: &BaseItemDto) -> String {
+    let thumb = if it.image_tags.contains_key("Thumb") { card_hash(it, "Thumb") } else { String::new() };
+    if thumb.is_empty() { card_hash(it, "Backdrop") } else { thumb }
+}
+
 #[cfg(test)]
 mod blur_hash_tests {
+    /// library-modes slice: a row carries its poster's and backdrop's BlurHashes only while Disable
+    /// BlurHash in Library is off and Disable BlurHash is off too; a banner only with its tag.
+    #[test]
+    fn a_card_hash_is_read_only_while_a_library_card_wears_it() {
+        let _g = nj_base::testlock::serial();
+        let _session = crate::catalog::session::TempSession::new("library-modes-card-hash");
+        let it: super::BaseItemDto = serde_json::from_str(r#"{"Id":"36edf81507b5c8eda566778b2a316c29","Name":"F","Type":"Movie",
+            "ImageTags":{"Primary":"pppp","Banner":"nnnn"},"BackdropImageTags":["bbbb"],
+            "ImageBlurHashes":{"Primary":{"pppp":"LEHV6nWB2yk8pyo0adR*.7kCMdnj"},"Backdrop":{"bbbb":"L00000fQfQfQfQfQfQfQfQfQfQfQ"}}}"#).unwrap();
+        assert_eq!((super::card_hash(&it, "Primary"), super::card_hash(&it, "Backdrop")), (String::new(), String::new()),
+            "the default: Disable BlurHash in Library is on");
+        assert!(super::banner(&it).ends_with("-nnnn") && super::banner(&it).contains("/banner/"));
+        assert!(crate::catalog::session::ui_prefs::save(|p| p.library_blurhash = true));
+        assert_eq!(super::card_hash(&it, "Primary"), "LEHV6nWB2yk8pyo0adR*.7kCMdnj");
+        assert_eq!(super::card_hash(&it, "Backdrop"), "L00000fQfQfQfQfQfQfQfQfQfQfQ");
+        assert!(crate::catalog::session::ui_prefs::save(|p| p.blurhash_off = true));
+        assert_eq!(super::card_hash(&it, "Primary"), "", "Disable BlurHash takes it away");
+        let plain: super::BaseItemDto = serde_json::from_str(r#"{"Id":"46edf81507b5c8eda566778b2a316c29","Name":"G","Type":"Movie"}"#).unwrap();
+        assert_eq!(super::banner(&plain), "");
+    }
+
     /// performance-fixed slice: Disable BlurHash takes no colours from an item's BlurHash; with it
     /// off (the default) the backdrop's BlurHash gives the four corners as before.
     #[test]

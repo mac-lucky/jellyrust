@@ -335,6 +335,21 @@ pub struct Metadata {
     /// `ImageTags.Logo` or `ParentLogoImageTag`; Plex sends no such tag).
     #[serde(skip)]
     pub has_logo: bool,
+    /// library-modes slice: the BlurHash of the item's Primary image and of its landscape picture
+    /// (its Thumb image's, else its first Backdrop's; Jellyfin's `ImageBlurHashes`), read while a
+    /// Library card would wear one (`jf::images::card_hash`); Plex sends none.
+    #[serde(skip)]
+    pub card_hash: String,
+    #[serde(skip)]
+    pub art_hash: String,
+    /// library-modes slice: the item's Banner image (`jf::images::banner`), a listing asking for
+    /// it; Plex sends none.
+    #[serde(skip)]
+    pub banner: String,
+    /// library-modes slice: the item's Thumb image (landscape art, `jf::images::thumb_land`), the
+    /// thumb view's first choice; Plex sends none.
+    #[serde(skip)]
+    pub thumb_land: String,
     #[serde(rename = "originallyAvailableAt", default)]
     pub originally_available_at: String,
     #[serde(default, deserialize_with = "de_i64")]

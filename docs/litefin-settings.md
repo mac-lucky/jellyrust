@@ -115,8 +115,8 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 | Use Backdrops Instead of Thumbs (expanding, expanded) | `pref:preferBackdropsOverThumbs` | on, off | off | - | exists: Settings > Layout > Backdrops instead of thumbs (listed under Modern cards and Expanding posters, as Litefin's tab lists it; a wide card's picture is the item's 16:9 Thumb image, else its parent's, then its backdrop, then its poster, and on, the backdrop first; `screens/home/mod.rs` `wide_key`, `jf/images.rs` `wide`) |
 | Force Expandable Posters (expanding) | `pref:homeForceExpandablePosters` | on, off | off | - | exists: Settings > Layout > Force expandable posters (listed under Expanding posters, as Litefin's tab lists it: Continue Watching and Next Up draw expanding posters, My Media keeps its 16:9 tiles; Litefin's Home code applies the switch under Modern, where those rows draw plain posters, and so does JellyRust, `screens/home/mod.rs` `cards`) |
 | Login Page Layout | `pref:loginPageLayout` | classic, modern | modern | `modern` | exists: Settings > Layout > Login page layout (`screens/jf_login.rs`, read when the page opens, so it holds on the sign-in page after a sign-out and on Add user; a fresh install's first sign-in reads the default). Modern, the household's and Litefin's default, is the sign-in every build drew; Classic is Litefin's classic page: no brand pane, the mark and the name over the tagline in the accent, the form in one column centred on the screen under light 1.5rem step titles, intro copy only on Quick Connect and the unencrypted connection's warning, the same fields, focus routes and Quick Connect. Where a step's form needs the whole height (the warning, a long list of people) the head yields to it |
-| Default Library View Mode | `pref:defaultLibraryViewMode` | poster, small-poster, thumb, banner, list | poster | - | feature: library-view-modes |
-| Default Items Per Row | `pref:defaultLibraryGridColumns` (and `:<mode>`) | poster 4-7, small 8/9/10/12, thumb 3-6, banner 2-3, list 1 | poster 7, small 9, thumb 4, banner 3 | - | exists: Settings > Layout > Items per row (the poster view, JellyRust's only one: 4 to 7 posters a row of a library's grid, read when the page opens, `screens/library/layout.rs` `cols`; a poster wider than the classic card asks the transcoder for its own size, `ui/widgets.rs` `poster_res`) |
+| Default Library View Mode | `pref:defaultLibraryViewMode` | poster, small-poster, thumb, banner, list | poster | - | exists: Settings > Layout > Default library view mode (Poster, Litefin's default, is the grid every build drew; Small, Thumbs, Banner and List, `screens/library/layout.rs` `LibraryView`, `parts.rs` `view_art`, `ui/list_card.rs`). Each view lays its cards across the same content box at Litefin's 20 box gap, and the focus walk, the page window, the scroll and the pointer hits read its columns: Small is the 2:3 poster eight to twelve a row; Thumbs a 16:9 still, an episode's own, else the title's Thumb image, else its backdrop; Banner a 155 box drawing the title's Banner image, else its backdrop, else its Thumb image, with no label under it; List one 110 row a title, its poster at the left, its name on the 24 rung and its rating pill, score, year and runtime at the right, the row brightening from white .04 to .15 and popping under focus, with no ring. The alphabet bar or column and the letter filter work in every view; one genre's grid is always the poster grid, as Litefin resets a sub-view to poster. The Library's View Mode menu lists the five views under its listing types and, as Litefin's page does, keeps the one picked for that library's listing alone (a listing type without a pick takes its library's, a library without one this setting, `UiPrefs::library_view_picks`), leaving this setting as it was; an Episodes listing draws the thumb view, as Litefin's landscape tabs, and its menu has no picker. A listing asks for Banner images from its first page while one of its library's views is the banner view, and a listing held without them is read again with them once the page draws the banner view (`browse` `SecState::banner`); the View Mode menu checks the view the page draws |
+| Default Items Per Row | `pref:defaultLibraryGridColumns` (and `:<mode>`) | poster 4-7, small 8/9/10/12, thumb 3-6, banner 2-3, list 1 | poster 7, small 9, thumb 4, banner 3 | - | exists: Settings > Layout > Items per row (the Default library view mode's own options, Litefin's: 4 to 7 posters, 8, 9, 10 or 12 small posters, 3 to 6 thumbs, 2 or 3 banners, and no row for the list; each view keeps its own count, read with the view when the Library opens (a view picked in its View Mode menu redraws it at once), `screens/library/layout.rs` `cols`, `ui_pref_rows.rs` `library_modes_offers`; a poster wider than the classic card asks the transcoder for its own size, `ui/widgets.rs` `poster_res`, and a thumb or banner more than a quarter wider than the shared still box, three thumbs a row and every banner, its own picture's, `screens/library/layout.rs` `still_box`; a view whose cards on screen outnumber what the poster source keeps from its at-rest lookahead, small posters and six thumbs a row, asks for no lookahead, `screens/library/parts.rs` `prepare_ahead`) |
 | Alphabet Selector Position | `pref:alphaPickerPosition` | top, right | top | - | exists: Settings > Layout > Alphabet selector position (`screens/library/rail.rs`, `layout.rs`, read when the Library opens). Top is today's pill; Right is the 27 letters down a column fixed at the screen's right and vertically centred, at the overscan frame (`consts::SAFE`) rather than Litefin's 20 px from the edge: UP and DOWN walk it, LEFT goes back to the grid where it was, UP from # reaches the controls, RIGHT from the grid's last column or the controls enters it, on the focused title's letter. The grid's content box narrows to end 24 before it and loses the bar's band above it. Its letters are on the 16 rung (Litefin's 13 px is under the ladder's floor), popped 1.35 toward the grid in the primary button's focused pair |
 | Card Size Scale | `pref:classicCardSizeScale` (also `expanded`, `modernPosters`, `modern`, `expanding` variants) | 100% to 150% | 100% classic, 120% others | - | exists: Settings > Layout > Card size (Home's rows, 100% to 150%: the card box and its margin grow as Litefin's classic row, `ui/card_row.rs` `RowStyle::card_sized`, `screens/home/mod.rs` `style`, and a grown card asks the transcoder for art its own size, `ui/widgets.rs` `poster_res`, `still_res`; the Library's grid has Items per row; the Details page's rows, the Library's shelves, Favorites and Discover keep 100%, waiting on the `card-size-scale` group; the classic rows' scale only: Media Rows Layout's other layouts draw at Litefin's default for each, 120% and Expanding posters' 100%) |
 | Card Label Scale | `pref:cardLabelScale` | 80% to 150% | 100% | - | exists: Settings > Layout > Card label scale (Home's rows, 100% to 150%: the title and subtitle on the rungs nearest Litefin's 19.2 and 16 px times the step, their line boxes and the 38 under them growing with it, `ui/card_row.rs` `label_type`, `screens/home/mod.rs` `label_h`, `row_foot`; the other screens' cards keep 100%, as their pitches are built from the 100% block; 80% to 95% wait on the `card-label-scale` group) |
@@ -160,8 +160,8 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 | Prefer Episode Images | `pref:preferEpisodeImagesLocal` | on, off | off | - | exists: Settings > Home > Prefer episode images (`catalog_fetch.rs` `project_jf`; off, Continue Watching and Next Up episodes wear the series backdrop, as Litefin's spoiler-free cards do) |
 | Max days in Next Up | `pref:nextUpMaxDays` | unlimited, 1-7, 14, 21, 28, 30, 60, 90, 180, 365 days | 365 | - | exists: Settings > Home > Max days in Next Up (`jf/api.rs` `next_up_query`) |
 | Hide played from Recently Added | `pref:hidePlayedInLatest` (writes the server's `HidePlayedInLatest`) | on, off | the server value | - | exists: Settings > Home > Hide watched in Recently Added (server `HidePlayedInLatest`, `jf/preferences.rs`) |
-| Library Thumbnails | `pref:libraryThumbMode` | off (from Jellyfin), static, dynamic (random backdrop) | off | - | feature: library-tiles |
-| Regenerate Thumbnails (static only) | - (action) | - | - | - | feature: library-tiles |
+| Library Thumbnails | `pref:libraryThumbMode` | off (from Jellyfin), static, dynamic (random backdrop) | off | - | exists: Settings > Home > Library thumbnails (From Jellyfin, the default, is the tile every build drew; Random backdrop (static) and (dynamic), `jf/library_tiles.rs`): a My Media tile wears the backdrop of one of its library's titles, drawn from up to 24 of its titles that have one, read at random once per library and profile, as that profile, and kept for the session (the libraries that need one read side by side; a read, never a write). Static keeps the one it picked with the settings (written on the storage worker, behind Home's rows), as Litefin's `libThumb:<id>`, so it holds across visits and restarts until Regenerate Thumbnails; dynamic draws again each time Home loads its rows, never the one it showed last (a Home shown from its cache keeps what it drew, as Litefin's page cache does). Either way the library's name stands on the picture over a black .35 tint (.25 focused), Litefin's overlay label, in place of the label under it |
+| Regenerate Thumbnails (static only) | - (action) | - | - | - | exists: Settings > Home > Regenerate thumbnails (listed with static thumbnails; a press forgets the kept picks and moves the count they are drawn by, so every library picks again on Home's next load, `ui_pref_rows.rs` `regenerate_thumbs`) |
 | Hide Library Labels | `pref:hideLibraryLabels` | on, off | off | - | exists: Settings > Home > Hide library labels (`screens/home/mod.rs` `label_h`) |
 | Hide Live TV from My Media | `pref:hideLiveTvInMyMedia` | on, off | off | `true` | feature: live-tv |
 | Default Live TV Tab | `pref:defaultLiveTvTab` | suggestions, guide, channels | suggestions | - | none: JellyRust has no Live TV |
@@ -409,7 +409,7 @@ Default audio track, Dubbing and voice-over, Previous/Next buttons, Play trailer
 | Disable Card Scaling | `litefin:disableCardScaling` | on, off | off | - | exists: Performance > Disable card scaling (off; on, no focused card pops on Home, the Library, a details page, a person, a collection or Search, and each keeps its place and its ring: every card surface reads one focus-scale input, `ui/card_row.rs` `card_pop` and `RowStyle::focus_scale`; the episode list's focused plate still brightens) |
 | Reduce Motion (Large Scrolls) | `pref:snapLargeScrolls` | on, off | off | - | exists: Performance > Reduce motion (large scrolls) (off, today's; on, a scroll whose target is more than Litefin's 45% of the screen away along its axis jumps there instead of gliding: Home's rows and its dive from the hero, the shelves, the Library grid and the details page, `ui/scroll_motion.rs` `LARGE_SCROLL`; Litefin applies it to its page scrolls, and a shelf takes the same share of the screen's width; the distance is measured from the destination still in flight, as Litefin's `activeTarget`, so quick hops that each fall short of it glide; Home's classic rows are more than 45% of the screen apart, so on it every row move jumps) |
 | Disable BlurHash | `litefin:disableBlurhash` | on, off | off | - | exists: Performance > Disable BlurHash (`jf/images.rs` `ultra_blur`): no colours from BlurHashes, from the next fetch of each page, nor from the hero recorded for the screens before Home (`screens/family.rs` `stored_hero`) |
-| Disable BlurHash in Library | `pref:disableLibraryBlurhash` | on, off | on | - | feature: card-blurhash |
+| Disable BlurHash in Library | `pref:disableLibraryBlurhash` | on, off | on | - | exists: Performance > Disable BlurHash in Library (on, Litefin's default, is every build's Library: no placeholder; off, a loading Library card in any view wears its picture's BlurHash, decoded on a worker to a 20 x 20 texture, at most 128 of them (200 KiB), and its picture fades in over it in 250 ms once it lands, `ui/blur_card.rs`, `jf/blurhash.rs` `pixels`; a listing read while it is off carries the hashes, so it applies from the next fetch of each page; Disable BlurHash takes them away too) |
 | Disable Focus Restoration | `pref:disableFocusRestore` | on, off | off | - | exists: Performance > Disable focus restoration (`ui/dispatch.rs` `push_lifecycle` on `WillLeave(Deeper)`; the Library's bookmark and scroll in `screens/library`): a page the viewer navigates off and back to opens at its first control and its top. Closing a modal still hands focus back to the control that opened it, as Litefin's `popTrap` does |
 | Disable Home Screen Caching | `pref:homeScreenCache` (`false` disables) | on, off | caching on | - | exists: Performance > Disable Home screen caching (`screens/home/mod.rs` `shown_again`): Home asks for its rows again, once, each time the viewer comes back to it from a page; a modal closing over it asks nothing |
 | Disable Library Cache | `pref:disableLibraryCache` | on, off | off | - | exists: Performance > Disable Library cache (`screens/library/mod.rs`, `BrowseCmd::ForgetListings`): a Library closed for good forgets its loaded pages |
@@ -524,13 +524,6 @@ have (My Media lists only the libraries it opens, `jf/convert.rs` `view_item_typ
 
 ## Feature groups
 
-- `library-view-modes`: Default Library View Mode. Needs small poster, thumb, banner and list
-  grids beside the poster grid; their per-mode column choices ride with it.
-- `library-tiles`: Library Thumbnails (random backdrop, static or dynamic), Regenerate
-  Thumbnails. Needs per-library random art for My Media tiles.
-- `card-blurhash`: Disable BlurHash in Library. Its off value paints each loading Library card
-  with its BlurHash; JellyRust decodes a BlurHash only to the four ambient colours
-  (`jf/blurhash.rs`), and on, no placeholder, is what it draws.
 - `mdblist-awards`: Show Awards Badges. Needs a source of awards: MDBList's API reports none
   (api.mdblist.com docs); Litefin's badges come from the MDBList Ratings Jellyfin server plugin's
   own award datasets (`/Plugins/MdbListRatings/AwardsByImdb`) and its icons, which JellyRust,
@@ -662,10 +655,10 @@ Rows per status, across all sixteen tables (361 rows):
 
 | Status | Rows |
 |---|---|
-| `exists` | 287 |
+| `exists` | 291 |
 | `fixed` | 1 |
 | `new: S1` | 1 |
-| `feature` | 9 |
+| `feature` | 5 |
 | `out` | 16 |
 | `none` | 47 |
 
@@ -674,14 +667,14 @@ Per category:
 | Category | Rows | exists | fixed | new | feature | out | none |
 |---|---|---|---|---|---|---|---|
 | 1. Display | 40 | 30 | 1 | 1 | 0 | 0 | 8 |
-| 2. Layout | 26 | 23 | 0 | 0 | 1 | 2 | 0 |
-| 3. Home | 39 | 33 | 0 | 0 | 3 | 2 | 1 |
+| 2. Layout | 26 | 24 | 0 | 0 | 0 | 2 | 0 |
+| 3. Home | 39 | 35 | 0 | 0 | 1 | 2 | 1 |
 | 4. Details Page | 25 | 22 | 0 | 0 | 1 | 2 | 0 |
 | 5. Sidebar | 19 | 17 | 0 | 0 | 1 | 0 | 1 |
 | 6. Player OSD | 30 | 30 | 0 | 0 | 0 | 0 | 0 |
 | 7. Playback | 62 | 45 | 0 | 0 | 0 | 0 | 17 |
 | 8. Subtitles | 44 | 39 | 0 | 0 | 2 | 0 | 3 |
-| 9. Performance | 22 | 15 | 0 | 0 | 1 | 1 | 5 |
+| 9. Performance | 22 | 16 | 0 | 0 | 0 | 1 | 5 |
 | 10. Controls | 8 | 8 | 0 | 0 | 0 | 0 | 0 |
 | 11. Plugins | 7 | 4 | 0 | 0 | 0 | 1 | 2 |
 | 12. Account | 6 | 6 | 0 | 0 | 0 | 0 | 0 |
@@ -694,10 +687,7 @@ Rows per feature group:
 
 | Feature | Rows |
 |---|---|
-| `card-blurhash` | 1 |
 | `content-edge` | 1 |
-| `library-tiles` | 2 |
-| `library-view-modes` | 1 |
 | `live-tv` | 1 |
 | `mdblist-awards` | 1 |
 | `subtitle-fonts` | 2 |

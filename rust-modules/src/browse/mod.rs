@@ -533,6 +533,11 @@ struct SecState {
     /// The server's library changed while a reader was on this grid: its pages are forgotten when
     /// they leave it, not under them (`BrowseState::listings_changed`).
     listing_stale: bool,
+    /// library-modes slice: the listing's pages carry each title's Banner image. Its first page
+    /// decides (the preferences let one of the library's listings draw the banner view), a page
+    /// drawing that view asks for it (`LibraryWork::Banner`), and once on it stays on, so it
+    /// says what every page the listing holds was read with.
+    banner: bool,
 }
 
 /// The filters a set of letter counts was asked under.
@@ -682,6 +687,7 @@ impl Default for SecState {
             items: SecItems::default(),
             cursor: None,
             listing_stale: false,
+            banner: false,
         }
     }
 }
@@ -1502,6 +1508,16 @@ impl BrowseState {
                 self.hubs_kick(index, adapter);
                 self.hubs_commit_staged(index, may_publish)
             }
+            // library-modes slice: pages the listing holds without banners are read again with
+            // them; with none held, the first page asks for them (one in flight without is dropped
+            // as it lands)
+            LibraryWork::Banner => {
+                if self.cur() != index { return false; }
+                let Some(state) = self.states.get_mut(index) else { return false };
+                if std::mem::replace(&mut state.banner, true) || state.total < 0 { return false; }
+                self.requery();
+                true
+            }
             work => {
                 if self.cur() != index {
                     return false;
@@ -1513,6 +1529,7 @@ impl BrowseState {
                     LibraryWork::Retry => self.retry_cur_source(),
                     LibraryWork::Commit { .. }
                     | LibraryWork::Hubs { .. }
+                    | LibraryWork::Banner
                     | LibraryWork::SaveCursor { .. } => unreachable!(),
                 }
                 true
@@ -2359,9 +2376,13 @@ impl BrowseState {
         let current = self.cur();
         let Some(state) = self.states.get(current) else { return };
         let Some(section) = self.sections.get(current) else { return };
+        let prefs = &crate::catalog::session::peek().ui_prefs;
         // performance-fixed slice: Items per page (Library) is the request's size
-        let size = usize::from(crate::catalog::session::peek().ui_prefs.library_page_size.0);
+        let size = usize::from(prefs.library_page_size.0);
         let Some(start) = next_page_start(&state.items, state.total, self.want, size) else { return };
+        // library-modes slice: a listing's first page decides whether its pages ask the Banner image
+        use crate::catalog::session::ui_prefs::LibraryView;
+        let banner = state.banner || (state.total < 0 && prefs.library_may_show(section.key, LibraryView::Banner));
         let include_meta = state.sorts.is_empty();
         let sort = state.sorts.get(state.sort_idx)
             .map(|sort| sort.query(state.sort_desc))
@@ -2376,20 +2397,21 @@ impl BrowseState {
         let Some(sid) = self.section_sid(current) else { return };
         let Some(client) = crate::catalog::client_for(sid) else { return };
         let token_gen = client.token_gen();
+        if let Some(state) = self.states.get_mut(current) { state.banner = banner; }
         adapter.fetching.store(true, Ordering::SeqCst);
         let worker_adapter = Arc::clone(adapter);
         let spawned = nj_base::task::spawn_small("page", move || {
             let page = catch_unwind(|| {
                 let query = SectionQuery {
                     section_key: key, sort: &sort, filters: &filters,
-                    start: start as i64, size: size as i64, include_meta,
+                    start: start as i64, size: size as i64, include_meta, banner,
                 };
                 fetch_listing_page(client, sid, &query, confirm_sort, restore.as_ref())
             }).unwrap_or_else(|_| ListingPage::failed());
             *worker_adapter.page_result.lock().unwrap_or_else(|e| e.into_inner()) =
                 Some(PageResult {
                     client, token_gen, gen, sec: current, start, items: page.items,
-                    total: page.total, sorts: page.sorts, restored: page.restored,
+                    total: page.total, sorts: page.sorts, restored: page.restored, banner,
                 });
         });
         if !spawned {
@@ -2471,7 +2493,9 @@ impl BrowseState {
                             }
                         } else if result.gen == self.query_gen() {
                             let kind = self.section_kind(result.sec);
-                            if let Some(state) = self.state_mut(result.sec) {
+                            // library-modes slice: a page read without the banners its listing
+                            // now asks for is dropped, and the next spawn asks again with them
+                            if let Some(state) = self.state_mut(result.sec).filter(|state| state.banner == result.banner) {
                                 state.fetch = SecFetch::Ready;
                                 if let Some(sorts) = result.sorts {
                                     if state.sorts.is_empty() {
@@ -2707,6 +2731,8 @@ struct PageResult {
     sorts: Option<Vec<SortEntry>>, // Some when the fetch carried includeMeta=1
     /// Some when the page was fetched in a remembered sort — see [`ListingPage::restored`].
     restored: Option<(String, bool)>,
+    /// library-modes slice: the page asked each title's Banner image ([`SecState::banner`]).
+    banner: bool,
 }
 // menu-data landings carry the table EPOCH so a landing spawned before a [`reset`] (profile
 // switch) can never populate the NEW user's state at the same index
@@ -3166,6 +3192,7 @@ pub(crate) fn execute_discovery(request: DiscoveryRequest) -> bool {
                             start: 0,
                             size: 0,
                             include_meta: false,
+                            banner: false,
                         };
                         if let Some(page) = Listing::fetch(client, &q) {
                             out.push((k, page.total_size()));
@@ -3545,7 +3572,7 @@ pub(crate) fn queue_page_failure_for_owner_test(
     adapter.fetching.store(true, Ordering::SeqCst);
     *adapter.page_result.lock().unwrap_or_else(|e| e.into_inner()) = Some(PageResult {
         client, token_gen: client.token_gen(), gen: state.query_gen(), sec, start: 0,
-        items: Vec::new(), total: -1, sorts: None, restored: None,
+        items: Vec::new(), total: -1, sorts: None, restored: None, banner: false,
     });
 }
 
@@ -3577,7 +3604,7 @@ pub(crate) fn spawn_owned_page_for_test(
             Some(PageResult {
                 client, token_gen, gen, sec, start: 0,
                 items: vec![PmsMovie { sid, title, ..Default::default() }],
-                total: 1, sorts: None, restored: None,
+                total: 1, sorts: None, restored: None, banner: false,
             });
         done_tx.send(()).expect("test receives worker completion");
     }));

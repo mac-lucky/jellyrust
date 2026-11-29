@@ -148,6 +148,26 @@ fn only_a_thumbless_collection_draws_the_neutral_tile() {
     assert_eq!(neutral_collection_name(None), None);
 }
 
+/// library-modes slice: the same rules for a collection drawn landscape (the Library's thumb and
+/// banner views): no picture anywhere in its still chain is the neutral tile, a still that falls
+/// back to the server's composite wears the fan's name, and its own landscape art is a picture.
+#[test]
+fn a_landscape_collection_keeps_the_neutral_tile_and_the_fan_name() {
+    let collection = |still, thumb, composite_thumb| TileFacts {
+        kind: TileKind::Collection, title: "Box", still, thumb, composite_thumb, ..Default::default()
+    };
+    let composite = "/library/collections/50001/composite/1";
+    assert_eq!(neutral_collection_still(Some(&collection("", "", false))), Some("Box"));
+    assert_eq!(neutral_collection_still(Some(&collection("", composite, true))), None);
+    assert_eq!(neutral_collection_still(Some(&collection("/library/metadata/9/art/a", "", false))), None);
+    assert_eq!(neutral_collection_still(Some(&TileFacts { title: "Film", ..Default::default() })), None,
+        "a film without art keeps the ordinary skeleton");
+    assert_eq!(composite_still_name(Some(&collection("", composite, true))), Some("Box"));
+    assert_eq!(composite_still_name(Some(&collection("/library/metadata/9/art/a", composite, true))), None,
+        "its own backdrop is no fan");
+    assert_eq!(composite_still_name(Some(&collection("", "/library/metadata/9/thumb/t", false))), None, "a custom poster");
+}
+
 // ── Litefin's card badges ─────────────────────────────────────────────────────────────────
 
 /// The episode code is two zero-padded numbers in the catalog's letters, on numbered episodes

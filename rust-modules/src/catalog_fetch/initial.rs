@@ -187,7 +187,8 @@ fn movies(items: &[PmsMovie], w: &mut impl Sink) {
 fn movie(m: &PmsMovie, w: &mut impl Sink) {
     let PmsMovie { sid, sec, title, year, rating, dur_ns, part, thumb, still, art, summary, rk,
         vcodec, acodec, blur, has_blur, kind, resume_ms, show_rk, season_index, show_title,
-        ep_index, unwatched, watched, aired, child_count, score, unplayed, critic, favorite, quality, versions, wide } = m;
+        ep_index, unwatched, watched, aired, child_count, score, unplayed, critic, favorite, quality, versions, wide,
+        hash, art_hash, banner, thumb_land } = m;
     w.u32(sid.raw().into()); w.u64(*sec as u64); w.text(title); w.u32(*year as u32);
     w.text(rating); w.u64(*dur_ns as u64);
     for text in [part, thumb, still, art, summary, rk, vcodec, acodec] { w.text(text); }
@@ -202,6 +203,7 @@ fn movie(m: &PmsMovie, w: &mut impl Sink) {
     w.u64(*versions as u64); // details-features slice
     // home-layouts slice: written only where there is one, so a recording made before it hashes as before
     if !wide.is_empty() { w.text(wide); }
+    for text in [hash, art_hash, banner, thumb_land] { w.text(text); } // library-modes slice
 }
 
 #[cfg(test)]

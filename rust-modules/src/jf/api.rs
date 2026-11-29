@@ -114,6 +114,11 @@ const LIST_FIELDS: &str =
 /// details-features slice: [`LIST_FIELDS`] with `MediaSourceCount`, the card's version count.
 const LIST_FIELDS_COUNTED: &str =
     "PrimaryImageAspectRatio,Overview,Genres,DateCreated,ChildCount,RecursiveItemCount,ProviderIds,Taglines,Width,Height,MediaSourceCount";
+/// library-modes slice: a listing's `EnableImageTypes`: with `Banner` when its query asks for it
+/// ([`SectionQuery::banner`], the browse store's decision for the listing), today's types otherwise.
+pub(super) fn listing_image_types(banner: bool) -> &'static str {
+    if banner { "Primary,Backdrop,Logo,Thumb,Banner" } else { "Primary,Backdrop,Logo,Thumb" }
+}
 /// The list endpoints' `Fields=`: with `MediaSourceCount` while Show Version Counts is on (its
 /// default), as Litefin asks it, and today's fields without it once it is off.
 pub(super) fn list_fields() -> &'static str {
@@ -544,7 +549,7 @@ impl<'a> Jf<'a> {
             .s("SortOrder", order)
             .s("Fields", if jf_type == "Episode" { PLAYABLE_FIELDS } else { list_fields() })
             .s("ImageTypeLimit", "1")
-            .s("EnableImageTypes", "Primary,Backdrop,Logo,Thumb")
+            .s("EnableImageTypes", listing_image_types(q.banner))
             .b("EnableTotalRecordCount", true)
             .i("StartIndex", q.start)
             .i("Limit", q.size)
@@ -1214,6 +1219,10 @@ fn parse<T: DeserializeOwned>(path: &str, body: &[u8]) -> Option<T> {
     }
 }
 
+/// The loopback Jellyfin the list reads are graded against, for tests outside `jf`.
+#[cfg(test)]
+pub(crate) use tests::{page as fake_page, Fake};
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1668,7 +1677,7 @@ mod tests {
         let library = genre_guid(1);
         let key = ids::intern(&library);
         let filters = [("type".to_string(), "18".to_string())];
-        fake.jf().section_page(&SectionQuery { section_key: key, sort: "", filters: &filters, start: 0, size: 50, include_meta: false })
+        fake.jf().section_page(&SectionQuery { section_key: key, sort: "", filters: &filters, start: 0, size: 50, include_meta: false, banner: false })
             .expect("a page");
         fake.jf().section_directory(key, "firstCharacter", Some(18), &[]).expect("letters");
         let _ = fake.jf().section_collections(key, 0, 50);

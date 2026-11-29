@@ -1,0 +1,23 @@
+{
+  "settings.library_modes.view": "Domyślny widok biblioteki",
+  "settings.library_modes.view.detail": "Jak rysowane są tytuły biblioteki.",
+  "settings.library_modes.view.poster": "Plakat",
+  "settings.library_modes.view.small_poster": "Mały",
+  "settings.library_modes.view.thumb": "Miniatury",
+  "settings.library_modes.view.banner": "Baner",
+  "settings.library_modes.view.list": "Lista",
+  "settings.library_modes.view.menu": "Widok",
+  "settings.library_modes.small_columns.detail": "Małe plakaty w każdym rzędzie siatki.",
+  "settings.library_modes.thumb_columns.detail": "Kadry w każdym rzędzie siatki biblioteki.",
+  "settings.library_modes.banner_columns.detail": "Banery w każdym rzędzie siatki biblioteki.",
+  "settings.library_modes.thumbs": "Miniatury bibliotek",
+  "settings.library_modes.thumbs.detail": "Co pokazuje kafelek w Moich multimediach.",
+  "settings.library_modes.thumbs.off": "Z Jellyfin",
+  "settings.library_modes.thumbs.static": "Losowe tło (statyczne)",
+  "settings.library_modes.thumbs.dynamic": "Losowe tło (dynamiczne)",
+  "settings.library_modes.regenerate": "Wylosuj miniatury ponownie",
+  "settings.library_modes.regenerate.detail": "Wybierz nowe losowe tła bibliotek.",
+  "settings.library_modes.regenerate.action": "Wylosuj",
+  "settings.library_modes.blurhash": "Wyłącz BlurHash w bibliotece",
+  "settings.library_modes.blurhash.detail": "Wył.: wczytywana karta ma rozmyte kolory."
+}

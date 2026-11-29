@@ -135,7 +135,7 @@ impl BrowseStore {
 
     pub(crate) fn run(&mut self, cmd: BrowseCmd) -> bool {
         let change_sensitive = matches!(&cmd, BrowseCmd::Discovery(_) | BrowseCmd::Addressed {
-            work: LibraryWork::SaveCursor { .. } | LibraryWork::Hubs { .. }, ..
+            work: LibraryWork::SaveCursor { .. } | LibraryWork::Hubs { .. } | LibraryWork::Banner, ..
         });
         let quiet = matches!(&cmd, BrowseCmd::Addressed {
             work: LibraryWork::Want { .. } | LibraryWork::Letters | LibraryWork::Genres, ..
@@ -442,6 +442,10 @@ pub(crate) enum LibraryWork {
         may_publish: bool,
     },
     Retry,
+    /// library-modes slice: the page draws the listing in the banner view, so every page it
+    /// holds must carry the Banner image (`browse`'s `SecState::banner`). Sent every tick; a
+    /// listing that already carries it changes nothing.
+    Banner,
 }
 
 impl<H: super::StoreEffectHost> Machine<H> for BrowseStore {

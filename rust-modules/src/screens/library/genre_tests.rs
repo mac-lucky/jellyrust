@@ -344,3 +344,61 @@ fn the_head_rows_fit_the_content_band_in_every_shipped_language() {
         }
     }
 }
+
+// ---- library-modes slice
+thread_local! {
+    static PROBED: std::cell::RefCell<Vec<(String, i32, i32)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// The texture source a draw asks: it records what each card asks for and resolves nothing.
+struct ArtProbe;
+impl crate::ui::tex::Source for ArtProbe {
+    fn probe(&self, _: u16, path: &str, w: i32, h: i32, _: bool) -> Option<nj_machine::machine::PosterKey> {
+        PROBED.with(|p| p.borrow_mut().push((path.into(), w, h)));
+        None
+    }
+    fn warm(&self, _: u16, _: &str, _: i32, _: i32, _: bool) -> crate::ui::tex::Warm { crate::ui::tex::Warm::Claimed }
+    fn logo(&self, _: u16, _: &str) -> Option<nj_machine::machine::PosterKey> { None }
+    fn logo_warm(&self, _: u16, _: &str) -> crate::ui::tex::Warm { crate::ui::tex::Warm::Known }
+    fn unresident(&self, _: nj_machine::machine::PosterKey, _: bool) {}
+    fn idle(&self) -> bool { true }
+}
+
+/// One genre's grid is the Home poster grid in every view (Litefin resets a sub-view to `poster`):
+/// its cells are the drill's and every card drawn in them is a poster asked at the poster's box,
+/// never a banner, a still or a list row, while the page keeps its own view for its listing.
+#[test]
+fn a_genres_grid_draws_home_posters_in_every_view() {
+    use crate::catalog::session::ui_prefs::{save, LibraryView};
+    let _guard = nj_base::testlock::serial();
+    let _session = crate::catalog::session::TempSession::new("library-modes-drill-views");
+    crate::ui::tex::install(&ArtProbe);
+    for view in LibraryView::LADDER {
+        assert!(save(|p| p.library_view = view));
+        let mut fixture = Fixture::new();
+        let mut page = fixture.page();
+        assert_eq!(page.layout.view(), view);
+        drill_into_drama(&mut fixture, &mut page);
+        fixture.stores.browse.borrow_mut().seed_items_for_test(12);
+        fixture.recapture();
+        fixture.step(&mut page, None, ScreenEvent::StoreChanged(StoreId::Browse.ord(), 1));
+        assert!(!page.layout.tabs() && page.pair.detail.elems.len() == 12, "{view:?}: inside Drama with its titles");
+        assert_eq!((page.layout.view(), page.layout.card_view()), (view, LibraryView::Poster), "{view:?}");
+        assert_eq!(page.layout.card_w() + 2.0 * crate::ui::consts::CARD_INSET, 240.0, "{view:?}: the drill's cells");
+        PROBED.with(|p| p.borrow_mut().clear());
+        let cx = fixture.cx(None);
+        {
+            let _discovery = crate::ui::frame::backdrop::discover(std::rc::Rc::new(std::cell::RefCell::new(Default::default())));
+            let mut frame = DrawFrame::new(&cx, crate::ui::Painter::root());
+            page.pair.detail.draw(&mut frame, Rect::FULL);
+        }
+        let poster = crate::ui::widgets::poster_res(page.layout.card_w());
+        PROBED.with(|p| {
+            let probed = p.borrow();
+            assert!(!probed.is_empty(), "{view:?}: the grid drew cards");
+            for (path, w, h) in probed.iter() {
+                assert!(path.starts_with("/t/") && (*w, *h) == poster, "{view:?}: {path} asked at {w}x{h}, not the poster's {poster:?}");
+            }
+        });
+    }
+}

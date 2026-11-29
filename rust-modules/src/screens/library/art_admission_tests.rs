@@ -95,3 +95,48 @@ fn scrolled_grid_admits_only_visible_art_and_never_rewarms_hidden_rows() {
         }
     }
 }
+
+/// library-modes slice: each view's cards draw their own picture through the grid: the poster in
+/// the poster, small and list views; the Thumb image, else the backdrop, in the thumb view; the
+/// Banner image, else the backdrop, else the Thumb image, in the banner view.
+#[test]
+fn each_view_draws_its_own_picture() {
+    use crate::catalog::session::ui_prefs::LibraryView;
+    let _guard = nj_base::testlock::serial();
+    let _session = crate::catalog::session::TempSession::new("library-modes-view-art");
+    crate::ui::tex::install(&ArtSpy);
+    let painter = crate::ui::Painter::root();
+    let sid = crate::catalog::ServerId::from_raw(0);
+    // every third title lacks the first choice of the landscape views
+    let item = |i: usize| crate::catalog_fetch::PmsMovie {
+        sid, rk: i.to_string(), thumb: format!("/poster/{i}"), art: format!("/art/{i}"),
+        thumb_land: if i % 3 == 0 { String::new() } else { format!("/land/{i}") },
+        banner: if i % 3 == 0 { String::new() } else { format!("/banner/{i}") },
+        ..Default::default()
+    };
+    for (view, want) in [(LibraryView::Poster, ["/poster/", "/poster/"]), (LibraryView::SmallPoster, ["/poster/", "/poster/"]),
+        (LibraryView::List, ["/poster/", "/poster/"]), (LibraryView::Thumb, ["/land/", "/art/"]), (LibraryView::Banner, ["/banner/", "/art/"])] {
+        assert!(crate::catalog::session::ui_prefs::save(|p| p.library_view = view));
+        let mut fixture = Fixture::new();
+        fixture.listing = crate::browse::view::ListingSnapshot::fixture(sid, (0..36).map(|i| Some(item(i))).collect(), Vec::new());
+        let mut page = fixture.screen();
+        assert_eq!(page.layout.view(), view);
+        ART_REQUESTS.with(|calls| *calls.borrow_mut() = Default::default());
+        let cx = fixture.cx(None);
+        {
+            let _discovery = crate::ui::frame::backdrop::discover(std::rc::Rc::new(RefCell::new(Default::default())));
+            let mut frame = DrawFrame::new(&cx, painter);
+            page.pair.detail.draw(&mut frame, Rect::FULL);
+        }
+        ART_REQUESTS.with(|calls| {
+            let calls = calls.borrow();
+            assert!(!calls.0.is_empty(), "{view:?}: cards drew");
+            for path in &calls.0 {
+                let i: usize = path.rsplit('/').next().unwrap().parse().unwrap();
+                let want = want[usize::from(i % 3 == 0)];
+                assert!(path.starts_with(want), "{view:?}: card {i} asked for {path}, not {want}");
+            }
+        });
+    }
+}
+

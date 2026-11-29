@@ -25,6 +25,8 @@ mod shelf_action_tests;
 mod foreign_replacement_tests;
 #[cfg(test)]
 mod genre_tests;
+#[cfg(test)]
+mod view_mode_tests; // library-modes slice
 
 use std::borrow::Cow;
 use crate::browse::{SecFetch, SecKind};
@@ -99,6 +101,45 @@ fn focus_restore_off() -> bool {
 fn alpha_mode() -> (bool, bool) {
     let prefs = &crate::catalog::session::peek().ui_prefs;
     (prefs.alpha_position == crate::catalog::session::ui_prefs::AlphaPosition::Right, prefs.alpha_filter)
+}
+
+/// library-modes slice: the view the grid draws and its columns: the listing's View Mode pick, else
+/// Default Library View Mode, with its Items per row, and the thumb view's for an Episodes listing,
+/// as Litefin's landscape tabs. Read when a listing opens, like every setting that shapes a page,
+/// and again when the View Mode menu picks a view ([`LibraryCmd::SetView`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Views {
+    view: layout::LibraryView,
+    cols: usize,
+    thumb_cols: usize,
+}
+
+impl Views {
+    fn of(view: layout::LibraryView) -> Self {
+        let p = &crate::catalog::session::peek().ui_prefs;
+        Self { view, cols: usize::from(p.library_columns(view)), thumb_cols: usize::from(p.thumb_columns.0) }
+    }
+
+    fn now() -> Self {
+        Self::of(crate::catalog::session::peek().ui_prefs.library_view)
+    }
+
+    /// The views library `section`'s listing `listed` draws.
+    fn for_listing(section: Option<i64>, listed: crate::browse::LibraryType) -> Self {
+        let p = &crate::catalog::session::peek().ui_prefs;
+        Self::of(section.map_or(p.library_view, |section| p.library_view_of(section, listing_tab(listed))))
+    }
+
+    /// The view and columns a listing draws.
+    fn effective(self, episodes: bool) -> (layout::LibraryView, usize) {
+        if episodes { (layout::LibraryView::Thumb, self.thumb_cols) } else { (self.view, self.cols) }
+    }
+}
+
+/// library-modes slice: the listing type a View Mode pick is kept under beside its library's: none
+/// for the library's own listing (Litefin's `Items` tab), its code for every other.
+fn listing_tab(listed: crate::browse::LibraryType) -> Option<u32> {
+    (listed != crate::browse::LibraryType::Primary).then(|| listed.code())
 }
 
 /// Which of Litefin's library views is up: a listing type's grid, the Genres tab's rows, or one
@@ -274,6 +315,12 @@ pub(crate) struct LibraryScreen {
     clock: super::clock_readout::ClockWatch,
     /// The question, asked from the failed read-out's *Connect*.
     plaintext_alert: super::plaintext_question::PlaintextAlert,
+    /// library-modes slice: the view the grid draws ([`Views`]), and whether a pick of it waits to
+    /// re-reveal the focused row once the grid is laid again (within one step, never across).
+    views: Views,
+    reflow: bool,
+    /// The listing (its section, its type) `views` was read for.
+    views_for: Option<(Option<i64>, crate::browse::LibraryType)>,
 }
 
 impl LibraryScreen {
@@ -282,9 +329,9 @@ impl LibraryScreen {
     pub(crate) fn new(entry: EntryId, instance: InstanceId, wanted: Option<LibrarySectionIdentity>) -> Self {
         // Items per row is read when the page is built, like every setting that shapes a page.
         let (alpha_right, alpha_filter) = alpha_mode();
-        let layout = Layout::new(&[], 0, false)
-            .with_poster_cols(usize::from(crate::catalog::session::peek().ui_prefs.grid_columns.0))
-            .with_alpha_right(alpha_right);
+        let views = Views::now(); // library-modes slice
+        let (view, cols) = views.effective(false);
+        let layout = Layout::new(&[], 0, false).with_view(view, cols).with_alpha_right(alpha_right);
         Self {
             entry, instance, wanted, kind: SecKind::Movie, on_library: false, listed: Default::default(), keys: KeyRegistry::default(),
             pair: MasterDetail::new(
@@ -296,7 +343,7 @@ impl LibraryScreen {
             toolbar: TOOLBAR_GROUP, tabs: TABS_GROUP, genres: GenreView::Off,
             head_pop: crate::ui::widgets::CtlPop::new(),
             shelves: Vec::new(), section: None, epoch: None, query: None, grid_reset_pending: false,
-            shelf_publication: None, layout, target_layout: layout,
+            shelf_publication: None, layout, target_layout: layout, views, reflow: false, views_for: None,
             scroll: Spring::at(0.0), scroll_target: 0.0, scroll_heading: 0.0, restore_scroll: None,
             viewports: Vec::new(),
             pending: PendingTransactions::default(), page_fade: Xfade::new(), grid_fade: Xfade::new(),
@@ -375,7 +422,15 @@ impl LibraryScreen {
     fn sync<H: LibraryLike>(&mut self, cx: &Cx<'_, H>) {
         let listing = H::listing(cx);
         self.listed = listing.library_type();
-        self.layout = self.layout.with_episodes(self.listed == crate::browse::LibraryType::Episodes);
+        // library-modes slice: a listing draws its own view, read as it opens; an Episodes listing
+        // the thumb view
+        let shown = (listing.id().map(|id| id.section), self.listed);
+        if self.views_for != Some(shown) {
+            (self.views, self.views_for) = (Views::for_listing(shown.0, shown.1), Some(shown));
+        }
+        let episodes = self.listed == crate::browse::LibraryType::Episodes;
+        let (view, cols) = self.views.effective(episodes);
+        self.layout = self.layout.with_episodes(episodes).with_view(view, cols);
         let directory = H::directory(cx);
         let identity = listing.id().map(|id| LibrarySectionIdentity { sid: id.sid, key: id.section });
         let epoch = listing.id().map(|id| id.epoch).or(directory.epoch());
@@ -509,6 +564,14 @@ impl LibraryScreen {
         }
         self.pair.detail.refresh(cx, &mut self.keys);
         self.relayout(cx.focus.current);
+        if std::mem::take(&mut self.reflow) {
+            let row = cx.focus.current.filter(|key| key.entry == self.entry)
+                .and_then(|key| self.pair.detail.index_of(key.elem)).map(|index| index / self.layout.cols());
+            self.scroll_target = row.map_or(self.scroll_target, |row| self.target_layout.row_reveal(row))
+                .clamp(0.0, self.target_layout.max_scroll());
+            self.scroll.jump(self.scroll_target);
+            self.relayout(cx.focus.current);
+        }
         self.pair.master.refresh(cx, &mut self.keys);
     }
 
@@ -538,11 +601,12 @@ impl LibraryScreen {
         let episodes = self.layout.is_episodes();
         let poster_cols = self.layout.poster_cols();
         let alpha_right = self.layout.alpha_right(); // profiles-library slice
+        let view = self.layout.view(); // library-modes slice
         self.layout = if self.readout == Readout::Failed {
             Layout::failed(&pitches)
-        } else { Layout::new(&pitches, rows, grid_head) }.with_episodes(episodes).with_poster_cols(poster_cols).with_alpha_right(alpha_right)
+        } else { Layout::new(&pitches, rows, grid_head) }.with_episodes(episodes).with_view(view, poster_cols).with_alpha_right(alpha_right)
             .with_drill(drill).with_grid_bands(self.pair.detail.band_geometry());
-        self.target_layout = Layout::new(&targets, rows, grid_head).with_episodes(episodes).with_poster_cols(poster_cols).with_alpha_right(alpha_right)
+        self.target_layout = Layout::new(&targets, rows, grid_head).with_episodes(episodes).with_view(view, poster_cols).with_alpha_right(alpha_right)
             .with_drill(drill).with_grid_focus(grid_focus.map(|index| index / self.layout.cols()));
         if self.grid_reset_pending {
             self.scroll_target = self.target_layout.head_reveal();
@@ -759,6 +823,7 @@ impl LibraryScreen {
                         else if elem == TYPE { crate::screens::registry::LibraryMenuKind::Type }
                         else { crate::screens::registry::LibraryMenuKind::Filter },
                     anchor: [r.x.to_bits(), r.y.to_bits(), r.w.to_bits(), r.h.to_bits()], target,
+                    view: Some(self.views.view), // library-modes slice: the view the grid draws
                 })));
             }
             return Handled::Yes;
@@ -900,6 +965,21 @@ impl LibraryScreen {
                 self.reseat(FocusTarget::Elem(self.key(elem)), fx);
             }
             LibraryCmd::ItemMenu => return cx.focus.current.map_or(Handled::No, |key| self.activate(key.elem, true, cx, fx)),
+            // library-modes slice: the View Mode menu's view, drawn at once and kept for this
+            // listing alone (its write lands behind it; Default Library View Mode stays as it
+            // was); the focused card is revealed again in its new place
+            LibraryCmd::SetView(at) => {
+                let Some(&view) = layout::LibraryView::LADDER.get(usize::from(at)) else { return Handled::No };
+                self.views = Views::of(view);
+                if let Some((Some(section), listed)) = self.views_for {
+                    let key = crate::catalog::session::ui_prefs::view_pick_key(section, listing_tab(listed));
+                    let (reply, _) = std::sync::mpsc::channel();
+                    fx.push(Fx::App(AppFx::Preferences(crate::screens::registry::PreferenceCmd::LibraryView { key, view, reply })));
+                }
+                self.reflow = true;
+                self.sync(cx);
+                fx.invalidate(Provenance::Input);
+            }
             // The TYPE menu's own edit, delivered the way its row delivers it.
             LibraryCmd::SetType(kind) => {
                 let Some(target) = GridTarget::from_view(H::listing(cx)) else { return Handled::No };
@@ -1186,6 +1266,8 @@ impl<H: LibraryLike> Machine<H> for LibraryScreen {
                     self.store(target, LibraryWork::Letters, fx);
                     // A genre's grid applies the section's genre table (`browse::set_genre_by_id`).
                     if self.genres != GenreView::Off { self.store(target, LibraryWork::Genres, fx); }
+                    // library-modes slice: a banner view's cards need their listing's Banner art
+                    if self.layout.card_view() == layout::LibraryView::Banner { self.store(target, LibraryWork::Banner, fx); }
                     let at_head = self.scroll.pos.abs() < 1.0 && self.scroll.vel.abs() < 1.0 && self.scroll_target.abs() < 0.5;
                     fx.push(Fx::App(AppFx::Library(LibraryReq::PublishShelves {
                         target, at_head, hidden_page: self.page_fade.is_swapping() && self.page_fade.alpha() <= 0.01,

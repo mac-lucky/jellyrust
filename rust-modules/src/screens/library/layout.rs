@@ -4,6 +4,7 @@
 
 use crate::ui::consts::{CONTENT_LEFT, MARGIN_X, MARGIN_Y, SCR_H, SCR_W};
 use crate::ui::card_row::RowStyle;
+pub(super) use crate::catalog::session::ui_prefs::LibraryView;
 
 /// Genre rows are the Library's shelves in this fork (`browse::section_hubs`), and a Jellyfin
 /// library lists about twenty genres.
@@ -86,6 +87,14 @@ pub(super) fn alpha_column(letters: usize) -> (f32, f32, f32) {
 pub(super) const GRID_HEAD_H: f32 = 193.0;
 /// Thumb view: four landscape stills a row (6 Grid, `_getDefaultColumnsForMode`).
 const EPISODE_COLS: usize = 4;
+// ---- library-modes slice: Litefin's library view modes (`library.css` `.view-*`, `mode-dynamic`):
+// each view's cards fill its Items per row across the same content box at the shared 20 box gap.
+/// The banner view's card box height (`.view-banner .media-card` height 155): a fixed band
+/// however wide its column; its picture is the box less the card's inset.
+const BANNER_BOX_H: f32 = 155.0;
+/// The most columns any view lays (the small posters' twelve).
+pub(super) const MAX_COLS: usize = 12;
+// ---- end library-modes slice
 /// One genre's grid: card boxes of 240 (the Home poster's picture, `RowStyle::HOME`) at a 272
 /// pitch (6 Genre drill-in grid).
 const DRILL_PITCH: f32 = 272.0;
@@ -117,8 +126,11 @@ pub(super) struct Layout {
     episodes: bool,
     /// One genre's grid: the title alone at the head, Litefin's genre columns.
     drill: bool,
-    /// The poster grid's columns (Items per row), read when the page is built.
+    /// The grid's columns (the view's Items per row), read when the page is built.
     poster_cols: usize,
+    /// library-modes slice: the view the grid draws (Default Library View Mode; the thumb view for
+    /// an Episodes listing, as Litefin's landscape tabs).
+    view: LibraryView,
     /// profiles-library slice: the alphabet stands in a column at the right (Alphabet Selector
     /// Position), read when the page is built: the grid narrows beside it and its head loses the bar.
     alpha_right: bool,
@@ -127,12 +139,12 @@ pub(super) struct Layout {
 }
 
 impl Layout {
-    pub(super) const SHAPE: &'static str = "LibraryLayout{shelves:u32,rows:u32,grid_head:bool,status:bool,empty:bool,episodes:bool,drill:bool,poster_cols:u32,alpha_right:bool,pitches:[f32;24],grid_bands:[(row:u32,expansion:f32)]}";
+    pub(super) const SHAPE: &'static str = "LibraryLayout{shelves:u32,rows:u32,grid_head:bool,status:bool,empty:bool,episodes:bool,drill:bool,poster_cols:u32,alpha_right:bool,view:u32,pitches:[f32;24],grid_bands:[(row:u32,expansion:f32)]}";
 
     pub(super) fn write(&self, c: &mut nj_machine::machine::Canon) {
-        let Self { shelves, rows, grid_head, status, empty, episodes, drill, poster_cols, alpha_right, pitches, grid_bands } = self;
+        let Self { shelves, rows, grid_head, status, empty, episodes, drill, poster_cols, alpha_right, view, pitches, grid_bands } = self;
         c.u32(*shelves as u32).u32(*rows as u32).bool(*grid_head).bool(*status).bool(*empty).bool(*episodes).bool(*drill)
-            .u32(*poster_cols as u32).bool(*alpha_right);
+            .u32(*poster_cols as u32).bool(*alpha_right).u32(LibraryView::LADDER.iter().position(|v| v == view).unwrap_or(0) as u32);
         for pitch in pitches { c.f32(*pitch); }
         c.seq(grid_bands.iter().filter(|band| band.row != usize::MAX).count());
         for band in grid_bands.iter().filter(|band| band.row != usize::MAX) {
@@ -155,6 +167,7 @@ impl Layout {
             drill: false,
             poster_cols: crate::ui::poster_grid::COLS,
             alpha_right: false,
+            view: LibraryView::Poster,
             pitches,
             grid_bands: [GridBand::CLOSED; MAX_GRID_BANDS],
         }
@@ -164,14 +177,56 @@ impl Layout {
         Self { status: true, ..Self::new(shelf_pitches, 0, false) }
     }
 
-    pub(super) fn with_episodes(self, episodes: bool) -> Self { Self { episodes, ..self } }
+    /// An Episodes listing draws the thumb view (four stills a row unless [`Self::with_view`] says
+    /// how many), as Litefin's landscape tabs do whatever the default view.
+    pub(super) fn with_episodes(self, episodes: bool) -> Self {
+        if episodes { Self { episodes, view: LibraryView::Thumb, poster_cols: EPISODE_COLS, ..self } } else { Self { episodes, ..self } }
+    }
+
+    /// One genre's grid, unless an Episodes listing's stills take the page (they did first).
+    fn drilled(&self) -> bool { self.drill && !self.episodes }
 
     pub(super) fn with_drill(self, drill: bool) -> Self { Self { drill, ..self } }
 
     /// The poster grid at `cols` columns (Items per row, 4 to 7).
+    #[cfg(test)]
     pub(super) fn with_poster_cols(self, cols: usize) -> Self { Self { poster_cols: cols.clamp(1, crate::ui::poster_grid::COLS), ..self } }
 
     pub(super) fn poster_cols(&self) -> usize { self.poster_cols }
+
+    /// library-modes slice: the grid in `view` at `cols` columns (its Items per row; the list's one).
+    pub(super) fn with_view(self, view: LibraryView, cols: usize) -> Self {
+        Self { view, poster_cols: cols.clamp(1, MAX_COLS), ..self }
+    }
+
+    pub(super) fn view(&self) -> LibraryView { self.view }
+
+    /// The view a card is drawn in: the page's, but the poster inside one genre, whose cells are
+    /// the Home poster's whatever the view (Litefin resets a sub-view to `poster`).
+    pub(super) fn card_view(&self) -> LibraryView {
+        if self.drilled() { LibraryView::Poster } else { self.view }
+    }
+
+    /// A card wears its label under it: every view but the banner's and the list's, which carry
+    /// none (`.view-banner .card-info` is hidden; a list row's words are inside it).
+    pub(super) fn labelled(&self) -> bool {
+        self.drilled() || !matches!(self.view, LibraryView::Banner | LibraryView::List)
+    }
+
+    /// What a card needs under it to be read whole: its label band, or nothing.
+    pub(super) fn under_h(&self) -> f32 {
+        if self.labelled() { crate::ui::card_row::UNDER_LABEL_H } else { 0.0 }
+    }
+
+    /// The box a landscape card asks the transcoder for when the shared still box (the 388 of
+    /// [`RowStyle::EPISODE`]'s picture) would be stretched by more than a quarter across it (three
+    /// thumbs a row, every banner): its own picture's. `None` keeps the shared box, which the
+    /// Episodes grid's four a row has always asked for.
+    pub(super) fn still_box(&self) -> Option<(i32, i32)> {
+        let (w, h) = (self.card_w(), self.card_h());
+        (matches!(self.card_view(), LibraryView::Thumb | LibraryView::Banner) && w > 1.25 * RowStyle::EPISODE.w)
+            .then_some((w.ceil() as i32, h.ceil() as i32))
+    }
 
     /// profiles-library slice: the alphabet in its right-hand column.
     pub(super) fn with_alpha_right(self, alpha_right: bool) -> Self { Self { alpha_right, ..self } }
@@ -219,8 +274,8 @@ impl Layout {
     pub(super) fn tabs(&self) -> bool { !self.drill }
 
     pub(super) fn cols(&self) -> usize {
-        if self.episodes { EPISODE_COLS }
-        else if self.drill { ((self.card_right() - CARD_LEFT + DRILL_PITCH - RowStyle::HOME.w) / DRILL_PITCH) as usize }
+        if self.drilled() { ((self.card_right() - CARD_LEFT + DRILL_PITCH - RowStyle::HOME.w) / DRILL_PITCH) as usize }
+        else if self.view == LibraryView::List { 1 }
         else { self.poster_cols }
     }
 
@@ -229,16 +284,26 @@ impl Layout {
     /// row across the same band for episodes, at its gap; the Home poster at a 272 pitch inside one
     /// genre. Hit boxes, the scroll window and the draws all read this, so they describe one card.
     pub(super) fn style(&self) -> RowStyle {
-        let style = if self.episodes {
-            let gap = crate::ui::poster_grid::GAP;
-            let w = (self.card_right() - CARD_LEFT - (EPISODE_COLS - 1) as f32 * gap) / EPISODE_COLS as f32;
-            RowStyle { w, h: w * RowStyle::EPISODE.h / RowStyle::EPISODE.w, gap, ..RowStyle::EPISODE }
-        } else if self.drill {
+        let gap = crate::ui::poster_grid::GAP;
+        let cols = self.poster_cols;
+        // a landscape card's width at `cols` across the band, at the shared gap
+        let across = || (self.card_right() - CARD_LEFT - (cols - 1) as f32 * gap) / cols as f32;
+        let style = if self.drilled() {
             RowStyle { gap: DRILL_PITCH - RowStyle::HOME.w, ..RowStyle::HOME }
-        } else if self.alpha_right {
-            crate::ui::poster_grid::style_within(self.poster_cols, COLUMN_RESERVE)
         } else {
-            crate::ui::poster_grid::style_for(self.poster_cols)
+            match self.view {
+                LibraryView::Thumb => {
+                    let w = across();
+                    RowStyle { w, h: w * RowStyle::EPISODE.h / RowStyle::EPISODE.w, gap, ..RowStyle::EPISODE }
+                }
+                LibraryView::Banner => RowStyle { w: across(), h: BANNER_BOX_H - 2.0 * crate::ui::consts::CARD_INSET, gap,
+                    ..RowStyle::EPISODE },
+                LibraryView::List => RowStyle { w: self.card_right() - CARD_LEFT, h: crate::ui::list_card::ROW_H, gap,
+                    ..RowStyle::HOME },
+                LibraryView::Poster | LibraryView::SmallPoster if self.alpha_right =>
+                    crate::ui::poster_grid::style_within(cols, COLUMN_RESERVE),
+                LibraryView::Poster | LibraryView::SmallPoster => crate::ui::poster_grid::style_for(cols),
+            }
         };
         RowStyle { margin_x: CARD_LEFT, ..style }.with_right_reserve(SCR_W - self.card_right())
     }
@@ -248,7 +313,13 @@ impl Layout {
     pub(super) fn card_h(&self) -> f32 { self.style().h }
 
     pub(super) fn grid_pitch(&self) -> f32 {
-        self.card_h() + crate::ui::card_row::LABEL_BAND_COLLAPSED + ROW_AIR
+        match self.view {
+            _ if self.drilled() => self.card_h() + crate::ui::card_row::LABEL_BAND_COLLAPSED + ROW_AIR,
+            // library-modes slice: a banner box 20 under the last, a list row 22
+            LibraryView::Banner => self.card_h() + crate::ui::poster_grid::GAP,
+            LibraryView::List => self.card_h() + crate::ui::list_card::ROW_GAP,
+            _ => self.card_h() + crate::ui::card_row::LABEL_BAND_COLLAPSED + ROW_AIR,
+        }
     }
 
     pub(super) fn cell_x(&self, col: usize) -> f32 {
@@ -320,7 +391,7 @@ impl Layout {
     /// Vertical scroll focus offset), rather than leave the head sliced at the panel's edge.
     pub(super) fn row_reveal(&self, row: usize) -> f32 {
         let head = if row > 0 { self.row_top(row) } else { self.head_reveal() };
-        let fits = self.row_top(row) + self.card_h() + crate::ui::card_row::UNDER_LABEL_H <= head + SCR_H - MARGIN_Y - CONTENT_TOP;
+        let fits = self.row_top(row) + self.card_h() + self.under_h() <= head + SCR_H - MARGIN_Y - CONTENT_TOP;
         (if fits { head } else { self.row_top(row) }).clamp(0.0, self.max_scroll())
     }
 

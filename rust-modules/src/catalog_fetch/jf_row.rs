@@ -115,6 +115,10 @@ pub(crate) fn row(it: &BaseItemDto, sid: ServerId, sec: i64) -> PmsMovie {
         m.part = convert::part_key(&it.id, source);
     }
     m.quality = quality(it);
+    // library-modes slice: the card's BlurHashes, its banner and its Thumb image (the thumb and
+    // banner views' pictures), as `convert::item` reads them
+    (m.hash, m.art_hash, m.banner, m.thumb_land) =
+        (images::card_hash(it, "Primary"), images::land_hash(it), images::banner(it), images::thumb_land(it));
     if let Some(blur) = images::ultra_blur(it).and_then(|u| u.corners()) {
         m.blur = blur;
         m.has_blur = true;
@@ -271,6 +275,24 @@ mod tests {
         for it in [listed, played] {
             same_as_converted(&it, 0);
         }
+    }
+
+    /// library-modes slice: a Library row carries the title's Thumb image, the thumb view's
+    /// picture, with the Thumb's BlurHash as its landscape hash, as the converted row does.
+    #[test]
+    fn a_row_carries_its_thumb_image() {
+        let _g = nj_base::testlock::serial();
+        let _session = crate::catalog::session::TempSession::new("library-modes-row-thumb");
+        assert!(crate::catalog::session::ui_prefs::save(|p| p.library_blurhash = true));
+        let film = dto(r#"{"Id":"46edf81507b5c8eda566778b2a316c29","Name":"F","Type":"Movie",
+            "ImageTags":{"Primary":"p","Thumb":"th"},"BackdropImageTags":["bd"],
+            "ImageBlurHashes":{"Thumb":{"th":"LEHV6nWB2yk8pyo0adR*.7kCMdnj"},"Backdrop":{"bd":"L00000fQfQfQfQfQfQfQfQfQfQfQ"}}}"#);
+        let m = row(&film, ServerId::from_raw(2), 77);
+        assert!(m.thumb_land.ends_with("/thumbLand/46edf81507b5c8eda566778b2a316c29-th"), "{}", m.thumb_land);
+        assert_eq!(m.art_hash, "LEHV6nWB2yk8pyo0adR*.7kCMdnj", "the Thumb's BlurHash, not the backdrop's");
+        same_as_converted(&film, 77);
+        let plain = dto(r#"{"Id":"46edf81507b5c8eda566778b2a316c29","Name":"F","Type":"Movie","ImageTags":{"Primary":"p"}}"#);
+        assert_eq!(row(&plain, ServerId::from_raw(2), 0).thumb_land, "", "no Thumb tag, no Thumb image");
     }
 
     /// A show or a season carries the episodes still to watch for its card's badge; a film none.

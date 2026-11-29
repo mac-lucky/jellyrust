@@ -121,6 +121,7 @@ fn library_switch_menu_steps_drive_the_input_owning_menu_and_genre_return() {
             host,
             kind: LibraryMenuKind::Filter,
             anchor: [0; 4],
+            view: None,
             target: crate::stores::browse::SectionAddress {
                 epoch: 1,
                 sid: crate::catalog::ServerId::from_raw(0),

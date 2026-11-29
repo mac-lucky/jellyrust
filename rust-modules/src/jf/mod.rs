@@ -28,6 +28,7 @@ pub mod convert;
 pub(crate) mod favorites;
 // home-rows slice: Litefin's extra Home rows
 pub(crate) mod home_rows;
+pub(crate) mod library_tiles; // library-modes slice
 pub mod ids;
 pub mod images;
 pub mod models;
@@ -50,6 +51,8 @@ mod screensaver;
 pub use api::{Jf, JfPage, JfSearch, JfShelf, SEARCH_GROUPS};
 /// mdblist slice: an item's type and provider ids, what MDBList is asked by (`mdblist::cache`).
 pub(crate) use api::ItemIds;
+#[cfg(test)]
+pub(crate) use api::{fake_page, Fake};
 
 #[cfg(test)]
 pub(crate) mod live_tests;

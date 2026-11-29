@@ -282,7 +282,7 @@ mod tests {
         let client = crate::catalog::client_for(sid).unwrap();
         let state = SecState { library_type: LibraryType::Episodes, unwatched: true, ..Default::default() };
         let filters = state.query_filters(SecKind::Show);
-        let first = SectionQuery { section_key: 2, sort: "", filters: &filters, start: 0, size: 60, include_meta: true };
+        let first = SectionQuery { section_key: 2, sort: "", filters: &filters, start: 0, size: 60, include_meta: true, banner: false };
         let ListingPage { items, total, sorts, .. } = fetch_listing_page(client, sid, &first, true, None);
         assert_eq!(total, 121);
         assert_eq!(items[0].rk, "11", "the unsorted discovery page must never be published");

@@ -19,8 +19,9 @@ use crate::ui::{Rect, Spring};
 
 use super::identity::KeyRegistry;
 use super::layout::{
-    GridBand, Layout, LEFT, MAX_GRID_BANDS,
+    GridBand, Layout, LibraryView, LEFT, MAX_GRID_BANDS,
 };
+use crate::ui::tile::TileFacts;
 use crate::ui::poster_grid::GridBands;
 
 pub(super) const GRID_GROUP: GroupId = GroupId(0x4c49_4201);
@@ -30,6 +31,58 @@ const NO_HOLES: &[(usize, usize)] = &[];
 pub(super) fn grid_art(item: &crate::catalog_fetch::PmsMovie) -> Art<'_> {
     if item.kind == 3 { Art::Still(Some(tile_facts::of(item))) } else { Art::Poster(Some(tile_facts::of(item))) }
 }
+
+// ---- library-modes slice
+/// The art a card of `layout`'s view draws for `item` (Litefin's `_resolveCardType` and the card
+/// renderer's chains): the poster in the poster, small and list views; in the thumb view an
+/// episode's still and every other title's Thumb image, else its backdrop; in the banner view its
+/// Banner image, else its backdrop, else its Thumb image. Each still falls back through
+/// `widgets::still_key` to the poster, and asks for the box the layout names
+/// ([`Layout::still_box`]). With `blur` (Disable BlurHash in Library off) the card wears the
+/// BlurHash of the picture it draws until that lands (a banner wears its landscape picture's, the
+/// nearest it has).
+pub(super) fn view_art<'a>(layout: &Layout, item: &'a crate::catalog_fetch::PmsMovie, blur: bool) -> Art<'a> {
+    let (view, res) = (layout.card_view(), layout.still_box());
+    let facts = TileFacts { res, ..tile_facts::of(item) };
+    fn worn(blur: bool, h: &str) -> &str { if blur { h } else { "" } }
+    let hash = |h| worn(blur, h);
+    // a still that is the title's landscape art wears that art's BlurHash; one that falls back to
+    // the poster (no landscape art), the poster's
+    let land_hash = if item.art.is_empty() && item.thumb_land.is_empty() { item.hash.as_str() } else { item.art_hash.as_str() };
+    let land = if item.thumb_land.is_empty() { item.art.as_str() } else { item.thumb_land.as_str() };
+    match view {
+        LibraryView::Thumb if item.kind != 3 => Art::Still(Some(TileFacts { still: land, blurhash: hash(land_hash), ..facts })),
+        LibraryView::Banner => {
+            let (still, blurhash) = if !item.banner.is_empty() { (item.banner.as_str(), land_hash) }
+                else if item.kind == 3 && !item.still.is_empty() { (item.still.as_str(), item.hash.as_str()) }
+                else if !item.art.is_empty() { (item.art.as_str(), land_hash) }
+                else { (item.thumb_land.as_str(), land_hash) };
+            Art::Still(Some(TileFacts { still, blurhash: hash(blurhash), ..facts }))
+        }
+        _ => match grid_art(item) {
+            Art::Still(Some(f)) => Art::Still(Some(TileFacts { blurhash: hash(&item.hash), res, ..f })),
+            Art::Poster(Some(f)) => Art::Poster(Some(TileFacts { blurhash: hash(&item.hash), ..f })),
+            art => art,
+        },
+    }
+}
+
+/// The list row's poster: the title's poster with its picture's marks only (Litefin moves the
+/// badges out of a list row's 75 px picture).
+fn list_poster(item: &crate::catalog_fetch::PmsMovie, blur: bool) -> Art<'_> {
+    let facts = tile_facts::of(item);
+    let look = crate::ui::tile::CardLook { episode_counts: false, quality: false, favorite_badges: false, version_counts: false,
+        rating: None, season_badges: false, ..facts.look };
+    Art::Poster(Some(TileFacts { look, blurhash: if blur { &item.hash } else { "" }, ..facts }))
+}
+
+/// The list row's words for `item`.
+fn list_text(item: &crate::catalog_fetch::PmsMovie) -> (String, String) {
+    let score = if item.score > 0.0 { crate::ui::fmt::decimal(f64::from(item.score), 1) } else { String::new() };
+    let runtime = if item.dur_ns > 0 { crate::ui::fmt::dur_short(item.dur_ns / 1_000_000) } else { String::new() };
+    (score, runtime)
+}
+// ---- end library-modes slice
 
 #[derive(Default)]
 struct GridIndexes {
@@ -440,11 +493,15 @@ impl GridPart {
     }
 
     /// The contiguous artwork run actually painted, excluding buffered metadata rows.
-    pub(super) fn painted(&self) -> Range<usize> {
+    pub(super) fn painted(&self) -> Range<usize> { self.painted_with(false) }
+
+    /// library-modes slice: [`Self::painted`], and with `labelled` the cards whose label alone is
+    /// on screen as well: the draw resolves their art too.
+    fn painted_with(&self, labelled: bool) -> Range<usize> {
         let (lo, hi) = self.visible_window();
         let p = crate::ui::Painter::root();
         let visible = |index: &usize| card_row::paint_visible(p,
-            self.rect_at(*index, false, 1.0), self.tile_scale(*index, false, 1.0), false);
+            self.rect_at(*index, false, 1.0), self.tile_scale(*index, false, 1.0), labelled);
         let Some(first) = (lo..hi).find(visible) else { return 0..0 };
         let last = (first..hi).rfind(visible).unwrap_or(first);
         first..last + 1
@@ -459,9 +516,14 @@ impl GridPart {
         let view = H::listing(cx);
         let (len, cols) = (self.elems.len(), self.layout.cols());
         let rows = len.div_ceil(cols).min(self.layout.rows);
+        // library-modes slice: the source keeps only the newest `ON_SCREEN_ART_MAX` slots from a
+        // claim, so a view whose draw resolves more (small posters, six thumbs a row) would hand it
+        // cards on screen
+        if self.painted_with(self.layout.labelled()).len() > tex::ON_SCREEN_ART_MAX { return; }
         for index in super::lookahead::candidates(self.painted(), cols, rows, len, ahead, self.rest.forward()) {
             let Some(item) = view.item(index) else { continue };
-            let Some((srv, path, w, h)) = crate::ui::widgets::card_art_request(&grid_art(item), self.layout.card_w()) else { continue };
+            let Some((srv, path, w, h)) = crate::ui::widgets::card_art_request(&view_art(&self.layout, item, false),
+                self.art_w()) else { continue };
             if tex::warm_ahead_on(srv, path, w, h, false) != Warm::Known { return; }
         }
     }
@@ -491,13 +553,36 @@ impl GridPart {
         let rect = self.rect_at(index, true, f.press.scale);
         let style = self.layout.style();
         let scale = self.treatment_scale(index, f.press.scale);
-        if !card_row::paint_visible(p, rect, scale, true) {
+        if !card_row::paint_visible(p, rect, scale, self.layout.labelled()) {
             return;
         }
         // ONE scale for the rect and the treatment: the ring and the label let go under the
         // press, as a shelf's do (`RowMotion::scale` × `f.press.scale`). The card names itself.
-        card_row::draw_cell(p, grid_art(item), rect, scale, &style, item.resume_frac(),
-            &card_row::TileLabel::default(), true, f.measure);
+        self.draw_card(p, item, rect, scale, &style, true, crate::jf::images::card_blurhash_on(), f.measure);
+    }
+
+    /// library-modes slice: the width a card's art is asked at: its picture's, the list row's poster.
+    fn art_w(&self) -> f32 {
+        if self.layout.card_view() == LibraryView::List { crate::ui::list_card::POSTER_W } else { self.layout.card_w() }
+    }
+
+    /// One card of the grid in its view: the shared card with its label (none on a banner), or a
+    /// list row.
+    #[allow(clippy::too_many_arguments)]
+    fn draw_card(&self, p: crate::ui::Painter, item: &crate::catalog_fetch::PmsMovie, rect: Rect, scale: f32,
+        style: &card_row::RowStyle, focused: bool, blur: bool, measure: &dyn nj_machine::machine::Measure) {
+        match self.layout.card_view() {
+            LibraryView::List => {
+                let (score, runtime) = list_text(item);
+                let facts = crate::ui::list_card::ListFacts { title: &item.title, rating: &item.rating, score: &score,
+                    year: item.year, runtime: &runtime, align: tile_facts::look().label_align };
+                crate::ui::list_card::draw(p, rect, scale, list_poster(item, blur), &facts, focused, measure);
+            }
+            _ => {
+                let label = if self.layout.labelled() { card_row::TileLabel::default() } else { card_row::TileLabel::default().revealed(0.0) };
+                card_row::draw_cell(p, view_art(&self.layout, item, blur), rect, scale, style, item.resume_frac(), &label, focused, measure);
+            }
+        }
     }
 }
 
@@ -607,6 +692,19 @@ impl<H: LibraryLike> Focusable<H> for GridPart {
 impl<H: LibraryLike> Part<H> for GridPart {
     fn prepare(&mut self, _budget: &mut Budget, cx: &Cx<'_, H>) {
         self.prepare_ahead(super::lookahead::rows(), cx);
+        // library-modes slice: the cards on screen ask for their BlurHash placeholders, which a
+        // worker decodes; the frame uploads what came back and runs the posters' fades
+        if crate::jf::images::card_blurhash_on() {
+            let view = H::listing(cx);
+            let (lo, hi) = self.visible_window();
+            for item in (lo..hi).filter_map(|i| view.item(i)) {
+                match view_art(&self.layout, item, true) {
+                    Art::Poster(Some(f)) | Art::Still(Some(f)) => crate::ui::blur_card::want(f.blurhash),
+                    _ => {}
+                }
+            }
+        }
+        crate::ui::blur_card::prepare(crate::jf::blurhash::pixels);
     }
 
     fn draw(&mut self, f: &mut crate::ui::screen::DrawFrame<'_, '_, H>, _rect: Rect) {
@@ -615,6 +713,7 @@ impl<H: LibraryLike> Part<H> for GridPart {
         let (lo, hi) = self.visible_window();
         let p = f.painter.alpha(f.page_alpha);
         let style = self.layout.style();
+        let blur = crate::jf::images::card_blurhash_on();
         for index in lo..hi {
             let Some(item) = view.item(index) else { continue };
             let selected = focus.is_some_and(|key| key.elem == self.elems[index]);
@@ -624,11 +723,10 @@ impl<H: LibraryLike> Part<H> for GridPart {
             // Metadata still pages ahead via LibraryWork::Want. Hidden artwork must wait
             // until visible. The bounded at-rest prepare pass alone may warm nearby hidden rows.
             // Every card wears its title and year at rest (spec 6), so its label counts as visible.
-            if !card_row::paint_visible(p, rect, scale, true) {
+            if !card_row::paint_visible(p, rect, scale, self.layout.labelled()) {
                 continue;
             }
-            card_row::draw_cell(p, grid_art(item), rect, scale, &style, item.resume_frac(),
-                &card_row::TileLabel::default(), false, f.measure);
+            self.draw_card(p, item, rect, scale, &style, false, blur, f.measure);
         }
         self.draw_focused(f, focus);
         self.record_stops(f);

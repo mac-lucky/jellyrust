@@ -3119,3 +3119,42 @@ pub mod pin_lf {
     pub const ALPHA_COLUMN_RAD: f32 = 28.0;
 }
 // ---- end profiles-library slice
+
+// ---- library-modes slice: the Library's list view row (`library.css` `.view-list`) and a My Media
+// tile's name over a random backdrop (`home.css` `.card-overlay-*`, Library Thumbnails on)
+pub mod library_lf {
+    use super::{brand_fill, ramp, with_a, BLACK, WHITE};
+
+    /// A list row at rest, white .04 (`.view-list .media-card`).
+    #[inline]
+    pub fn list_row() -> [f32; 4] {
+        ramp(0.04, 0.04)
+    }
+    /// ...and focused, white .15.
+    #[inline]
+    pub fn list_row_focus() -> [f32; 4] {
+        ramp(0.15, 0.15)
+    }
+    /// The row's facts, white .6 (`.card-meta`).
+    #[inline]
+    pub fn list_meta() -> [f32; 4] {
+        ramp(0.6, 0.6)
+    }
+    /// The community score among them, in the accent (`.card-meta-score`).
+    #[inline]
+    pub fn list_score() -> [f32; 4] {
+        brand_fill()
+    }
+    /// The parental rating pill's edge, the facts' ink at .8 (`.card-meta-rating`).
+    #[inline]
+    pub fn list_rating_rim() -> [f32; 4] {
+        ramp(0.48, 0.48)
+    }
+    /// The tint over a random backdrop under the library's name, black .35, .25 focused: on artwork,
+    /// so the same in every mode.
+    pub const TILE_TINT: [f32; 4] = with_a(BLACK, 0.35);
+    pub const TILE_TINT_FOCUS: [f32; 4] = with_a(BLACK, 0.25);
+    /// The library's name over it, white.
+    pub const TILE_NAME: [f32; 4] = WHITE;
+}
+// ---- end library-modes slice

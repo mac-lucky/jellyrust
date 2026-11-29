@@ -420,7 +420,12 @@ padding back. Rows therefore start at x=100 like every other page.
   subtitle 16/400 at 0.8 white, 6 below; both one line with ellipsis and **left aligned**; overflow
   marquee on focus. Subtitle content: movies show the year; resume/next-up episodes show
   `S01E01 - Episode name` (from screenshot sidebar.png); cast shows the role.
-  Library tiles (My Media) show the library's own Jellyfin artwork and only the title below.
+  Library tiles (My Media) show the library's own Jellyfin artwork and only the title below. With
+  Library Thumbnails on (`pref:libraryThumbMode` static or dynamic, `HomePage.js`
+  `_enrichLibrariesWithDynamicThumbs`) a tile shows a random backdrop of the library's titles
+  instead, under a `rgba(0,0,0,0.35)` tint (0.25 focused) with the library's name centred on it
+  (`.card-overlay-label`, 35.2/800 white, wrapped inside 90% of the card at line-height 1.2) and no
+  title below.
 - Progress (`styles/components.css:.card-progress-container`, `progress.card-progress`): 6px bar at
   the very bottom inside the image, track `rgba(0,0,0,0.5)`, fill a left-to-right gradient
   `#6b6ede` to `#9597e7`, clipped by the image radius.
@@ -583,6 +588,18 @@ immersive-performance hero above.
   (1720 + 20) / 7 - 20 = 228.6, pitch 248.6, first card at x=150, visible poster about 216.6 x 334.
   Same card anatomy, labels (title + year) and focus as Home rows. Thumb view 4 columns, small
   poster 9, banner 3 (`_getDefaultColumnsForMode`).
+- View modes (`pref:defaultLibraryViewMode`, `.library-grid.view-*`; the dynamic grid sizes every
+  card from its column count across the same box and gap): small poster, 2:3 at 8, 9, 10 or 12 a
+  row; thumb, a 16:9 still (Thumb, else Backdrop, else Primary) at 3 to 6; banner, a 155 tall card
+  (Banner, else Backdrop, Thumb, Primary, `object-fit: cover`) at 2 or 3 with no label
+  (`.view-banner .card-info` hidden); list, one row a title: 110 tall, 22 apart,
+  `rgba(255,255,255,0.04)` radius 12, the 75 x 110 poster at its left, the title 24/700 after a
+  25 pad, then the facts at the right 70 in (`.card-meta`, 16/500 at 0.6 white, 18 apart: the
+  parental rating in a 1px pill, the community score in the accent, the year, the runtime as
+  `1h 32m`); focused, `rgba(255,255,255,0.15)` and scale 1.02, no ring.
+- BlurHash placeholder (`pref:disableLibraryBlurhash` off): a loading card's picture is its
+  BlurHash on a 20 x 20 canvas stretched over it, fading out in 250 ms ease-out as the image
+  loads (`styles/home.css:.blurhash-canvas`).
 - Genres tab (`styles/library_rows.css`): vertical list of rows 28 apart; each row header is a
   focusable title 30/800, padding 6x16, radius 12; focused header: `rgba(255,255,255,0.15)` fill,
   3px accent border, scale 1.08 from the left. Row cards 240 wide, 20 apart, row padding 15 20 25.

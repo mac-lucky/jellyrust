@@ -130,8 +130,9 @@ impl Default for CardLook {
 /// The application fills this (a screen, from its `PmsMovie`); the widgets take it where they used
 /// to take the row, which is what keeps `ui` free of the Plex types. Every field is the row's own
 /// fact copied across, never a decision: the resume rule, the composite-thumb test and the kind
-/// mapping stay with the layer that owns them, and arrive here already answered. The one field
-/// that is not the row's is [`TileFacts::look`], the viewer's card settings, answered the same way.
+/// mapping stay with the layer that owns them, and arrive here already answered. The fields that
+/// are not the row's are [`TileFacts::look`], the viewer's card settings, and [`TileFacts::res`],
+/// the screen's request box, answered the same way.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct TileFacts<'a> {
     /// The identity of the row these facts were read from (its address, in practice). Opaque to
@@ -190,6 +191,16 @@ pub struct TileFacts<'a> {
     /// details-features slice: how many versions (media sources) the item has, 0 when the row
     /// does not say.
     pub versions: i64,
+    /// library-modes slice: the BlurHash a loading card paints until its picture lands
+    /// (`ui::blur_card`), empty for none; only the Library sets it.
+    pub blurhash: &'a str,
+    /// library-modes slice: a My Media tile under Library Thumbnails: its name (`title`) stands on
+    /// the picture under a tint instead of in a label under it.
+    pub tile_name: bool,
+    /// library-modes slice: the box a still asks the transcoder for in place of the shared one
+    /// (`widgets::still_res`), set by a card much wider than it (the Library's wide thumbs and
+    /// banners); `None` for the shared box.
+    pub res: Option<(i32, i32)>,
 }
 
 impl Tile for TileFacts<'_> {

@@ -182,6 +182,228 @@ fn ok_on_a_collection_card_requests_its_page() {
         "OK on a collection opens it, never plays it");
 }
 
+/// library-modes slice: the View Mode menu's view row draws its view on the page at once, with that
+/// view's Items per row, and keeps it for this library's listing alone, as Litefin's page does
+/// (Default Library View Mode is Settings' own); an unknown option is refused. A page opened on
+/// the listing again draws its pick; another library, or another of its listings, the default.
+#[test]
+fn the_set_view_command_draws_the_view_at_once() {
+    use crate::catalog::session::ui_prefs::{view_pick_key, LibraryView, SmallPosterColumns};
+    use crate::screens::registry::PreferenceCmd;
+    let _guard = nj_base::testlock::serial();
+    let _session = crate::catalog::session::TempSession::new("library-modes-set-view");
+    let fixture = Fixture::new();
+    let mut page = fixture.screen();
+    assert_eq!((page.layout.view(), page.layout.cols()), (LibraryView::Poster, 7), "today's grid");
+    assert!(crate::catalog::session::ui_prefs::save(|p| p.small_poster_columns = SmallPosterColumns(12)));
+    let mut output = Vec::new();
+    let mut present = nj_machine::present::Present::new();
+    let mut run = |page: &mut LibraryScreen, cmd| {
+        output.clear();
+        let handled = page.command(cmd, &fixture.cx(None), &mut Effects::new(&mut output, MachineId::Instance(InstanceId(19)), &mut present));
+        let picks: Vec<(String, LibraryView)> = output.drain(..).filter_map(|effect| match effect.fx {
+            Fx::App(AppFx::Preferences(PreferenceCmd::LibraryView { key, view, .. })) => Some((key, view)),
+            Fx::App(AppFx::Preferences(_)) => panic!("only the listing's pick is written"),
+            _ => None,
+        }).collect();
+        (handled, picks)
+    };
+    assert_eq!(run(&mut page, LibraryCmd::SetView(1)), (Handled::Yes, vec![(view_pick_key(1, None), LibraryView::SmallPoster)]));
+    assert_eq!((page.layout.view(), page.layout.cols(), page.target_layout.cols()), (LibraryView::SmallPoster, 12, 12));
+    assert_eq!(run(&mut page, LibraryCmd::SetView(4)).1, [(view_pick_key(1, None), LibraryView::List)]);
+    assert_eq!((page.layout.view(), page.layout.cols()), (LibraryView::List, 1));
+    assert_eq!(run(&mut page, LibraryCmd::SetView(9)), (Handled::No, Vec::new()));
+    assert_eq!(page.layout.view(), LibraryView::List, "a refused option changes nothing");
+
+    // the pick as the write keeps it: this listing reopens in it, the rest keep the default
+    assert!(crate::catalog::session::ui_prefs::save(|p| { p.library_view_picks.insert(view_pick_key(1, None), LibraryView::List); }));
+    assert_eq!(fixture.screen().layout.view(), LibraryView::List, "the listing reopens in its pick");
+    assert_eq!(crate::catalog::session::peek().ui_prefs.library_view, LibraryView::Poster, "the default is untouched");
+    let mut collections = Fixture::new();
+    collections.listing = collections.listing.with_library_type(LibraryType::Collections);
+    assert_eq!(collections.screen().layout.view(), LibraryView::List, "a listing type without a pick takes its library's");
+    assert!(crate::catalog::session::ui_prefs::save(|p| {
+        p.library_view_picks.insert(view_pick_key(1, LibraryType::Collections.code().into()), LibraryView::Thumb);
+    }));
+    assert_eq!(collections.screen().layout.view(), LibraryView::Thumb, "its own pick wins");
+    assert!(crate::catalog::session::ui_prefs::save(|p| p.library_view_picks.clear()));
+    assert_eq!(fixture.screen().layout.view(), LibraryView::Poster);
+}
+
+/// library-modes slice: **the View Mode menu checks the view the page draws**, which the page hands
+/// it as it opens the menu, not the one the preferences hold: here the pick drawn at once, whose
+/// write has not landed, against an older pick the preferences still keep.
+#[test]
+fn the_view_mode_menu_checks_the_view_the_page_draws() {
+    use crate::catalog::session::ui_prefs::{view_pick_key, LibraryView};
+    let _guard = nj_base::testlock::serial();
+    let _session = crate::catalog::session::TempSession::new("library-modes-menu-view");
+    assert!(crate::catalog::session::ui_prefs::save(|p| { p.library_view_picks.insert(view_pick_key(1, None), LibraryView::List); }));
+    let fixture = Fixture::new();
+    let mut page = fixture.screen();
+    let mut out = Vec::new();
+    let mut present = nj_machine::present::Present::new();
+    let mut fx = Effects::new(&mut out, MachineId::Instance(InstanceId(19)), &mut present);
+    assert_eq!(page.command(LibraryCmd::SetView(3), &fixture.cx(None), &mut fx), Handled::Yes);
+    assert_eq!(page.activate(TYPE, false, &fixture.cx(Some(page.key(TYPE))), &mut fx), Handled::Yes);
+    drop(fx);
+    let (kind, anchor, target, view) = out.into_iter().find_map(|effect| match effect.fx {
+        Fx::App(AppFx::Library(LibraryReq::Menu { kind, anchor, target, view })) => Some((kind, anchor, target, view)),
+        _ => None,
+    }).expect("TYPE opens its menu");
+    assert_eq!(view, Some(LibraryView::Banner), "the page hands the menu the view it draws");
+    let mut menu = menu::LibraryMenu::new(EntryId(99), crate::screens::registry::LibraryMenuArg {
+        host: InstanceId(19), target, kind, anchor, view });
+    let mut present = nj_machine::present::Present::new();
+    menu.step(&ScreenEvent::Mount, &fixture.cx(None), &mut Effects::new(&mut Vec::new(), MachineId::Instance(InstanceId(20)), &mut present));
+    assert_eq!(menu.view_checks(), [false, false, false, true, false], "Banner is checked, not the stored List");
+}
+
+// ---- library-modes slice: the banner view's art, through the page and a live browse store ----
+
+const BANNER_LIBRARY: &str = "ba0e1000000000000000000000000000";
+
+/// A loopback Jellyfin with one film library of twelve titles, each with a Banner image that a
+/// listing read carries only when it asks for it (`EnableImageTypes`), as the server answers.
+fn banner_server() -> crate::jf::Fake {
+    crate::jf::Fake::new("library-banner", |path| {
+        if path.starts_with("/UserViews") {
+            return crate::jf::fake_page(vec![serde_json::json!({"Id": BANNER_LIBRARY, "Name": "Films", "CollectionType": "movies"})]);
+        }
+        let banner = path.contains("Banner");
+        crate::jf::fake_page((0..12u32).map(|n| {
+            let mut tags = serde_json::json!({"Primary": "p"});
+            if banner { tags["Banner"] = "b".into(); }
+            serde_json::json!({"Id": format!("ba0e2{n:08x}0000000000000000000"), "Name": format!("Film {n:02}"),
+                "Type": "Movie", "ImageTags": tags})
+        }).collect())
+    })
+}
+
+/// A browse store whose current section is the server's film library, nothing read yet.
+fn banner_store(fake: &crate::jf::Fake) -> crate::stores::Stores {
+    let other = crate::catalog::register_for_test("library-banner-other", "127.0.0.1", 9, "fixture", "fixture");
+    let stores = crate::stores::Stores::default();
+    {
+        let mut browse = stores.browse.borrow_mut();
+        browse.seed_registered_table_for_test([fake.client.id(), other]);
+        browse.append_section_for_test(0, crate::jf::ids::intern(BANNER_LIBRARY), "Films", SecKind::Movie);
+        browse.prepare_page_for_test(fake.client.id());
+    }
+    assert!(stores.browse_run(BrowseCmd::SetCur(4)), "the appended library is the fifth section");
+    stores
+}
+
+/// The listing page reads the server has answered so far.
+fn listing_reads(fake: &crate::jf::Fake) -> Vec<String> {
+    fake.paths().into_iter().filter(|p| p.starts_with("/Items?") && p.contains("StartIndex=")).collect()
+}
+
+/// Pump the store until `done` holds for its listing, or for about `ms`.
+fn settle(stores: &crate::stores::Stores, ms: u64, done: impl Fn(crate::stores::browse::ListingView<'_>) -> bool) {
+    for _ in 0..ms / 5 {
+        let _ = stores.browse.borrow_mut().pump();
+        if done(stores.browse.borrow_mut().listing_snapshot().view()) { return; }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+}
+
+/// The page sees the store's publication, as the app hands it each frame.
+fn publish(fixture: &mut Fixture) {
+    let publication = fixture.stores.as_ref().unwrap().capture_browse(&mut fixture.directory);
+    (fixture.listing, fixture.hubs) = (publication.listing, publication.section_hubs);
+}
+
+/// One command, then one Tick, through the page; every Browse command they emit runs on the store.
+fn view_then_tick(page: &mut LibraryScreen, fixture: &mut Fixture, at: u8) {
+    publish(fixture);
+    let mut out = Vec::new();
+    let mut present = nj_machine::present::Present::new();
+    assert_eq!(page.command(LibraryCmd::SetView(at), &fixture.cx(None),
+        &mut Effects::new(&mut out, MachineId::Instance(InstanceId(19)), &mut present)), Handled::Yes);
+    page.step(&ScreenEvent::Tick(Tick::default()), &fixture.cx(None),
+        &mut Effects::new(&mut out, MachineId::Instance(InstanceId(19)), &mut present));
+    for effect in out {
+        if let Fx::App(AppFx::Store(StoreId::Browse, StoreCmd::Browse(cmd))) = effect.fx {
+            fixture.stores.as_ref().unwrap().browse_run(cmd);
+        }
+    }
+}
+
+fn banners(listing: crate::stores::browse::ListingView<'_>) -> Vec<bool> {
+    (0..listing.total().max(0) as usize).map(|i| listing.item(i).is_some_and(|row| !row.banner.is_empty())).collect()
+}
+
+/// **Picking the banner view reads a listing held without banners again, with them.** The pages
+/// were read while the library drew posters; a switch to thumbs, the list or small posters reads
+/// nothing, and the banner view's next read asks every title's Banner and replaces the held pages.
+/// The pick's own write is not run: the read must not wait for it to land.
+#[test]
+fn the_banner_view_reads_a_listing_held_without_banners_again() {
+    let _guard = nj_base::testlock::serial();
+    let _session = crate::catalog::session::TempSession::new("library-modes-banner-requery");
+    crate::catalog::reset_servers_for_test();
+    struct Reset;
+    impl Drop for Reset { fn drop(&mut self) { crate::catalog::reset_servers_for_test(); } }
+    let _reset = Reset;
+    let fake = banner_server();
+    let mut fixture = Fixture::new();
+    fixture.stores = Some(banner_store(&fake));
+    settle(fixture.stores.as_ref().unwrap(), 5000, |listing| listing.total() >= 0);
+    assert_eq!(listing_reads(&fake).len(), 1, "{:?}", fake.paths());
+    assert!(!listing_reads(&fake)[0].contains("Banner"), "the poster view asks no banners");
+    publish(&mut fixture);
+    assert_eq!(banners(fixture.listing.view()), [false; 12]);
+    let mut page = fixture.screen();
+    for at in [2, 4, 1] {
+        view_then_tick(&mut page, &mut fixture, at);
+        settle(fixture.stores.as_ref().unwrap(), 150, |_| false);
+        assert_eq!(listing_reads(&fake).len(), 1, "view {at} reads nothing new");
+    }
+    view_then_tick(&mut page, &mut fixture, 3);
+    assert_eq!(page.layout.view(), crate::catalog::session::ui_prefs::LibraryView::Banner);
+    settle(fixture.stores.as_ref().unwrap(), 5000, |listing| banners(listing).iter().filter(|b| **b).count() == 12);
+    let reads = listing_reads(&fake);
+    assert_eq!(reads.len(), 2, "one read of the listing again: {reads:?}");
+    assert!(reads[1].contains("EnableImageTypes=Primary%2CBackdrop%2CLogo%2CThumb%2CBanner"), "{}", reads[1]);
+    publish(&mut fixture);
+    assert_eq!(banners(fixture.listing.view()), [true; 12], "every held card has its banner");
+    for at in [2, 3] {
+        view_then_tick(&mut page, &mut fixture, at);
+        settle(fixture.stores.as_ref().unwrap(), 150, |_| false);
+        assert_eq!(listing_reads(&fake).len(), 2, "view {at} reads nothing new");
+    }
+}
+
+/// **A page read without banners that lands after the banner view opened is not kept**: the
+/// listing's first page is asked again, with banners, rather than drawing backdrop fallbacks.
+#[test]
+fn a_page_read_without_banners_landing_in_the_banner_view_is_read_again() {
+    let _guard = nj_base::testlock::serial();
+    let _session = crate::catalog::session::TempSession::new("library-modes-banner-in-flight");
+    crate::catalog::reset_servers_for_test();
+    struct Reset;
+    impl Drop for Reset { fn drop(&mut self) { crate::catalog::reset_servers_for_test(); } }
+    let _reset = Reset;
+    let fake = banner_server();
+    let mut fixture = Fixture::new();
+    fixture.stores = Some(banner_store(&fake));
+    let (release, done) = fixture.stores.as_ref().unwrap().browse.borrow_mut().spawn_page_for_test(fake.client, "plain");
+    publish(&mut fixture);
+    let mut page = fixture.screen();
+    view_then_tick(&mut page, &mut fixture, 3);
+    release.send(()).unwrap();
+    done.recv().unwrap();
+    settle(fixture.stores.as_ref().unwrap(), 5000, |listing| listing.total() >= 0 && !listing_reads(&fake).is_empty());
+    publish(&mut fixture);
+    let listing = fixture.listing.view();
+    assert_ne!(listing.item(0).map(|row| row.title.as_str()), Some("plain"), "the page without banners is dropped");
+    assert_eq!(banners(listing), [true; 12]);
+    let reads = listing_reads(&fake);
+    assert_eq!(reads.len(), 1, "{reads:?}");
+    assert!(reads[0].contains("Banner"), "{}", reads[0]);
+}
+
 /// The dev/scenario path to a listing type: `SetType` is the menu row's own edit, addressed to the
 /// section on the page.
 #[test]

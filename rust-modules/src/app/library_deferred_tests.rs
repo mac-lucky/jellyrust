@@ -65,6 +65,7 @@ fn back_dismisses_the_filter_menu_before_the_floor_without_cancelling_its_query(
                 host,
                 kind: crate::screens::registry::LibraryMenuKind::Filter,
                 anchor: [0; 4],
+                view: None,
                 target: crate::stores::browse::SectionAddress {
                     epoch: listing.epoch,
                     sid: listing.sid,

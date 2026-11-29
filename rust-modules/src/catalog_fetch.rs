@@ -74,6 +74,8 @@ pub(crate) struct HomeFetch {
     pub(crate) episode_images: bool,
     /// home-rows slice: Litefin's extra rows, all off by default (`jf::home_rows`).
     pub(crate) extra: crate::jf::home_rows::HomeRows,
+    /// library-modes slice: what My Media's tiles wear (Library Thumbnails), off by default.
+    pub(crate) tiles: crate::jf::library_tiles::Tiles,
 }
 
 impl HomeFetch {
@@ -87,6 +89,7 @@ impl HomeFetch {
             hero_unplayed: p.hero_ignore_watched,
             episode_images: p.prefer_episode_images,
             extra: crate::jf::home_rows::HomeRows::of(p),
+            tiles: crate::jf::library_tiles::Tiles::of(p), // library-modes slice
         }
     }
 
@@ -199,6 +202,20 @@ pub struct PmsMovie {
     /// off the wire.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub(crate) wide: String,
+    // ---- library-modes slice: what a Library card in another view draws, each empty (and off the
+    // wire) unless the row has it.
+    /// The BlurHash of the poster (`thumb`) and of the landscape picture (`thumb_land`, else
+    /// `art`), while a loading Library card wears one (Disable BlurHash in Library off).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub(crate) hash: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub(crate) art_hash: String,
+    /// The Banner image, the banner view's picture, when the listing asked for it.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub(crate) banner: String,
+    /// The Thumb image (landscape art), the thumb view's picture.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub(crate) thumb_land: String,
 }
 
 fn no_score(score: &f32) -> bool {
@@ -432,6 +449,8 @@ pub(crate) fn parse_item(it: &crate::catalog::Metadata, sid: ServerId) -> PmsMov
     m.critic = it.rating as f32;
     m.favorite = it.favorite;
     m.versions = it.media_source_count.max(it.media.len() as i64); // details-features slice
+    // library-modes slice
+    (m.hash, m.art_hash, m.banner, m.thumb_land) = (it.card_hash.clone(), it.art_hash.clone(), it.banner.clone(), it.thumb_land.clone());
     m.dur_ns = if it.duration > 0 {
         it.duration * 1_000_000
     } else {
@@ -931,8 +950,13 @@ fn fetch_source(c: &crate::catalog::Client, sid: ServerId, f: HomeFetch) -> Opti
             (j.home_shelves(f.rows), cw.finish(), next_up.finish(), hero.and_then(|h| h.finish()),
                 extra.map(|e| e.finish()).unwrap_or_default())
         });
-        let mut build = project_jf(&shelves?, &cw?, &next_up.unwrap_or_default(), &hero.unwrap_or_default(), sid, f);
+        let shelves = shelves?;
+        // library-modes slice: My Media's libraries wear their random backdrops (Library Thumbnails)
+        let tiles = shelves.iter().find(|sh| sh.identifier == HUB_MY_MEDIA)
+            .map(|sh| j.library_tiles(&sh.items, f.tiles)).unwrap_or_default();
+        let mut build = project_jf(&shelves, &cw?, &next_up.unwrap_or_default(), &hero.unwrap_or_default(), sid, f);
         seat_home_rows(&mut build, &extra, sid);
+        dress_my_media(&mut build, &tiles);
         return Some(build);
     }
     let mc = c.home_hubs(f.rows)?;
@@ -1057,6 +1081,17 @@ fn seat_home_rows(out: &mut SourceBuild, extra: &crate::jf::home_rows::HomeRowSh
     let next_up = usize::from(out.shelves.first().is_some_and(|sh| sh.hub_id == HUB_NEXT_UP));
     out.shelves.splice(next_up..next_up, recommendations);
     out.shelves.splice(0..0, collections);
+}
+
+/// library-modes slice: each My Media library named in `tiles` (by its rating key) wears that art
+/// in place of its own image (Library Thumbnails).
+fn dress_my_media(out: &mut SourceBuild, tiles: &[(String, String)]) {
+    let Some(shelf) = out.shelves.iter_mut().find(|sh| sh.hub_id == HUB_MY_MEDIA) else { return };
+    for m in &mut shelf.items {
+        if let Some((_, art)) = tiles.iter().find(|(rk, _)| *rk == m.rk) {
+            (m.still, m.thumb) = (art.clone(), art.clone());
+        }
+    }
 }
 
 /// Home's My Media row: the libraries themselves ([`jf_row::library`]), ahead of the deck.
@@ -2769,6 +2804,12 @@ mod beside_tests {
         if path.contains("SortBy=CommunityRating") {
             return page(titles('d', 3));
         }
+        // library-modes slice: a library's Library Thumbnails candidates, for
+        // `library_tiles_follow_litefins_rule`
+        if path.contains("ImageTypes=Backdrop") && path.contains("ParentId=") {
+            return page((1..=6).map(|i| format!(
+                r#"{{"Id":"a{i:031x}","Name":"backdrop {i}","Type":"Movie","BackdropImageTags":["bk{i}"]}}"#)).collect());
+        }
         if path.contains(&format!("ParentId={C1}")) || path.contains(&format!("ParentId={C2}")) {
             return page(titles('b', 3));
         }
@@ -2813,7 +2854,7 @@ mod beside_tests {
             path.split(['?', '&']).find_map(|kv| kv.strip_prefix(key)?.strip_prefix('=')).map(str::to_string)
         };
         let fetch = super::HomeFetch { rows: 8, next_up_days: 7, hero_count: 30, hero_unplayed: true, episode_images: false,
-            extra: Default::default() };
+            extra: Default::default(), tiles: Default::default() };
         let before = server.seen().len();
         assert!(super::fetch_source(client, server.sid, fetch.clone()).is_some());
         let seen = server.seen().split_off(before);
@@ -2832,6 +2873,69 @@ mod beside_tests {
         assert!(!quiet.iter().any(|p| p.contains("SortBy=Random")), "{quiet:?}");
 
         home_rows_follow_litefins_requests(&server);
+        library_tiles_follow_litefins_rule(&server);
+    }
+
+    /// library-modes slice (on the same server, for the same reason): with Library Thumbnails off
+    /// Home asked nothing more (the first fetch above). Static reads each library's candidates once,
+    /// at random, wears one on its tile and keeps it with the settings, so the next load and a
+    /// restart wear the same one with no read, until Regenerate forgets it; dynamic draws again
+    /// from the same candidates on every load, never the one it showed last; another profile reads
+    /// its own candidates.
+    fn library_tiles_follow_litefins_rule(server: &Rendezvous) {
+        use crate::catalog::session::ui_prefs::{save, LibraryThumbs};
+        use crate::jf::library_tiles::Tiles;
+        let _session = crate::catalog::session::TempSession::new("library-tiles-rule");
+        assert!(save(|p| p.library_thumbs = LibraryThumbs::Static));
+        let client = crate::catalog::client_for(server.sid).unwrap();
+        let load = |mode, seed| {
+            let before = server.seen().len();
+            let build = super::fetch_source(client, server.sid, super::HomeFetch { tiles: Tiles { mode, seed }, ..super::HomeFetch::default() })
+                .unwrap();
+            // a candidates read, at random under the library (the hero's pool asks for backdrops at
+            // random too, under no library)
+            let reads = server.seen().split_off(before).iter()
+                .filter(|p| p.contains("ImageTypes=Backdrop") && p.contains("ParentId=") && p.contains("SortBy=Random")).count();
+            let art: Vec<String> = build.shelves.iter().find(|s| s.hub_id == super::HUB_MY_MEDIA).unwrap().items.iter()
+                .map(|m| m.still.clone()).collect();
+            (art, reads)
+        };
+        let (first, reads) = load(LibraryThumbs::Static, 0);
+        assert_eq!(reads, 2, "one read per library");
+        assert_eq!(first.len(), 2);
+        assert!(first.iter().all(|s| s.contains("/art/") && s.contains("-bk")), "each tile wears a backdrop: {first:?}");
+        // the picks are written behind the build, on the storage worker
+        nj_base::storage_worker::drain_for_test();
+        assert_eq!(load(LibraryThumbs::Static, 0), (first.clone(), 0), "the next visit keeps it and reads nothing");
+        assert_eq!(crate::catalog::session::peek().ui_prefs.library_thumb_picks.values().cloned().collect::<std::collections::HashSet<_>>(),
+            first.iter().cloned().collect(), "each library's pick is kept with the settings");
+        crate::jf::library_tiles::forget_pools_for_test();
+        assert_eq!(load(LibraryThumbs::Static, 0), (first.clone(), 0), "after a restart the kept picks are worn, nothing read");
+        // Regenerate Thumbnails, as its row writes it
+        let regenerated = (1..8).map(|seed| {
+            assert!(save(|p| { p.library_thumb_seed = seed; p.library_thumb_picks.clear(); }));
+            load(LibraryThumbs::Static, seed).0
+        }).filter(|art| *art != first).count();
+        assert!(regenerated >= 5, "Regenerate picks again: {regenerated} of 7");
+        assert!(save(|p| p.library_thumbs = LibraryThumbs::Dynamic));
+        let mut last = load(LibraryThumbs::Dynamic, 0).0;
+        for visit in 0..4 {
+            let (art, reads) = load(LibraryThumbs::Dynamic, 0);
+            assert_eq!(reads, 0, "visit {visit}: the candidates are kept");
+            assert!(art.iter().zip(&last).all(|(a, b)| a != b), "visit {visit}: every tile changes: {last:?} -> {art:?}");
+            last = art;
+        }
+        // another profile on the server reads its own candidates, as itself: a managed profile's
+        // library lists less than an adult's, so it never wears a backdrop from another's read
+        crate::jf::seat::update(client.origin(), |s| s.user_id = "user-managed".into());
+        let before = server.seen().len();
+        assert_eq!(load(LibraryThumbs::Dynamic, 0).1, 2, "the other profile reads its own candidates");
+        let asked: Vec<String> = server.seen().split_off(before).into_iter()
+            .filter(|p| p.contains("ImageTypes=Backdrop") && p.contains("ParentId=")).collect();
+        assert!(asked.iter().all(|p| p.contains("userId=user-managed")), "{asked:?}");
+        crate::jf::seat::update(client.origin(), |s| s.user_id = "user-rendezvous".into());
+        assert_eq!(load(LibraryThumbs::Dynamic, 0).1, 0, "and the first profile keeps its own");
+        nj_base::storage_worker::drain_for_test();
     }
 
     /// home-rows slice (on the same server, for the same reason): every extra row on, one Home

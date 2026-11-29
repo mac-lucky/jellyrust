@@ -418,11 +418,11 @@ pub(crate) fn resolve_card_art(p: Painter, rect: Rect, rest_w: f32, art: &Art<'_
 /// must WARM exactly that key (the Library's at-rest lookahead). [`resolve_card_art`] resolves
 /// through this, so the two cannot name different keys; `screens/library/lookahead_tests.rs::the_lookahead_asks_for_the_key_the_card_draw_resolves` pins it. `None` for an empty slot.
 /// A poster's and a still's box follow the card's resting picture width `rest_w` ([`poster_res`],
-/// [`still_res`]).
+/// [`still_res`]), or a still's own box when its facts name one (`TileFacts::res`).
 pub(crate) fn card_art_request<'a>(art: &Art<'a>, rest_w: f32) -> Option<(u16, &'a str, c_int, c_int)> {
     Some(match art {
         Art::Poster(m) => { let m = (*m)?; let (w, h) = poster_res(rest_w); (m.src, m.thumb, w, h) }
-        Art::Still(m) => { let m = (*m)?; let (w, h) = still_res(rest_w); (m.src, still_key(&m), w, h) }
+        Art::Still(m) => { let m = (*m)?; let (w, h) = m.res.unwrap_or_else(|| still_res(rest_w)); (m.src, still_key(&m), w, h) }
         Art::Thumb { sid, key, res } | Art::Person { sid, key, res } => (*sid, *key, res.0, res.1),
     })
 }
@@ -431,6 +431,19 @@ pub(crate) fn card_art_request<'a>(art: &Art<'a>, rest_w: f32) -> Option<(u16, &
 /// row whose server sent no `thumb`. A composite or custom thumb is artwork and draws as a poster.
 fn neutral_collection_name<'a>(m: Option<&TileFacts<'a>>) -> Option<&'a str> {
     m.filter(|m| m.kind == TileKind::Collection && m.thumb.is_empty()).map(|m| m.title)
+}
+
+/// library-modes slice: [`neutral_collection_name`] for a landscape card: a collection whose
+/// still chain ([`still_key`]) names no picture at all.
+fn neutral_collection_still<'a>(m: Option<&TileFacts<'a>>) -> Option<&'a str> {
+    m.filter(|m| m.kind == TileKind::Collection && still_key(m).is_empty()).map(|m| m.title)
+}
+
+/// library-modes slice: the name a landscape collection card sets over its picture: a collection
+/// with no landscape art of its own, whose still fell back to the server's composite thumb.
+fn composite_still_name<'a>(m: Option<&TileFacts<'a>>) -> Option<&'a str> {
+    m.filter(|m| m.kind == TileKind::Collection && m.composite_thumb && m.still.is_empty() && !m.thumb.is_empty())
+        .map(|m| m.title)
 }
 
 /// **The one art-tile draw op**: `art` resolved to a texture (or its loading fill) and drawn at
@@ -465,9 +478,20 @@ pub(crate) fn card_named(p: Painter, frame: Rect, art: Art, fan_name: Option<&st
     // All card variants resolve inside their final placement scope. Neither the
     // screen nor its springs can forget to report a new positional expression.
     let (t, tw, th) = resolve_card_art(p, r, frame.w, &art);
+    // library-modes slice: a Library card's BlurHash stands in for the loading fill, and its
+    // picture fades in over it once it lands (`blur_card`); without one, today's fill and cut
+    let hash = match &art { Art::Poster(Some(m)) | Art::Still(Some(m)) => m.blurhash, _ => "" };
     let picture = |p: Painter| {
+        let blur = crate::ui::blur_card::texture(hash);
         if t != 0 {
-            p.tex_uv(t, art_uv(&art, tw, th, r), r, rad, theme::TINT_WHITE);
+            let a = if blur == 0 { 1.0 } else { crate::ui::blur_card::poster_alpha(hash, true) };
+            if a < 1.0 {
+                p.tex_uv(blur, nj_gfx::gfx::UV_FULL, r, rad, theme::TINT_WHITE);
+            }
+            p.alpha(a).tex_uv(t, art_uv(&art, tw, th, r), r, rad, theme::TINT_WHITE);
+        } else if blur != 0 {
+            crate::ui::blur_card::poster_alpha(hash, false);
+            p.tex_uv(blur, nj_gfx::gfx::UV_FULL, r, rad, theme::TINT_WHITE);
         } else {
             p.rrect(r, rad, rad, theme::card_placeholder());
         }
@@ -500,8 +524,19 @@ pub(crate) fn card_named(p: Painter, frame: Rect, art: Art, fan_name: Option<&st
         // `still_key`'s fallback chain is a property of the item. Its labels sit under the card
         // like every other card's (`card_row`), never on the picture.
         Art::Still(m) => {
-            picture(p);
-            if let Some(m) = m { card_badges(p, r, &m); }
+            // library-modes slice: a collection drawn landscape (the Library's thumb and banner
+            // views) keeps the poster arm's collection rules: no picture at all is the neutral tile,
+            // and a still that fell back to the server's composite wears the fan's name
+            if let Some(name) = neutral_collection_still(m.as_ref()) {
+                crate::ui::collection_tile::draw(p, frame, r, rad, name);
+            } else {
+                picture(p);
+                if let Some(name) = composite_still_name(m.as_ref()).filter(|_| t != 0) {
+                    crate::ui::collection_tile::draw_fan_name(p, frame, r, name);
+                }
+                if let Some(m) = m.filter(|m| m.tile_name) { tile_name(p, frame, r, rad, m.title, f > 0.5); }
+                if let Some(m) = m { card_badges(p, r, &m); }
+            }
         }
         Art::Thumb { .. } => {
             picture(p);
@@ -528,6 +563,52 @@ pub(crate) fn card_named(p: Painter, frame: Rect, art: Art, fan_name: Option<&st
         }
     }
     focus_ring(p, r, rad, f);
+}
+
+/// library-modes slice: a My Media tile's name over its random backdrop (Litefin's
+/// `.card-overlay-tint` black .35, .25 focused, and `.card-overlay-label`, 2.2rem/800 white,
+/// centred on the card). `rest` is the tile's resting rect, which the name wraps to
+/// ([`tile_name_view`]), so a focus pop never re-wraps; `r` the rect it is drawn at.
+fn tile_name(p: Painter, rest: Rect, r: Rect, rad: f32, name: &str, focused: bool) {
+    use crate::ui::theme::library_lf;
+    let tint = if focused { library_lf::TILE_TINT_FOCUS } else { library_lf::TILE_TINT };
+    p.rrect(r, rad, rad, tint);
+    let (column, view) = tile_name_view(name, rest);
+    let (cap_top, baseline) = nj_gfx::text::text_cap_band(theme::size::lf::S35, 1);
+    let ink = (view.line_count(column) - 1) as f32 * view.line_h() + (baseline - cap_top);
+    view.draw(p, Rect::new(r.cx() - column * 0.5, r.cy() - ink * 0.5, column, 0.0));
+}
+
+/// A My Media tile's name block on a `rest` tile, with its wrap width: `.card-overlay-label`'s
+/// 90% of the card at line-height 1.2, `word-wrap: break-word`, centred, as many lines as the
+/// card holds (the last elided past that).
+fn tile_name_view(name: &str, rest: Rect) -> (f32, crate::ui::text_view::TextView<'_>) {
+    let sz = theme::size::lf::S35;
+    let view = crate::ui::text_view::TextView::new(name, sz, theme::library_lf::TILE_NAME).bold()
+        .h(crate::ui::label::HAlign::Center).leading(sz as f32 * 1.2).break_long_words();
+    let lines = ((rest.h / view.line_h()).floor() as usize).max(1);
+    ((rest.w * 0.9).floor(), view.max_lines(lines))
+}
+
+#[cfg(test)]
+#[test]
+fn a_long_library_name_wraps_inside_its_tile() {
+    let _serial = nj_base::testlock::serial();
+    let measure = &nj_base::fontcov::advances::ShippedMeasure;
+    let tile = Rect::new(0.0, 0.0, 388.0, 218.0);
+    let sz = theme::size::lf::S35;
+    for name in ["Programy telewizyjne", "Documentaries (4K)", "Filmy"] {
+        let (column, view) = tile_name_view(name, tile);
+        let view = view.with_measure(measure);
+        let one_line = nj_machine::machine::Measure::width(measure, &std::ffi::CString::new(name).unwrap(), sz, true);
+        let lines = view.line_count(column);
+        assert_eq!(lines > 1, one_line > column, "{name}: {one_line} px on one line, {lines} lines");
+        assert!(!view.truncates(column), "{name}: the whole name is drawn");
+        assert!(view.last_line_w(column) <= column, "{name}: the last line stays in the column");
+        assert!(view.measure_h(column) <= tile.h, "{name}: the block stays on the tile");
+    }
+    let (column, view) = tile_name_view("Programy telewizyjne", tile);
+    assert!(column < tile.w && view.with_measure(measure).line_count(column) == 2, "the long name breaks onto two lines");
 }
 
 /// **The artwork focus ring** (`docs/litefin-look.md` 2.6 Media cards): [`theme::FOCUS_RING_W`]

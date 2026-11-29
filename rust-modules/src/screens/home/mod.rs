@@ -589,7 +589,7 @@ impl HomeScreen {
             CardFace::Classic => {}
         }
         match self.my_media(row) {
-            true if self.prefs.hide_library_labels => 0.0,
+            true if self.prefs.hide_library_labels || self.tiles_named() => 0.0,
             my_media => card_row::TileLabel::height_at(!my_media, self.prefs.card_label_scale.0),
         }
     }
@@ -597,7 +597,7 @@ impl HomeScreen {
     /// The label a draw lends row `row`'s cards (a catalog card names itself and takes only this
     /// one's reveal): none on My Media with Hide Library Labels.
     fn row_label(&self, row: usize) -> card_row::TileLabel {
-        let hidden = self.prefs.hide_library_labels && self.my_media(row);
+        let hidden = (self.prefs.hide_library_labels || self.tiles_named()) && self.my_media(row);
         card_row::TileLabel::default().revealed(if hidden { 0.0 } else { 1.0 }).scaled(self.prefs.card_label_scale.0)
     }
 
@@ -1791,12 +1791,22 @@ impl HomeScreen {
         on_axis(self.grid.shelf(row).base_y, self.pitch(row), SCR_H, 0.0)
     }
 
+    /// library-modes slice: with Library Thumbnails on, a My Media tile's name stands on its
+    /// picture rather than under it (Litefin's `.card-overlay-label`; its card renderer marks every
+    /// library card so while the mode is on, `CardRenderer.js` `isDynamicThumb`).
+    fn tiles_named(&self) -> bool {
+        self.prefs.library_thumbs != crate::catalog::session::ui_prefs::LibraryThumbs::Off
+    }
+
     /// Row `row`'s art for a card: a landscape row's still (an episode's own frame, else the
     /// backdrop, else the poster), a poster row's poster.
     fn art<'a>(&self, row: usize, item: &'a PmsMovie) -> Art<'a> {
         // home-layouts slice: the row's cards under Media Rows Layout
         match self.cards(row) {
-            Cards::Landscape => Art::Still(Some(tile_facts::of(item))),
+            Cards::Landscape => {
+                let named = self.tiles_named() && self.my_media(row); // library-modes slice
+                Art::Still(Some(crate::ui::tile::TileFacts { tile_name: named, ..tile_facts::of(item) }))
+            }
             Cards::Poster => Art::Poster(Some(tile_facts::of(item))),
             Cards::Wide => Art::Still(Some(crate::ui::tile::TileFacts {
                 still: wide_key(item, self.prefs.backdrops_over_thumbs), ..tile_facts::of(item) })),

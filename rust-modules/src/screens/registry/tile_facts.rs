@@ -83,6 +83,9 @@ pub(crate) fn of(m: &PmsMovie) -> TileFacts<'_> {
         favorite: m.favorite,
         quality: &m.quality,
         versions: m.versions,
+        blurhash: "",
+        tile_name: false,
+        res: None,
     }
 }
 

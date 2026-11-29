@@ -188,7 +188,9 @@ fn every_moved_row_is_reachable_under_its_category() {
     assert_eq!(rows_of(C::Performance), ["use_items_search", "vertical_scroll", "horizontal_scroll", "scroll_smoothing", "scroll_physics",
         "scroll_alignment", "library_page_size", "alpha_quick_jump", "only_blurhash_backdrop", "disable_card_scaling",
         "snap_large_scrolls", // home-layouts slice
-        "disable_blurhash", "disable_focus_restore", "disable_home_cache", "disable_library_cache"].map(RowId::Ui));
+        "disable_blurhash",
+        // library-modes slice: Disable BlurHash in Library after Disable BlurHash, as in Litefin's tab
+        "disable_library_blurhash", "disable_focus_restore", "disable_home_cache", "disable_library_cache"].map(RowId::Ui));
     // subtitles-osd slice: the Player OSD page is its local rows alone
     assert_eq!(rows_of(C::Osd), ui(C::Osd).collect::<Vec<_>>());
     assert_eq!(rows_of(C::Osd).len(), 30,

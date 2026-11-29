@@ -754,6 +754,35 @@ pub(crate) struct UiPrefs {
     #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
     pub(crate) local_intros: bool,
     // ---- end player-extras slice
+    // ---- library-modes slice: Litefin's Default Library View Mode with its per-mode Items per
+    // row, Library Thumbnails and Disable BlurHash in Library (`docs/litefin-settings.md` 2, 3 and
+    // 9), each defaulting to Litefin's, which is what every build before them drew. A switch whose
+    // Litefin default is on is stored as its opposite.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) library_view: LibraryView,
+    /// The Library's View Mode menu's picks, per library and listing type ([`view_pick_key`]);
+    /// a listing with none draws `library_view` (Litefin's `pref:library:viewMode:<id>[:<tab>]`).
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) library_view_picks: BTreeMap<String, LibraryView>,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) small_poster_columns: SmallPosterColumns,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) thumb_columns: ThumbColumns,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) banner_columns: BannerColumns,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) library_thumbs: LibraryThumbs,
+    /// Regenerate Thumbnails' count: each press moves it, so a static thumbnail picks again.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) library_thumb_seed: u32,
+    /// Each library's static thumbnail by its Jellyfin id, the backdrop it wears until Regenerate
+    /// Thumbnails forgets them all (Litefin's `libThumb:<id>`).
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) library_thumb_picks: BTreeMap<String, String>,
+    /// Disable BlurHash in Library, switched off: a loading Library card wears its BlurHash.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) library_blurhash: bool,
+    // ---- end library-modes slice
     #[serde(flatten)]
     pub(crate) extensions: BTreeMap<String, Value>,
 }
@@ -1726,6 +1755,9 @@ pub(crate) use profiles_library::*;
 // home-layouts slice
 mod home_layouts;
 pub(crate) use home_layouts::*;
+// library-modes slice
+mod library_modes;
+pub(crate) use library_modes::*;
 
 #[cfg(test)]
 mod tests {

@@ -254,7 +254,8 @@ fn a_wider_grid_poster_asks_for_a_box_that_covers_it() {
 
 /// The Episodes grid's four stills a row are wider than the episode card, yet they ask for the one
 /// classic still box every build asked for, in the draw and in the lookahead: a still asks for
-/// its own box only at a Card Size Scale step, which only Home's rows take.
+/// its own box only at a Card Size Scale step, which only Home's rows take, or more than a quarter
+/// wider than that box (`Layout::still_box`: three thumbs a row, the banners).
 #[test]
 fn the_episodes_grid_asks_for_the_classic_still_box() {
     let _guard = nj_base::testlock::serial();
@@ -337,6 +338,52 @@ fn no_scroll_position_shows_more_cards_than_the_source_protects() {
         assert!(most > 0 && most <= crate::ui::tex::ON_SCREEN_ART_MAX,
             "episodes={episodes}: the grid shows {most} cards at once; the source protects {}", crate::ui::tex::ON_SCREEN_ART_MAX);
     }
+}
+
+/// library-modes slice: the denser views (small posters, six thumbs a row) draw more cards at once
+/// than the source protects (a card whose label alone is on screen resolves its art too), so at
+/// rest where they do they ask for nothing ahead and a claim can never take a card on screen;
+/// every other view keeps its lookahead there, and every view's cards alone fit the source's slots.
+#[test]
+fn a_view_denser_than_the_source_protects_asks_nothing_ahead() {
+    use super::layout::LibraryView;
+    let _guard = nj_base::testlock::serial();
+    let fixture = Fixture::art_listing(false);
+    let mut dense = Vec::new();
+    for view in LibraryView::LADDER {
+        let ladder = crate::catalog::session::UiPrefs::library_column_ladder(view);
+        let ladder: Vec<usize> = if ladder.is_empty() { vec![1] } else { ladder.iter().map(|&c| usize::from(c)).collect() };
+        for (cols, alpha_right) in ladder.into_iter().flat_map(|cols| [(cols, false), (cols, true)]) {
+            reset(usize::MAX);
+            let mut page = fixture.screen();
+            let layout = page.layout.with_view(view, cols).with_alpha_right(alpha_right);
+            // the cards the draw resolves at `scroll`, as it culls them
+            let drawn = |scroll: f32| {
+                let (lo, hi) = layout.visible_rows(scroll);
+                (lo..hi).filter(|&row| crate::ui::card_row::paint_visible(crate::ui::Painter::root(), Rect::new(layout.cell_x(0),
+                    layout.row_y(row, scroll), layout.card_w(), layout.card_h()), 1.0, layout.labelled())).count() * layout.cols()
+            };
+            let (mut most, mut at, mut scroll) = (0, 0.0, 0.0f32);
+            while scroll <= layout.row_reveal(60) {
+                if drawn(scroll) > most { (most, at) = (drawn(scroll), scroll); }
+                scroll += 7.0;
+            }
+            assert!(most < crate::ui::tex::CACHE_CAP, "{view:?} {cols}: {most} cards on screen fit the source's slots");
+            page.pair.detail.set_geometry(layout, at, layout, at);
+            frames(&mut page, &fixture, 60, 3);
+            let asked = LOG.with(|l| l.borrow().asked.len());
+            if most > crate::ui::tex::ON_SCREEN_ART_MAX {
+                assert_eq!(asked, 0, "{view:?} {cols}: {most} cards on screen, and the lookahead asked for {asked}");
+                dense.push((view, cols));
+            } else {
+                assert!(asked > 0, "{view:?} {cols}: {most} cards on screen keep their lookahead");
+            }
+        }
+    }
+    for want in [(LibraryView::SmallPoster, 9), (LibraryView::SmallPoster, 12), (LibraryView::Thumb, 6)] {
+        assert!(dense.contains(&want), "{want:?} is denser than the source protects: {dense:?}");
+    }
+    assert!(!dense.iter().any(|&(view, _)| view == LibraryView::Poster), "the poster grid keeps its lookahead: {dense:?}");
 }
 
 #[test]

@@ -2305,11 +2305,16 @@ mod tests {
         // `PmsMovie` gained `versions:i64` (the card's version count), carried by both the hubs
         // record and the hubs initial state.
         //
-        // **The wide picture and the Home layout move it to this value** (home-layouts slice):
+        // **The wide picture and the Home layout moved it to 0x07a1_5503_eb14_20c3** (home-layouts slice):
         // `PmsMovie` gained `wide:str` (the item's 16:9 thumb) in both the hubs record and the hubs
         // initial state, and the initial state's catalog gained `layout` (the profile's Home Screen
         // Layout as the store applied it).
-        assert_eq!(crate::ui::rec::state_fp(APP_SHAPES), 0x07a1_5503_eb14_20c3);
+        //
+        // **The Library's other views move it from 0x07a1_5503_eb14_20c3 to this value** (library-modes
+        // slice): `PmsMovie` gained `hash:str`, `art_hash:str` (a loading Library card's BlurHash
+        // placeholder), `banner:str` (the banner view's picture) and `thumb_land:str` (the thumb view's
+        // Thumb image), carried by both the hubs record and the hubs initial state.
+        assert_eq!(crate::ui::rec::state_fp(APP_SHAPES), 0x733c_2d63_4a33_1667);
     }
 
     /// The gate at the REAL hubs landing site, through the recording the driver loads: a result

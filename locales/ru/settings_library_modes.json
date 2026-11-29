@@ -1,0 +1,23 @@
+{
+  "settings.library_modes.view": "Default library view mode",
+  "settings.library_modes.view.detail": "How a library's titles are drawn.",
+  "settings.library_modes.view.poster": "Poster",
+  "settings.library_modes.view.small_poster": "Small",
+  "settings.library_modes.view.thumb": "Thumbs",
+  "settings.library_modes.view.banner": "Banner",
+  "settings.library_modes.view.list": "List",
+  "settings.library_modes.view.menu": "View",
+  "settings.library_modes.small_columns.detail": "Small posters in each row of a library's grid.",
+  "settings.library_modes.thumb_columns.detail": "Stills in each row of a library's grid.",
+  "settings.library_modes.banner_columns.detail": "Banners in each row of a library's grid.",
+  "settings.library_modes.thumbs": "Library thumbnails",
+  "settings.library_modes.thumbs.detail": "What each My Media tile shows.",
+  "settings.library_modes.thumbs.off": "From Jellyfin",
+  "settings.library_modes.thumbs.static": "Random backdrop (static)",
+  "settings.library_modes.thumbs.dynamic": "Random backdrop (dynamic)",
+  "settings.library_modes.regenerate": "Regenerate thumbnails",
+  "settings.library_modes.regenerate.detail": "Pick new random backdrops for libraries.",
+  "settings.library_modes.regenerate.action": "Regenerate",
+  "settings.library_modes.blurhash": "Disable BlurHash in Library",
+  "settings.library_modes.blurhash.detail": "Off: a loading card shows its blurred colours."
+}

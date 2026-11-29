@@ -248,6 +248,16 @@ puts the alphabet in its right-hand column, and `uiprefs=alpha_quick_jump=0` mak
 the grid (`rail=` does not reach a letter: `SHOT_KEYS` walks to one, e.g. `right right right` from
 the grid's last column into the column, then `down ok`).
 
+The Library's views, Library Thumbnails and the BlurHash placeholder (`screens/library/layout.rs`,
+`jf/library_tiles.rs`, `ui/blur_card.rs`) draw today's Library and My Media by default.
+`library uiprefs=library_view=<n>` opens the Library in view `n` (0 Poster, 1 Small, 2 Thumbs, 3
+Banner, 4 List; `small_poster_columns`, `thumb_columns` and `banner_columns` pick each view's
+Items per row), and `libgrid=<row>,<col>` focuses a card in it. `heropin=0
+uiprefs=library_thumbs=<1 static, 2 dynamic>` gives My Media's tiles their random backdrops; the
+mock's films and series all have one. `MOCK_JF_ARGS="--slow-images 60000" tools/litefin-shot.sh
+<png> library uiprefs=disable_library_blurhash=0` holds every image a minute, so the Library is
+shot still loading, each card wearing its BlurHash (the mock's 2x2 hashes, four soft corners).
+
 Litefin's Controls and Debug rows (`app/colour_keys.rs`, `app/debug_overlay.rs`) are off or at
 today's behaviour by default. `settings=cat-debug` boots the Debug page and `settings=device-info`
 About > Device specifications. A colour button is a remote FIFO token, `red`, `green`, `yellow` or

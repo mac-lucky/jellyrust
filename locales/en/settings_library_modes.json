@@ -1,0 +1,86 @@
+{
+  "settings.library_modes.view": {
+    "value": "Default library view mode",
+    "description": "Settings row title on the Layout page (Litefin's Default Library View Mode)."
+  },
+  "settings.library_modes.view.detail": {
+    "value": "How a library's titles are drawn.",
+    "description": "Settings row description: Default library view mode."
+  },
+  "settings.library_modes.view.poster": {
+    "value": "Poster",
+    "description": "Library view option: the 2:3 poster grid."
+  },
+  "settings.library_modes.view.small_poster": {
+    "value": "Small",
+    "description": "Library view option: smaller posters, more to a row."
+  },
+  "settings.library_modes.view.thumb": {
+    "value": "Thumbs",
+    "description": "Library view option: 16:9 landscape stills."
+  },
+  "settings.library_modes.view.banner": {
+    "value": "Banner",
+    "description": "Library view option: wide banner images."
+  },
+  "settings.library_modes.view.list": {
+    "value": "List",
+    "description": "Library view option: one row per title with its facts."
+  },
+  "settings.library_modes.view.menu": {
+    "value": "View",
+    "description": "Header of the view section in the Library's View Mode menu."
+  },
+  "settings.library_modes.small_columns.detail": {
+    "value": "Small posters in each row of a library's grid.",
+    "description": "Settings row description: Items per row, in the small poster view."
+  },
+  "settings.library_modes.thumb_columns.detail": {
+    "value": "Stills in each row of a library's grid.",
+    "description": "Settings row description: Items per row, in the thumb view."
+  },
+  "settings.library_modes.banner_columns.detail": {
+    "value": "Banners in each row of a library's grid.",
+    "description": "Settings row description: Items per row, in the banner view."
+  },
+  "settings.library_modes.thumbs": {
+    "value": "Library thumbnails",
+    "description": "Settings row title on the Home page (Litefin's Library Thumbnails)."
+  },
+  "settings.library_modes.thumbs.detail": {
+    "value": "What each My Media tile shows.",
+    "description": "Settings row description: Library thumbnails."
+  },
+  "settings.library_modes.thumbs.off": {
+    "value": "From Jellyfin",
+    "description": "Library thumbnails option: the library's own image from the server."
+  },
+  "settings.library_modes.thumbs.static": {
+    "value": "Random backdrop (static)",
+    "description": "Library thumbnails option: one random backdrop per library, kept."
+  },
+  "settings.library_modes.thumbs.dynamic": {
+    "value": "Random backdrop (dynamic)",
+    "description": "Library thumbnails option: a new random backdrop each time Home loads."
+  },
+  "settings.library_modes.regenerate": {
+    "value": "Regenerate thumbnails",
+    "description": "Settings row title on the Home page (Litefin's Regenerate Thumbnails)."
+  },
+  "settings.library_modes.regenerate.detail": {
+    "value": "Pick new random backdrops for libraries.",
+    "description": "Settings row description: Regenerate thumbnails."
+  },
+  "settings.library_modes.regenerate.action": {
+    "value": "Regenerate",
+    "description": "Trailing value of the Regenerate thumbnails row: what pressing it does."
+  },
+  "settings.library_modes.blurhash": {
+    "value": "Disable BlurHash in Library",
+    "description": "Settings row title on the Performance page (Litefin's Disable BlurHash in Library)."
+  },
+  "settings.library_modes.blurhash.detail": {
+    "value": "Off: a loading card shows its blurred colours.",
+    "description": "Settings row description: Disable BlurHash in Library."
+  }
+}
