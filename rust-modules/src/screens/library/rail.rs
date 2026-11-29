@@ -13,7 +13,7 @@ use crate::ui::{Rect, theme};
 
 /// A focused or in-view letter pops 1.2 (6 Alphabet bar): the 18px letter is drawn on the
 /// 22px rung and its disc grows with it.
-const LETTER_POP: f32 = 1.2;
+pub(super) const LETTER_POP: f32 = 1.2;
 
 pub(super) struct RailPart {
     entry: EntryId,
@@ -123,9 +123,15 @@ impl RailPart {
             let slot = self.slot(index, At::Drawn);
             let focused = f.focus.current == Some(FocusKey { entry: self.entry, elem: self.elems[index] });
             let (size, ink) = if focused {
+                // display-look slice: the primary button's focused pair under its focus border,
+                // popped with the disc (Litefin's `.alpha-btn:focus`)
                 let disc = slot.scaled(LETTER_POP);
-                p.rect(disc, disc.w * 0.5, theme::brand_fill(), theme::brand_fill(), 0.0);
-                (theme::size::lf::S22, theme::brand_ink())
+                let b = theme::primary_button();
+                p.rect(disc, disc.w * 0.5, b.focus_fill, b.focus_fill, 0.0);
+                if let Some(ring) = b.focus_border {
+                    p.rring(disc, disc.w * 0.5, theme::PRIMARY_FOCUS_BORDER_W * LETTER_POP, ring);
+                }
+                (theme::size::lf::S22, b.focus_ink)
             } else if current == Some(index) {
                 (theme::size::lf::S22, theme::brand_active_ink())
             } else { (theme::size::lf::S18, theme::text_secondary()) };

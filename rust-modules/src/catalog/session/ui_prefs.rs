@@ -616,6 +616,25 @@ pub(crate) struct UiPrefs {
     #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
     pub(crate) fallback_font: String,
     // ---- end display-misc slice
+    // ---- display-look slice: Settings > Display's Button Style, Hide Unfocused Borders, Focus
+    // Border Style, Loading Indicator Style, Icon Style, Icon Variant Preference and Text scale
+    // (`docs/litefin-settings.md` 1), each defaulting to what every build before it drew.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) button_style: ButtonStyle,
+    /// Hide Unfocused Borders: a control at rest draws its border transparent.
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) hide_unfocused_borders: bool,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) focus_border_style: FocusBorderStyle,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) loader_style: LoaderStyle,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) icon_style: IconStyle,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) icon_variant: IconVariant,
+    #[serde(deserialize_with = "soft", skip_serializing_if = "is_default")]
+    pub(crate) text_scale: TextScale,
+    // ---- end display-look slice
     #[serde(flatten)]
     pub(crate) extensions: BTreeMap<String, Value>,
 }
@@ -1570,6 +1589,9 @@ pub(crate) use subtitle_features::*;
 // display-misc slice
 mod display_misc;
 pub(crate) use display_misc::*;
+// display-look slice
+mod display_look;
+pub(crate) use display_look::*;
 
 #[cfg(test)]
 mod tests {

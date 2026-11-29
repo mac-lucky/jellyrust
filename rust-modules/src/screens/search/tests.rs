@@ -984,3 +984,24 @@ fn the_edge_glide_moves_the_results_by_poster_rows_and_a_wheel_notch_by_a_table_
     assert!((screen.scroll_target - glided - crate::ui::table::ROW_H).abs() < 0.01,
         "a wheel notch moves one table row: {} -> {}", glided, screen.scroll_target);
 }
+
+// ---- display-look slice
+/// **The field measures its query again when the Text scale changes under a live page** (the rail
+/// opens Settings over Search), so the caret and the run's slide keep to the text as drawn.
+#[test]
+fn a_text_scale_change_measures_the_query_again() {
+    let _serial = nj_base::testlock::serial();
+    let fixture = Fixture::new();
+    let cx = fixture.cx(None);
+    let measured = |res: &mut render::Resources| {
+        res.prepare("matrix", 6, "", &cx);
+        res.field_widths()
+    };
+    let mut live = render::Resources::default();
+    let at_100 = measured(&mut live);
+    let _look = crate::ui::theme::wear_look_for_test(crate::ui::theme::Look { text_scale: 140, ..crate::ui::theme::Look::DEFAULT });
+    let at_140 = measured(&mut live);
+    assert_eq!(at_140, measured(&mut render::Resources::default()), "the page measures as a fresh one would");
+    assert!(at_140.0 > at_100.0 * 1.3 && at_140.1 > at_100.1 * 1.3, "140% type is wider: {at_100:?} -> {at_140:?}");
+}
+// ---- end display-look slice

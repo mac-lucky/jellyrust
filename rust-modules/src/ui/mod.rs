@@ -67,6 +67,7 @@ pub(crate) mod master_detail; // RESTRUCTURE (spec §10): reusable two-region fo
 // no module-level deletion counter remains for a newly mounted screen to poll.
 pub(crate) mod page_stack; // the drill-in page stack Tracks and More share
 pub(crate) mod panel_motion; // the resize/page-slide spring of the in-player table popovers (Tracks, More)
+pub(crate) mod loader; // display-look slice: Litefin's twelve loading indicators, drawn by `widgets::Spinner`
 pub(crate) mod marquee; // shared title reveal clock and one-shot reading motion
 pub mod nav; // the page transition's PRESENTATION, published once a frame from the container
 pub mod pill; // THE CAPSULE OUTLINE — three blended arcs per corner, solved; not a stadium

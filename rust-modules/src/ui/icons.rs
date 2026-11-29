@@ -477,6 +477,8 @@ fn src(id: Icon) -> &'static str {
 struct Entry {
     id: Icon,
     px: i32,
+    /// display-look slice: rasterised from the Material Symbols mark ([`material`]).
+    material: bool,
     tex: c_uint,
 }
 static mut CACHE: Vec<Entry> = Vec::new();
@@ -510,7 +512,7 @@ pub(crate) fn icon_raster_px(px: i32) -> i32 {
     px.clamp(8, MAX_ICON_PX)
 }
 
-fn tex_for(id: Icon, px: i32) -> c_uint {
+fn tex_for(id: Icon, px: i32, material: Option<&'static str>) -> c_uint {
     unsafe {
         let cache = &mut *addr_of_mut!(CACHE);
         // Keyed on the CLAMPED size, not the caller's raw `px` — two different `px` values that
@@ -520,21 +522,21 @@ fn tex_for(id: Icon, px: i32) -> c_uint {
         // the raw `px`, a caller sweeping through distinct oversized values still minted one
         // entry per value, unbounded, the clamp having capped only the RASTER, not the cache.
         let raster_px = icon_raster_px(px);
-        if let Some(e) = cache.iter().find(|e| e.id == id && e.px == raster_px) {
+        if let Some(e) = cache.iter().find(|e| e.id == id && e.px == raster_px && e.material == material.is_some()) {
             return e.tex;
         }
         // `render_scale` is the simulator's supersampling (1 on a television): the mask is
         // rasterised at physical size and still drawn into the same logical rect.
         let target = raster_px * nj_base::surface::render_scale();
         let hi = target * SS;
-        let tex = match nj_gfx::svg::rasterize(src(id), hi, hi) {
+        let tex = match nj_gfx::svg::rasterize(material.unwrap_or_else(|| src(id)), hi, hi) {
             Some(rgba) => {
                 let small = downsample_alpha(&rgba, hi, SS);
                 upload_rgba(0, target, target, small.as_ptr())
             }
             None => 0,
         };
-        cache.push(Entry { id, px: raster_px, tex });
+        cache.push(Entry { id, px: raster_px, material: material.is_some(), tex });
         tex
     }
 }
@@ -579,7 +581,7 @@ pub(crate) fn draw(p: Painter, id: Icon, r: Rect, tint: [f32; 4]) {
     if px <= 0 || p.is_recording() {
         return;
     }
-    let tex = tex_for(id, px);
+    let tex = tex_for(id, px, styled(id));
     if tex != 0 {
         // 1:1 mask — snap the COMPOSITED origin (fold the painter translate, snap, unfold),
         // same contract as text; see gfx::snap.
@@ -592,6 +594,187 @@ pub(crate) fn draw(p: Painter, id: Icon, r: Rect, tint: [f32; 4]) {
         p.tex(tex, r, 0.0, tint);
     }
 }
+
+// ---- display-look slice: Settings > Display's Icon Variant Preference and Icon Style
+
+/// The face of an outline/filled pair to draw: `lit_face` while `lit` (current or focused) and
+/// `rest` otherwise under Dynamic, what every build drew; Outlined and Filled pin one face.
+#[inline]
+pub(crate) fn face(rest: Icon, lit_face: Icon, lit: bool) -> Icon {
+    use crate::ui::theme::IconVariant;
+    match crate::ui::theme::look().icon_variant {
+        IconVariant::Dynamic => if lit { lit_face } else { rest },
+        IconVariant::Outlined => rest,
+        IconVariant::Filled => lit_face,
+    }
+}
+
+/// The mark `id` draws from under the worn Icon Style: its Material Symbols equivalent while
+/// Material 3 is worn and it has one, else `None` (its own [`src`]).
+fn styled(id: Icon) -> Option<&'static str> {
+    (crate::ui::theme::look().icon_style == crate::ui::theme::IconStyle::Material3).then(|| material(id)).flatten()
+}
+
+/// **Material Symbols Rounded** (Apache-2.0, `assets/icons/material/`, `THIRD-PARTY-NOTICES.md`)
+/// for the rail's items, the Settings categories and the detail and player controls; every other
+/// mark has none and keeps its own. A pair's two faces map to the symbol's outline and fill.
+pub(crate) fn material(id: Icon) -> Option<&'static str> {
+    macro_rules! m {
+        ($f:literal) => {
+            Some(include_str!(concat!("../../../assets/icons/material/", $f, ".svg")))
+        };
+    }
+    match id {
+        Icon::Home | Icon::Home2 => m!("home"),
+        Icon::HomeFill | Icon::Home2Fill => m!("home-fill"),
+        Icon::SearchLine | Icon::SearchFill => m!("search"),
+        Icon::Libraries => m!("video-library"),
+        Icon::LibrariesFill => m!("video-library-fill"),
+        Icon::Settings => m!("settings"),
+        Icon::SettingsFill => m!("settings-fill"),
+        Icon::LibraryMovies => m!("movie"),
+        Icon::LibraryMoviesFill => m!("movie-fill"),
+        Icon::LibraryTv => m!("tv"),
+        Icon::LibraryTvFill => m!("tv-fill"),
+        Icon::Account | Icon::AccountCircle => m!("account-circle"),
+        Icon::AccountFill | Icon::AccountCircleFill => m!("account-circle-fill"),
+        Icon::Favorites | Icon::Heart => m!("favorite"),
+        Icon::FavoritesFill | Icon::HeartFill => m!("favorite-fill"),
+        Icon::Random => m!("casino"),
+        Icon::RandomFill => m!("casino-fill"),
+        Icon::Discover => m!("explore"),
+        Icon::DiscoverFill => m!("explore-fill"),
+        Icon::Display => m!("desktop-windows"),
+        Icon::DisplayFill => m!("desktop-windows-fill"),
+        Icon::Layout => m!("dashboard"),
+        Icon::LayoutFill => m!("dashboard-fill"),
+        Icon::Details => m!("article"),
+        Icon::DetailsFill => m!("article-fill"),
+        Icon::Sidebar => m!("view-sidebar"),
+        Icon::SidebarFill => m!("view-sidebar-fill"),
+        Icon::Osd => m!("smart-display"),
+        Icon::OsdFill => m!("smart-display-fill"),
+        Icon::PlayCircle => m!("play-circle"),
+        Icon::PlayCircleFill => m!("play-circle-fill"),
+        Icon::Subtitles => m!("subtitles"),
+        Icon::SubtitlesFill => m!("subtitles-fill"),
+        Icon::Performance => m!("speed"),
+        Icon::PerformanceFill => m!("speed-fill"),
+        Icon::Controls => m!("tv-remote"),
+        Icon::ControlsFill => m!("tv-remote-fill"),
+        Icon::Plugins => m!("extension"),
+        Icon::PluginsFill => m!("extension-fill"),
+        Icon::About | Icon::Info => m!("info"),
+        Icon::AboutFill => m!("info-fill"),
+        Icon::Play | Icon::PlayFill => m!("play-arrow-fill"),
+        Icon::PlayLine => m!("play-arrow"),
+        Icon::PauseLine => m!("pause"),
+        Icon::Restart => m!("replay"),
+        Icon::Trailer => m!("theaters"),
+        Icon::Check => m!("check"),
+        Icon::Minus => m!("remove"),
+        Icon::Shuffle => m!("shuffle"),
+        Icon::Speaker => m!("speaker"),
+        Icon::SpeakerFill => m!("speaker-fill"),
+        Icon::SkipBack => m!("skip-previous"),
+        Icon::SkipBackFill => m!("skip-previous-fill"),
+        Icon::SkipForward => m!("skip-next"),
+        Icon::SkipForwardFill => m!("skip-next-fill"),
+        Icon::RewindStart => m!("fast-rewind"),
+        Icon::RewindStartFill => m!("fast-rewind-fill"),
+        Icon::SpeedEnd => m!("fast-forward"),
+        Icon::SpeedEndFill => m!("fast-forward-fill"),
+        Icon::Replay10 => m!("replay-10"),
+        Icon::Forward10 => m!("forward-10"),
+        Icon::ClosedCaptioning => m!("closed-caption"),
+        Icon::ClosedCaptioningFill => m!("closed-caption-fill"),
+        Icon::BookOpen => m!("menu-book"),
+        Icon::BookOpenFill => m!("menu-book-fill"),
+        _ => None,
+    }
+}
+
+/// The mark a draw of `id` rasterises under the worn Icon Style, for a test that asks which one.
+#[cfg(test)]
+pub(crate) fn drawn_src(id: Icon) -> &'static str {
+    styled(id).unwrap_or_else(|| src(id))
+}
+#[cfg(test)]
+mod display_look_tests {
+    use super::*;
+    use crate::ui::theme::{wear_look_for_test, IconStyle, IconVariant, Look};
+
+    fn wear(f: impl FnOnce(&mut Look)) -> impl Drop {
+        let mut l = Look::DEFAULT;
+        f(&mut l);
+        wear_look_for_test(l)
+    }
+
+    /// Dynamic is the outline at rest and the filled cut when lit, as every build drew; Outlined
+    /// and Filled pin one face whatever the state, here and in a control that draws a pair.
+    #[test]
+    fn the_icon_variant_picks_the_face_of_a_pair() {
+        use crate::ui::draw_census::capture_icons;
+        use crate::ui::widgets::TransportButton;
+        use crate::ui::View;
+        let play = |focused: bool| capture_icons(|| {
+            TransportButton::new(7, Rect::new(0.0, 0.0, 58.0, 58.0)).focused(focused)
+                .draw(&crate::ui::Env::inert(), Painter::recording());
+        })[0].0;
+        for (variant, rest, lit) in [(IconVariant::Dynamic, Icon::Home, Icon::HomeFill), (IconVariant::Outlined, Icon::Home, Icon::Home),
+            (IconVariant::Filled, Icon::HomeFill, Icon::HomeFill)] {
+            let _look = wear(|l| l.icon_variant = variant);
+            assert_eq!((face(Icon::Home, Icon::HomeFill, false), face(Icon::Home, Icon::HomeFill, true)), (rest, lit), "{variant:?}");
+            let (want_rest, want_lit) = match variant {
+                IconVariant::Dynamic => (Icon::PlayLine, Icon::PlayFill),
+                IconVariant::Outlined => (Icon::PlayLine, Icon::PlayLine),
+                IconVariant::Filled => (Icon::PlayFill, Icon::PlayFill),
+            };
+            assert_eq!((play(false), play(true)), (want_rest, want_lit), "{variant:?}: the transport's play circle");
+        }
+    }
+
+    /// Material 3 swaps the rail's, the Settings categories' and the controls' marks for Material
+    /// Symbols and leaves every mark without an equivalent as it was; Default draws them all as
+    /// before. Every Material mark rasterises with solid ink and none on its border.
+    #[test]
+    fn material_3_swaps_the_named_marks_and_keeps_the_rest() {
+        let swapped = [Icon::Home, Icon::HomeFill, Icon::SearchLine, Icon::Libraries, Icon::Settings, Icon::SettingsFill,
+            Icon::Favorites, Icon::Random, Icon::Discover, Icon::Display, Icon::Layout, Icon::Home2, Icon::Details, Icon::Sidebar,
+            Icon::Osd, Icon::PlayCircle, Icon::Subtitles, Icon::Performance, Icon::Controls, Icon::Plugins, Icon::AccountCircle,
+            Icon::About, Icon::Play, Icon::Restart, Icon::Trailer, Icon::Check, Icon::Heart, Icon::Shuffle, Icon::PlayLine,
+            Icon::PauseLine, Icon::SkipBack, Icon::SkipForward, Icon::Replay10, Icon::Forward10, Icon::ClosedCaptioning,
+            Icon::Speaker, Icon::BookOpen];
+        let kept = [Icon::Close, Icon::Star, Icon::CheckCircleFill, Icon::Chevron, Icon::ChevronLeft, Icon::ClockBadgeAlert,
+            Icon::BrandMark, Icon::Audio, Icon::Collection, Icon::Clock];
+        for id in swapped.iter().chain(&kept) {
+            assert_eq!(drawn_src(*id), src(*id), "{id:?}: Default draws its own mark");
+        }
+        let _look = wear(|l| l.icon_style = IconStyle::Material3);
+        for id in swapped {
+            assert_ne!(drawn_src(id), src(id), "{id:?}: Material 3 draws a Material Symbol");
+            assert!(drawn_src(id).contains("Material Symbols"), "{id:?}: from the Material Symbols set");
+        }
+        for id in kept {
+            assert_eq!(drawn_src(id), src(id), "{id:?}: no Material equivalent, so its own mark");
+        }
+        let px = 28;
+        let mut bad = Vec::new();
+        for id in swapped {
+            let rgba = nj_gfx::svg::rasterize(drawn_src(id), px, px).unwrap_or_else(|| panic!("{id:?} failed at {px}px"));
+            let alpha = |x: i32, y: i32| rgba[((y * px + x) * 4 + 3) as usize];
+            if (0..px * px).map(|i| alpha(i % px, i / px)).max() < Some(192) {
+                bad.push(format!("{id:?}: no solid ink at {px}px"));
+            }
+            let edge = (0..px).flat_map(|i| [(i, 0), (i, px - 1), (0, i), (px - 1, i)]).find(|&(x, y)| alpha(x, y) >= 64);
+            if let Some((x, y)) = edge {
+                bad.push(format!("{id:?}: ink on the border at ({x},{y})"));
+            }
+        }
+        assert!(bad.is_empty(), "{bad:#?}");
+    }
+}
+// ---- end display-look slice
 
 #[cfg(test)]
 mod ink_tests {

@@ -150,7 +150,11 @@ fn every_moved_row_is_reachable_under_its_category() {
     // display-misc slice: its rows stand at their own places (`ui_pref_rows`' own test)
     let older = |c: C| rows_of(c).into_iter()
         .filter(|r| !matches!(r, RowId::Ui(k) if super::super::ui_pref_rows::display_misc_key(k))).collect::<Vec<_>>();
-    assert_eq!(older(C::Display), [RowId::Language, RowId::Ui("favorite_languages"), RowId::Ui("theme_mode"), RowId::Ui("theme_color"), RowId::Ui("rounded_corners"),
+    // display-look slice: Text scale and the icon rows before Theme mode, the loader, button and
+    // border rows before Rounded corners
+    assert_eq!(older(C::Display), [RowId::Language, RowId::Ui("favorite_languages"), RowId::Ui("text_scale"), RowId::Ui("icon_style"),
+        RowId::Ui("icon_variant"), RowId::Ui("theme_mode"), RowId::Ui("theme_color"), RowId::Ui("loader_style"), RowId::Ui("button_style"),
+        RowId::Ui("hide_unfocused_borders"), RowId::Ui("focus_border_style"), RowId::Ui("rounded_corners"),
         RowId::Ui("time_format"), RowId::Ui("wol_on_startup"), RowId::Ui("wol_on_timeout"), RowId::Ui("wol_on_discovery"),
         RowId::Ui("wol_extended_wait"), RowId::Ui("wol_mac")]);
     let ui = |c: C| super::super::ui_pref_rows::rows_in(UI_PREF_ROWS, c).map(|(_, r)| RowId::Ui(r.key));

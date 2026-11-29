@@ -55,15 +55,24 @@ impl Pill {
     pub(super) fn draw(&self, p: crate::ui::Painter, rest: Rect, scale: f32, focused: bool, measure: &dyn nj_machine::machine::Measure) {
         let r = rest.scaled(scale);
         let rad = theme::radius::lg() * scale;
+        // display-look slice: focused, the primary button's focused pair under its focus border
+        // (Litefin's `.tab-btn` / `.control-btn` focus); at rest a border Hide Unfocused Borders lists
         let ink = if focused {
-            p.rect(r, rad, theme::brand_fill(), theme::brand_fill(), 0.0);
-            theme::brand_ink()
+            let b = theme::primary_button();
+            p.rect(r, rad, b.focus_fill, b.focus_fill, 0.0);
+            if let Some(ring) = b.focus_border {
+                p.rring(r, rad, theme::PRIMARY_FOCUS_BORDER_W * scale, ring);
+            }
+            b.focus_ink
         } else if self.selected {
             p.rect(r, rad, theme::selected_fill(), theme::selected_fill(), 0.0);
             theme::selected_ink()
         } else {
-            p.rect_rimmed_w(r, rad, theme::action_fill(), theme::action_fill(), theme::action_border(), 0.0,
-                theme::ACTION_BORDER_W * scale);
+            match theme::rest_border(theme::action_border()) {
+                Some(ring) => p.rect_rimmed_w(r, rad, theme::action_fill(), theme::action_fill(), ring, 0.0,
+                    theme::ACTION_BORDER_W * scale),
+                None => p.rect(r, rad, theme::action_fill(), theme::action_fill(), 0.0),
+            }
             theme::text_primary()
         };
         let text = measure.width(&self.label, self.size, true);
@@ -276,4 +285,35 @@ mod tests {
         assert_eq!(led[0].0 - lead, 80.0 + PILL_GAP, "the count stands a gap before the first pill");
         assert!((lead + led[1].0 + led[1].1 - 2.0 * CENTRE_X).abs() < 0.01);
     }
+
+    // ---- display-look slice
+    /// A head pill as drawn: focused, the primary button's focused fill under the style's focus
+    /// border, popped with the pill; at rest the action ring, gone under Hide Unfocused Borders.
+    #[test]
+    fn a_pill_draws_the_focus_border_and_its_idle_ring_by_the_look() {
+        use crate::ui::draw_census::{capture_prims, declares, Prim};
+        let pill = Pill { label: CString::new("Movies").unwrap(), icon: None, size: TAB_SIZE, selected: false };
+        let rest = Rect::new(400.0, 100.0, 200.0, TAB_H);
+        let draw = |scale: f32, focused: bool| capture_prims(|| {
+            pill.draw(crate::ui::Painter::recording(), rest, scale, focused, &crate::ui::fixture::FixtureMeasure);
+        });
+        // a ring's stroke width (`rring` records its radius, then its width)
+        let ring_w = |prims: &[Prim]| prims.iter().filter(|p| p.tag == 3).map(|p| f32::from_bits(p.values[1] as u32)).collect::<Vec<_>>();
+        let rimmed = |prims: &[Prim]| prims.iter().filter(|p| p.tag == 9).count();
+        assert!(ring_w(&draw(1.1, true)).is_empty(), "today: no focus border");
+        assert_eq!(rimmed(&draw(1.0, false)), 1, "today: the idle action ring");
+        {
+            let _look = theme::wear_look_for_test(theme::Look { hide_unfocused_borders: true, ..theme::Look::DEFAULT });
+            let idle = draw(1.0, false);
+            assert_eq!(rimmed(&idle), 0, "Hide Unfocused Borders: no idle ring");
+            assert!(declares(&idle, theme::action_fill()), "the plate stays");
+        }
+        let _look = theme::wear_look_for_test(theme::Look {
+            buttons: theme::ButtonStyle::MonochromeWb, focus_border: theme::FocusBorder::White, ..theme::Look::DEFAULT });
+        let focused = draw(1.1, true);
+        assert_eq!(ring_w(&focused), vec![theme::PRIMARY_FOCUS_BORDER_W * 1.1], "the focus border, popped with the pill");
+        assert!(declares(&focused, theme::swatch([0xff; 3])), "a white border");
+        assert!(declares(&focused, theme::swatch([0x1c, 0x1c, 0x1e])), "over Black & White's focused fill");
+    }
+    // ---- end display-look slice
 }

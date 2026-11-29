@@ -146,6 +146,9 @@ struct SdlColor {
 extern "C" {
     fn TTF_Init() -> c_int;
     fn TTF_OpenFont(file: *const c_char, ptsize: c_int) -> *mut TtfFont;
+    /// Exported on all 14 firmware inventories (`tools/fwcompat.py --lib libSDL2_ttf-2.0.so.0
+    /// --grep '^TTF_CloseFont$'`); [`retire_faces`] and [`set_server_fallback`] call it.
+    fn TTF_CloseFont(font: *mut TtfFont);
     fn TTF_RenderUTF8_Blended(
         font: *mut TtfFont,
         text: *const c_char,
@@ -221,12 +224,59 @@ static mut TLF_FADE: c_int = 0;
 /// than the text dissolving.
 static mut TLF_VTOP: c_int = 0;
 static mut TLF_VBOT: c_int = 0;
-/// One opened face per pixel size, per array. 80 covers the whole `theme::size` ladder; the
-/// simulator's supersampled rendering (`surface::render_scale`, up to 4x) rasterises at up to 4x it.
-const FONT_SLOTS: usize = if cfg!(feature = "hostsim") { 320 } else { 80 };
-static mut FONTS: [*mut TtfFont; FONT_SLOTS] = [std::ptr::null_mut(); FONT_SLOTS];
-static mut FONTS_B: [*mut TtfFont; FONT_SLOTS] = [std::ptr::null_mut(); FONT_SLOTS];
+/// One opened face per pixel size, per array. 104 covers the whole `theme::size` ladder at the
+/// largest Text scale (`HERO` 72 at 1.4 is 101, display-look slice); the simulator's supersampled
+/// rendering (`surface::render_scale`, up to 4x) rasterises at up to 4x it.
+const FONT_SLOTS: usize = if cfg!(feature = "hostsim") { 416 } else { 104 };
+static mut FONTS: Faces = Faces::EMPTY;
+static mut FONTS_B: Faces = Faces::EMPTY;
 static mut TEXT_OK: c_int = 0;
+
+/// One face array: a face per pixel size, opened on first need, and the Text scale each was opened
+/// under (display-look slice), which is what lets [`retire_faces`] close the faces only a scale the
+/// viewer has left opened.
+struct Faces {
+    at: [*mut TtfFont; FONT_SLOTS],
+    pct: [u8; FONT_SLOTS],
+}
+impl Faces {
+    const EMPTY: Faces = Faces { at: [std::ptr::null_mut(); FONT_SLOTS], pct: [0; FONT_SLOTS] };
+
+    /// The face at slot `sz`: `open`ed on first need (a null result is retried on the next ask)
+    /// and stamped with the worn Text scale, 100 inside an [`Unscaled`] guard.
+    fn face(&mut self, sz: usize, open: impl FnOnce() -> *mut TtfFont) -> *mut TtfFont {
+        if self.at[sz].is_null() {
+            self.at[sz] = open();
+            self.pct[sz] = scale_pct();
+        }
+        self.at[sz]
+    }
+
+    /// Hand `close` every face opened under a Text scale other than `keep` and 100 (the unscaled
+    /// chrome's, and a whole session's at the default), emptying its slot to reopen on demand.
+    fn retire(&mut self, keep: u8, mut close: impl FnMut(*mut TtfFont)) {
+        for (f, &pct) in self.at.iter_mut().zip(&self.pct) {
+            if !f.is_null() && pct != keep && pct != 100 {
+                close(std::mem::replace(f, std::ptr::null_mut()));
+            }
+        }
+    }
+}
+
+/// Close every face only a Text scale other than `keep` opened (display-look slice): one CJK link
+/// face holds ~2.1 MB ([`link_font`]), and each scale visited would otherwise leave a whole set
+/// open. Nothing cached needs a closed face: a glyph texture is rasterised when it is
+/// stored, and the measure memos key on sizes, so a size asked for again just reopens.
+/// Main-render-thread only, like the faces; runs on a scale change, never per frame.
+unsafe fn retire_faces(keep: u8) {
+    if *addr_of!(TEXT_OK) == 0 {
+        return;
+    }
+    for faces in [addr_of_mut!(FONTS), addr_of_mut!(FONTS_B), addr_of_mut!(FONTS_INTER), addr_of_mut!(FONTS_INTER_B),
+        addr_of_mut!(FONTS_CJK), addr_of_mut!(FONTS_SYS), addr_of_mut!(FONTS_SRV)] {
+        (*faces).retire(keep, |f| TTF_CloseFont(f));
+    }
+}
 
 #[derive(Clone, Copy)]
 struct TCacheEntry {
@@ -382,6 +432,7 @@ pub fn queue_prewarm(s: *const c_char, sz: c_int, bold: c_int) {
     if s.is_null() {
         return;
     }
+    let sz = scaled(sz);
     let bytes = unsafe { CStr::from_ptr(s).to_bytes() };
     #[cfg(any(test, feature = "test-support"))]
     CAPTURED_FOR_TEST.with(|c| {
@@ -573,10 +624,132 @@ pub fn prewarm_resident_any_size_for_test(bytes: &[u8]) -> bool {
 
 #[cfg(any(test, feature = "test-support"))]
 pub fn prewarm_resident_for_test(bytes: &[u8], sz: c_int, bold: c_int) -> bool {
+    let sz = scaled(sz);
     PREWARMED_FOR_TEST.with(|w| {
         w.borrow().iter().any(|k| k.bytes == bytes && k.sz == sz && k.bold == bold)
     })
 }
+
+// ---- display-look slice: Settings > Display > Text scale. Every public entry that takes a size
+// resolves it through [`scaled`] once, so the faces opened, the glyph textures, the measured
+// bounds and the elide and fit memos all key on the size as drawn; nothing below an entry scales.
+thread_local! {
+    /// The worn Text scale, in percent. Main-render-thread only, like the faces it sizes.
+    static SCALE_PCT: std::cell::Cell<u8> = const { std::cell::Cell::new(100) };
+    /// Open [`Unscaled`] guards on this thread.
+    static UNSCALED: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+/// Wear Text scale `pct` (Litefin's 80 to 140) for every text drawn and measured on this thread;
+/// a change closes the faces only the scale left behind opened.
+pub fn set_scale_pct(pct: u8) {
+    let pct = pct.clamp(50, 200);
+    if SCALE_PCT.with(|c| c.replace(pct)) != pct {
+        // SAFETY: the faces are main-render-thread state, and this is called there, between frames
+        unsafe { retire_faces(pct) };
+    }
+}
+
+/// The worn Text scale, in percent (100 inside an [`Unscaled`] guard).
+pub fn scale_pct() -> u8 {
+    if UNSCALED.with(std::cell::Cell::get) > 0 { 100 } else { SCALE_PCT.with(std::cell::Cell::get) }
+}
+
+/// `sz` as the worn Text scale draws it, rounded to a whole pixel size (a face is opened per
+/// pixel size); `sz` itself at 100 and inside an [`Unscaled`] guard.
+pub fn scaled(sz: c_int) -> c_int {
+    match scale_pct() {
+        100 => sz,
+        pct => (sz * c_int::from(pct) + 50) / 100,
+    }
+}
+
+/// While held, this thread's text is drawn and measured at its own size: media chrome with a
+/// legibility contract of its own (the subtitle caption) and the engineering diagnostics overlay
+/// stay off the Text scale.
+#[must_use = "the text is unscaled only while the guard is held"]
+pub struct Unscaled(());
+pub fn unscaled() -> Unscaled {
+    UNSCALED.with(|c| c.set(c.get() + 1));
+    Unscaled(())
+}
+impl Drop for Unscaled {
+    fn drop(&mut self) {
+        UNSCALED.with(|c| c.set(c.get() - 1));
+    }
+}
+#[cfg(test)]
+mod scale_tests {
+    use super::*;
+
+    /// Every entry draws and measures at the worn Text scale, rounded to a whole pixel size; an
+    /// [`Unscaled`] guard and the default 100 draw the size asked for. (No font opens on the host,
+    /// so the sizes are read through the measure's font-less estimates, which take the same size.)
+    #[test]
+    fn the_text_scale_sizes_every_entry_and_the_guard_and_default_do_not() {
+        let at = |pct: u8| {
+            set_scale_pct(pct);
+            (scaled(28), text_width(c"abcd".as_ptr(), 28, 0), text_height(28, 0), text_cap_band(28, 0).1)
+        };
+        assert_eq!(at(100), (28, 4.0 * 28.0 * 0.5, 28.0, 28.0 * 0.9), "100 is the rung itself");
+        assert_eq!(at(140), (39, 4.0 * 39.0 * 0.5, 39.0, 39.0 * 0.9));
+        assert_eq!(at(80), (22, 4.0 * 22.0 * 0.5, 22.0, 22.0 * 0.9));
+        set_scale_pct(140);
+        {
+            let _off = unscaled();
+            assert_eq!((scale_pct(), scaled(28), text_height(28, 0)), (100, 28, 28.0), "the guard draws the rung");
+        }
+        assert_eq!(scaled(72), 101, "HERO at 1.4");
+        assert!((101 as usize) < FONT_SLOTS, "a face slot for the largest rung at the largest scale");
+        let narrow = elide("a long title that will not fit", 120.0, 28, 0, false);
+        set_scale_pct(100);
+        assert_ne!(elide("a long title that will not fit", 120.0, 28, 0, false), narrow, "the elide memo keys on the drawn size");
+        let _ = take_measure_fault();
+    }
+
+    /// Walking the Text scale back and forth keeps one scale's faces open beside the unscaled
+    /// ones (the subtitle caption, the diagnostics overlay), never a set per scale visited; a
+    /// scale worn again closes nothing it still draws.
+    #[test]
+    fn a_text_scale_change_closes_only_the_faces_the_scale_left_behind_opened() {
+        let mut faces = Faces::EMPTY;
+        let fake = || std::ptr::NonNull::<TtfFont>::dangling().as_ptr();
+        let unscaled_sizes = [28, 20];
+        let draw = |faces: &mut Faces| {
+            for sz in WARM_SIZES {
+                faces.face(scaled(sz) as usize, fake);
+            }
+            let _off = unscaled();
+            for sz in unscaled_sizes {
+                faces.face(sz as usize, fake);
+            }
+        };
+        // a scale's sizes and the unscaled ones, each one face
+        let worth = |pct: u8| {
+            set_scale_pct(pct);
+            let mut sizes: Vec<c_int> = WARM_SIZES.iter().map(|&sz| scaled(sz)).chain(unscaled_sizes).collect();
+            sizes.sort_unstable();
+            sizes.dedup();
+            sizes.len()
+        };
+        let mut closed = 0;
+        for _ in 0..3 {
+            for pct in [80, 140, 120, 140] {
+                let want = worth(pct);
+                faces.retire(pct, |_| closed += 1);
+                draw(&mut faces);
+                let open = faces.at.iter().filter(|f| !f.is_null()).count();
+                assert_eq!(open, want, "{pct}%: one scale's faces and the unscaled ones");
+            }
+        }
+        assert!(closed > 0, "the scales left behind were closed");
+        let before = closed;
+        faces.retire(140, |_| closed += 1);
+        assert_eq!(closed, before, "the worn scale closes nothing it draws");
+        set_scale_pct(100);
+    }
+}
+// ---- end display-look slice
 
 /// Every rung of `theme::size` — the faces a page's layout is measured in.
 const WARM_SIZES: [c_int; 9] = {
@@ -634,7 +807,7 @@ pub fn warm_fonts_idle(budget_us: u64, now: impl FnMut() -> u64) -> usize {
         return 0;
     }
     warm_step(budget_us, now, |sz, bold, glyphs| unsafe {
-        let f = font_at(sz, bold);
+        let f = font_at(scaled(sz), bold);
         if f.is_null() {
             return;
         }
@@ -741,11 +914,11 @@ unsafe fn font_at(sz: c_int, bold: c_int) -> *mut TtfFont {
     } else {
         &mut *addr_of_mut!(FONTS)
     };
-    if arr[sz].is_null() {
-        arr[sz] = TTF_OpenFont(app_font(bold != 0).as_ptr(), sz as c_int);
-        if arr[sz].is_null() {
-            arr[sz] = TTF_OpenFont(app_font(false).as_ptr(), sz as c_int);
-            if arr[sz].is_null() {
+    arr.face(sz, || {
+        let mut f = TTF_OpenFont(app_font(bold != 0).as_ptr(), sz as c_int);
+        if f.is_null() {
+            f = TTF_OpenFont(app_font(false).as_ptr(), sz as c_int);
+            if f.is_null() {
                 // DroidSans is NOT an acceptable outcome, and it used to be an invisible one: the
                 // app booted looking plausible while every rung of the theme::size ladder rendered
                 // in a face the light-hinting/pixel-snapping contract was never tuned for — and
@@ -755,21 +928,21 @@ unsafe fn font_at(sz: c_int, bold: c_int) -> *mut TtfFont {
                 // tools/font-hint-audit.py reads HOST files, so it structurally cannot catch this.
                 // Say so once, loudly, so it is a reportable bug rather than a mystery.
                 log_font_fallback_once();
-                arr[sz] = TTF_OpenFont(DROIDSANS.as_ptr(), sz as c_int);
+                f = TTF_OpenFont(DROIDSANS.as_ptr(), sz as c_int);
             }
-            if !arr[sz].is_null() && bold != 0 {
-                TTF_SetFontStyle(arr[sz], TTF_STYLE_BOLD);
+            if !f.is_null() && bold != 0 {
+                TTF_SetFontStyle(f, TTF_STYLE_BOLD);
             }
         }
-        if !arr[sz].is_null() {
+        if !f.is_null() {
             // Light hinting y-snaps strokes to the NEAREST pixel. Arial's own bytecode (default
             // NORMAL hinting) rounds horizontal bars UP — at bold 26 that draws 4px bars over
             // 3px stems, inverting the design's stem>bar weight — so every size token had to
             // dodge "unlucky" px values. Light keeps the whole theme::size scale design-true.
-            TTF_SetFontHinting(arr[sz], TTF_HINTING_LIGHT);
+            TTF_SetFontHinting(f, TTF_HINTING_LIGHT);
         }
-    }
-    arr[sz]
+        f
+    })
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -816,11 +989,11 @@ const CJK_FONT: &str = "appfont-cjk.ttf";
 /// defect path: reaching this one is normal and expected on a Korean library.
 const DROIDSANS_FALLBACK: &str = "/usr/share/fonts/DroidSansFallback.ttf";
 
-static mut FONTS_INTER: [*mut TtfFont; FONT_SLOTS] = [std::ptr::null_mut(); FONT_SLOTS];
-static mut FONTS_INTER_B: [*mut TtfFont; FONT_SLOTS] = [std::ptr::null_mut(); FONT_SLOTS];
-static mut FONTS_CJK: [*mut TtfFont; FONT_SLOTS] = [std::ptr::null_mut(); FONT_SLOTS];
-static mut FONTS_SYS: [*mut TtfFont; FONT_SLOTS] = [std::ptr::null_mut(); FONT_SLOTS];
-static mut FONTS_SRV: [*mut TtfFont; FONT_SLOTS] = [std::ptr::null_mut(); FONT_SLOTS];
+static mut FONTS_INTER: Faces = Faces::EMPTY;
+static mut FONTS_INTER_B: Faces = Faces::EMPTY;
+static mut FONTS_CJK: Faces = Faces::EMPTY;
+static mut FONTS_SYS: Faces = Faces::EMPTY;
+static mut FONTS_SRV: Faces = Faces::EMPTY;
 /// The server fallback font's file ([`Link::Server`]), once one is set.
 static mut SERVER_FONT: Option<std::path::PathBuf> = None;
 /// Per-link coverage, read from the file's cmap on FIRST NEED and never again. `None` after
@@ -908,7 +1081,7 @@ unsafe fn link_font(link: Link, sz: c_int, bold: c_int) -> *mut TtfFont {
         Link::Server => &mut *addr_of_mut!(FONTS_SRV),
         _ => &mut *addr_of_mut!(FONTS_SYS),
     };
-    if arr[sz].is_null() {
+    arr.face(sz, || {
         let file = if inter_bold {
             nj_base::paths::in_app_dir(INTER_BOLD_FONT)
         } else {
@@ -917,10 +1090,10 @@ unsafe fn link_font(link: Link, sz: c_int, bold: c_int) -> *mut TtfFont {
         let Ok(c) = CString::new(file.into_os_string().into_encoded_bytes()) else {
             return std::ptr::null_mut();
         };
-        arr[sz] = TTF_OpenFont(c.as_ptr(), sz as c_int);
-        if !arr[sz].is_null() {
+        let f = TTF_OpenFont(c.as_ptr(), sz as c_int);
+        if !f.is_null() {
             // The same light-hinting contract the base face is opened under (see `font_at`).
-            TTF_SetFontHinting(arr[sz], TTF_HINTING_LIGHT);
+            TTF_SetFontHinting(f, TTF_HINTING_LIGHT);
         } else if link == Link::Server {
             // display-misc slice: a cmap that parsed is no promise FreeType can open the outlines;
             // the file leaves the chain once, logged, rather than being reopened at every miss
@@ -928,8 +1101,8 @@ unsafe fn link_font(link: Link, sz: c_int, bold: c_int) -> *mut TtfFont {
             *addr_of_mut!(SERVER_FONT) = None;
             (*addr_of_mut!(COV))[Link::Server as usize] = None;
         }
-    }
-    arr[sz]
+        f
+    })
 }
 
 /// A string's split into single-face runs. Fixed capacity so the common path allocates nothing;
@@ -1112,9 +1285,6 @@ unsafe fn render_runs(
 /// string, width and line fit is dropped, since a run that drew tofu may now draw glyphs. Main
 /// render thread only.
 ///
-/// shortcut: the faces a replaced font had opened are not closed (there is no `TTF_CloseFont`
-/// binding), so each pick leaks at most one face per size used; bind it, with its fw-compat
-/// review, if picks ever become frequent.
 pub fn set_server_fallback(font: Option<(std::path::PathBuf, nj_base::fontcov::Coverage)>) {
     // SAFETY: main render thread only, as every static of the chain and the cache.
     unsafe {
@@ -1131,7 +1301,12 @@ pub fn set_server_fallback(font: Option<(std::path::PathBuf, nj_base::fontcov::C
             }
         }
         (*addr_of_mut!(COV_TRIED))[i] = true;
-        *addr_of_mut!(FONTS_SRV) = [std::ptr::null_mut(); FONT_SLOTS];
+        // the faces the replaced file opened go with it
+        for f in (*addr_of_mut!(FONTS_SRV)).at.iter_mut() {
+            if !f.is_null() {
+                TTF_CloseFont(std::mem::replace(f, std::ptr::null_mut()));
+            }
+        }
         *addr_of_mut!(ELIDE_CACHE) = None;
         let cache = &mut *addr_of_mut!(TCACHE_A);
         for e in cache.iter_mut() {
@@ -1469,6 +1644,7 @@ pub fn text_width(s: *const c_char, sz: c_int, bold: c_int) -> f32 {
 /// A declaration pass needs the height too: an assumed em multiple can miss a linked face.
 /// This does not render or upload a glyph and does not spend the text-prewarm budget.
 pub fn text_bounds(s: *const c_char, sz: c_int, bold: c_int) -> (f32,f32) {
+    let sz = scaled(sz);
     unsafe {
         if s.is_null() || *s == 0 {
             return (0.0, 0.0);
@@ -1715,7 +1891,8 @@ thread_local! {
 impl FittedLines {
     pub fn fit(&mut self, measure: &impl nj_machine::machine::Measure, s: &str,
         budget: f32, sz: i32, bold: bool) -> Rc<CStr> {
-        let spec = (budget.to_bits(), sz, bold);
+        // keyed on the size as drawn, so a Text scale change never serves the old fit
+        let spec = (budget.to_bits(), scaled(sz), bold);
         let mut hash = DefaultHasher::new();
         (s, spec).hash(&mut hash);
         let key = hash.finish();
@@ -1838,7 +2015,7 @@ pub fn elide(s: &str, budget: f32, sz: c_int, bold: c_int, cont: bool) -> String
     let mut hh = DefaultHasher::new();
     s.hash(&mut hh);
     (budget as i32).hash(&mut hh);
-    sz.hash(&mut hh);
+    scaled(sz).hash(&mut hh); // the size as drawn: a Text scale change never serves the old cut
     bold.hash(&mut hh);
     cont.hash(&mut hh);
     let key = hh.finish();
@@ -1913,6 +2090,7 @@ mod supplied_elide_tests {
 /// rendered height in px of a line of text at `sz`/`bold` — the font's line height, independent of
 /// the string. Used to vertically center a glyph on a text line (e.g. the transport clock).
 pub fn text_height(sz: c_int, bold: c_int) -> f32 {
+    let sz = scaled(sz);
     unsafe {
         if TEXT_OK == 0 {
             return sz as f32;
@@ -1928,6 +2106,7 @@ pub fn text_height(sz: c_int, bold: c_int) -> f32 {
 /// (g j y p q) and ascenders, so every label of a given size aligns the same way. Falls back to a
 /// rough em band without TTF.
 pub fn text_cap_band(sz: c_int, bold: c_int) -> (f32, f32) {
+    let sz = scaled(sz);
     unsafe {
         if TEXT_OK == 0 {
             return (sz as f32 * 0.15, sz as f32 * 0.9);
@@ -2047,6 +2226,7 @@ unsafe fn place_text(
     bold: c_int,
     zoom: crate::gfx::Zoom,
 ) -> Result<Placed, f32> {
+    let sz = scaled(sz);
     if TEXT_OK == 0 || s.is_null() {
         return Err(0.0);
     }

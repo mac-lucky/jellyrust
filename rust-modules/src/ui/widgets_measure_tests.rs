@@ -41,6 +41,30 @@ fn diagnostic_wrapping_preserves_bounded_sentences() {
     );
 }
 
+/// display-look slice: the diagnostics overlay draws off the Text scale (`app::diagnostics`), so
+/// its lines are measured off it too: at 80 % and 140 % every line fits its column at the size it
+/// is drawn, and the lines break where they break at 100 %.
+#[test]
+fn diagnostic_lines_are_measured_at_the_size_the_overlay_draws_them() {
+    use crate::ui::fixture::FixtureMeasure;
+    let measure = |s: &str| CString::new(s).ok().map(|c| FixtureMeasure.width(&c, FIELD_VAL_SZ, false));
+    let value = "conservative horizon 116 s - risk 4% - budget 18.2 Mbps against demand 9.6 Mbps";
+    let width = 300.0;
+    let at_100 = wrap_diagnostic(value, width, measure);
+    assert!(at_100.len() > 2, "the value wraps: {at_100:?}");
+    for pct in [80, 140] {
+        let _look = theme::wear_look_for_test(theme::Look { text_scale: pct, ..theme::Look::DEFAULT });
+        let lines = wrap_diagnostic(value, width, measure);
+        // the overlay paints them inside its own guard
+        let _drawn = nj_gfx::text::unscaled();
+        for line in &lines {
+            let w = measure(line).unwrap_or(0.0);
+            assert!(w <= width, "{pct}%: {line:?} is {w}px drawn, over its {width}px column");
+        }
+        assert_eq!(lines, at_100, "{pct}%: the lines break where the drawn size breaks them");
+    }
+}
+
 #[test]
 fn measured_status_action_uses_shared_button_width_height_and_reason_spacing() {
     let frame = Rect::new(100.0, 200.0, 600.0, 500.0);

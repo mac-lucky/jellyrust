@@ -284,7 +284,8 @@ pub(crate) fn fit_name(name: &str, style: &NameStyle, rest_w: f32, band: f32,
     let column = (rest_w - 2.0 * style.side * k).max(1.0).floor();
     let text = if style.upper { name.to_uppercase() } else { name.to_owned() };
     let words: Vec<&str> = text.split_whitespace().collect();
-    let pitch = |sz: c_int| sz as f32 * style.lead;
+    // the pitch grows with the Text scale, as the type does (display-look slice)
+    let pitch = |sz: c_int| crate::ui::theme::grown(sz as f32 * style.lead, sz);
     // Lines that fit: the block's INK (line 0's cap top to the last baseline) plus the clear gap
     // above AND below it — it is centred — within the band.
     let room = |sz: c_int| {
@@ -338,8 +339,9 @@ const FITTED_CAP: usize = 512;
 fn fitted(name: &str, style: &NameStyle, rest: Rect, band: f32) -> Rc<FittedName> {
     use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
+    // the Text scale too: the fit measures at the size as drawn (display-look slice)
     (name, style.upper, style.side.to_bits(), style.lead.to_bits(), rest.w.to_bits(),
-        rest.h.to_bits(), band.to_bits()).hash(&mut h);
+        rest.h.to_bits(), band.to_bits(), nj_gfx::text::scale_pct()).hash(&mut h);
     let id = h.finish();
     if let Some(hit) = FITTED.with(|m| m.borrow().get(&id).cloned()) {
         return hit;
@@ -697,5 +699,21 @@ mod tests {
         }
         let neutral = fit_name("Paper Kites", &NEUTRAL_NAME, 250.0, neutral_band(tile(250.0)), &ShippedMeasure);
         assert_eq!(texts(&neutral), ["Paper Kites"], "the neutral tile keeps the name's own case");
+    }
+
+    /// display-look slice: a name fitted at one Text scale is fitted again at another, its lines
+    /// pitched for the type as drawn, so a library seen at 100% and then at 140% never draws the
+    /// 100% breaks in 140% type.
+    #[test]
+    fn a_text_scale_change_fits_the_name_again() {
+        let (name, rest) = ("zq The Lord of the Rings Collection", tile(250.0));
+        let band = fan_band(rest).1;
+        let at_100 = fitted(name, &FAN_NAME, rest, band);
+        let _look = theme::wear_look_for_test(theme::Look { text_scale: 140, ..theme::Look::DEFAULT });
+        let at_140 = fitted(name, &FAN_NAME, rest, band);
+        assert_eq!(*at_140, fit_name(name, &FAN_NAME, rest.w, band, &crate::ui::widgets::LegacyMeasure), "the 140% fit");
+        assert_ne!(*at_140, *at_100, "not the memo's 100% fit");
+        let drawn = nj_gfx::text::scaled(at_140.sz) as f32;
+        assert!(at_140.pitch >= drawn * FAN_NAME.lead - 0.01, "pitched for {drawn} px type: {}", at_140.pitch);
     }
 }

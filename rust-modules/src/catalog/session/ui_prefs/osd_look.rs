@@ -40,8 +40,8 @@ impl OsdTrackMenuOpacity {
 }
 
 /// OSD Button Style: the controls' fill, ink and focus border (Litefin's `data-osd-button-style`).
-/// Follow global is Display's button style, which JellyRust does not have yet; it draws the
-/// household's (theme default under a hidden focus border), which every build before the row drew.
+/// Follow global is Settings > Display's Button style (display-look slice), theme default under a
+/// hidden focus border by default, which every build before the row drew.
 #[derive(Serialize, Deserialize, Default, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
 pub(crate) enum OsdButtonStyle {
@@ -123,9 +123,9 @@ impl OsdUnfocusedStyle {
 pub(crate) enum OsdSeekInk {
     White,
     Black,
-    /// The global button fill: the accent.
+    /// Settings > Display's primary button fill: the accent under the household's Theme Accent.
     ThemeAccent,
-    /// The global button's focused fill: the accent too, under the household's theme default.
+    /// That button's focused fill: the accent too under Theme Accent.
     ThemeInverted,
 }
 

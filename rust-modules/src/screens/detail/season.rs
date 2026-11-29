@@ -79,6 +79,8 @@ pub(crate) struct Metrics {
     dirty: bool,
     fingerprint: u64,
     lays: Vec<StripLay>,
+    /// display-look slice: the Text scale `lays` were measured at.
+    scale: u8,
 }
 
 impl Metrics {
@@ -87,6 +89,7 @@ impl Metrics {
             dirty: true,
             fingerprint: 0,
             lays: Vec::new(),
+            scale: 100,
         }
     }
 
@@ -95,11 +98,15 @@ impl Metrics {
     }
 
     pub(crate) fn update(&mut self, d: &Detail, measure: &dyn Measure) {
-        if !self.dirty {
+        // the pills are measured at the Text scale as drawn: a change lays them again (display-look slice)
+        let scale = nj_gfx::text::scale_pct();
+        if !self.dirty && scale == self.scale {
             return;
         }
         self.dirty = false;
+        self.scale = scale;
         let mut h = std::collections::hash_map::DefaultHasher::new();
+        scale.hash(&mut h);
         d.sid.raw().hash(&mut h);
         d.rk.hash(&mut h);
         for s in &d.seasons {
@@ -311,4 +318,37 @@ mod tests {
         metrics.update(&d, &measure);
         assert_eq!(metrics.lays()[0].label.to_str().unwrap(), "Specials");
     }
+
+    // ---- display-look slice
+    /// Pills laid at 100% are laid again at 140% and at 80% with no landing in between (Settings >
+    /// Display opened over the page, then Back): each plate keeps its label's padding at the size
+    /// drawn, so no label spills out of its plate or into the next.
+    #[test]
+    fn a_text_scale_change_lays_the_season_pills_again() {
+        use crate::ui::theme::{wear_look_for_test, Look};
+        let _serial = nj_base::testlock::serial();
+        let measure = crate::ui::fixture::FixtureMeasure;
+        let d = detail();
+        let mut metrics = Metrics::new();
+        metrics.update(&d, &measure);
+        let widths = |m: &Metrics| m.lays().iter().map(|l| l.w).collect::<Vec<_>>();
+        let at_100 = widths(&metrics);
+        for pct in [140, 80] {
+            let _look = wear_look_for_test(Look { text_scale: pct, ..Look::DEFAULT });
+            metrics.update(&d, &measure);
+            for lay in metrics.lays() {
+                let drawn = measure.width(&lay.label, theme::size::BODY, true);
+                assert_eq!(lay.w, drawn, "{pct}%: the pill's label width is the one drawn");
+            }
+            assert_ne!(widths(&metrics), at_100, "{pct}%: laid again");
+            for pair in metrics.lays().windows(2) {
+                let left = widgets::strip_pill_rect(&pair[0], 0.0, ROW_H);
+                let right = widgets::strip_pill_rect(&pair[1], 0.0, ROW_H);
+                assert!(left.x + left.w + widgets::STRIP_GAP <= right.x + 0.01, "{pct}%: pills apart");
+            }
+        }
+        metrics.update(&d, &measure);
+        assert_eq!(widths(&metrics), at_100, "back at 100% the 100% pills");
+    }
+    // ---- end display-look slice
 }

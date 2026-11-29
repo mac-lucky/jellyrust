@@ -394,6 +394,42 @@ fn the_alphabet_bar_stands_between_the_controls_and_the_grid() {
         "the bar paints and registers its letters");
 }
 
+/// display-look slice: the bar's focused letter is Litefin's `.alpha-btn:focus`, the primary
+/// button's focused fill and label under its 2px focus border; by default the accent disc under
+/// its ink with no border, as it always was.
+#[test]
+fn the_focused_letter_wears_the_primary_focus_and_its_border() {
+    use crate::ui::draw_census::{capture_prims, capture_runs, declares};
+    use crate::ui::theme::{self, wear_look_for_test, ButtonStyle, FocusBorder, Look};
+    let _guard = nj_base::testlock::serial();
+    let fixture = Fixture::new();
+    let page = fixture.screen();
+    let letter = page.key(page.pair.master.elems[0]);
+    let cx = fixture.cx(Some(letter));
+    // the bar's rings (width, rgb) and the focused letter's ink
+    let drawn = || {
+        let mut runs = Vec::new();
+        let prims = capture_prims(|| runs = capture_runs(|| {
+            let mut f = DrawFrame::new(&cx, crate::ui::Painter::recording());
+            page.pair.master.draw_with_current(&mut f, Rect::FULL, None);
+        }));
+        let rings: Vec<(f32, [u64; 3])> = prims.iter().filter(|p| p.tag == 3)
+            .map(|p| (f32::from_bits(p.values[1] as u32), [p.values[3], p.values[4], p.values[5]])).collect();
+        let ink = runs.iter().find(|r| r.text == "#").map(|r| r.ink);
+        (prims, rings, ink)
+    };
+    let rgb = |c: [f32; 4]| [0, 1, 2].map(|i| u64::from(c[i].to_bits()));
+    let (prims, rings, ink) = drawn();
+    assert!(declares(&prims, theme::brand_fill()) && rings.is_empty(), "today: the accent disc, no border");
+    assert_eq!(ink, Some(theme::brand_ink()));
+    let _look = wear_look_for_test(Look { buttons: ButtonStyle::MonochromeBw, focus_border: FocusBorder::Black, ..Look::DEFAULT });
+    let b = theme::primary_button();
+    let (prims, rings, ink) = drawn();
+    assert!(declares(&prims, b.focus_fill), "the primary focused fill");
+    assert_eq!(ink, Some(b.focus_ink), "the primary focused label");
+    assert_eq!(rings, [(theme::PRIMARY_FOCUS_BORDER_W * super::rail::LETTER_POP, rgb(b.focus_border.unwrap()))], "the focus border");
+}
+
 #[test]
 fn retry_stop_matches_the_shared_measured_status_action_with_and_without_reason() {
     let _guard = nj_base::testlock::serial();

@@ -175,6 +175,37 @@ pub(super) fn surface_at(page: SettingsPage) -> RouteSurface {
     s
 }
 
+/// `page` at rest, recorded: its primitives and text runs. With `row` (a UI preference row's
+/// key) that row is focused and scrolled on screen first, drawing a frame after every tick as the
+/// dispatcher does, since a table settles its scroll as it draws.
+pub(super) fn recorded_page(page: SettingsPage, row: Option<&str>)
+    -> (Vec<crate::ui::draw_census::Prim>, Vec<crate::ui::draw_census::TextRun>)
+{
+    let mut s = surface_at(page);
+    settle(&mut s);
+    let focus = row.map(|key| {
+        let at = crate::screens::ui_pref_rows::UI_PREF_ROWS.iter().position(|r| r.key == key).expect("a UI preference row");
+        FocusKey { entry: s.entry, elem: UI_KEY_BASE + at as u32 }
+    });
+    let c = cx(focus);
+    if let Some(to) = focus {
+        step(&mut s, ScreenEvent::FocusMoved { from: None, to, by: crate::ui::screen::By::Dir }, Some(to));
+        for i in 1..120u32 {
+            step(&mut s, ScreenEvent::Tick(Tick { ms: 20_000 + i * 16, dt_us: 16_000 }), Some(to));
+            let mut f = DrawFrame::new(&c, Painter::recording());
+            crate::ui::record_walk(|| <RouteSurface as Screen<InnerHost>>::draw(&mut s, &mut f));
+        }
+    }
+    let mut runs = Vec::new();
+    let prims = crate::ui::draw_census::capture_prims(|| {
+        runs = crate::ui::draw_census::capture_runs(|| {
+            let mut f = DrawFrame::new(&c, Painter::recording());
+            crate::ui::record_walk(|| <RouteSurface as Screen<InnerHost>>::draw(&mut s, &mut f));
+        });
+    });
+    (prims, runs)
+}
+
 /// Focus `elem` on the surface's top page and press OK on it, as the engine would.
 pub(super) fn press(s: &mut RouteSurface, elem: u32) -> Vec<Stamped<InnerHost>> {
     let entry = s.entry;

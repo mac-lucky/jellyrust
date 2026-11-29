@@ -231,7 +231,8 @@ pub(crate) struct DetailScreen {
     /// the hash beside it. Decided once, when that item's detail first lays out (the most lines
     /// while MDBList is asked and not answered yet, the lines an answer takes once it has), so an
     /// answer landing later fills the room without moving the actions under it (`screens/CLAUDE.md`,
-    /// a landing must not move ground). Render state, never hashed.
+    /// a landing must not move ground). Render state, never hashed. The key carries the Text scale
+    /// too: the row's runs wrap at the size drawn, so a scale change decides the lines again.
     mdb_row: Cell<Option<(u64, usize)>>,
     /// playback-features slice: the item this page asked Instant Playback to prewarm (its one
     /// prewarm), whose answer it drops on leaving; and whether the app is in the background, when
@@ -440,7 +441,7 @@ impl DetailScreen {
         use crate::mdblist::cache::Lookup;
         use std::hash::{Hash, Hasher};
         let mut h = std::collections::hash_map::DefaultHasher::new();
-        (d.sid.raw(), d.rk.as_str()).hash(&mut h);
+        (d.sid.raw(), d.rk.as_str(), nj_gfx::text::scale_pct()).hash(&mut h);
         let key = h.finish();
         if let Some((_, lines)) = self.mdb_row.get().filter(|(k, _)| *k == key) {
             return lines;
@@ -2736,6 +2737,8 @@ impl DetailScreen {
             Button::new(label.as_ptr(), hero::PILL_SZ, rect)
                 .icon(hero::ctl_icon(ctl))
                 .style(crate::ui::widgets::ControlStyle::Action { active: hero::ctl_active(ctl) })
+                // display-look slice: Litefin's Play is a `.btn-primary`, its Resume a `.btn-secondary`
+                .primary(ctl == hero::HeroCtl::Play && !set.restart)
                 .focused(focused)
                 .scale(scale)
                 .draw(&Env::inert(), p);

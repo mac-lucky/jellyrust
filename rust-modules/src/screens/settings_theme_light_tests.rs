@@ -8,24 +8,10 @@ use super::test_support::*;
 use crate::ui::theme::{self, Mode};
 use crate::ui::draw_census::{declares, contrast};
 
-/// `page`'s recorded primitives and text runs under the worn palette, at rest.
-fn page_frame(page: SettingsPage) -> (Vec<crate::ui::draw_census::Prim>, Vec<crate::ui::draw_census::TextRun>) {
-    let mut s = surface_at(page);
-    settle(&mut s);
-    let c = cx(None);
-    let mut runs = Vec::new();
-    let prims = crate::ui::draw_census::capture_prims(|| {
-        runs = crate::ui::draw_census::capture_runs(|| {
-            let mut f = DrawFrame::new(&c, Painter::recording());
-            crate::ui::record_walk(|| <RouteSurface as Screen<InnerHost>>::draw(&mut s, &mut f));
-        });
-    });
-    (prims, runs)
-}
-
-/// The Display page's recorded primitives and text runs under the worn palette.
+/// The Display page's recorded primitives and text runs under the worn palette, scrolled to the
+/// Theme mode row (rows the later slices added stand above it).
 fn display_frame() -> (Vec<crate::ui::draw_census::Prim>, Vec<crate::ui::draw_census::TextRun>) {
-    page_frame(SettingsPage::Category(SettingsCategory::Display))
+    recorded_page(SettingsPage::Category(SettingsCategory::Display), Some("theme_mode"))
 }
 
 /// **Frost and Paper ink the Display page dark on their light page**: the page, the dividers and
@@ -44,7 +30,7 @@ fn the_display_page_reads_dark_on_frost_and_paper() {
         assert!(declares(&prims, g.page), "{mode:?}: the page is the mode's");
         assert!(declares(&prims, g.divider), "{mode:?}: its dividers");
         // the Display page's switches sit below its first screen; Performance leads with one
-        let (switches, _) = page_frame(SettingsPage::Category(SettingsCategory::Performance));
+        let (switches, _) = recorded_page(SettingsPage::Category(SettingsCategory::Performance), None);
         assert!(declares(&switches, g.action), "{mode:?}: its control films");
         assert!(!declares(&prims, theme::Ground::BLACK.page), "{mode:?}: nothing of Black's page");
         let title = nj_platform::i18n::msg::settings_theme_modes_mode();

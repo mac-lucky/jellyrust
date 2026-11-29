@@ -40,6 +40,8 @@ pub(super) struct Resources {
     count_keys: [Option<(Kind, usize)>; 5],
     counts: [CString; 5],
     owner: CString,
+    /// display-look slice: the Text scale the runs above were measured at (0 before the first).
+    text_scale: u8,
 }
 
 impl Resources {
@@ -50,6 +52,11 @@ impl Resources {
         owner: &str,
         cx: &Cx<'_, H>,
     ) {
+        // display-look slice: a new Text scale measures and elides every run again
+        let scale = nj_gfx::text::scale_pct();
+        if self.text_scale != scale {
+            *self = Self { text_scale: scale, ..Self::default() };
+        }
         let q = query.split('\0').next().unwrap_or("");
         let mut caret = caret.min(q.len());
         while !q.is_char_boundary(caret) {
@@ -126,6 +133,12 @@ impl Resources {
         if self.owner.to_bytes() != owner.as_bytes() {
             self.owner = cstring(owner);
         }
+    }
+
+    /// The field's measured query and the run before the caret (display-look slice).
+    #[cfg(test)]
+    pub(super) fn field_widths(&self) -> (f32, f32) {
+        (self.run_w, self.head_w)
     }
 }
 

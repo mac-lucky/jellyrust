@@ -202,6 +202,31 @@ fn the_seek_inks_reach_the_thumb_and_the_fill() {
     assert_eq!(OsdProgressColor::LADDER[0], OsdProgressColor::default(), "Litefin lists each default first");
 }
 
+/// display-look slice: Theme accent is the global primary button's fill and Theme inverted its
+/// focused fill (`player-osd.css`: `--jf-btn-primary-bg`, `--jf-btn-primary-focus-bg`), so
+/// Settings > Display's Button Style reaches the played part and the thumb; under Theme Accent
+/// both are the accent the seek bar always drew.
+#[test]
+fn the_theme_seek_inks_follow_the_global_button_style() {
+    use crate::catalog::session::{OsdProgressColor, OsdSeekInk, OsdThumbColor};
+    use crate::ui::theme::{self, wear_look_for_test, ButtonStyle, Look};
+    // the played part and the thumb, past the track
+    let drawn = |ink: OsdSeekInk| {
+        let prefs = with(|p| { p.osd_thumb_color = OsdThumbColor(ink); p.osd_progress_color = OsdProgressColor(ink); });
+        let fills = rrects(&capture_prims(|| draw_seek_row(Painter::recording(), bar(Knob::Focused), &[], SeekLook::of(&prefs))));
+        fills[1..].iter().map(|r| r.1).collect::<Vec<_>>()
+    };
+    let accent = osd::seek_fill();
+    assert_eq!((drawn(OsdSeekInk::ThemeAccent), drawn(OsdSeekInk::ThemeInverted)), (vec![accent; 2], vec![accent; 2]),
+        "Theme Accent: the accent, as before");
+    for style in ButtonStyle::ALL {
+        let _look = wear_look_for_test(Look { buttons: style, ..Look::DEFAULT });
+        let b = theme::primary_button();
+        assert_eq!(drawn(OsdSeekInk::ThemeAccent), vec![b.fill; 2], "{style:?}: the primary fill");
+        assert_eq!(drawn(OsdSeekInk::ThemeInverted), vec![b.focus_fill; 2], "{style:?}: the primary focused fill");
+    }
+}
+
 /// OSD Background Gradient Opacity reaches both ramps: black at its weight, to transparent.
 #[test]
 fn the_gradient_opacity_reaches_both_ramps() {
@@ -365,6 +390,36 @@ fn the_up_next_buttons_stay_inside_the_card_in_every_language_and_scale() {
             let pair = l.hide.x + l.hide.w - l.next.x;
             assert!((l.card.w - capped.max(pair + 2.0 * pad)).abs() < 0.01, "{tag} {k}: {} wide for a {pair} pair", l.card.w);
             assert!(k != 100 || l.card.w == 600.0, "{tag}: the default card keeps its 600");
+        }
+    }
+}
+
+// ---- display-look slice
+/// Follow global is Settings > Display's Button style and, while the button style follows too,
+/// its Focus border style; an OSD button style of its own keeps its own palette and border.
+#[test]
+fn follow_global_follows_the_display_button_and_focus_border_styles() {
+    use crate::catalog::session::ui_prefs::{ButtonStyle as G, FocusBorderStyle as F};
+    use crate::catalog::session::{OsdButtonStyle as S, OsdFocusBorder as B};
+    for (global, palette) in [(G::ThemeDefault, osd::buttons_theme_default()), (G::ThemeInverted, osd::buttons_theme_inverted()),
+        (G::MonochromeBw, osd::BUTTONS_MONOCHROME_BW), (G::MonochromeWb, osd::BUTTONS_MONOCHROME_WB),
+        (G::WhiteAccent, osd::buttons_white_accent()), (G::BlackAccent, osd::buttons_black_accent()),
+        (G::AccentWhite, osd::buttons_accent_white()), (G::AccentBlack, osd::buttons_accent_black())] {
+        let look = |edit: fn(&mut UiPrefs)| transport_look(&with(|p| { p.button_style = global; edit(p); }));
+        assert_eq!(look(|_| {}).palette, palette, "{global:?}: Follow global draws the Display style");
+        assert_eq!(look(|p| p.osd_button_style = S::MonochromeWb).palette, osd::BUTTONS_MONOCHROME_WB, "{global:?}: its own style wins");
+        for (border, want) in [(F::Hidden, None), (F::FollowTheme, Some(palette.focus_border)), (F::Inverted, Some(palette.inverted_border)),
+            (F::White, Some(osd::BUTTON_BORDER_WHITE)), (F::Black, Some(osd::BUTTON_BORDER_BLACK))] {
+            let followed = transport_look(&with(|p| { p.button_style = global; p.focus_border_style = border; }));
+            assert_eq!(followed.focus_border, want, "{global:?} {border:?}");
+            let own = transport_look(&with(|p| {
+                p.button_style = global;
+                p.focus_border_style = border;
+                p.osd_button_style = S::ThemeDefault;
+            }));
+            assert_eq!(own.focus_border, Some(osd::buttons_theme_default().focus_border), "{global:?} {border:?}: its own border");
+            let hidden = transport_look(&with(|p| { p.focus_border_style = border; p.osd_focus_border = B::Hidden; }));
+            assert_eq!(hidden.focus_border, None, "{border:?}: the OSD's own Hidden wins");
         }
     }
 }

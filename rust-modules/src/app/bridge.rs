@@ -802,6 +802,10 @@ impl Bridge {
         crate::ui::dispatch::publish_focus_restore(!prefs.focus_restore_off);
         // controls-debug slice: Enable Debug Logs, read by the event log's one sink on any thread
         nj_base::eventlog::set_enabled(!prefs.debug_logs_off);
+        // display-look slice: the button, border, loader, icon and Text scale looks every draw wears
+        if crate::ui::theme::publish_look(crate::screens::ui_pref_rows::display_look(prefs)) {
+            nj_machine::idle::invalidate();
+        }
         let rail = crate::ui::dispatch::rail_entry(&d.nav).and_then(|id| d.nav.entry(id)).map(|e| e.arg.clone());
         let Some(route) = rail.filter(Self::draws_chrome_for) else {
             d.nav.tabs.strip.clear();

@@ -52,14 +52,20 @@ fn the_display_page_lists_each_switch_only_where_the_mode_offers_it() {
     // display-misc slice: its rows are its own test's
     let keys = || super::super::ui_pref_rows::rows_in(UI_PREF_ROWS, SettingsCategory::Display).map(|(_, r)| r.key)
         .filter(|k| !super::super::ui_pref_rows::display_misc_key(k)).collect::<Vec<_>>();
-    assert_eq!(keys(), ["favorite_languages", "theme_mode", "theme_color", "rounded_corners", "time_format", "wol_on_startup", "wol_on_timeout", "wol_on_discovery", "wol_extended_wait", "wol_mac"], "Black");
+    // display-look slice: its rows at Litefin's places around these
+    let (head, look) = (["favorite_languages", "text_scale", "icon_style", "icon_variant"],
+        ["loader_style", "button_style", "hide_unfocused_borders", "focus_border_style"]);
+    assert_eq!(keys(), [&head[..], &["theme_mode", "theme_color"], &look, &["rounded_corners", "time_format", "wol_on_startup",
+        "wol_on_timeout", "wol_on_discovery", "wol_extended_wait", "wol_mac"]].concat(), "Black");
     for (i, mode) in ThemeMode::LADDER.into_iter().enumerate() {
         assert!(crate::catalog::session::ui_prefs::save(|p| p.theme_mode = mode));
         let theme = Mode::ALL[i];
         let switch = if theme.offers_lighter() { Some("lighter_background") }
             else if theme.signature().is_some() { Some("signature_accent") } else { None };
-        let mut want = vec!["favorite_languages", "theme_mode", "theme_color"];
+        let mut want = head.to_vec();
+        want.extend(["theme_mode", "theme_color"]);
         want.extend(switch);
+        want.extend(look);
         want.extend(["rounded_corners", "time_format", "wol_on_startup", "wol_on_timeout", "wol_on_discovery", "wol_extended_wait", "wol_mac"]);
         assert_eq!(keys(), want, "{mode:?}");
     }
@@ -103,19 +109,8 @@ fn the_display_rows_fit_in_every_language_and_mode() {
 fn the_display_page_draws_on_the_worn_theme_modes_ground_and_inks() {
     let _serial = nj_base::testlock::serial();
     let _session = scratch_session("theme-modes-draw");
-    let frame = || {
-        let mut s = surface_at(SettingsPage::Category(SettingsCategory::Display));
-        settle(&mut s);
-        let c = cx(None);
-        let mut runs = Vec::new();
-        let prims = crate::ui::draw_census::capture_prims(|| {
-            runs = crate::ui::draw_census::capture_runs(|| {
-                let mut f = DrawFrame::new(&c, Painter::recording());
-                crate::ui::record_walk(|| <RouteSurface as Screen<InnerHost>>::draw(&mut s, &mut f));
-            });
-        });
-        (prims, runs)
-    };
+    // scrolled to the Theme mode row: the rows later slices added stand above it
+    let frame = || recorded_page(SettingsPage::Category(SettingsCategory::Display), Some("theme_mode"));
     let ember = theme::Ground::of(Mode::Ember, theme::DEFAULT_ACCENT, false);
     let (black, black_runs) = frame();
     assert!(declares(&black, theme::Ground::BLACK.page) && !declares(&black, ember.page));

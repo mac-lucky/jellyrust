@@ -1245,8 +1245,7 @@ impl HomeScreen {
         }
         self.plaintext_alert.update(dt);
         self.exit_prompt.update(dt);
-        self.status_ms = (self.status_ms + dt * 1000.0)
-            % (crate::ui::widgets::Spinner::PERIOD_MS as f32 * 1000.0);
+        self.status_ms = (self.status_ms + dt * 1000.0) % crate::ui::widgets::Spinner::WRAP_MS as f32;
         self.hero_flip_cd = (self.hero_flip_cd - dt).max(0.0);
         if self.outgoing.is_some() {
             self.hero_slide.step(1.0, K_FADE, dt);

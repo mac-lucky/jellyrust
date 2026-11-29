@@ -46,6 +46,8 @@ use crate::catalog::session::ui_prefs::{SecondarySubtitlePosition, SecondarySubt
 // display-misc slice
 use crate::catalog::session::ui_prefs::{BackdropDim, ImageQuality, QualityOverride, ScreensaverDelay, ScreensaverStyle, TimeSource,
     TimezoneOffset};
+// display-look slice
+use crate::catalog::session::ui_prefs::{ButtonStyle, FocusBorderStyle, IconStyle, IconVariant, LoaderStyle, TextScale};
 use super::family::HomeRowsList;
 use crate::ui::form::RowKind;
 use crate::ui::table::Row;
@@ -783,7 +785,7 @@ choice!("hud_position", Debug, msg::settings_controls_debug_hud_position, msg::s
 // ---- end controls-debug slice
 // ---- subtitle-features slice: Litefin's Overlapping Subtitles & Signs, Shadow Opacity and secondary
 // subtitle rows on the Subtitles page (`LITEFIN_ORDER`), and Favorite Languages leading the Display
-// page (`SUBTITLE_FEATURES_PLACES`)
+// page (`DISPLAY_ORDER`)
 switch!("subtitle_overlapping", Subtitles, msg::settings_subtitle_features_overlapping,
     msg::settings_subtitle_features_overlapping_detail, !subtitle_overlapping_off),
 numbers!("subtitle_shadow_opacity", PERCENT, Subtitles, msg::settings_subtitle_features_shadow_opacity,
@@ -843,11 +845,37 @@ UiPrefRow { key: "hero_image_quality", category: SettingsCategory::Home, kind: U
     get: |p| pick(&QualityOverride::LADDER, p.hero_image_quality),
     set: |p, v| p.hero_image_quality = at(&QualityOverride::LADDER, v) },
 // ---- end display-misc slice
+// ---- display-look slice: Litefin's Display rows JellyRust drew as fixed, each defaulting to that
+// look; `DISPLAY_ORDER` places them in Litefin's order.
+number!("text_scale", Display, msg::settings_display_look_text_scale, msg::settings_display_look_text_scale_detail,
+    text_scale: TextScale, [|| "80%", || "85%", || "90%", || "95%", msg::settings_display_look_text_scale_normal, || "105%",
+    || "110%", || "115%", || "120%", || "125%", || "130%", || "135%", || "140%"]),
+choice!("icon_style", Display, msg::settings_display_look_icon_style, msg::settings_display_look_icon_style_detail,
+    icon_style: IconStyle, [msg::settings_display_look_icon_style_default, msg::settings_display_look_icon_style_material]),
+choice!("icon_variant", Display, msg::settings_display_look_icon_variant, msg::settings_display_look_icon_variant_detail,
+    icon_variant: IconVariant, [msg::settings_display_look_icon_variant_dynamic, msg::settings_display_look_icon_variant_outlined,
+    msg::settings_display_look_icon_variant_filled]),
+choice!("loader_style", Display, msg::settings_display_look_loader, msg::settings_display_look_loader_detail,
+    loader_style: LoaderStyle, [msg::settings_display_look_loader_fading_dots, msg::settings_display_look_loader_dots,
+    msg::settings_display_look_loader_ring, msg::settings_display_look_loader_dual_ring, msg::settings_display_look_loader_orbit,
+    msg::settings_display_look_loader_satellite, msg::settings_display_look_loader_triple_ring,
+    msg::settings_display_look_loader_dotted_ring, msg::settings_display_look_loader_eclipse_sweep,
+    msg::settings_display_look_loader_sonar_ring, msg::settings_display_look_loader_push_pulse,
+    msg::settings_display_look_loader_horizontal_dots, msg::settings_display_look_loader_pulsing_grid]),
+choice!("button_style", Display, msg::settings_display_look_button_style, msg::settings_display_look_button_style_detail,
+    button_style: ButtonStyle, [msg::settings_osd_button_style_theme_default, msg::settings_osd_button_style_theme_inverted,
+    msg::settings_osd_button_style_mono_bw, msg::settings_osd_button_style_mono_wb, msg::settings_osd_button_style_white_accent,
+    msg::settings_osd_button_style_black_accent, msg::settings_osd_button_style_accent_white,
+    msg::settings_osd_button_style_accent_black]),
+switch!("hide_unfocused_borders", Display, msg::settings_display_look_hide_borders, msg::settings_display_look_hide_borders_detail,
+    hide_unfocused_borders),
+choice!("focus_border_style", Display, msg::settings_display_look_focus_border, msg::settings_display_look_focus_border_detail,
+    focus_border_style: FocusBorderStyle, [msg::settings_osd_focus_border_hidden, msg::settings_osd_focus_border_follow_theme,
+    msg::settings_osd_focus_border_inverted, msg::settings_osd_ink_white, msg::settings_osd_ink_black]),
+// ---- end display-look slice
 ];
 
 // ---- subtitle-features slice
-/// Favorite Languages leads the Display page, as it follows only App Language in Litefin's tab.
-const SUBTITLE_FEATURES_PLACES: [(&str, Option<&str>); 1] = [("favorite_languages", None)];
 /// Favorite Languages' read-out: how many languages, or All languages for none (Litefin's).
 fn favorite_languages_readout(p: &UiPrefs) -> String {
     match p.favorite_languages.len() {
@@ -1122,6 +1150,23 @@ fn theme_mode_offers(key: &str) -> Option<bool> {
 const OSD_FEATURES_PLACES: [(&str, Option<&str>); 1] = [("confirm_exit", None)];
 // ---- end osd-features slice
 
+// ---- display-look slice
+/// The Display settings as `ui::theme::Look` wears them (each list in the same order as its
+/// option type's `LADDER`).
+pub(crate) fn display_look(p: &UiPrefs) -> crate::ui::theme::Look {
+    use crate::ui::theme::{ButtonStyle as B, FocusBorder as F, IconStyle as S, IconVariant as V, Loader as L, Look};
+    Look {
+        buttons: B::ALL[usize::from(pick(&ButtonStyle::LADDER, p.button_style))],
+        hide_unfocused_borders: p.hide_unfocused_borders,
+        focus_border: F::ALL[usize::from(pick(&FocusBorderStyle::LADDER, p.focus_border_style))],
+        loader: L::ALL[usize::from(pick(&LoaderStyle::LADDER, p.loader_style))],
+        icon_style: S::ALL[usize::from(pick(&IconStyle::LADDER, p.icon_style))],
+        icon_variant: V::ALL[usize::from(pick(&IconVariant::LADDER, p.icon_variant))],
+        text_scale: p.text_scale.0,
+    }
+}
+// ---- end display-look slice
+
 // ---- subtitles-osd slice: the option labels its rows share. Numbers and units are not translated,
 // as Litefin's sliders print them.
 /// `Percent::LADDER`'s labels.
@@ -1245,6 +1290,16 @@ fn trending_readout(choice: &TrendingCollection) -> (String, bool) {
 }
 // ---- end home-rows slice
 
+/// Litefin's Display tab, in its order: the Display page lists its rows by their place here, over
+/// the seats the slices that added them made (several of them wanted the top of the page). App
+/// Language and the other local rows stand above them; a row not named here follows, in table order.
+const DISPLAY_ORDER: &[&str] = &["favorite_languages", "text_scale", "fallback_font", "icon_style", "icon_variant",
+    "image_quality", "details_image_quality", "theme_mode", "theme_color", "lighter_background", "signature_accent",
+    "loader_style", "button_style", "hide_unfocused_borders", "focus_border_style", "rounded_corners", "time_format",
+    "time_source", "timezone_offset", "screensaver_delay", "screensaver_style", "backdrop_dim", "backdrop_hide_text",
+    "backdrop_use_logo", "screensaver_playback", "wol_on_startup", "wol_on_timeout", "wol_on_discovery",
+    "wol_extended_wait", "wol_mac"];
+
 /// The production row named `key`.
 pub(crate) fn row(key: &str) -> Option<&'static UiPrefRow> {
     UI_PREF_ROWS.iter().find(|r| r.key == key)
@@ -1260,9 +1315,12 @@ pub(crate) fn rows_in(table: &'static [UiPrefRow], category: SettingsCategory) -
     let rows = seat_browse_look(rows, &OSD_FEATURES_PLACES); // osd-features slice
     let rows = seat_home_rows(seat_browse_look(rows, &THEME_MODES_PLACES));
     let rows = seat_browse_look(rows, &CONTROLS_DEBUG_PLACES); // controls-debug slice
-    let rows = seat_display_misc(rows); // display-misc slice
-    // subtitle-features slice: Favorite Languages leads, under App Language, as in Litefin's tab
-    seat_browse_look(rows, &SUBTITLE_FEATURES_PLACES).into_iter()
+    let mut rows = seat_display_misc(rows); // display-misc slice
+    // Litefin's Display tab in its order, over every slice's seat on that page
+    if category == SettingsCategory::Display {
+        rows.sort_by_key(|(_, r)| DISPLAY_ORDER.iter().position(|k| *k == r.key).unwrap_or(usize::MAX));
+    }
+    rows.into_iter()
 }
 
 impl UiPrefRow {
@@ -1787,8 +1845,11 @@ pub(crate) mod tests {
         let keys = rows_in(UI_PREF_ROWS, SettingsCategory::Display).map(|(_, r)| r.key).collect::<Vec<_>>();
         // display-misc slice: its rows stand at their own places (its own test), so leave them out
         let keys: Vec<_> = keys.into_iter().filter(|k| !display_misc_key(k)).collect();
-        assert_eq!(keys, ["favorite_languages", "theme_mode", "theme_color", "rounded_corners", "time_format", "wol_on_startup", "wol_on_timeout", "wol_on_discovery", "wol_extended_wait", "wol_mac"],
-            "Favorite Languages leads (subtitle-features slice), then Theme Mode (theme-modes slice), Wake-on-LAN ends the page (connection-features slice)");
+        assert_eq!(keys, ["favorite_languages", "text_scale", "icon_style", "icon_variant", "theme_mode", "theme_color",
+            "loader_style", "button_style", "hide_unfocused_borders", "focus_border_style", "rounded_corners", "time_format",
+            "wol_on_startup", "wol_on_timeout", "wol_on_discovery", "wol_extended_wait", "wol_mac"],
+            "Litefin's Display tab (DISPLAY_ORDER): Favorite Languages, Text scale and the icon rows, Theme Mode, the button and \
+            border rows before Rounded corners, Wake-on-LAN at the end");
         let read = |p: &UiPrefs, key| {
             let t = row(key).unwrap().table_row(p);
             t.value.map(|v| v.to_string()).or(t.toggle.map(|on| on.to_string())).unwrap()
@@ -1976,7 +2037,8 @@ pub(crate) mod tests {
         let _language = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
         let keys = |c| rows_in(UI_PREF_ROWS, c).map(|(_, r)| r.key).collect::<Vec<_>>();
         let display = keys(SettingsCategory::Display);
-        assert_eq!(display[..5], ["favorite_languages", "fallback_font", "image_quality", "details_image_quality", "theme_mode"]);
+        assert_eq!(display[..8], ["favorite_languages", "text_scale", "fallback_font", "icon_style", "icon_variant", "image_quality",
+            "details_image_quality", "theme_mode"]);
         let at = |k: &str| display.iter().position(|x| *x == k).unwrap_or_else(|| panic!("{k} listed"));
         assert_eq!(display[at("time_format") + 1..at("time_format") + 8], ["time_source", "screensaver_delay", "screensaver_style",
             "backdrop_dim", "backdrop_hide_text", "backdrop_use_logo", "screensaver_playback"], "no Timezone Offset on the TV's clock");
@@ -2025,5 +2087,88 @@ pub(crate) mod tests {
         let t = row("fallback_font").unwrap().table_row(&font);
         assert_eq!(t.value.as_deref(), Some("NotoSansThai-Bold.ttf"), "the server's file name, as the server's text");
         assert_eq!(row("fallback_font").unwrap().activation(), RowKind::Nav(SettingsPage::FallbackFont));
+    }
+
+    // ---- display-look slice
+    /// Each display-look row reads today's look by default, writes only its own field, and reaches
+    /// `ui::theme::Look` as the option of the same name.
+    #[test]
+    fn the_display_look_rows_read_todays_look_and_reach_the_theme() {
+        let _language = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
+        let p = UiPrefs::default();
+        let shown = |key| row(key).unwrap().table_row(&p);
+        for (key, value) in [("text_scale", "Normal (100%)"), ("icon_style", "Default"), ("icon_variant", "Dynamic (outlined/filled)"),
+            ("loader_style", "Fading dots"), ("button_style", "Theme accent"), ("focus_border_style", "Hidden")] {
+            assert_eq!(shown(key).value.as_deref(), Some(value), "{key}");
+        }
+        assert_eq!(shown("hide_unfocused_borders").toggle, Some(false));
+        assert_eq!(display_look(&p), crate::ui::theme::Look::DEFAULT, "the defaults are today's look");
+        for key in ["text_scale", "icon_style", "icon_variant", "loader_style", "button_style", "hide_unfocused_borders", "focus_border_style"] {
+            let r = row(key).unwrap();
+            assert_eq!(r.category, SettingsCategory::Display, "{key}");
+            for v in 0..r.choice().map_or(2, |o| o.len()) as u8 {
+                let mut q = UiPrefs::default();
+                (r.set)(&mut q, v);
+                assert_eq!((r.get)(&q), v, "{key}={v} reads back");
+                let mut others = q.clone();
+                (r.set)(&mut others, (r.get)(&UiPrefs::default()));
+                assert_eq!(others, UiPrefs::default(), "{key}={v} writes its own field only");
+                let look = display_look(&q);
+                let name = |d: &dyn std::fmt::Debug| format!("{d:?}");
+                let (want, got) = match key {
+                    "button_style" => (name(&q.button_style), name(&look.buttons)),
+                    "focus_border_style" => (name(&q.focus_border_style), name(&look.focus_border)),
+                    "loader_style" => (name(&q.loader_style), name(&look.loader)),
+                    "icon_style" => (name(&q.icon_style), name(&look.icon_style)),
+                    "icon_variant" => (name(&q.icon_variant), name(&look.icon_variant)),
+                    "text_scale" => (q.text_scale.0.to_string(), look.text_scale.to_string()),
+                    _ => (q.hide_unfocused_borders.to_string(), look.hide_unfocused_borders.to_string()),
+                };
+                assert_eq!(want, got, "{key}={v}");
+            }
+        }
+        let scales: Vec<u8> = TextScale::LADDER.to_vec();
+        assert_eq!(scales, (80..=140).step_by(5).collect::<Vec<u8>>(), "Litefin's 0.8 to 1.4 in 0.05 steps");
+    }
+
+    /// Text scale grows and shrinks the Display page's type (the drawn runs measure at the scaled
+    /// size) and keeps every run of the page apart at 0.8, 1.0 and 1.4: no title, description or
+    /// read-out runs into another or out of its row.
+    #[test]
+    fn the_display_page_keeps_its_rows_apart_at_every_text_scale() {
+        use crate::ui::draw_census::capture_runs;
+        use crate::ui::fixture::FixtureMeasure as M;
+        use crate::ui::table::{Section, TableView};
+        use crate::ui::Rect;
+        use nj_machine::machine::Measure as _;
+        let _serial = nj_base::testlock::serial();
+        let _session = crate::catalog::session::TempSession::new("display-look-scale");
+        let _language = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
+        let frame = crate::ui::route_screen::RouteLayout::panel().sectioned_table();
+        let p = UiPrefs::default();
+        let mut widths = Vec::new();
+        for pct in [80u8, 100, 140] {
+            let _look = crate::ui::theme::wear_look_for_test(crate::ui::theme::Look { text_scale: pct, ..crate::ui::theme::Look::DEFAULT });
+            let mut t = TableView::new();
+            super::super::family::style_page_table(&mut t);
+            let rows = rows_in(UI_PREF_ROWS, SettingsCategory::Display).map(|(_, r)| r.table_row(&p));
+            t.set_sections(vec![rows.fold(Section::new(""), Section::row)], 0, false);
+            let tall = Rect::new(frame.x, frame.y, frame.w, t.measured_height().max(frame.h));
+            let runs = capture_runs(|| t.draw(crate::ui::Painter::recording(), tall, &M));
+            assert!(!runs.is_empty(), "{pct}%: the page draws");
+            // each run's box: its drawn advance across, its line box down from its draw y
+            let boxes: Vec<(String, Rect)> = runs.iter()
+                .map(|r| (r.text.clone(), Rect::new(r.at.x, r.at.y, r.at.w, M.line_h(r.size) * 0.9)))
+                .collect();
+            for (i, (a, ra)) in boxes.iter().enumerate() {
+                for (b, rb) in &boxes[i + 1..] {
+                    let apart = ra.x + ra.w <= rb.x + 0.5 || rb.x + rb.w <= ra.x + 0.5
+                        || ra.y + ra.h <= rb.y + 0.5 || rb.y + rb.h <= ra.y + 0.5;
+                    assert!(apart, "{pct}%: \"{a}\" {ra:?} runs into \"{b}\" {rb:?}");
+                }
+            }
+            widths.push(runs.iter().find(|r| r.text == "Text scale").map(|r| r.at.w).expect("the Text scale row"));
+        }
+        assert!(widths[0] < widths[1] && widths[1] < widths[2], "the type is drawn larger as the scale grows: {widths:?}");
     }
 }

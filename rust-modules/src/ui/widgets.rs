@@ -2367,6 +2367,9 @@ impl Spinner {
     /// One full revolution, in ms. Public because a caller that accumulates its own phase clock
     /// can only wrap it losslessly on a whole period (see `home.rs`'s `status_ms`).
     pub const PERIOD_MS: u32 = 760;
+    /// display-look slice: a whole number of every loading indicator's periods (this ring's 760 ms
+    /// and Litefin's 0.5, 1, 1.5, 1.8 and 2 s), so a phase clock wrapped on it never jumps.
+    pub const WRAP_MS: u32 = 342_000;
     /// The **page** radius — a wait that owns a whole surface: the [`StatusOverlay`] read-out, and
     /// any screen whose content is simply not there yet. Sized to be read from the couch.
     ///
@@ -2436,6 +2439,13 @@ impl View for Spinner {
         // (the sign-in QR's "Waiting for you to sign in…") could never come to rest.
         if !nj_machine::motion::phase_clocks_held() {
             nj_machine::idle::invalidate();
+        }
+        // display-look slice: Settings > Display > Loading indicator style; the ring of fading
+        // dots below is the default
+        let loader = theme::look().loader;
+        if loader != theme::Loader::FadingDots {
+            crate::ui::loader::draw(p, loader, self.cx, self.cy, self.r + self.dot_r, self.phase, self.col);
+            return;
         }
         let t = (self.phase % Self::PERIOD_MS) as f32 / Self::PERIOD_MS as f32;
         for i in 0..self.dots {
@@ -3797,13 +3807,15 @@ impl View for TransportButton {
         if let Some((ink, w)) = ring {
             p.rring(r, rad, w * self.scale, ink);
         }
-        let (id, ink) = if self.focused {
-            (self.glyph.1, look.palette.focus_ink)
+        let ink = if self.focused {
+            look.palette.focus_ink
         } else if self.active {
-            (self.glyph.0, look.palette.on)
+            look.palette.on
         } else {
-            (self.glyph.0, osd::BUTTON_IDLE_INK)
+            osd::BUTTON_IDLE_INK
         };
+        // display-look slice: the filled cut on focus under Dynamic, one face under the others
+        let id = crate::ui::icons::face(self.glyph.0, self.glyph.1, self.focused);
         let s = (self.icon_px * self.scale * self.icon_scale).round();
         crate::ui::icons::draw(p, id, Rect::new(r.cx() - s * 0.5, r.cy() - s * 0.5, s, s), ink);
     }
@@ -4289,7 +4301,6 @@ pub fn value_lines(value: &str, width: f32) -> Vec<String> {
 /// caches these lines with its sampled data and uses their count to position every later block.
 /// `width` is the actual text width, with no field-key gutter; `bold` matches the painted face.
 pub(crate) fn diagnostic_lines(value: &str, width: f32, bold: bool) -> Vec<String> {
-    let value_w = width.max(1.0);
     #[cfg(test)]
     let _ = bold;
     // Once SDL_ttf is live, use the exact same glyph metrics the draw path advances by.  Host
@@ -4312,13 +4323,22 @@ pub(crate) fn diagnostic_lines(value: &str, width: f32, bold: bool) -> Vec<Strin
     // advances once the live text runtime is present.
     #[cfg(test)]
     let measure = |_s: &str| -> Option<f32> { None };
+    wrap_diagnostic(value, width, measure)
+}
+
+/// [`diagnostic_lines`] over `measure`, a line's width or `None` without a text runtime.
+fn wrap_diagnostic(value: &str, width: f32, measure: impl Fn(&str) -> Option<f32>) -> Vec<String> {
+    // display-look slice: the overlay paints these off the Text scale (`app::diagnostics`), so they
+    // are measured off it too, or a line overflows its column at 80 % and breaks early at 140 %
+    let _unscaled = nj_gfx::text::unscaled();
+    let value_w = width.max(1.0);
     if measure(value).is_some() {
         let mut out: Vec<String> = Vec::new();
         for word in value.split_whitespace() {
             let joined = out.last().map(|line| format!("{line} {word}"));
             if joined
                 .as_deref()
-                .and_then(measure)
+                .and_then(&measure)
                 .is_some_and(|w| w <= value_w)
             {
                 let line = out.last_mut().expect("joined implies a line");
@@ -5598,7 +5618,7 @@ impl RailRender {
             }
             let ink = lerp4(sb::POPOVER_INK, sb::popover_ink_focus(), gf);
             let icon = Rect::new(r.x + sb::POPOVER_ROW_PAD_X, r.cy() - sb::POPOVER_ICON * 0.5, sb::POPOVER_ICON, sb::POPOVER_ICON);
-            crate::ui::icons::draw(p, if active || gf > 0.5 { row.icon_on } else { row.icon }, icon, ink);
+            crate::ui::icons::draw(p, crate::ui::icons::face(row.icon, row.icon_on, active || gf > 0.5), icon, ink);
             let ty = nj_gfx::text::text_vcenter_y(RAIL_TEXT, active as c_int, r.cy());
             p.text(row.label.as_ptr(), r.x + RAIL_ROW_TEXT_X, ty, RAIL_TEXT, ink, 0, active as c_int);
         }
@@ -5676,7 +5696,7 @@ fn draw_rail_mark(p: Painter, slot: Rect, icon: crate::ui::icons::Icon, icon_on:
     }
     let rest_ink = if active { look.selected_ink() } else { look.idle_ink() };
     let ink = lerp4(rest_ink, sb::icon_focus(), fc);
-    let mark = if active || fc > 0.5 { icon_on } else { icon };
+    let mark = crate::ui::icons::face(icon, icon_on, active || fc > 0.5); // display-look slice: Icon Variant
     let at = centred(slot, sb::ICON).scaled(s);
     if look.shadows {
         draw_rail_icon_shadow(p, mark, at);
@@ -5787,7 +5807,8 @@ impl View for PageError<'_> {
 pub enum ControlStyle {
     /// Focus-driven: on a keyed page both states take the local [`ControlPalette`] hue (a bright
     /// two-stop focused face and a dark idle face); over video focus is flat ACCENT and idle is a
-    /// white film. Dark ink on focus, white ink at rest in both cases.
+    /// white film. Dark ink on focus, white ink at rest in both cases. A keyed focused face takes
+    /// the Button style's focused pair instead under any style but Theme accent (display-look).
     Accent,
     /// caller supplies the exact fill + ink.
     Custom { fill: [f32; 4], ink: [f32; 4] },
@@ -6203,6 +6224,13 @@ impl ControlStyle {
                 theme::CONTROL_IDLE_INK,
                 theme::CONTROL_SPENT_FILL,
             ),
+            // display-look slice: Litefin's `.modal-action-btn:focus` and `.empty-state-btn:focus`
+            // take the primary button's focused pair; Theme accent keeps the keyed face every
+            // build drew
+            ControlStyle::Accent if focused && theme::look().buttons != theme::ButtonStyle::ThemeDefault => {
+                let b = theme::primary_button();
+                flat(b.focus_fill, b.focus_ink, palette.spent)
+            }
             ControlStyle::Accent if focused => ControlFace {
                 top: palette.focus_top,
                 body: palette.focus_body,
@@ -6236,8 +6264,10 @@ impl ControlStyle {
                 };
                 flat(idle, theme::CONTROL_DANGER_IDLE_INK, theme::DANGER)
             }
+            // display-look slice: Litefin's `.btn-icon:focus` is the primary button's resting pair
             ControlStyle::Action { .. } if focused => {
-                flat(theme::brand_fill(), theme::brand_ink(), theme::brand_fill_active())
+                let b = theme::primary_button();
+                flat(b.fill, b.ink, theme::brand_fill_active())
             }
             ControlStyle::Action { active } => flat(
                 theme::action_fill(),
@@ -6284,6 +6314,8 @@ pub struct Button {
     pub scale: f32,
     /// 0..1 left-to-right FILL sweep across the pill; None = an ordinary button.
     pub progress: Option<f32>,
+    /// display-look slice: Litefin's `.btn-primary` - see [`Button::primary`].
+    pub primary: bool,
 }
 /// [`Button`]'s icon box, as a multiple of its type size, and the icon→label gap. Named because
 /// [`Button::pill_w`] measures the same run `Button::draw` lays out — a literal in each would let
@@ -6331,7 +6363,14 @@ impl Button {
             palette: ControlPalette::default(),
             scale: 1.0,
             progress: None,
+            primary: false,
         }
+    }
+    /// display-look slice: an Action control Litefin marks `.btn-primary` (the detail page's Play),
+    /// whose idle border is one Hide Unfocused Borders lists (`base.css`).
+    pub fn primary(mut self, on: bool) -> Self {
+        self.primary = on;
+        self
     }
     /// The [FOCUS POP](CTRL_FOCUS_SCALE), about the capsule's centre — normally [`CtlPop::scale`],
     /// which already folds the press dip in. `1.0` is the resting control.
@@ -6458,8 +6497,10 @@ impl Button {
             // ring over its edge, exactly how the browser composites a translucent border.
             let rad = r.h * 0.5;
             p.rrect(r, rad, rad, face.top);
-            if !self.focused {
-                p.rring(r, rad, theme::ACTION_BORDER_W, theme::action_border());
+            // display-look slice: a primary button's idle ring is one Hide Unfocused Borders lists
+            let ring = if self.primary { theme::rest_border(theme::action_border()) } else { Some(theme::action_border()) };
+            if let Some(ring) = ring.filter(|_| !self.focused) {
+                p.rring(r, rad, theme::ACTION_BORDER_W, ring);
             }
             return;
         }
@@ -6483,7 +6524,11 @@ impl Button {
             if self.focused {
                 control_cast(p, b, rad);
             }
-            control_rim(p, b, rad, face.top, face.body, self.focused, self.ground);
+            if !self.focused && accent_bare_at_rest(self.style, self.ground) {
+                p.face_rimmed(b, rad, face_outline(b).as_ref(), face.top, face.body, [0.0; 4], 0.0, 0.0, None);
+            } else {
+                control_rim(p, b, rad, face.top, face.body, self.focused, self.ground);
+            }
         }
         let Some(frac) = self.progress else { return };
         let w = b.w * frac.clamp(0.0, 1.0);
@@ -6509,6 +6554,18 @@ impl Button {
         );
         p.clip_clear();
     }
+}
+/// display-look slice: the shared Button's keyed Accent face is Litefin's `.modal-action-btn` and
+/// `.empty-state-btn` (`library.css`). At rest Hide Unfocused Borders makes its edge transparent
+/// (`base.css`); off, as by default, it keeps the control rim every build drew.
+fn accent_bare_at_rest(style: ControlStyle, ground: ControlGround) -> bool {
+    matches!(style, ControlStyle::Accent) && ground == ControlGround::Keyed && theme::look().hide_unfocused_borders
+}
+/// display-look slice: focused, that face's primary focus border (`2px solid
+/// --jf-btn-primary-focus-border`); `None` while Hidden, as by default.
+fn accent_focus_ring(style: ControlStyle, focused: bool, ground: ControlGround) -> Option<[f32; 4]> {
+    let accent = matches!(style, ControlStyle::Accent) && ground == ControlGround::Keyed;
+    (accent && focused).then(|| theme::primary_button().focus_border).flatten()
 }
 /// **A standalone control face for a caller outside this module** — the same plate
 /// [`Button::plate`] draws (the capsule outline, the edge sheen, and the focus cast), for a control
@@ -6554,6 +6611,12 @@ impl View for Button {
         // asks for, and it is still ONE elevation for the family: the resting control casts
         // nothing, which is the half of that rule worth keeping.
         self.plate(p, r, face);
+        if let Some(ring) = accent_focus_ring(self.style, self.focused, self.ground) {
+            // a hollow face on the plate's outline, over the plate and any sweep: a face's own rim
+            // is light added to its fill, so a dark border needs a transparent fill (`Painter::rring`)
+            let b = face_box(r);
+            p.face_rimmed(b, b.h * 0.5, face_outline(b).as_ref(), [0.0; 4], [0.0; 4], ring, 0.0, theme::PRIMARY_FOCUS_BORDER_W, None);
+        }
         // center the [icon + gap + label] group in the pill; the label sits on the pill centre by
         // its cap band, so descenders (the g's in "From Beginning") don't drag the caps upward
         let ty = nj_gfx::text::text_vcenter_y(self.sz, 1, r.y + r.h * 0.5);
@@ -7091,13 +7154,22 @@ impl LfPlate {
                 p.rring(r, rad, self.border(), lf::tech_pill_border());
                 theme::text_primary()
             }
+            // display-look slice: a focused chip is the primary button's focused pair under its
+            // focus border (Litefin's `.meta-chip:focus`); at rest its border is one Hide Unfocused
+            // Borders lists
             LfPlate::Chip { focused: true } => {
-                p.rrect(r, rad, rad, theme::brand_fill());
-                theme::brand_ink()
+                let b = theme::primary_button();
+                p.rrect(r, rad, rad, b.focus_fill);
+                if let Some(ring) = b.focus_border {
+                    p.rring(r, rad, theme::PRIMARY_FOCUS_BORDER_W, ring);
+                }
+                b.focus_ink
             }
             LfPlate::Chip { focused: false } => {
                 p.rrect(r, rad, rad, lf::chip_fill());
-                p.rring(r, rad, self.border(), lf::chip_border());
+                if let Some(ring) = theme::rest_border(lf::chip_border()) {
+                    p.rring(r, rad, self.border(), ring);
+                }
                 theme::text_primary()
             }
         };

@@ -197,6 +197,12 @@ The upstream repository contains no `NOTICE` file, so no NOTICE content is propa
 `subtitles-fill.svg`. Copyright Google LLC (https://github.com/google/material-design-icons).
 Licence: **Apache License 2.0** (`licenses/Apache-2.0.txt`). The path data is the one Litefin's
 settings list draws. *Modified*: each path wrapped in its own SVG with an explicit white fill.
+The Material 3 Icon Style (Settings > Display > Icon style) draws the rail's, the Settings
+categories' and the detail and player controls' marks from **Material Symbols Rounded**, the 24px
+outline and fill (`FILL 1`) cuts in `assets/icons/material/` (65 files, one per mark used), from
+the same repository under the same copyright and licence, taken unchanged from
+`symbols/web/<name>/materialsymbolsrounded/`. *Modified*: the `width`, `height` and `xmlns`
+attributes dropped and an explicit white fill set.
 
 **Material Design Icons** - the Settings Performance category's mark, `performance-line.svg` and
 `performance-fill.svg`. Copyright Pictogrammers (https://pictogrammers.com). Licence: **Apache

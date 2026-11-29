@@ -589,6 +589,8 @@ pub(crate) struct PersonScreen {
     entry_count_c: CString,
     header: HeaderFlow,
     header_dirty: bool,
+    /// display-look slice: the Text scale `header` and `name_c` were measured at.
+    header_scale: u8,
     links_c: Vec<Link>,
     covered_ready_c: bool,
     /// The biography's focus lift ([`Self::bio_marked`]). Presentation, not logical state.
@@ -663,6 +665,7 @@ impl PersonScreen {
             entry_count_c: CString::default(),
             header: HeaderFlow::default(),
             header_dirty: true,
+            header_scale: 100,
             links_c: Vec::new(),
             covered_ready_c: false,
             bio_lift: crate::ui::text_lift::TextLift::new(),
@@ -850,6 +853,7 @@ impl PersonScreen {
             measure,
         );
         self.header_dirty = false;
+        self.header_scale = nj_gfx::text::scale_pct();
     }
 
     /// Which flow child (0 = band, i+1 = the i'th present shelf) the given element sits in — the
@@ -996,7 +1000,8 @@ impl PersonScreen {
             // rather than advance-and-report for no visible reason.
             return;
         };
-        if self.header_dirty {
+        // a Text scale change measures the header again too (display-look slice)
+        if self.header_dirty || self.header_scale != nj_gfx::text::scale_pct() {
             self.remeasure_header(p, cx.measure);
         }
 
@@ -3470,4 +3475,43 @@ mod tests {
         assert_eq!(SHELF_LABEL_H, TITLE_DY + CARD_DY);
     }
 
+    // ---- display-look slice
+    /// A page measured at 100% and ticked again at 140% (Settings > Display opened over it, then
+    /// Back) measures its header again: every line stands where 140% type puts it, and back at
+    /// 100% where it stood before.
+    #[test]
+    fn a_text_scale_change_measures_the_header_again() {
+        use crate::ui::theme::{wear_look_for_test, Look};
+        let _serial = nj_base::testlock::serial();
+        let (mut store, mut s) = seed(1, 0);
+        store.install_credits_for_test(&[("Actor", 3)]);
+        let m = FixtureMeasure;
+        let mut present = nj_machine::present::Present::new();
+        let mut buf: Vec<nj_machine::machine::Stamped<PersonHost>> = Vec::new();
+        let ys = |f: &HeaderFlow| (f.name_y, f.meta_y, f.bio_y, f.entry_y, f.exp_h);
+        let mut tick = |s: &mut PersonScreen, store: &crate::stores::person::PersonStore| {
+            let mut fx = Effects::new(
+                &mut buf,
+                nj_machine::machine::MachineId::Instance(nj_machine::machine::InstanceId(0)),
+                &mut present,
+            );
+            s.tick(Tick::default(), &cx(&m, store.view()), &mut fx);
+            ys(&s.header)
+        };
+        let at_100 = tick(&mut s, &store);
+        assert!(at_100.3.is_some(), "fixture sanity: the header carries the Filmography entry");
+        let at_140 = {
+            let _look = wear_look_for_test(Look { text_scale: 140, ..Look::DEFAULT });
+            let at_140 = tick(&mut s, &store);
+            let p = store.view().current().unwrap();
+            let want = header_flow(crate::person::facts_pending(p), &p.bio, !p.roles.is_empty(),
+                !s.life_parts.is_empty(), has_entry(p), has_favorite(p), &m);
+            assert_eq!(at_140, ys(&want), "the header as 140% type lays it");
+            at_140
+        };
+        assert_ne!(at_140, at_100, "140% type moves the header's lines");
+        assert_eq!(tick(&mut s, &store), at_100, "back at 100% the 100% header");
+        store.run(PersonCmd::Close);
+    }
+    // ---- end display-look slice
 }

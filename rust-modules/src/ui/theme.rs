@@ -1423,17 +1423,18 @@ pub mod osd {
     }
 
     /// The seek bar inks Settings > Player OSD offers for the thumb and the played part: white,
-    /// black, the global button fill (theme accent) and its focused fill (theme inverted), both the
-    /// accent under the household's theme default. White is [`THUMB_INK`], the accent [`seek_fill`].
+    /// black, Settings > Display's primary button fill (theme accent) and its focused fill (theme
+    /// inverted, display-look slice: [`super::primary_button`]), both the accent under the
+    /// household's Theme Accent button style. White is [`THUMB_INK`].
     pub const SEEK_INK_WHITE: [f32; 4] = THUMB_INK;
     pub const SEEK_INK_BLACK: [f32; 4] = BLACK;
     #[inline]
     pub fn seek_ink_accent() -> [f32; 4] {
-        seek_fill()
+        super::primary_button().fill
     }
     #[inline]
     pub fn seek_ink_inverted() -> [f32; 4] {
-        palette().accent
+        super::primary_button().focus_fill
     }
     // ---- end osd-look slice
 }
@@ -2887,3 +2888,19 @@ pub mod seerr_lf {
     pub const TYPE_INK: [f32; 4] = WHITE;
 }
 // ---- end seerr-discover slice
+
+// ---- display-look slice: Settings > Display's Button Style, Hide Unfocused Borders, Focus Border
+// Style, Loading Indicator Style, Icon Style, Icon Variant Preference and Text scale
+// (`docs/litefin-settings.md` 1), published once a frame beside the palette.
+#[path = "theme_look.rs"]
+mod look;
+pub use look::{
+    grown, look, primary_button, publish_look, rest_border, ButtonStyle, FocusBorder, IconStyle, IconVariant, Loader, Look,
+    PRIMARY_FOCUS_BORDER_W,
+};
+#[cfg(test)]
+pub(crate) use look::wear_look_for_test;
+#[cfg(test)]
+#[path = "theme_look_tests.rs"]
+mod look_tests;
+// ---- end display-look slice

@@ -1653,6 +1653,8 @@ pub(crate) fn draw(&self) {
     if !enabled() {
         return;
     }
+    // display-look slice: an engineering instrument with a fixed schema, off the Text scale
+    let _unscaled = nj_gfx::text::unscaled();
     let p = Painter::root();
     let e = Env::inert();
     let frame = self.panel_rect();

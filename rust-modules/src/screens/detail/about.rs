@@ -168,7 +168,8 @@ impl Rows {
                 let ty = nj_gfx::text::text_vcenter_y(LABEL_SZ, 0, cy);
                 p.text(c.as_ptr(), frame.x + PAD_X, ty, LABEL_SZ, theme::text_secondary(), 0, 0);
             }
-            let mut x = frame.x + PAD_X + LABEL_W;
+            // display-look slice: the label column grows with the Text scale
+            let mut x = frame.x + PAD_X + theme::grown(LABEL_W, LABEL_SZ);
             for chip in &row.chips {
                 let plate = LfPlate::Chip { focused: false };
                 if x + plate.w(chip, measure) > right {

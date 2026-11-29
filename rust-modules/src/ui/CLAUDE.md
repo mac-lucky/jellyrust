@@ -59,6 +59,19 @@ kill. Full design + migration status: `docs/ui-system-migration.md`.
    test wears a mode with `theme::wear_mode_for_test`. Panel and still corners that
    are not `base()`/`lg()` take their own rungs (`radius::menu()`, `sheet()`, `alert()`,
    `thumb()`), so Rounded corners off squares them too.
+   **The primary buttons, their focus border and the icons are the viewer's too** (Settings >
+   Display's Button style, Focus border style, Hide unfocused borders, Icon style, Icon variant
+   and Loading indicator style, `theme::Look`, published beside the palette with
+   `theme::publish_look`): a control Litefin fills from `--jf-btn-primary-*` reads
+   `theme::primary_button()` (its fill, label, focused pair and `focus_border`) at draw time, an
+   idle border Litefin's Hide Unfocused Borders lists goes through `theme::rest_border`, a pair of
+   outline/filled marks is chosen with `icons::face`, and `icons::draw` and `widgets::Spinner`
+   read the Icon style and the loader themselves. The default look is every one of them bit for
+   bit (`theme::look_tests`); a test wears another with `theme::wear_look_for_test`. Inputs and
+   episode cards keep their own roles in every style, as in Litefin; the shared Button's Accent
+   face rests on the mode's plate and, under any style but Theme accent, takes the focused
+   primary pair (Litefin's dialog and empty-state buttons); focused it wears `focus_border` as
+   its edge, and at rest Hide unfocused borders takes its edge away.
 
 2. **Never write a raw text size — every text size in the UI is a `theme::size` token.** The named
    rungs are `size::HERO` 72 / `size::DISPLAY` 48 / `size::TITLE` 40 / `size::HEADLINE` 32 /
@@ -80,6 +93,17 @@ kill. Full design + migration status: `docs/ui-system-migration.md`.
    carve-outs live outside the scale (the player-HUD display title `HUD_TITLE_SZ` and the subtitle
    caption); both are **named + commented at their call site**, never bare literals — don't add a
    third; new roles go on the scale. `anim.rs` is a dev-diagnostic overlay, not chrome.
+   **The rungs are drawn at the viewer's Text scale** (Settings > Display, 80% to 140%): a caller
+   still passes the rung, and the text stack (`nj_gfx::text::scaled`, behind every draw, measure,
+   cap band, line height and memo) opens and keys the face at the scaled whole-pixel size, so a
+   layout that measures its text through `Measure` follows it and one that fixes a band in pixels
+   does not. Never scale a rung yourself, and never cache a measured width across frames keyed on
+   the rung alone: key a memo on `nj_gfx::text::scaled(sz)`, or drop it when `scale_pct()`
+   changes (the Search field, the rail, the Person header, the season pills). A length set for a rung (a leading, a run's line box, a
+   note row's height) grows with `theme::grown`; a card of fixed height shows fewer wrapped lines
+   instead of spilling (the episode row's overview). The subtitle caption and `app::diagnostics`
+   draw inside `nj_gfx::text::unscaled()`, and the diagnostics measure their wrapped lines inside
+   it too (`widgets::diagnostic_lines`).
 
 3. **Never hand-place text with a magic y.** `y - sz*0.58` guesses are banned — they mis-center the
    moment a string has a descender (g j y p). Text is positioned by its **cap band** (layout ≠

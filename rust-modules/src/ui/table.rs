@@ -225,7 +225,7 @@ impl Row {
     }
     /// The [`Row::icon`] glyph to draw: the filled cut when `lit` (focused or active).
     fn mark(&self, lit: bool) -> Option<crate::ui::icons::Icon> {
-        self.icon.map(|(idle, filled)| if lit { filled } else { idle })
+        self.icon.map(|(idle, filled)| crate::ui::icons::face(idle, filled, lit)) // display-look slice: Icon Variant
     }
     pub fn dim(mut self, v: bool) -> Self {
         self.dim = v;
@@ -243,7 +243,7 @@ impl Row {
             SEP_H // the hairline
         } else if self.is_note() {
             // a `note`: its wrapped CAPTION lines plus air, never shorter than a plain row
-            (f32::from(self.note_lines.get()) * NOTE_LEADING + 2.0 * NOTE_PAD).max(m.row_h)
+            (f32::from(self.note_lines.get()) * note_leading() + 2.0 * NOTE_PAD).max(m.row_h)
         } else if self.detail.is_empty() || !m.shows_detail {
             m.row_h // a plain row with no detail line (or a style that draws none)
         } else {
@@ -377,6 +377,10 @@ const GROUP_DIM_A: f32 = 0.52;
 /// A note's line pitch and its air above/below the block: one line is exactly [`ROW_H`].
 const NOTE_LEADING: f32 = 32.0;
 const NOTE_PAD: f32 = 14.0;
+/// [`NOTE_LEADING`] as the note's TextView steps it: grown with the Text scale (display-look slice).
+fn note_leading() -> f32 {
+    theme::grown(NOTE_LEADING, theme::size::CAPTION)
+}
 const DIV_H: f32 = 24.0; // gap + hairline between sections
 /// Extra air between a page title band and the hairline under it (owner, 2026-10-01: "a bigger gap
 /// under the title"): the title sits on its own, then the divider, then the rows.
@@ -659,8 +663,9 @@ const TRACK: Metrics = Metrics {
     shows_header: true,
     shows_trailing: true,
     switch: false,
-    focus_fill: theme::brand_fill,
-    focus_ink: theme::brand_ink,
+    // display-look slice: Litefin's `.modal-option-btn:focus` is the primary button's focused pair
+    focus_fill: || theme::primary_button().focus_fill,
+    focus_ink: || theme::primary_button().focus_ink,
     idle_ink: theme::text_primary,
     active: None,
     focus_scale: 1.0,
@@ -691,17 +696,24 @@ const SWITCH_BORDER_W: f32 = 2.0;
 /// A focused row's switch pops this much (9 Toggle: "focused scale 1.05").
 const SWITCH_FOCUS_SCALE: f32 = 1.05;
 
-/// Draw Litefin's switch with its right edge on `right` and its centre on `cy`, popped by `scale`
-/// about its own centre.
-pub(crate) fn draw_switch(p: Painter, right: f32, cy: f32, on: bool, scale: f32) {
+/// Draw Litefin's switch with its right edge on `right` and its centre on `cy`, popped about its own
+/// centre while `focused`.
+pub(crate) fn draw_switch(p: Painter, right: f32, cy: f32, on: bool, focused: bool) {
+    let scale = if focused { SWITCH_FOCUS_SCALE } else { 1.0 };
     let (w, h) = (SWITCH_W * scale, SWITCH_H * scale);
     let r = Rect::new(right - SWITCH_W * 0.5 - w * 0.5, cy - h * 0.5, w, h);
-    let track = if on { theme::brand_fill() } else { theme::switch_track_off() };
+    // display-look slice: on, the primary button's fill under its label (Litefin's
+    // `.toggle-switch.active`); focused, its focus border, or the ring it always wore while Hidden
+    let face = theme::primary_button();
+    let track = if on { face.fill } else { theme::switch_track_off() };
     p.rrect(r, h * 0.5, h * 0.5, track);
-    p.rring(r, h * 0.5, SWITCH_BORDER_W, theme::action_border());
+    let ring = if focused { Some(face.focus_border.unwrap_or_else(theme::action_border)) } else { theme::rest_border(theme::action_border()) };
+    if let Some(ring) = ring {
+        p.rring(r, h * 0.5, SWITCH_BORDER_W, ring);
+    }
     let knob = SWITCH_KNOB * scale;
     let x = r.x + (SWITCH_KNOB_INSET + if on { SWITCH_TRAVEL } else { 0.0 }) * scale;
-    let ink = if on { theme::brand_ink() } else { theme::text_primary() };
+    let ink = if on { face.ink } else { theme::text_primary() };
     p.rrect(Rect::new(x, r.cy() - knob * 0.5, knob, knob), knob * 0.5, knob * 0.5, ink);
 }
 
@@ -1773,6 +1785,10 @@ impl TableView {
         if let Some((col, k)) = fill.filter(|_| pill.y + pill.h > vis_top && pill.y < vis_bot) {
             let r = Rect::new(pill.cx() - pill.w * k * 0.5, pill.cy() - pill.h * k * 0.5, pill.w * k, pill.h * k);
             self.group_painter(p, self.section_of_row(self.sel)).rrect(r, (m.pill_rad)(), (m.pill_rad)(), col);
+            // display-look slice: a focused track option wears the primary focus border
+            if let Some(ring) = theme::primary_button().focus_border.filter(|_| self.list_focused && self.style == TableStyle::Track) {
+                self.group_painter(p, self.section_of_row(self.sel)).rring(r, (m.pill_rad)(), theme::PRIMARY_FOCUS_BORDER_W, ring);
+            }
         }
 
         // ---- headers + rows ----
@@ -1924,7 +1940,7 @@ impl TableView {
                 let w = (text_right - x).max(0.0);
                 let lines = view.line_count(w);
                 // centre the INK (first cap-top to last baseline), as the one-line note was
-                let ink_h = (lines.saturating_sub(1)) as f32 * NOTE_LEADING + measure.cap_h(nsz);
+                let ink_h = (lines.saturating_sub(1)) as f32 * note_leading() + measure.cap_h(nsz);
                 view.draw(p, Rect::new(x, sy + (h - ink_h) * 0.5, w, ink_h));
                 return;
             }
@@ -1974,8 +1990,7 @@ impl TableView {
             }
             // a Litefin switch, inboard of the chevron slot (a switch row has none)
             if let Some(on) = self.switch_of(row) {
-                let pop = if focused { SWITCH_FOCUS_SCALE } else { 1.0 };
-                draw_switch(p, text_right - trailing, cyc, on, pop);
+                draw_switch(p, text_right - trailing, cyc, on, focused);
                 trailing += SWITCH_W + ACCESSORY_GAP;
             }
             // PLACE 4 — the badge run, RIGHT-ALIGNED at the trailing edge and the outermost of the
@@ -2055,7 +2070,8 @@ impl TableView {
                 let (t_top, t_base) = nj_gfx::text::text_cap_band(tsz, tbold);
                 let (d_top, d_base) = nj_gfx::text::text_cap_band(m.detail, 0);
                 let (t_cap, d_cap) = (t_base - t_top, d_base - d_top); // cap heights
-                let pair_gap = m.sub_gap; // title baseline → detail cap-top
+                // title baseline -> detail cap-top, grown with the Text scale (display-look slice)
+                let pair_gap = theme::grown(m.sub_gap, tsz);
                 let pair_top = sy + (h - (t_cap + pair_gap + d_cap)) * 0.5; // title cap-top
                 (pair_top - t_top, pair_top + t_cap + pair_gap - d_top)
             } else {
@@ -2862,4 +2878,28 @@ mod tests {
         let wide = t.fit_report(t.menu_panel_width(&M).max(t.measured_width(&M)), &M, HEADROOM);
         assert!(wide.iter().all(|i| i.role != FitRole::Title), "a panel sized from measured_width fits its title: {wide:?}");
     }
+
+    // ---- display-look slice
+    /// **A wrapped note's row grows with the pitch its lines are drawn at**: at 80%, 100% and
+    /// 140% Text scale every line of a several-line note stands inside its own row, so the next
+    /// row's text is never drawn over it.
+    #[test]
+    fn a_notes_lines_stay_inside_its_row_at_every_text_scale() {
+        use crate::ui::fixture::FixtureMeasure as M;
+        let note = "word ".repeat(40);
+        let t = note_table(note.trim());
+        let frame = Rect::new(0.0, 0.0, 620.0, 2000.0);
+        for pct in [80, 100, 140] {
+            let _look = theme::wear_look_for_test(theme::Look { text_scale: pct, ..theme::Look::DEFAULT });
+            let runs = crate::ui::draw_census::capture_runs(|| t.draw(Painter::recording(), frame, &M));
+            let (sy, h) = (frame.y + t.m().top_pad + t.row_top(1), t.row_height(1));
+            let lines: Vec<_> = runs.iter().filter(|r| r.text.starts_with("word")).collect();
+            assert!(lines.len() >= 3, "{pct}%: the premise, a note of several lines: {}", lines.len());
+            for r in lines {
+                let (top, bottom) = (r.at.y, r.at.y + nj_gfx::text::text_height(r.size, 0));
+                assert!(top >= sy && bottom <= sy + h, "{pct}%: a note line at {top}..{bottom} leaves its row {sy}..{}", sy + h);
+            }
+        }
+    }
+    // ---- end display-look slice
 }

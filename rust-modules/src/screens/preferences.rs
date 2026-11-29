@@ -48,6 +48,9 @@ mod theme_modes_tests;
 // subtitle-features slice: Favorite Languages, a page of its own
 mod favorite_languages;
 pub(crate) use favorite_languages::FavoriteLanguagesPage;
+// display-look slice: the Display page's new pickers
+#[cfg(test)]
+mod display_look_tests;
 #[cfg(test)]
 pub(crate) use libraries::library_nav_items_for_test;
 

@@ -4033,6 +4033,82 @@ fn the_mdblist_row_is_held_ahead_so_its_answer_moves_nothing() {
     drop(guard);
 }
 
+/// display-look slice: ratings that fit one line at 100% and wrap to two at 140% hold two lines
+/// once the Text scale changes under a live page (Settings > Display opened over it, then Back),
+/// so the second line never reaches the actions; back at 100% the page holds one line again.
+#[test]
+fn a_text_scale_change_holds_the_lines_the_mdblist_row_wraps_to() {
+    use crate::appkit::mdb_ratings::{block_h, lines};
+    use crate::mdblist::{store::{self, Stored}, Mark, Score, Subject};
+    use crate::ui::theme::{wear_look_for_test, Look};
+    let sid = ServerId::from_raw(3);
+    let d = Detail { sid, rk: "105".into(), kind: "movie".into(), title: "Tears".into(), year: 2012, dur_ms: 734_000,
+        part: "/p".into(), video_resolution: "1080".into(), summary: "Short.".into(), ..Default::default() };
+    let guard = install(d.clone());
+    let measure = crate::ui::fixture::FixtureMeasure;
+    let at = |pct: u8, marks: &[Mark]| {
+        let _look = wear_look_for_test(Look { text_scale: pct, ..Look::DEFAULT });
+        lines(marks, crate::ui::detail_layout::INFO_W, &measure)
+    };
+    let marks = (1..40)
+        .map(|n| vec![Mark { source: "imdb".into(), score: Score::Tenths(71) }; n])
+        .find(|m| at(100, m) == 1 && at(140, m) == 2)
+        .expect("a row that fits one line at 100% and wraps at 140%");
+    store::set(Stored { enabled: true, api_key: "sample-mdblist-key".into(), hero_off: false });
+    crate::mdblist::cache::seed_for_test(&Subject { sid, rk: "105".into() }, Some(marks));
+    let screen = bare(&guard, sid, "105");
+    assert_eq!(screen.compute_hero_chain(Some(&d), &measure).ratings_h, block_h(1), "100%: one line");
+    {
+        let _look = wear_look_for_test(Look { text_scale: 140, ..Look::DEFAULT });
+        let chain = screen.compute_hero_chain(Some(&d), &measure);
+        assert_eq!(chain.ratings_h, block_h(2), "140% on the same page: the two lines it wraps to");
+        assert!(chain.btn_y >= chain.ratings_y + chain.ratings_h, "the second line stays above the actions");
+    }
+    assert_eq!(screen.compute_hero_chain(Some(&d), &measure).ratings_h, block_h(1), "back at 100%: one line");
+    store::set(Stored::default());
+    clear();
+    drop(guard);
+}
+
+/// display-look slice: Litefin's Play is a `.btn-primary`, on `base.css`'s Hide Unfocused Borders
+/// list, so at rest its ring goes with the setting while the other actions keep theirs; with a
+/// resume point it is the Resume pill, Litefin's `.btn-secondary` `.resume-btn`, which keeps it.
+#[test]
+fn hide_unfocused_borders_takes_the_idle_ring_off_play_alone() {
+    use crate::ui::draw_census::capture_prims;
+    use crate::ui::theme::{wear_look_for_test, Look};
+    let sid = ServerId::from_raw(3);
+    for resume_ms in [0, 300_000] {
+        let d = Detail { sid, rk: "106".into(), kind: "movie".into(), title: "Sintel".into(), dur_ms: 888_000, resume_ms,
+            part: "/p".into(), ..Default::default() };
+        let guard = install(d);
+        let measure = crate::ui::fixture::FixtureMeasure;
+        let context = cx(&measure, None);
+        let screen = bare(&guard, sid, "106");
+        let set = screen.hero_set(test_store().view());
+        assert_eq!(set.restart, resume_ms > 0);
+        let play = hero::hero_btn_rect_at(set, 0, 500.0, hero::hero_pill_w(&measure, set.restart));
+        // the idle action rings, and whether one is Play's
+        let rings = || {
+            let prims = capture_prims(|| screen.draw_buttons(crate::ui::Painter::recording(), &context, 500.0));
+            let idle: Vec<_> = prims.iter().filter(|p| p.tag == 3 && f32::from_bits(p.values[1] as u32) == theme::ACTION_BORDER_W)
+                .map(|p| p.at).collect();
+            let on_play = idle.iter().any(|r| r.x < play.x + play.w);
+            (idle.len(), on_play)
+        };
+        let (n, on_play) = rings();
+        assert!(n >= 2 && on_play, "today every action rests in its ring: {n}");
+        let _look = wear_look_for_test(Look { hide_unfocused_borders: true, ..Look::DEFAULT });
+        if resume_ms == 0 {
+            assert_eq!(rings(), (n - 1, false), "Play rests without its ring, the others keep theirs");
+        } else {
+            assert_eq!(rings(), (n, true), "the Resume pill keeps its ring");
+        }
+        clear();
+        drop(guard);
+    }
+}
+
 // ---- seerr-discover slice
 
 /// Seerr connected for the signed-in Jellyfin user (`seerr::live::connected`), or nothing set up.

@@ -294,11 +294,9 @@ impl<'a> TextView<'a> {
     }
 
     pub(crate) fn line_h(&self) -> f32 {
-        if self.leading > 0.0 {
-            self.leading
-        } else {
-            self.sz as f32 * 1.32
-        }
+        let lead = if self.leading > 0.0 { self.leading } else { self.sz as f32 * 1.32 };
+        // display-look slice: the pitch grows with the Text scale, as the type does
+        crate::ui::theme::grown(lead, self.sz)
     }
 
     /// pixel width of an arbitrary `&str` — allocates a scratch CString, so WRAP-TIME ONLY
@@ -319,6 +317,8 @@ impl<'a> TextView<'a> {
         let mut h = DefaultHasher::new();
         self.text.hash(&mut h);
         self.sz.hash(&mut h);
+        // the size as drawn: a Text scale change never serves the old line breaks (display-look slice)
+        nj_gfx::text::scaled(self.sz).hash(&mut h);
         self.bold.hash(&mut h);
         (width as i32).hash(&mut h);
         self.max_lines.hash(&mut h);
@@ -806,6 +806,36 @@ mod tests {
         let second = frame();
         assert_eq!(font.0.get(), after_first, "the next frame's fresh view re-measured the paragraph");
         assert_eq!(first.lines, second.lines);
+        nj_gfx::text::take_measure_fault();
+    }
+
+    /// display-look slice: a paragraph wrapped before a Text scale change is wrapped again after
+    /// it. The process memo keys on the size as drawn, so a page reopened at 140% never draws the
+    /// 100% line breaks at 140% type.
+    #[test]
+    fn a_text_scale_change_wraps_the_paragraph_again() {
+        use nj_machine::machine::Measure;
+        let _serial = nj_base::testlock::serial();
+        // the live font's answers: every width is taken at the size the worn scale draws
+        struct Live;
+        impl Measure for Live {
+            fn width(&self, s: &std::ffi::CStr, sz: i32, _: bool) -> f32 {
+                s.to_bytes().len() as f32 * nj_gfx::text::scaled(sz) as f32 * 0.5
+            }
+            fn cap_h(&self, sz: i32) -> f32 { nj_gfx::text::scaled(sz) as f32 }
+            fn line_h(&self, sz: i32) -> f32 { nj_gfx::text::scaled(sz) as f32 }
+            fn live_font(&self) -> bool { true }
+        }
+        let text = "zq-scale-memo alpha beta gamma delta epsilon zeta eta theta iota kappa";
+        let wrap = || TextView::new(text, theme::size::BODY, theme::text_primary()).with_measure(&Live).wrap(400.0);
+        let at_100 = wrap();
+        let at_140 = {
+            let _look = theme::wear_look_for_test(theme::Look { text_scale: 140, ..theme::Look::DEFAULT });
+            wrap()
+        };
+        assert!(at_140.lines.len() > at_100.lines.len(), "140% type breaks into more lines: {:?}", at_140.lines);
+        assert!(at_140.widths.iter().all(|w| *w <= 400.0), "every 140% line fits the column: {:?}", at_140.widths);
+        assert_eq!(wrap().lines, at_100.lines, "back at 100% the 100% breaks");
         nj_gfx::text::take_measure_fault();
     }
 

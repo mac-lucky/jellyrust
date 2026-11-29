@@ -158,6 +158,8 @@ pub(crate) fn draw_secondary_message(text: &str, prefs: &crate::catalog::session
 
 /// A notice's lines at `scale`, the block's foot on `baseline`, moved by `shift` of its band.
 fn draw_message_at(text: &str, scale: f32, baseline: f32, shift: impl FnOnce(Rect) -> f32) -> Option<Rect> {
+    // display-look slice: a notice is sized by the subtitle settings, not by Text scale
+    let _unscaled = nj_gfx::text::unscaled();
     let max_chars = ((42.0 / scale).round() as usize).max(20);
     let mut lines: Vec<String> = Vec::new();
     for seg in text.split('\n') {
@@ -2161,11 +2163,25 @@ fn seek_ink(ink: crate::catalog::session::OsdSeekInk) -> [f32; 4] {
 }
 
 /// PURE: the controls' look from OSD Button Style, OSD Focus Border Style, OSD Button Shape and
-/// OSD Unfocused Button Style. Follow global is the household's global look: the theme default's
-/// colours under a hidden focus border, so with the focus border following too there is none.
+/// OSD Unfocused Button Style. Follow global is Settings > Display's Button Style and Focus Border
+/// Style (display-look slice), the theme default under a hidden border by default, so with the
+/// focus border following too there is none.
 pub(crate) fn transport_look(prefs: &crate::catalog::session::UiPrefs) -> TransportLook {
     use crate::catalog::session::{OsdButtonShape, OsdButtonStyle, OsdFocusBorder, OsdUnfocusedStyle};
-    let palette = match prefs.osd_button_style {
+    use crate::catalog::session::ui_prefs::{ButtonStyle, FocusBorderStyle}; // display-look slice
+    // display-look slice: Follow global is Settings > Display's Button Style
+    let style = match (prefs.osd_button_style, prefs.button_style) {
+        (OsdButtonStyle::FollowGlobal, ButtonStyle::ThemeDefault) => OsdButtonStyle::ThemeDefault,
+        (OsdButtonStyle::FollowGlobal, ButtonStyle::ThemeInverted) => OsdButtonStyle::ThemeInverted,
+        (OsdButtonStyle::FollowGlobal, ButtonStyle::MonochromeBw) => OsdButtonStyle::MonochromeBw,
+        (OsdButtonStyle::FollowGlobal, ButtonStyle::MonochromeWb) => OsdButtonStyle::MonochromeWb,
+        (OsdButtonStyle::FollowGlobal, ButtonStyle::WhiteAccent) => OsdButtonStyle::WhiteAccent,
+        (OsdButtonStyle::FollowGlobal, ButtonStyle::BlackAccent) => OsdButtonStyle::BlackAccent,
+        (OsdButtonStyle::FollowGlobal, ButtonStyle::AccentWhite) => OsdButtonStyle::AccentWhite,
+        (OsdButtonStyle::FollowGlobal, ButtonStyle::AccentBlack) => OsdButtonStyle::AccentBlack,
+        (own, _) => own,
+    };
+    let palette = match style {
         OsdButtonStyle::FollowGlobal | OsdButtonStyle::ThemeDefault => osd::buttons_theme_default(),
         OsdButtonStyle::ThemeInverted => osd::buttons_theme_inverted(),
         OsdButtonStyle::MonochromeBw => osd::BUTTONS_MONOCHROME_BW,
@@ -2175,8 +2191,18 @@ pub(crate) fn transport_look(prefs: &crate::catalog::session::UiPrefs) -> Transp
         OsdButtonStyle::AccentWhite => osd::buttons_accent_white(),
         OsdButtonStyle::AccentBlack => osd::buttons_accent_black(),
     };
+    // display-look slice: the global focus border is Settings > Display's Focus Border Style over
+    // the global button style; an OSD button style of its own brings its own border
+    let global_border = match prefs.focus_border_style {
+        FocusBorderStyle::Hidden => None,
+        FocusBorderStyle::FollowTheme => Some(palette.focus_border),
+        FocusBorderStyle::Inverted => Some(palette.inverted_border),
+        FocusBorderStyle::White => Some(osd::BUTTON_BORDER_WHITE),
+        FocusBorderStyle::Black => Some(osd::BUTTON_BORDER_BLACK),
+    };
     let focus_border = match prefs.osd_focus_border {
-        OsdFocusBorder::FollowGlobal => (prefs.osd_button_style != OsdButtonStyle::FollowGlobal).then_some(palette.focus_border),
+        OsdFocusBorder::FollowGlobal if prefs.osd_button_style == OsdButtonStyle::FollowGlobal => global_border,
+        OsdFocusBorder::FollowGlobal => Some(palette.focus_border),
         OsdFocusBorder::Hidden => None,
         OsdFocusBorder::FollowTheme => Some(palette.focus_border),
         OsdFocusBorder::Inverted => Some(palette.inverted_border),

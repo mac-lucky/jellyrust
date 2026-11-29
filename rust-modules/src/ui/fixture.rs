@@ -835,15 +835,16 @@ impl Screen<FixtureHost> for FixtureModal {
 
 pub struct FixtureMeasure;
 
+// display-look slice: every metric is taken at the size the worn Text scale draws (100 by default)
 impl Measure for FixtureMeasure {
     fn width(&self, s: &CStr, sz: i32, _bold: bool) -> f32 {
-        s.to_bytes().len() as f32 * sz as f32 * 0.5
+        s.to_bytes().len() as f32 * nj_gfx::text::scaled(sz) as f32 * 0.5
     }
     fn cap_h(&self, sz: i32) -> f32 {
-        sz as f32 * 0.7
+        nj_gfx::text::scaled(sz) as f32 * 0.7
     }
     fn line_h(&self, sz: i32) -> f32 {
-        sz as f32 * 1.2
+        nj_gfx::text::scaled(sz) as f32 * 1.2
     }
 }
 

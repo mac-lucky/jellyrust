@@ -159,6 +159,8 @@ pub(crate) struct ChromeSnapshot {
     clock_minute: Option<(i64, crate::catalog::session::TimeFormat)>,
     /// The Sidebar settings' look ([`rail_look`]), set by the bridge each frame.
     look: widgets::RailLook,
+    /// display-look slice: the Text scale the labels were measured at (0 before the first).
+    text_scale: u8,
 }
 
 impl ChromeSnapshot {
@@ -181,6 +183,13 @@ impl ChromeSnapshot {
 
     pub(crate) fn refresh_with_profile(&mut self, measure: &dyn Measure, directory: DirectoryView<'_>,
         captured: Option<(&crate::catalog::session::CurrentProfile, &crate::catalog::session::Session)>) {
+        // display-look slice: a new Text scale measures every label again
+        let scale = nj_gfx::text::scale_pct();
+        if scale != self.text_scale {
+            self.text_scale = scale;
+            self.items.clear();
+            self.profile_generation = None;
+        }
         self.refresh_libraries(measure, directory);
         let generation = captured.map_or_else(crate::catalog::session::current_gen, |(profile, _)| profile.generation);
         let session_changed = captured.is_none() && self.session_watch.changed();

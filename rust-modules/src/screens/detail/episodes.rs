@@ -275,7 +275,7 @@ fn draw_row(
     // One line each, elided to the block: index, title, meta. Each run is centred in its 1.5 line.
     let run = |text: &str, y: f32, sz: i32, ink: [f32; 4], bold: bool| -> f32 {
         let line = nj_gfx::text::elide_by(text, TEXT_W, false, |t| measure.width_str(t, sz, bold));
-        let line_h = sz as f32 * 1.5;
+        let line_h = run_h(sz);
         if let Ok(c) = CString::new(line) {
             let ty = nj_gfx::text::text_vcenter_y(sz, i32::from(bold), y + line_h * 0.5);
             p.text(c.as_ptr(), x, ty, sz, ink, 0, i32::from(bold));
@@ -293,14 +293,14 @@ fn draw_row(
         let g = META_SZ as f32;
         let gap = if meta.is_empty() { 0.0 } else { 12.0 };
         let gx = x + measure.width_str(&meta, META_SZ, false) + gap;
-        let gy = meta_y + (META_SZ as f32 * 1.5 - g) * 0.5;
+        let gy = meta_y + (run_h(META_SZ) - g) * 0.5;
         crate::ui::icons::draw(p, crate::ui::icons::Icon::Check, Rect::new(gx, gy, g, g), theme::brand_active_ink());
     }
     if !ep.summary.is_empty() {
         TextView::new(&ep.summary, OVERVIEW_SZ, theme::with_a(theme::text_secondary(), OVERVIEW_A))
             .with_measure(measure)
             .leading(OVERVIEW_LEAD)
-            .max_lines(OVERVIEW_LINES)
+            .max_lines(overview_lines(y + LINE_GAP - card.y))
             .draw(p, Rect::new(x, y + LINE_GAP, TEXT_W, 0.0));
     }
 
@@ -316,9 +316,59 @@ fn draw_row(
     }
 }
 
+/// One of the index, title and meta runs' line box: 1.5 lines of `sz`, grown with the Text scale
+/// as the type is (display-look slice).
+fn run_h(sz: i32) -> f32 {
+    theme::grown(sz as f32 * 1.5, sz)
+}
+
+/// How many overview lines stand in the fixed-height card under a block starting `top` px below
+/// the card's top: the design's four at 100%, fewer where a larger Text scale grows the runs and
+/// the leading past the card (display-look slice).
+fn overview_lines(top: f32) -> usize {
+    let lead = theme::grown(OVERVIEW_LEAD, OVERVIEW_SZ);
+    (((ROW_H - top) / lead).floor().max(1.0) as usize).min(OVERVIEW_LINES)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// display-look slice: at 80%, 100% and 140% Text scale an episode row's index, title, meta
+    /// and overview stand one under the other inside the fixed card; at 100% the overview keeps
+    /// the design's four lines, and a larger scale drops overview lines rather than spill into the
+    /// next row.
+    #[test]
+    fn an_episode_rows_text_stays_inside_its_card_at_every_text_scale() {
+        let _language = nj_platform::i18n::language_on_this_thread_for_test(nj_platform::i18n::Preference::En);
+        let ep = Episode { rk: "e1".into(), index: 3, title: "The house that keeps rearranging its rooms".into(),
+            aired: "2024-03-14".into(), rating: "TV-14".into(), summary: "Two hosts, one night, and a house. ".repeat(12),
+            ..Default::default() };
+        let d = Detail::default();
+        let card = still_rect(0, 0.0);
+        for pct in [80, 100, 140] {
+            let _look = theme::wear_look_for_test(theme::Look { text_scale: pct, ..theme::Look::DEFAULT });
+            let mut runs = crate::ui::draw_census::capture_runs(|| {
+                draw_row(Painter::recording(), &d, 0, &ep, 0.0, None, 1.0, &TextLift::default(),
+                    &crate::ui::fixture::FixtureMeasure, false);
+            });
+            runs.retain(|r| !r.text.is_empty());
+            runs.sort_by(|a, b| a.at.y.total_cmp(&b.at.y));
+            let boxed = |r: &crate::ui::draw_census::TextRun| (r.at.y, r.at.y + nj_gfx::text::text_height(r.size, i32::from(r.bold)));
+            let overview = runs.iter().filter(|r| r.size == OVERVIEW_SZ).count();
+            assert!(overview >= 1, "{pct}%: the overview is drawn");
+            if pct == 100 {
+                assert_eq!(overview, OVERVIEW_LINES, "100%: the design's four lines");
+            }
+            for r in &runs {
+                let (top, bottom) = boxed(r);
+                assert!(top >= card.y && bottom <= card.y + card.h, "{pct}%: {:?} at {top}..{bottom} leaves the card", r.text);
+            }
+            for w in runs.windows(2) {
+                assert!(boxed(&w[0]).1 <= boxed(&w[1]).0, "{pct}%: {:?} runs into {:?}", w[0].text, w[1].text);
+            }
+        }
+    }
 
     #[test]
     fn card_and_button_have_distinct_stable_keys() {

@@ -1,0 +1,134 @@
+{
+  "settings.display_look.text_scale": {
+    "value": "Text scale",
+    "description": "Settings row title on the Display page (Litefin's Text scale): a picker of sizes from 80% to 140%."
+  },
+  "settings.display_look.text_scale.detail": {
+    "value": "The size of the app's text.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.display_look.text_scale.normal": {
+    "value": "Normal (100%)",
+    "description": "One option of the Text scale picker, also the row's value; short. The default size; the other options are plain percentages."
+  },
+  "settings.display_look.icon_style": {
+    "value": "Icon style",
+    "description": "Settings row title on the Display page (Litefin's Icon Style): a picker."
+  },
+  "settings.display_look.icon_style.detail": {
+    "value": "The icons of the sidebar, Settings and the buttons.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.display_look.icon_style.default": {
+    "value": "Default",
+    "description": "One option of the Icon style picker, also the row's value; short. The app's own icons."
+  },
+  "settings.display_look.icon_style.material": {
+    "value": "Material 3",
+    "description": "One option of the Icon style picker, also the row's value; short. Google's Material Symbols icons; a product name, normally not translated."
+  },
+  "settings.display_look.icon_variant": {
+    "value": "Icon variant",
+    "description": "Settings row title on the Display page (Litefin's Icon Variant Preference): a picker."
+  },
+  "settings.display_look.icon_variant.detail": {
+    "value": "Outlined, filled, or filled when focused.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.display_look.icon_variant.dynamic": {
+    "value": "Dynamic (outlined/filled)",
+    "description": "One option of the Icon variant picker, also the row's value; short. Outlined at rest, filled when focused or current."
+  },
+  "settings.display_look.icon_variant.outlined": {
+    "value": "Always outlined",
+    "description": "One option of the Icon variant picker, also the row's value; short."
+  },
+  "settings.display_look.icon_variant.filled": {
+    "value": "Always filled",
+    "description": "One option of the Icon variant picker, also the row's value; short."
+  },
+  "settings.display_look.loader": {
+    "value": "Loading indicator style",
+    "description": "Settings row title on the Display page (Litefin's Loading Indicator Style): a picker."
+  },
+  "settings.display_look.loader.detail": {
+    "value": "The animation shown while something loads.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.display_look.loader.fading_dots": {
+    "value": "Fading dots",
+    "description": "One option of the Loading indicator style picker, also the row's value; short. Litefin's name for a loading animation: a ring of dots fading behind the brightest one; the app's own default."
+  },
+  "settings.display_look.loader.dots": {
+    "value": "Pulsing dots",
+    "description": "One option of the Loading indicator style picker, also the row's value; short. Litefin's name for a loading animation: two dots that grow and shrink while they circle."
+  },
+  "settings.display_look.loader.ring": {
+    "value": "Rotating ring",
+    "description": "One option of the Loading indicator style picker, also the row's value; short. Litefin's name for a loading animation: a ring with one colored arc that turns."
+  },
+  "settings.display_look.loader.dual_ring": {
+    "value": "Dual ring",
+    "description": "One option of the Loading indicator style picker, also the row's value; short. Litefin's name for a loading animation: a ring inside a turning colored arc."
+  },
+  "settings.display_look.loader.orbit": {
+    "value": "Orbital bead",
+    "description": "One option of the Loading indicator style picker, also the row's value; short. Litefin's name for a loading animation: a dot that travels round a ring."
+  },
+  "settings.display_look.loader.satellite": {
+    "value": "Satellite ring",
+    "description": "One option of the Loading indicator style picker, also the row's value; short. Litefin's name for a loading animation: a small ring that circles inside a colored ring."
+  },
+  "settings.display_look.loader.triple_ring": {
+    "value": "Triple gyro",
+    "description": "One option of the Loading indicator style picker, also the row's value; short. Litefin's name for a loading animation: three arcs turning in opposite directions."
+  },
+  "settings.display_look.loader.dotted_ring": {
+    "value": "Dotted eclipse",
+    "description": "One option of the Loading indicator style picker, also the row's value; short. Litefin's name for a loading animation: two half-dotted rings turning in opposite directions."
+  },
+  "settings.display_look.loader.eclipse_sweep": {
+    "value": "Crescent sweep",
+    "description": "One option of the Loading indicator style picker, also the row's value; short. Litefin's name for a loading animation: a colored crescent that sweeps across a circle."
+  },
+  "settings.display_look.loader.sonar_ring": {
+    "value": "Sonar aperture",
+    "description": "One option of the Loading indicator style picker, also the row's value; short. Litefin's name for a loading animation: a turning colored disc behind two light wedges."
+  },
+  "settings.display_look.loader.push_pulse": {
+    "value": "Push pulse",
+    "description": "One option of the Loading indicator style picker, also the row's value; short. Litefin's name for a loading animation: two circles that grow and shrink in turn."
+  },
+  "settings.display_look.loader.horizontal_dots": {
+    "value": "Fading trio",
+    "description": "One option of the Loading indicator style picker, also the row's value; short. Litefin's name for a loading animation: three dots in a row that swell in a wave."
+  },
+  "settings.display_look.loader.pulsing_grid": {
+    "value": "Morphing grid",
+    "description": "One option of the Loading indicator style picker, also the row's value; short. Litefin's name for a loading animation: four squares that close in and turn."
+  },
+  "settings.display_look.button_style": {
+    "value": "Button style",
+    "description": "Settings row title on the Display page (Litefin's Button Style): a picker; its options are the same names as the OSD button style's."
+  },
+  "settings.display_look.button_style.detail": {
+    "value": "The colors of the primary buttons.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  },
+  "settings.display_look.hide_borders": {
+    "value": "Hide unfocused borders",
+    "description": "Settings row title on the Display page (Litefin's Hide Unfocused Borders): a switch, off by default."
+  },
+  "settings.display_look.hide_borders.detail": {
+    "value": "Controls at rest draw no border.",
+    "description": "Settings row description under its title; at most two lines."
+  },
+  "settings.display_look.focus_border": {
+    "value": "Focus border style",
+    "description": "Settings row title on the Display page (Litefin's Focus Border Style): a picker; its options are the same names as the OSD focus border's."
+  },
+  "settings.display_look.focus_border.detail": {
+    "value": "The line around a focused primary button.",
+    "description": "Settings row description under its title, also shown under the picker's title; at most two lines."
+  }
+}
