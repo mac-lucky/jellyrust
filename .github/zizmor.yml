@@ -1,0 +1,49 @@
+# zizmor settings for this repo. The weekly workflow scan in forgejo-fleet-ops reads this file in
+# place of its GitHub default, so the first three rules repeat that default.
+#
+# The files ignored below are upstream sostk/native-jelly's workflows, kept close to upstream so
+# merges stay small (docs/litefin-fork.md). Their findings are accepted here, not patched there:
+# - nightly.yml, pages.yml and ci-metrics.yml are disabled in the repo settings and never run.
+# - template-injection: the expanded values are dispatch inputs, release tag names, step outputs
+#   and literal inputs from this repo's own callers; a pull request sets none of them.
+# - artipacked: no job uploads the checkout, only built packages, reports and screenshots.
+# - cache-poisoning: the caches serve CI and simulator builds; release.yml builds through
+#   build-package.yml with `caches` left at its default, false.
+# A workflow this fork adds is not listed here, so it gets the full audit.
+rules:
+  unpinned-uses:
+    config:
+      policies:
+        mac-lucky/*: any
+  self-repository:
+    disable: true
+  ref-version-mismatch:
+    disable: true
+  template-injection:
+    ignore:
+      - action.yml
+      - build-package.yml
+      - ci.yml
+      - nightly.yml
+      - release.yml
+  artipacked:
+    ignore:
+      - build-package.yml
+      - ci.yml
+      - nightly.yml
+      - pages.yml
+      - release.yml
+      - simulators.yml
+  cache-poisoning:
+    ignore:
+      - ci.yml
+      - simulators.yml
+  dangerous-triggers:
+    ignore:
+      - ci-metrics.yml
+  excessive-permissions:
+    ignore:
+      - pages.yml
+  superfluous-actions:
+    ignore:
+      - release.yml
