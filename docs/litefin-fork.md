@@ -3,8 +3,11 @@
 JellyRust is our fork of sostk/native-jelly (Native Jelly, itself a fork of PlxNative),
 rebranded and reskinned to look like Litefin as the household runs it. This file holds our rules.
 CLAUDE.md, AGENTS.md, `.agents/` and `.claude/` are upstream's: leave them alone beyond the app id
-and name they spell, so rebases stay small. The nested guides (`rust-modules/src/*/CLAUDE.md`) carry
-one JellyRust pointer line each and nothing else of ours: a rule of this fork goes here or in a
+and name they spell, so merges stay small. The nested guides differ. `rust-modules/src/ui/CLAUDE.md` and
+`rust-modules/src/catalog/CLAUDE.md` are ours, cut down to their rules (at most 100 lines each, detail in
+`docs/`): when a merge conflicts there keep our side, read what upstream changed
+(`git diff HEAD...upstream/main -- <guide>`) and port a new rule by hand. `player/` and `screens/` stay
+upstream's, `player/` with one JellyRust pointer line. Any other rule of this fork goes here or in a
 `docs/litefin-*.md` file. Upstream's agent rules still apply to the code: no raw
 colour literals, theme::size rungs only, one focus engine, layer gates, and two tests for anything
 that animates. Their "owner verdicts" (ALL CAPS marks, no transport buttons, amber marks, nothing
@@ -79,18 +82,8 @@ filled by rank) give way where Litefin's look says otherwise.
 
 ## Where upstream's nested guides do not hold here
 
-`ui/CLAUDE.md`, and `screens/CLAUDE.md` behind it:
-
-- Colours, corners, text sizes and the page's left edge follow the viewer's settings:
-  `docs/litefin-viewer-look.md`.
-- The player OSD has Rewind, Play and Forward (`appkit/player_hud.rs`), against "no transport row".
-- No card wears a play mark and the resume bar is the accent, not amber. The press rule stands: a
-  Continue Watching card plays on OK, any other card opens its page.
-- Five languages ship, Polish included (`i18n::SHIPPED`). The consent screens and the `Consent` owner are
-  gone with the telemetry.
-- In a test, a thread started with a bare `std::thread::spawn` calls `testlock::adopt_current_thread()`
-  first, or the damage it raises is dropped while a test holds `testlock::serial()`
-  (`machine/src/idle.rs`, "Under `cargo test`").
+`screens/CLAUDE.md`: `ui/CLAUDE.md` wins where they differ (viewer settings, card marks, shipped languages). The
+consent screens and the `Consent` owner are gone with the telemetry.
 
 `player/CLAUDE.md`:
 
@@ -107,14 +100,3 @@ filled by rank) give way where Litefin's look says otherwise.
 - A film open at an app switch plays on return, even one paused just before (the owner's rule); a
   television switched off meanwhile brings it back paused ("App-switch lifecycle" in
   `docs/agent-reference.md`).
-
-`catalog/CLAUDE.md`:
-
-- There is no `PUT /library/parts`: a track pick goes in the PlaybackInfo ask, and the server remembers
-  what the progress reports name. Send subtitle index -1 only for an Off somebody chose, or the server
-  serves Off for that film on every client (`docs/jellyfin-playback.md`, "Remembered tracks").
-- A conversion can be made to burn subtitles: Subtitle delivery and PGS subtitle engine in Settings >
-  Subtitles (same document, "Subtitles").
-- Seerr's stored key is the one credential decided outside `catalog::grant`
-  (`seerr::store::asks_consent`); it still mints through `grant::mint_seerr`. A new credential path asks
-  `grant`, never the policy.

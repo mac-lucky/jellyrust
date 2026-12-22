@@ -1,7 +1,7 @@
 # Look values the viewer's settings change
 
 Read before using or adding a colour, corner, button style, icon, text size or page left edge. Upstream's
-`ui/CLAUDE.md` names constants (`theme::TEXT_PRIMARY`, `TEXT_SECONDARY`, `CARD_RING_RAD`,
+code names constants (`theme::TEXT_PRIMARY`, `TEXT_SECONDARY`, `CARD_RING_RAD`,
 `CONTROL_IDLE_FILL`); here they are the lower-case functions below. Settings > Display decides them, the
 app publishes them once a frame into thread-locals (`app::bridge` `capture_chrome`), and the defaults draw
 bit for bit what the constants did.
