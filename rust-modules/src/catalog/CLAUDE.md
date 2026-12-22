@@ -1,4 +1,5 @@
 # catalog/ — the catalog facade (Plex-shaped DTOs over Jellyfin)
+**JellyRust:** read "Where upstream's nested guides do not hold here" in `docs/litefin-fork.md` first; it wins over this file (track picks, burned subtitles, credentials).
 
 This is **`catalog::Client`**: the typed data layer screens, stores and the player still speak.
 Field names (`ratingKey`, `MediaContainer`, `Metadata`, hub identifiers such as `home.continue`)
@@ -201,9 +202,9 @@ issue #95 itself.
 particular SERVER's token on an origin — registry and endpoint admission — asks
 `grant::allowed_for(policy, machine_id, origin)`: a grant admits only the machine it was minted
 for. A remembered (cached) origin asks `grant::remembered_allowed`: the policy alone, never a
-grant. The Seerr key's consent is the one other asker (`seerr::store::asks_consent` and
-`connection`), and it mints through `grant::mint_seerr`; a new credential path asks `grant`, never
-the policy directly. `probe::candidates`
+grant. Nothing else
+asks `CredentialPolicy::may_carry_credential` or `Origin::is_tls` for a credential decision —
+`grep -rn may_carry_credential src/` finds only `grant.rs` (plus doc links). `probe::candidates`
 stamps the policy half at synthesis, and `auth::settle_plaintext` adds the grant half after the
 race. A Plex grant is minted only by discovery (a Jellyfin server's by `jf::plaintext`, after the person
 allowed it and the server's anonymous `/System/Info/Public` named it at that origin — `grant`'s
@@ -431,29 +432,15 @@ a dead source is **absent** from Home and states itself in its own library secti
     separate `CACHE` today; when it is wired up, it must install into/drop the cache above
     (`install_locked`/`drop_cache_locked`, under `IO`) instead of maintaining a second copy of the
     session.
-- **The server remembers track picks; the client asks for one per playback.** Each source of an item
-  read carries `DefaultAudioStreamIndex`/`DefaultSubtitleStreamIndex` for the asking user (the
-  film's remembered pick under `RememberAudioSelections`/`RememberSubtitleSelections`, -1 =
-  subtitles remembered Off, else the server's ranking of the user's preferences);
-  `jf::convert::media` turns them into `Stream.selected` and `MediaPart::subtitles_off`, which
-  `route::build_stream` honours first. The pick itself goes in the PlaybackInfo ask
-  (`AudioStreamIndex`/`SubtitleStreamIndex`), and every progress report names the live tracks, an
-  Off somebody chose (the menu, the pre-play choice, or the remembered Off the film started from) as
-  -1, which is what the server remembers; a playback with no subtitle nobody turned off sends none,
-  or the server would remember Off for it on every client. There is no Plex-style `PUT
-  /library/parts`.
-  `docs/jellyfin-playback.md`, "Remembered tracks". The local audio fallback languages re-point
-  the server's audio pick only when the item has no track in the account's language and the pick
-  is the server's own ranking rather than a remembered track (`route::plan::with_fallback_pick`).
+- **Track selection is server-side, via `PUT /library/parts/{id}`** (set the chosen audio/subtitle
+  stream + subtitle burn), **not** query params on the stream URL. The server re-selects for the next
+  decision; the client re-requests the part. See `[[audio-subtitle-track-switching]]`.
 - **Subtitles: the client renders them, and a conversion burns only what it must.** Direct play
   draws the file's own track. A conversion asks for the selected subtitle and the PlaybackInfo
   answer says how it arrives (`MediaStream.DeliveryMethod` → `jf::playback::SubtitleDelivery`): a
   text track as the server's extracted file (`External`, drawn by the sidecar renderer), a bitmap
   track muxed into the converted Matroska (`Embed`, ordinal 0 of the output), or burned
-  (`Encode`). At the default settings the ask never forces a burn; Settings > Subtitles' Subtitle
-  delivery and PGS subtitle engine offer the formats they burn as `Encode` alone
-  (`jf::playback::apply_subtitle_prefs`), except on Force Direct Play's ask, which has no
-  conversion to burn with. `docs/jellyfin-playback.md` "Subtitles" has the table.
+  (`Encode`). The ask never forces a burn. `docs/jellyfin-playback.md` "Subtitles" has the table.
 
 ## Where the bytes go next
 

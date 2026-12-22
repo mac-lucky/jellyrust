@@ -3,7 +3,9 @@
 JellyRust is our fork of sostk/native-jelly (Native Jelly, itself a fork of PlxNative),
 rebranded and reskinned to look like Litefin as the household runs it. This file holds our rules.
 CLAUDE.md, AGENTS.md, `.agents/` and `.claude/` are upstream's: leave them alone beyond the app id
-and name they spell, so rebases stay small. Upstream's agent rules still apply to the code: no raw
+and name they spell, so rebases stay small. The nested guides (`rust-modules/src/*/CLAUDE.md`) carry
+one JellyRust pointer line each and nothing else of ours: a rule of this fork goes here or in a
+`docs/litefin-*.md` file. Upstream's agent rules still apply to the code: no raw
 colour literals, theme::size rungs only, one focus engine, layer gates, and two tests for anything
 that animates. Their "owner verdicts" (ALL CAPS marks, no transport buttons, amber marks, nothing
 filled by rank) give way where Litefin's look says otherwise.
@@ -74,3 +76,45 @@ filled by rank) give way where Litefin's look says otherwise.
 - Sim screenshots against the household server: the owner signs in once through Quick Connect.
   Never press OK on Continue Watching against the live server (it writes watch state). Never read
   or print the `nativejelly-token` file or any stored session.
+
+## Where upstream's nested guides do not hold here
+
+`ui/CLAUDE.md`, and `screens/CLAUDE.md` behind it:
+
+- Colours, corners, text sizes and the page's left edge follow the viewer's settings:
+  `docs/litefin-viewer-look.md`.
+- The player OSD has Rewind, Play and Forward (`appkit/player_hud.rs`), against "no transport row".
+- No card wears a play mark and the resume bar is the accent, not amber. The press rule stands: a
+  Continue Watching card plays on OK, any other card opens its page.
+- Five languages ship, Polish included (`i18n::SHIPPED`). The consent screens and the `Consent` owner are
+  gone with the telemetry.
+- In a test, a thread started with a bare `std::thread::spawn` calls `testlock::adopt_current_thread()`
+  first, or the damage it raises is dropped while a test holds `testlock::serial()`
+  (`machine/src/idle.rs`, "Under `cargo test`").
+
+`player/CLAUDE.md`:
+
+- fMP4 HLS (Settings > Playback): ask for a map's `#EXT-X-MAP` section only AFTER its first segment's
+  body (`ff::hls_body_then_section`). Jellyfin writes it per encode, so asking first starts a second
+  encode at 0:00. That profile asks for H.264 alone; no HEVC is demuxed there. Segments stay 2 s: the
+  reserve budgets in `abr/` are written for that.
+- Previews, Ghost Mode and Local Intros report nothing to the server, their stops included. The one gate
+  is `route::reports_withheld` (`docs/jellyfin-playback.md`).
+- Whether a Dolby Vision node is emitted is `catalog::capabilities::dv_capability`'s answer, which a force
+  state in Settings > Playback overrides. Never read the boot probe directly.
+- A retry of the same item calls `reset_subtitle_keeping_secondary`, a new item `reset_subtitle`
+  (`docs/text-subtitles.md`).
+- A film open at an app switch plays on return, even one paused just before (the owner's rule); a
+  television switched off meanwhile brings it back paused ("App-switch lifecycle" in
+  `docs/agent-reference.md`).
+
+`catalog/CLAUDE.md`:
+
+- There is no `PUT /library/parts`: a track pick goes in the PlaybackInfo ask, and the server remembers
+  what the progress reports name. Send subtitle index -1 only for an Off somebody chose, or the server
+  serves Off for that film on every client (`docs/jellyfin-playback.md`, "Remembered tracks").
+- A conversion can be made to burn subtitles: Subtitle delivery and PGS subtitle engine in Settings >
+  Subtitles (same document, "Subtitles").
+- Seerr's stored key is the one credential decided outside `catalog::grant`
+  (`seerr::store::asks_consent`); it still mints through `grant::mint_seerr`. A new credential path asks
+  `grant`, never the policy.

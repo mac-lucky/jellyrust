@@ -1,4 +1,5 @@
 # ui/ — the shared UI system (read before touching any screen)
+**JellyRust:** where they differ from this file, `docs/litefin-viewer-look.md` (colours, corners, text scale, page edge: functions here, not constants) and `docs/litefin-fork.md` win; read both first.
 
 This is a **real product built for production quality.** "Not worth it for a throwaway" is never a
 reason to skip a proper component, leave a bespoke `draw_*` in place, or half-finish a primitive.
@@ -26,52 +27,6 @@ kill. Full design + migration status: `docs/ui-system-migration.md`.
    restyle every title on screen. Overlays are `with_a(WHITE, a)` on the measured alpha ramp — a new
    overlay is a weight, never a new hue. The layering mirrors the `PlxNative Design System` project
    (`tokens/primitives.css` + `tokens/colors.css`), so a palette decision is one edit in each.
-   **The accent and the corners are the viewer's, so those roles are functions, not constants**:
-   `theme::brand_fill()` and every role equal to or derived from the accent (the `sidebar`, `osd`,
-   `home_lf`, `browse_lf`, `cards_lf` and `settings_lf` accent roles too), and the corner ladder
-   `theme::radius::base()`/`lg()` with `card_ring_rad()`, read one `theme::Palette` that Settings >
-   Display's Theme color and Rounded corners decide (Litefin's own derivations, `Palette::of`). The
-   app publishes it once a frame from the session (`app::bridge` `capture_chrome`, `theme::publish_themed`)
-   into a thread-local the draw thread reads without a lock or an allocation. Call them at DRAW
-   time: a `const`, a `static` or a field filled at mount would freeze the accent (`table.rs`'
-   `Metrics` hold `fn` pointers for that reason). At the default accent with corners on every one
-   of them is bit for bit the constant it replaced (`theme::accent_tests`); a test that needs
-   another palette wears it with `theme::wear_for_test`, which puts back what was worn on drop.
-   **The ground is the viewer's too** (Settings > Display > Theme Mode, Lighter Background and
-   Override Theme Color, `theme::Mode`): the page and every surface and ink a mode changes are
-   functions over the same palette's `theme::Ground` - `surface_app()` (and the GL clear,
-   `clear_rgb()`, which `publish_themed` hands the renderer), `surface_panel()`/`panel_*()`,
-   `card_placeholder()`, `card_bg()`, `text_primary()`, `text_heading()`, `text_secondary()`,
-   `text_reading()`, `text_faint()`, `control_idle_fill()`, `hairline()`, `action_fill()` and the
-   rest, where the capitalised constants of those names stood (the names in this rule's examples
-   are those functions now). Black (OLED) is the default and draws every one of them bit for bit
-   as the constant did (`theme::modes_tests`); `TEXT_TERTIARY` stays one constant for fine print
-   on artwork and video, and fine print on the page, its panels and washes is `text_tertiary()`.
-   The light canvases (Frost, Paper, Light Classic, `theme::Ground::flipped`) put dark ink on a
-   light page, so chrome drawn ON THE PAGE in white is a function too: a white-ramp role is
-   `theme::ramp(dark_a, light_a)` (the mode's ink at the alpha its stylesheet restates), a label on
-   the mode's own plate is `control_idle_ink()` (a keyed Accent face rests on that plate there too;
-   `CONTROL_IDLE_INK` is for the video film and the dark modes' keyed face), a dim is
-   `overlay_dim(a)`. A new `with_a(WHITE, a)` role that sits on the page is wrong on those three;
-   one that sits on artwork stays a constant. The player draws inside `theme::over_video`, which
-   keeps its dark chrome where Litefin does (`theme::light_tests`); Home's hero copy is the ink on
-   the light canvas's pale wash (`theme::hero_wash`) at every Text Vignette Contrast level. A
-   test wears a mode with `theme::wear_mode_for_test`. Panel and still corners that
-   are not `base()`/`lg()` take their own rungs (`radius::menu()`, `sheet()`, `alert()`,
-   `thumb()`), so Rounded corners off squares them too.
-   **The primary buttons, their focus border and the icons are the viewer's too** (Settings >
-   Display's Button style, Focus border style, Hide unfocused borders, Icon style, Icon variant
-   and Loading indicator style, `theme::Look`, published beside the palette with
-   `theme::publish_look`): a control Litefin fills from `--jf-btn-primary-*` reads
-   `theme::primary_button()` (its fill, label, focused pair and `focus_border`) at draw time, an
-   idle border Litefin's Hide Unfocused Borders lists goes through `theme::rest_border`, a pair of
-   outline/filled marks is chosen with `icons::face`, and `icons::draw` and `widgets::Spinner`
-   read the Icon style and the loader themselves. The default look is every one of them bit for
-   bit (`theme::look_tests`); a test wears another with `theme::wear_look_for_test`. Inputs and
-   episode cards keep their own roles in every style, as in Litefin; the shared Button's Accent
-   face rests on the mode's plate and, under any style but Theme accent, takes the focused
-   primary pair (Litefin's dialog and empty-state buttons); focused it wears `focus_border` as
-   its edge, and at rest Hide unfocused borders takes its edge away.
 
 2. **Never write a raw text size — every text size in the UI is a `theme::size` token.** The named
    rungs are `size::HERO` 72 / `size::DISPLAY` 48 / `size::TITLE` 40 / `size::HEADLINE` 32 /
@@ -80,8 +35,7 @@ kill. Full design + migration status: `docs/ui-system-migration.md`.
    `CAPTION` (24) is the **couch legibility floor for ordinary product content**; `MICRO` exists
    solely for one-line de-emphasized labels — an episode's air date, a rating row's provider
    caption, a track's file path in the tracks panel — never for content. `DIAGNOSTIC` belongs only to the
-   deliberately opened engineering instruments, `app::diagnostics` and the debug overlay
-   (`app::debug_overlay`): its fixed schema and complete values
+   deliberately opened `app::diagnostics` engineering instrument: its fixed schema and complete values
    matter more than couch-copy scale, and it must never migrate into chrome or prose. The hero
    SYNOPSIS is the case that proves
    the rule and it is no longer here: a blurb is the longest run of prose on its page, so it is
@@ -93,17 +47,6 @@ kill. Full design + migration status: `docs/ui-system-migration.md`.
    carve-outs live outside the scale (the player-HUD display title `HUD_TITLE_SZ` and the subtitle
    caption); both are **named + commented at their call site**, never bare literals — don't add a
    third; new roles go on the scale. `anim.rs` is a dev-diagnostic overlay, not chrome.
-   **The rungs are drawn at the viewer's Text scale** (Settings > Display, 80% to 140%): a caller
-   still passes the rung, and the text stack (`nj_gfx::text::scaled`, behind every draw, measure,
-   cap band, line height and memo) opens and keys the face at the scaled whole-pixel size, so a
-   layout that measures its text through `Measure` follows it and one that fixes a band in pixels
-   does not. Never scale a rung yourself, and never cache a measured width across frames keyed on
-   the rung alone: key a memo on `nj_gfx::text::scaled(sz)`, or drop it when `scale_pct()`
-   changes (the Search field, the rail, the Person header, the season pills). A length set for a rung (a leading, a run's line box, a
-   note row's height) grows with `theme::grown`; a card of fixed height shows fewer wrapped lines
-   instead of spilling (the episode row's overview). The subtitle caption and `app::diagnostics`
-   draw inside `nj_gfx::text::unscaled()`, and the diagnostics measure their wrapped lines inside
-   it too (`widgets::diagnostic_lines`).
 
 3. **Never hand-place text with a magic y.** `y - sz*0.58` guesses are banned — they mis-center the
    moment a string has a descender (g j y p). Text is positioned by its **cap band** (layout ≠
@@ -340,10 +283,10 @@ presentation in a design pass.
    is independent of automatic Up Next. They must not become FF/REW controls.
 
 4. **Failure read-outs are never red — the app does not scold.** A failed verdict is inked bold at
-   `size::TITLE` in `theme::text_secondary()`, per the design system's `StatusOverlay` contract.
+   `size::TITLE` in `theme::TEXT_SECONDARY`, per the design system's `StatusOverlay` contract.
    Home, Library, sign-in and the player's failure read-outs share ONE placement: the verdict hangs
    from `FULL_ANCHOR_TOP` with the reason and action row stacked directly under it, and a 112 px
-   `theme::text_secondary()` glyph above the verdict (`StatusOverlay::page`'s `glyph` argument). A
+   `theme::TEXT_SECONDARY` glyph above the verdict (`StatusOverlay::page`'s `glyph` argument). A
    read-out centred in its own container instead lands visibly off that verdict line and reads as a
    different component.
 
@@ -480,7 +423,6 @@ information.
   composite pass): callers drive it only through a `focus: f32` scalar and the geometry consts
   (`theme::CARD_RING_RAD`, `consts::GLOW_PAD`). Its color cannot be tokenized — don't try, and
   don't re-add it as a literal.
-  That corner is `theme::card_ring_rad()` since Rounded corners made the ladder a function (rule 1).
 - **`detail.rs` below-hero layout is a computed flow, not magic constants.** The below-hero sections
   are the children of a shared `ScrollColumn` (`impl Column for DetailView`): the container's
   `child_top(i)` stacks the *present* blocks' `block_h()` heights (via `Column::height`) from
@@ -501,31 +443,6 @@ information.
   `appkit::player_hud`'s `SCR_H`-offset geometry
   (shared with `app.rs` pointer hit-tests), and the subtitle renderer. Leave them; wrapping them in a
   `View` breaks a load-bearing contract.
-- **The content edge is the viewer's, so a page's left edge is a function.** Sidebar Mode's Always
-  hidden (and Hidden in details on a detail page) moves it from the rail's 100 to the screen's 0,
-  Litefin's `#page-container`, and the app publishes it once a frame from the rail's state
-  (`app::bridge` `capture_chrome`, `consts::publish_content_left`) as it publishes the palette,
-  and again when a navigation commits (`Rig::nav_committed`), before the new top mounts, restores
-  and is drawn (a dip captures it on that frame); a page without a rail keeps the last edge.
-  The pages' edge is the top page's. Settings, the one surface that wears the rail, has an edge of
-  its own beside its own rail (`consts::panel_left()`, read by `RouteLayout::panel()`), so the page
-  under it, drawn and captured as its host, keeps the page's: one edge for both moved that page
-  100 px on every Settings open and close under Hidden in details.
-  Lay a page out from `consts::content_left()` and what derives from it (`card_left()`,
-  `RowStyle::home()`/`episode()`, `poster_grid::left()`/`style_for`, `detail_layout::split_x()`/
-  `info_x()`/`split_top()`, `landing_hero::text_x()`) at layout and draw
-  time: a `const` or a field filled at mount leaves the page beside a rail that is gone. A page
-  that keeps what it laid out remembers the edge it used and lays out once when it moves, focus on
-  the same item: rows rest through `CardRow::settle_at_edge`, the Library reflows as a view pick
-  does, Detail and Person re-reveal as a landing does. A cache of geometry keys on the edge too
-  (Detail's `LayoutStamp`, the season strip's `Metrics`), or it keeps the old edge's x. A grid held
-  in a fixed frame (the Collection page's `poster_grid::cell`) draws with its cells' style
-  (`poster_grid::cell_style`), not `style()`: a label is placed and sized from the style's width. A
-  closing Settings keeps its edge until it has faded out. The edge
-  follows the mode, not the reveal: a hidden rail sliding in overlays the page, and its column
-  covers the page's pointer stops while it is in. At the rail's edge every function is the
-  constant it replaced (`consts::content_edge_tests`); a test wears the other edge with
-  `consts::wear_edge_for_test`.
 - **Clipping: prefer culling; use a scissor clip only for a hard-bounded panel.** Two spellings
   today. The legacy one is `Painter::clip(rect)` / `clip_clear()` (backed by `gfx::clip_set`/
   `clip_clear`) — **global GL state**, so you MUST pair set/clear inside the same frame (the panels,
@@ -559,16 +476,7 @@ module's* assertions read. They all take `testlock::serial()` now. Anything you 
 frame gate inherits that obligation — and the lock is ENFORCED rather than merely documented since
 2026-09-10: it records the holding thread, and the shared stores (plus the app frame trunk, which
 pumps all of them) call `testlock::assert_held`, so an unguarded write panics in the test that made
-it rather than in whichever bystander it happened to land on. The frame gate's own damage is
-ATTRIBUTED rather than asserted, because two kinds of writer never hold the lock when they write: a
-worker that outlives its test (it replies, the test ends, then it calls `invalidate()`) and the many
-unlocked tests that build a table (`Table::set_sections` jumps its springs on their own thread, and a
-jump invalidates). In test
-builds an `invalidate()`/`wake()` lands only from
-the `serial()` holder, a thread it adopted, or work it handed off through `nj_base::task::spawn*` or
-the storage worker, and everyone else's is dropped while a test holds the lock
-(`machine/src/idle.rs`, "Under `cargo test`"). A test that waits for damage from a thread it started
-with a bare `std::thread::spawn` must call `testlock::adopt_current_thread()` first in that thread.
+it rather than in whichever bystander it happened to land on.
 
 **If you add anything that ANIMATES, it owes two tests**, because the failure modes are opposite and
 each is invisible to the other's gate. Host: it reports while running **and** goes quiet at rest —

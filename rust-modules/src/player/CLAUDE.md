@@ -1,4 +1,5 @@
 # player/ — the buffer-feed video engine
+**JellyRust:** read "Where upstream's nested guides do not hold here" in `docs/litefin-fork.md` first; it wins over this file.
 
 This is the in-process **buffer-feed** playback engine (was `src/playback.c`): it pulls the part
 stream, demuxes it to access units, and `Feed()`s them to LG's StarfishMediaAPIs while `libAcbAPI`
@@ -26,22 +27,8 @@ and pinned to majors 63/63/61, and is built `--disable-network` with `file` as i
 so the AVIO is not merely how bytes reach it today, it is the only way they *can*. See the root
 `docs/agent-reference.md` linking section for why. It
 emits Annex-B video AUs (param sets prepended at each keyframe) and, for AV1, Section-5 temporal units (TD OBU first, the av1C sequence header and metadata OBUs in-band on keyframes; `/tmp/nativejelly-av1obu` = notd,noseq,raw tokens varies it on a debug build), for VP9 the demuxed packet unchanged (a frame carries its own headers and libpf's `video/x-vp9` caps have no `codec_data`), and AC3/EAC3, ADTS-framed AAC, or DTS core audio frames — or AC-3 it encoded itself from audio the
-TV cannot decode (TrueHD, FLAC, ALAC, Vorbis, LPCM, and MP2 under Settings > Playback's MP2 audio
-force state Enable; `ff_audio_convert.rs`, declared `AC3` in the Load),
-and seeks by time via `av_seek_frame` (libavformat's own Cues index). Auto's adaptive HLS rungs
-(`hls.rs`, `ff::hls_demux_segment`) are a fresh demux context per segment: MPEG-TS, or fMP4 under
-the fMP4 HLS switches, read after its map's `#EXT-X-MAP` initialization section (fetched once per
-map and kept for the active rung and the candidates tried beside it, `ff::hls_init_section`, and not
-counted as the segment's body) with its avcC H.264 rewritten to Annex-B. The section is asked for
-AFTER the map's first segment, whose body is read whole first (`ff::hls_body_then_section`, to
-`FIRST_SEGMENT_MAX_BYTES`, past which the segment fails before its section is asked for):
-Jellyfin writes it per encode, and a section asked for first starts an encode at 0:00 that the
-segment's request restarts at its position, two encoder starts per start, seek and rung change.
-The fMP4 profile asks for H.264 alone (`jf::playback::apply_hls_prefs`): no HEVC is demuxed here.
-Segments are always 2 s,
-which the controller's reserve budgets are written for (`abr/segment_length_tests.rs`). What the
-demuxer reads of the picture's colour also answers `player::picture_hdr`, which the HDR subtitle and
-OSD inks follow.
+TV cannot decode (TrueHD, FLAC, ALAC, Vorbis, LPCM; `ff_audio_convert.rs`, declared `AC3` in the Load),
+and seeks by time via `av_seek_frame` (libavformat's own Cues index).
 
 The C3 native Opus feed (`OPUS` plus `opusInfo`, validated source headers and raw
 packets) and firmware/rank restrictions are staged. Ordinary policy is mono/stereo; wider
@@ -91,11 +78,6 @@ direct-play capability.
   the part URL, read+convert packets, push AUs to the two lanes; **and service seeks** — it
   `av_seek_frame`s on `seek_to_ns` between two `av_read_frame` calls, which is the whole seek
   mechanism (nothing interrupts it; see the seek gotcha below).
-- The reporter is never started for a preview, a Ghost Mode playback or a Local Intros intro, and
-  their stops and parks report nothing either: the one gate is `route::reports_withheld`, fixed at
-  the session's landing, and `apply_plan` marks their keys for `jf::playback::withhold_reports` so
-  an encoder's end sends no `Failed` stop either (`docs/jellyfin-playback.md`, Ghost Mode and Local
-  Intros).
 - `shared.rs` — the engine's cross-thread transport, callback and clock state (each field replaces a
   C `volatile` global — `g_*`). Route ownership and route-changing intents are the separate
   process-wide authority in `route::PLAYER_CONTROL`. Put new state under the owner whose invariant
@@ -132,9 +114,7 @@ something.
   Methods returning a `std::string` use a hidden sret first-arg; read the `char*` at offset 0 (SSO)
   for short replies like `"Ok"`/`"BufferFull"`.
 - **Dolby Vision and Dolby Atmos have their own document: `docs/dolby-vision.md`.** A DV node is
-  emitted only after the boot-time configd probe definitely confirms hardware support, or when
-  Settings > Playback's Dolby Vision force state is Enable (`catalog::capabilities::dv_capability`,
-  the route's one reader; Disable reads as unsupported, Auto is the probe). The route
+  emitted only after the boot-time configd probe definitely confirms hardware support. The route
   freezes that capability + presentation decision, and every Load/reload/recovery consumes the
   stored presentation rather than re-reading the later cache; `dvnonode` is the logged diagnostic
   exception. Atmos routing and ACB forwarding are independent and unchanged. The payload evidence,
@@ -246,15 +226,7 @@ something.
   retains the whole bounded script for backward seeks and Off/On. A burned server selection
   suppresses client rendering. Size/position changes replace text-origin headers; authored ASS
   keeps its layout. The HUD lifts bottom text regions conservatively; merged top/bottom regions
-  stay still. A text-origin source's shadow style (Litefin's blurred and two-tone shadows) is half
-  header and half per-event tags the worker adds as it hands events to libass
-  (`text_ass::features`), so a source keeps its events and a style change reopens the renderer
-  through `Origin::Text`. The secondary subtitle is a second sidecar (`sidecar` `Slot::Secondary`,
-  always fetched as SubRip from the server, never a route change) drawn by a second libass worker
-  and native renderer of its own (`ass::Slot::Secondary`, started at its first request: one more
-  set of fonts in memory while it is on). A retry of the same item resets the subtitle alone
-  (`reset_subtitle_keeping_secondary`); `reset_subtitle` (a new item) resets both. See
-  `docs/text-subtitles.md` and `docs/ass-subtitles.md`.
+  stay still. See `docs/text-subtitles.md` and `docs/ass-subtitles.md`.
   Image subtitles (PGS/VobSub) retain their decoder and their own authoring canvas. `ff::sub_canvas`
   reads that canvas via `avcodec_parameters_from_context` (no guessed struct offset), and
   `appkit::player_hud::sub_screen_rect` scales it into the video rectangle.
@@ -300,18 +272,10 @@ something.
 - **App-switch lifecycle** (handled in `app/run.rs`, the frame loop; the machine and the
   transport-pause contract are `player/lifecycle.rs`, which `app::lifecycle` re-exports; details in
   the `docs/agent-reference.md` gotchas): OS
-  background suspends the buffer-feed preserving the session, and tells the server it is paused
-  there (`route::report_parked`; an app close before the restore reports `Stopped` from it). Foreground tracks one exact Load
+  background suspends the buffer-feed preserving the session. Foreground tracks one exact Load
   attempt at a time, follows reducer-approved superseding or rollback attempts, retries an exact
   failure without repeating route preparation, and applies the saved clock only after `Started`.
-  The suspend always saves `Playing`: a film open when the app went to the background plays on
-  return, even one paused just before (the owner's rule). The other half of that rule: a television
-  switched off (standby, suspend, power off; not the screen saver or screen off) during the park
-  brings it back PAUSED, through the paused-frame restore (`settle_park_clock` at `0x106`, fed by
-  the port's power watch, `nj_platform::devcaps::power`; unknown keeps `Playing`). Whether webOS
-  keeps the process alive across standby is unmeasured on the household sets: if it does not, a
-  cold launch lands on Home and this never fires. Preserve the suspend/reload pairing if you touch
-  playback.
+  Preserve the suspend/reload pairing if you touch playback.
 
 ## Verifying playback changes
 
