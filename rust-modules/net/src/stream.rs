@@ -64,8 +64,10 @@ pub struct HttpStream {
     /// 1 if this response allows the next [`http_open`] to reuse the live fd. HTTP/1.1
     /// defaults to keep-alive unless the server sent `Connection: close`.
     keep_alive: c_int,
-    /// 1 once the body has been fully consumed and the fd is still open. A second open
-    /// may reuse only when this is set — an unread body would poison the next request.
+    /// 1 once nothing more of the body will be read: it was fully consumed, or [`http_finish`]
+    /// dropped the rest and closed the fd, so this does not prove that every byte arrived. A
+    /// second open may reuse a live fd only when this is set: an unread body would poison the
+    /// next request.
     body_done: c_int,
     /// 1 once the current chunked-trailer line has seen a non-CR byte. Drain can return
     /// `HTTP_READ_DEADLINE` mid-trailer and resume on a later call; a stack `line_empty = true`

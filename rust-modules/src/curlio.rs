@@ -592,7 +592,9 @@ pub(crate) struct CurlSource {
     off: i64,
     /// Total size of the resource, or -1 when the server never said.
     size: i64,
-    /// The transfer reached `CURLMSG_DONE`, or ended through a multi-interface failure.
+    /// Nothing more will arrive: the transfer reached `CURLMSG_DONE`, ended through a
+    /// multi-interface failure, or was dropped by [`finish`](Self::finish). So `done` without
+    /// `failed` does not prove that the whole body arrived.
     done: bool,
     /// The `CURLcode` that DONE carried, when there was one.
     rc: c_int,
@@ -1579,7 +1581,8 @@ impl CurlSource {
     /// What this transfer holds of the body beyond what the reader has taken. With nothing
     /// buffered, it first takes the one non-blocking transfer step [`read_until`](Self::read_until)
     /// would take next, so bytes already in the socket count as received here exactly as they
-    /// would there. `finished` is a successful DONE; a failed one is not an end.
+    /// would there. `finished` is a successful DONE; a failed one is not an end. A source left by
+    /// [`finish`](Self::finish) says `finished` too, but the acquisitions that ask never seek.
     pub(crate) fn body_receipt(&mut self) -> nj_net::stream::BodyReceipt {
         let stepped = self.xfer.pending() == 0
             && !self.done
@@ -1596,7 +1599,8 @@ impl CurlSource {
         }
     }
 
-    /// Body fully received and already copied out of the multi buffer.
+    /// Nothing of the body is left to read: it was fully received and copied out of the multi
+    /// buffer, or [`finish`](Self::finish) dropped the rest.
     pub(crate) fn body_complete(&self) -> bool {
         self.done && self.xfer.pending() == 0
     }
