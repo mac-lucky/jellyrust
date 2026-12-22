@@ -60,8 +60,9 @@ Movies and TV shows only: no music, photos or live TV.
 2. Install it with the [Homebrew Channel](https://github.com/webosbrew/webos-homebrew-channel) or
    [dev-manager-desktop](https://github.com/webosbrew/dev-manager-desktop). You do not need a
    rooted TV.
-3. Sign in with Quick Connect. **Never type a password into the app**: it logs keys and typed text
-   to `/tmp` on the TV.
+3. Sign in with Quick Connect, or with your user name and password. Versions before v0.13.0 wrote a
+   typed password to the app's log on the TV; from v0.13.0 what you type on the sign-in page stays
+   out of it.
 
 Video playback is verified on two TVs: an LG C1 (2021) on webOS 6.5.3 and an LG C5 (2025) on
 webOS 10.3.1. On every other firmware from webOS 4.0 up the app is only known to pass webosbrew's

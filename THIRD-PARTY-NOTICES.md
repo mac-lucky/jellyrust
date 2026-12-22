@@ -537,17 +537,20 @@ decline to guess one:
   application.
 **Historical NDK archive:** pre-migration builds included `libglibc_polyfills.a`, whose licence was not established. It is excluded from new linker inputs. This does not grant permission for previously distributed copies.
 
-**Non-affiliation.** PlxNative is an independent, unofficial application. It is not affiliated
-with, endorsed by, or sponsored by LG Electronics, Plex GmbH, Fandango Media (Rotten Tomatoes),
-IMDb.com, or The Movie Database. "webOS", "LG", "Plex", "Rotten Tomatoes", "IMDb", "TMDB" and all
-other trademarks are the property of their respective owners. Where those names appear in the
-application, they identify whose review score is being shown and nothing more.
+**Non-affiliation.** JellyRust is an independent, unofficial application. It is not affiliated
+with, endorsed by, or sponsored by the Jellyfin, Litefin or Seerr projects, Native Jelly, PlxNative,
+MDBList, LG Electronics, Plex GmbH, Fandango Media (Rotten Tomatoes), IMDb.com, The Movie Database,
+or any other service whose rating it shows. "Jellyfin", "webOS", "LG", "Plex", "Rotten Tomatoes",
+"IMDb", "TMDB" and all other trademarks are the property of their respective owners. Where those
+names appear in the application, they identify the software or service it works with, or whose
+review score is being shown, and nothing more.
 
 **Third-party brands in the interface (not a licence matter).** Review scores fetched from the
-user's own Plex Media Server are labelled with the name of the service that published them, set
-as ordinary text. No third-party logo, wordmark or brand colour is reproduced: the only glyphs
-beside a score are two original drawings — a tomato and a group of people — that indicate the
-verdict, not the vendor. Nothing here is owed under any licence in this file.
+user's own Jellyfin server, or from MDBList if they set it up, are labelled with the name of the
+service that published them, set as ordinary text. No third-party logo, wordmark or brand colour is
+reproduced: the only glyphs beside a score are two original drawings, a tomato and a group
+of people, that indicate the verdict, not the vendor. Nothing here is owed under any licence in this
+file.
 
 *This paragraph previously described a set of shipped icons depicting the Rotten Tomatoes fruit
 and popcorn marks, and IMDb/TMDB rendered as name-and-brand-colour chips. Those eleven assets were
