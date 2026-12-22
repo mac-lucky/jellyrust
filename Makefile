@@ -1828,8 +1828,9 @@ $(FFMPEG_HOST_STAGED): pkg/%.dylib: $(FFMPEG_HOST_INC)/libavformat/avformat.h ci
 # which decoders) is invisible to it. These tests load the host build of that same list and are
 # `#[ignore]`d in the plain suite; the first is the zlib-compressed PGS track that no configure
 # flag change may silently drop again (`ff_image_subtitle_tests.rs`); then real TrueHD, FLAC, LPCM
-# and MP2 converted to AC-3 (`ff_audio_convert_tests.rs`); the last an fMP4 HLS segment demuxed after
-# its initialization section (`ff_fmp4_hls_tests.rs`). macOS only, like the staging.
+# and MP2 converted to AC-3 (`ff_audio_convert_tests.rs`); an fMP4 HLS segment demuxed after its
+# initialization section (`ff_fmp4_hls_tests.rs`); the last an MP4 whose `moov` is at its end
+# (`ff_end_seek_tests.rs`). macOS only, like the staging.
 check-ffmpeg: $(FFMPEG_HOST_STAGED)
 	cd rust-modules && CARGO_INCREMENTAL=0 NJ_FFMPEG_DIR=$(CURDIR)/pkg PATH="$$HOME/.cargo/bin:$$PATH" \
 	  cargo +$(RUST_NIGHTLY) test --lib ff::image_subtitle_tests -- --ignored
@@ -1839,6 +1840,8 @@ check-ffmpeg: $(FFMPEG_HOST_STAGED)
 	  cargo +$(RUST_NIGHTLY) test --lib ff::audio_convert::tests -- --ignored
 	cd rust-modules && CARGO_INCREMENTAL=0 NJ_FFMPEG_DIR=$(CURDIR)/pkg PATH="$$HOME/.cargo/bin:$$PATH" \
 	  cargo +$(RUST_NIGHTLY) test --lib ff::fmp4_hls_tests -- --ignored
+	cd rust-modules && CARGO_INCREMENTAL=0 NJ_FFMPEG_DIR=$(CURDIR)/pkg PATH="$$HOME/.cargo/bin:$$PATH" \
+	  cargo +$(RUST_NIGHTLY) test --lib ff::end_seek_tests -- --ignored
 
 # The same ABI gate the cross build runs, at the other pointer width. ci/ffabi-assert.c `#if`s on
 # `__SIZEOF_POINTER__` and carries both tables, so this compile is what holds ff.rs's 64-bit

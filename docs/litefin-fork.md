@@ -91,6 +91,9 @@ consent screens and the `Consent` owner are gone with the telemetry.
   body (`ff::hls_body_then_section`). Jellyfin writes it per encode, so asking first starts a second
   encode at 0:00. That profile asks for H.264 alone; no HEVC is demuxed there. Segments stay 2 s: the
   reserve budgets in `abr/` are written for that.
+- A demuxer seek to the exact end of a part of known size succeeds without a request (`ff::seek_cb`): a
+  server answers that Range 416, and an MP4 with chapters and its `moov` last goes there on every open. It
+  never clears a latched transport failure.
 - Previews, Ghost Mode and Local Intros report nothing to the server, their stops included. The one gate
   is `route::reports_withheld` (`docs/jellyfin-playback.md`).
 - Whether a Dolby Vision node is emitted is `catalog::capabilities::dv_capability`'s answer, which a force

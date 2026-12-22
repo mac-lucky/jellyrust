@@ -3018,8 +3018,17 @@ extern "C" fn seek_cb(op: *mut c_void, offset: i64, whence: c_int) -> i64 {
         }
         let aq = s.aq;
         let sized = s.size > 0;
+        // No byte starts at the end of a sized part, so there is nothing to ask for: a server answers
+        // that Range 416, and libavformat, which goes there after reading an MP4's chapters, ignores
+        // the refusal and reads on over a source it left detached. As in libavformat's own protocols
+        // the seek succeeds, and the source then reads as a body that ended.
+        let at_end = sized && target == s.size;
         let mut hopped_to_tls = None;
         let ok = match &mut s.src {
+            Src::Socket { hs, .. } if at_end => {
+                nj_net::stream::http_finish(*hs);
+                true
+            }
             // Redirects are followed here too (`stream::redirect`), and the effective target is
             // written back so the NEXT seek starts from it rather than replaying the chain. A hop
             // to https cannot stay on this socket; it becomes the curl source below.
@@ -3093,7 +3102,7 @@ extern "C" fn seek_cb(op: *mut c_void, offset: i64, whence: c_int) -> i64 {
             // deliberate: bytes from the head of the file, delivered as though they were the bytes
             // at `target`, are corruption that looks like success.
             Src::Curl(cs) => {
-                let ok = cs.seek(target);
+                let ok = if at_end { cs.finish(target) } else { cs.seek(target) };
                 if !ok && cs.poisoned() {
                     SHARED.demux_range_ignored.store(true, Ordering::Release);
                 }
@@ -3109,8 +3118,10 @@ extern "C" fn seek_cb(op: *mut c_void, offset: i64, whence: c_int) -> i64 {
         }
         s.off = target;
         // This may be libavformat healing a failed read. A source validated at the requested byte
-        // has recovered; a later callback failure will arm the bit again.
-        s.io_failed = false;
+        // has recovered; a later callback failure will arm the bit again. The end validated nothing.
+        if !at_end {
+            s.io_failed = false;
+        }
         target
     }
 }
@@ -10468,3 +10479,6 @@ mod late_audio_tests;
 #[cfg(test)]
 #[path = "ff_fmp4_hls_tests.rs"]
 mod fmp4_hls_tests;
+#[cfg(test)]
+#[path = "ff_end_seek_tests.rs"]
+mod end_seek_tests;

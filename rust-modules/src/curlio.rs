@@ -601,14 +601,15 @@ pub(crate) struct CurlSource {
     failed: bool,
     /// The multi handle itself failed and must be rebuilt before a later seek may retry.
     multi_failed: bool,
-    /// Whether the attached transfer has been validated at the byte offset in [`Self::off`].
-    /// A failed seek leaves this false: reads fail, but a later seek may still recover.
+    /// Whether the attached transfer has been validated at the byte offset in [`Self::off`], or
+    /// [`finish`](Self::finish) left none, with no byte to validate. A failed seek leaves this
+    /// false: reads fail, but a later seek may still recover.
     readable: bool,
     /// **The range-corruption latch, and only that.**
     ///
     /// Set only when a server ignores a byte Range or answers it from the wrong offset. A 416 is
-    /// deliberately not poison: it is the correct response to a seek at or past EOF, and a later
-    /// seek to a valid byte may recover.
+    /// deliberately not poison: it is the correct response to a range that starts at or past EOF,
+    /// and a later seek to a valid byte may recover. (`ff.rs` asks for none at the known end.)
     poisoned: bool,
 }
 
@@ -1547,6 +1548,22 @@ impl CurlSource {
                 false
             }
         }
+    }
+
+    /// Stand at `end`, the end of the resource, without asking the server: what the transfer still
+    /// held is dropped, and reads answer as after a whole body. A transfer that had already failed
+    /// keeps answering with its failure. `false` where [`seek`](Self::seek) would refuse to dial.
+    pub(crate) fn finish(&mut self, end: i64) -> bool {
+        if self.abort.is_set() || self.poisoned {
+            return false;
+        }
+        self.stop();
+        self.xfer.buf.clear();
+        self.xfer.pos = 0;
+        self.off = end;
+        self.done = true;
+        self.readable = true;
+        true
     }
 
     /// Total size of the resource, or -1 when the server never said. What `AVSEEK_SIZE` answers.

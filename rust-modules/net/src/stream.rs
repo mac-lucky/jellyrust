@@ -1924,6 +1924,16 @@ pub fn http_close(hs: *mut HttpStream) {
     unsafe { close_owned(&*hs) }
 }
 
+/// [`http_close`] that also ends the body: what it still held is dropped, and reads and drains
+/// answer as after a whole one.
+pub fn http_finish(hs: *mut HttpStream) {
+    if hs.is_null() {
+        return;
+    }
+    http_close(hs);
+    unsafe { (*hs).body_done = 1 };
+}
+
 pub fn http_body_done(hs: *const HttpStream) -> bool {
     if hs.is_null() {
         return true;
