@@ -77,7 +77,6 @@
 use std::collections::hash_map::DefaultHasher;
 use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::ffi::{CStr, CString};
 use std::hash::{Hash, Hasher};
 use std::os::raw::{c_char, c_int, c_uint, c_void};
@@ -705,6 +704,18 @@ mod scale_tests {
         set_scale_pct(100);
         assert_ne!(elide("a long title that will not fit", 120.0, 28, 0, false), narrow, "the elide memo keys on the drawn size");
         let _ = take_measure_fault();
+    }
+
+    /// A width measured without a font marks the thread that asked, once, and no other.
+    #[test]
+    fn a_measure_fault_stays_on_the_thread_that_measured() {
+        let _ = take_measure_fault();
+        let measure = || { text_width(c"abcd".as_ptr(), 28, 0); };
+        assert!(std::thread::spawn(move || { measure(); take_measure_fault() }).join().unwrap());
+        assert!(!take_measure_fault(), "another thread's measurement");
+        measure();
+        assert!(take_measure_fault());
+        assert!(!take_measure_fault(), "reading clears it");
     }
 
     /// Walking the Text scale back and forth keeps one scale's faces open beside the unscaled
@@ -1654,7 +1665,7 @@ pub fn text_bounds(s: *const c_char, sz: c_int, bold: c_int) -> (f32,f32) {
             // a layout, and the fonts-fell-through-to-DroidSans failure this project has already
             // had was invisible for exactly that reason. Without a font the answer is the
             // average-advance estimate, and the fault is recorded once for the frame tail to log.
-            MEASURE_FAULT.store(true, Ordering::Relaxed);
+            MEASURE_FAULT.set(true);
             return (unmeasured_width(CStr::from_ptr(s).to_bytes().len(), sz), sz as f32);
         }
         let text = CStr::from_ptr(s);
@@ -1707,9 +1718,13 @@ fn measure_native_bounds(s: &CStr, sz: c_int, bold: c_int) -> ((f32, f32), bool)
     }
 }
 
-/// Set when a width was asked for before any font opened (or after every font failed): the
-/// restructure's `Fault::Measure`. `take_measure_fault` is read at the frame tail, which logs it once.
-static MEASURE_FAULT: AtomicBool = AtomicBool::new(false);
+thread_local! {
+    /// Set when a width was asked for before any font opened (or after every font failed): the
+    /// restructure's `Fault::Measure`. `take_measure_fault` is read at the frame tail, which logs it
+    /// once. Per thread, like the measured bounds: layout and the frame tail share the main thread,
+    /// and a host test must not read the fault of a test drawing beside it.
+    static MEASURE_FAULT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
 
 /// The width a string gets with no font to measure it: half an em per byte — the average advance
 /// of a Latin face — so the layout is roughly right and visibly so, rather than collapsed.
@@ -1717,9 +1732,9 @@ fn unmeasured_width(bytes: usize, sz: c_int) -> f32 {
     bytes as f32 * sz as f32 * 0.5
 }
 
-/// Whether a measurement happened without a font since the last call (and clears it).
+/// Whether this thread measured without a font since the last call (and clears it).
 pub fn take_measure_fault() -> bool {
-    MEASURE_FAULT.swap(false, Ordering::Relaxed)
+    MEASURE_FAULT.replace(false)
 }
 
 /// The device / simulator `Measure` (restructure spec §4.3): synchronous, over the loaded fonts,
