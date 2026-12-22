@@ -10,51 +10,9 @@
 //! All but the first test drive `read_cb` / `seek_cb` alone and run in `make check`. The first
 //! demuxes through the FFmpeg the app ships and is `#[ignore]`d outside `make check-ffmpeg`.
 use super::late_audio_tests::{tool_present, Scratch};
+use super::test_support::{curl_gate, cutting_server, cutting_server_over, with_counting_listener};
 use super::*;
 use std::sync::atomic::AtomicUsize;
-
-/// The start of every `Range` a [`range_server`] was asked for, in order (`None`: no `Range`).
-type Asked = std::sync::Arc<std::sync::Mutex<Vec<Option<usize>>>>;
-
-/// A loopback server over `body` that answers a `Range` as Jellyfin does: 206 from the byte asked
-/// for, 416 for one that starts at or past the end. One request per connection.
-fn range_server(body: Vec<u8>) -> (u16, Asked) {
-    use std::io::{Read, Write};
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind loopback");
-    let port = listener.local_addr().unwrap().port();
-    let asked = Asked::default();
-    let (body, log) = (std::sync::Arc::new(body), asked.clone());
-    std::thread::spawn(move || {
-        for stream in listener.incoming() {
-            let Ok(mut stream) = stream else { return };
-            let (body, log) = (body.clone(), log.clone());
-            std::thread::spawn(move || {
-                let (mut raw, mut chunk) = (Vec::new(), [0u8; 2048]);
-                while !raw.windows(4).any(|w| w == b"\r\n\r\n") {
-                    match stream.read(&mut chunk) {
-                        Ok(0) | Err(_) => return,
-                        Ok(n) => raw.extend_from_slice(&chunk[..n]),
-                    }
-                }
-                let head = String::from_utf8_lossy(&raw).to_ascii_lowercase();
-                let start = head
-                    .lines()
-                    .find_map(|l| l.strip_prefix("range: bytes=")?.split('-').next()?.trim().parse::<usize>().ok());
-                log.lock().unwrap().push(start);
-                let (n, at) = (body.len(), start.unwrap_or(0));
-                let (status, range) = match start {
-                    None => ("200 OK", String::new()),
-                    Some(_) if at >= n => ("416 Range Not Satisfiable", format!("Content-Range: bytes */{n}\r\n")),
-                    Some(_) => ("206 Partial Content", format!("Content-Range: bytes {at}-{}/{n}\r\n", n - 1)),
-                };
-                let rest = &body[at.min(n)..];
-                let head = format!("HTTP/1.1 {status}\r\n{range}Content-Length: {}\r\nConnection: close\r\n\r\n", rest.len());
-                let _ = stream.write_all(head.as_bytes()).and_then(|()| stream.write_all(rest));
-            });
-        }
-    });
-    (port, asked)
-}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Over {
@@ -64,9 +22,10 @@ enum Over {
 
 /// The transports this host can drive, with the crate-wide lock held.
 fn transports() -> (nj_base::testlock::Serial, Vec<Over>) {
-    let serial = nj_base::testlock::serial();
-    let curl = nj_net::net::global_init() && crate::curlio::available();
-    (serial, if curl { vec![Over::Curl, Over::Socket] } else { vec![Over::Socket] })
+    match curl_gate() {
+        Some(gate) => (gate, vec![Over::Curl, Over::Socket]),
+        None => (nj_base::testlock::serial(), vec![Over::Socket]),
+    }
 }
 
 /// A part of `size` bytes (-1: no length) opened at byte 0 `over` a transport, as `ff::demux` does.
@@ -206,7 +165,7 @@ fn an_mp4_with_its_moov_last_demuxes_to_a_clean_end() {
     assert_eq!(top_level_boxes(&moov_first), ["ftyp", "moov", "free", "mdat"]);
     for over in transports {
         let demux = |file: &[u8]| {
-            let (port, asked) = range_server(file.to_vec());
+            let (port, _, asked) = cutting_server_over(file.to_vec(), 0, 0, false);
             END_SEEKS.store(0, Ordering::Relaxed);
             let (packets, failed) = with_part(over, port, file.len() as i64, demux_all);
             let asked = asked.lock().unwrap().clone();
@@ -244,14 +203,11 @@ fn read_to_end(s: &mut AvioState) -> (Vec<u8>, c_int) {
 
 /// Larger than the bounce buffer, a curl transfer step and the socket's header read together, so a
 /// part opened at its head always has more of the body on the way.
-fn part() -> Vec<u8> {
-    (0..2_000_000usize).map(|i| (i * 7 + i / 251) as u8).collect()
-}
+const PART: usize = 2_000_000;
 
 fn an_end_seek_and_back(over: Over) {
-    let body = part();
+    let (port, body, asked) = cutting_server(PART, 0, 0, false);
     let end = body.len() as i64;
-    let (port, asked) = range_server(body.clone());
     with_part(over, port, end, |s| {
         let opened = asked.lock().unwrap().len();
         assert_eq!(seek(s, end), end, "{over:?}");
@@ -268,15 +224,13 @@ fn an_end_seek_and_back(over: Over) {
 
 #[test]
 fn an_end_seek_over_curl_asks_nothing_and_a_seek_back_reads_on() {
-    let (_serial, transports) = transports();
-    if transports.contains(&Over::Curl) {
-        an_end_seek_and_back(Over::Curl);
-    }
+    let Some(_gate) = curl_gate() else { return };
+    an_end_seek_and_back(Over::Curl);
 }
 
 #[test]
 fn an_end_seek_over_the_socket_asks_nothing_and_a_seek_back_reads_on() {
-    let (_serial, _) = transports();
+    let _serial = nj_base::testlock::serial();
     an_end_seek_and_back(Over::Socket);
 }
 
@@ -285,9 +239,8 @@ fn an_end_seek_over_the_socket_asks_nothing_and_a_seek_back_reads_on() {
 #[test]
 fn an_end_seek_after_a_transport_failure_still_ends_as_one() {
     let (_serial, transports) = transports();
-    let body = part();
+    let (port, body, _) = cutting_server(PART, 0, 0, false);
     let end = body.len() as i64;
-    let (port, _) = range_server(body.clone());
     for over in transports {
         with_part(over, port, end, |s| {
             s.io_failed = true;
@@ -314,9 +267,8 @@ fn an_end_seek_after_a_transport_failure_still_ends_as_one() {
 #[test]
 fn an_end_seek_during_teardown_fails_and_asks_nothing() {
     let (_serial, transports) = transports();
-    let body = part();
+    let (port, body, asked) = cutting_server(PART, 0, 0, false);
     let end = body.len() as i64;
-    let (port, asked) = range_server(body);
     for over in transports {
         with_part(over, port, end, |s| {
             let opened = asked.lock().unwrap().len();
@@ -333,9 +285,8 @@ fn an_end_seek_during_teardown_fails_and_asks_nothing() {
 #[test]
 fn an_end_seek_drops_the_bytes_of_the_old_position() {
     let (_serial, transports) = transports();
-    let body = part();
+    let (port, body, _) = cutting_server(PART, 0, 0, false);
     let end = body.len() as i64;
-    let (port, _) = range_server(body);
     for over in transports {
         for drained in [false, true] {
             with_part(over, port, end, |s| {
@@ -360,9 +311,8 @@ fn an_end_seek_drops_the_bytes_of_the_old_position() {
 #[test]
 fn only_the_known_end_is_answered_without_the_server() {
     let (_serial, transports) = transports();
-    let body = part();
+    let (port, body, asked) = cutting_server(PART, 0, 0, false);
     let end = body.len() as i64;
-    let (port, asked) = range_server(body);
     for over in transports {
         for (size, to) in [(-1, end), (end, end + 1)] {
             with_part(over, port, size, |s| {
@@ -378,11 +328,8 @@ fn only_the_known_end_is_answered_without_the_server() {
 /// A server that ignored a Range leaves the source refused for good; the end is no way around it.
 #[test]
 fn an_end_seek_does_not_revive_a_source_whose_server_ignored_a_range() {
-    let (_serial, transports) = transports();
-    if !transports.contains(&Over::Curl) {
-        return;
-    }
-    super::test_support::with_counting_listener(|port, _, _| {
+    let Some(_gate) = curl_gate() else { return };
+    with_counting_listener(|port, _, _| {
         with_part(Over::Curl, port, 8, |s| {
             assert_eq!(seek(s, 4), -1, "a 200 for a Range");
             assert!(SHARED.demux_range_ignored.swap(false, Ordering::Relaxed));

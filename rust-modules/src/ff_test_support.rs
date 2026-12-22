@@ -165,15 +165,26 @@ pub(super) fn with_counting_listener(
 /// A server that honours `Range` and cuts the body: the first `cuts` connections send `per` bytes
 /// of what was asked for and then close, so each cut is a transfer that dies mid-body. `reset` ends a
 /// cut connection with an RST (`SO_LINGER` 0) instead of a short close. Returns the port, the file
-/// served and the `Range` start of every request in arrival order (`None` for a plain GET).
+/// served and the `Range` start of every request in arrival order (`None` for a plain GET). A `Range`
+/// that starts at or past the end is answered 416, as a real server answers it.
 pub(super) fn cutting_server(
     n: usize,
     cuts: usize,
     per: usize,
     reset: bool,
 ) -> (u16, Vec<u8>, std::sync::Arc<std::sync::Mutex<Vec<Option<usize>>>>) {
+    cutting_server_over((0..n).map(|i| (i * 7 + i / 251) as u8).collect(), cuts, per, reset)
+}
+
+/// [`cutting_server`] over the caller's own `file`.
+pub(super) fn cutting_server_over(
+    file: Vec<u8>,
+    cuts: usize,
+    per: usize,
+    reset: bool,
+) -> (u16, Vec<u8>, std::sync::Arc<std::sync::Mutex<Vec<Option<usize>>>>) {
     use std::io::{Read, Write};
-    let file: Vec<u8> = (0..n).map(|i| (i * 7 + i / 251) as u8).collect();
+    let n = file.len();
     let srv = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = srv.local_addr().unwrap().port();
     let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
@@ -195,12 +206,15 @@ pub(super) fn cutting_server(
                 l.strip_prefix("range: bytes=")
                     .and_then(|r| r.split('-').next().and_then(|a| a.trim().parse::<usize>().ok()))
             });
-            let at = start.unwrap_or(0);
+            let at = start.unwrap_or(0).min(n);
             let cut = conn < cuts;
             let send = if cut { per.min(n - at) } else { n - at };
             s2.lock().unwrap().push(start);
             conn += 1;
             let h = match start {
+                Some(_) if at == n => format!(
+                    "HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */{n}\r\nContent-Length: 0\r\n\r\n"
+                ),
                 Some(_) => format!(
                     "HTTP/1.1 206 Partial Content\r\nAccept-Ranges: bytes\r\nContent-Range: bytes {at}-{}/{n}\r\nContent-Length: {}\r\n\r\n",
                     n - 1,
