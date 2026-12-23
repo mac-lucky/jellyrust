@@ -67,8 +67,21 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # JellyRust's own pictures of this release, committed to the line before it is tagged. A failure
+  # stops the release while there is still no tag: fix it and dispatch again.
+  screenshots:
+    name: screenshots
+    # `prepare`'s condition: a tag that exists already has its pictures.
+    if: github.event_name == 'workflow_dispatch' && !inputs.rebuild_tag
+    permissions:
+      contents: write
+    uses: ./.github/workflows/screenshots.yml
+    with:
+      ref: ${{ inputs.line || 'main' }}
+
   prepare:
     name: bump + tag
+    needs: screenshots
     runs-on: ubuntu-latest
     # Measured max 0.2 min over the last 40 successful runs; limit ~2x, rounded up to 5 (unset = 360).
     timeout-minutes: 10
@@ -185,10 +198,13 @@ jobs:
     runs-on: ubuntu-latest
     # Measured max 0.2 min over the last 40 successful runs; limit ~2x, rounded up to 5 (unset = 360).
     timeout-minutes: 10
-    needs: prepare
+    needs: [prepare, screenshots]
     # `prepare` is skipped on a tag push and on a rebuild, and a skipped dependency skips its
     # dependents — so accept any non-failed outcome and take the ref from whichever path ran.
-    if: always() && needs.prepare.result != 'failure' && needs.prepare.result != 'cancelled'
+    # `screenshots` is asked too: its failure also leaves `prepare` skipped, with no tag to go on with.
+    if: >-
+      always() && needs.prepare.result != 'failure' && needs.prepare.result != 'cancelled'
+      && needs.screenshots.result != 'failure' && needs.screenshots.result != 'cancelled'
     outputs:
       # THE resolved tag for the whole run. Every later job reads this rather than repeating the
       # fallback chain, because `needs` exposes only DIRECT dependencies and none of them can see

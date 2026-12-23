@@ -12,11 +12,17 @@ written anywhere, no television.
 make demo-library   # ~450 MB into ~/.cache/nativejelly-demo ($NJ_DEMO_CACHE); needs ffmpeg and Pillow
 ```
 
-The cache is shared by every lane. The pinned Wikimedia URL of `nosferatu-1922-backdrop` is dead
-(the file became a redirect). The Wayback Machine copy
-(`https://web.archive.org/web/2026id_/<pinned url>`) matches the pinned sha256: put it at
-`~/.cache/nativejelly-demo/src/nosferatu-1922-backdrop.webp` and rerun. Wikimedia also answers a
-burst of downloads with the odd 404; rerunning picks up where it stopped.
+The cache is shared by every lane. Wikimedia answers a burst of downloads with 429 or the odd 404;
+rerunning picks up where it stopped. When a file there is gone for good, pin the Wayback Machine's copy
+(`https://web.archive.org/web/2026id_/<old url>`) in `assets.json`: the sha256 stays the check.
+
+## The published screenshots
+
+`docs/screenshots/jellyrust/` (the README's and the Homebrew Channel listing's) is rendered in GitHub
+Actions, not here: `gh workflow run screenshots.yml` renders and commits the set to `main`, and
+`release.yml` does the same before it tags. `tools/jellyrust-shots.sh` lists the shots; a new one goes
+there, with the event-log lines that prove its screen (`SHOT_EXPECT`), and into the README and
+`docs/webosbrew-package.yml`. Nobody looks before a release is tagged, so those lines are the check.
 
 ## One shot
 
@@ -294,7 +300,10 @@ Knobs: `SHOT_QUIET_S` (2), `SHOT_AFTER_S` (4, earliest capture), `SHOT_TIMEOUT_S
 tokens sent before the shot), `SHOT_MAX_FPS` (1; 3 for a shot of Stats for nerds or the debug
 overlay, which repaint at up to 2 Hz), `MOCK_JF_ARGS` adds options to
 the mock (`--no-admin`, `--provider-ids`, `--card-badges`, `--versions`, `--home-rows`, `--expect-header <name>`, `--utc-offset <s>`,
-`--fallback-font <path>`, `--retitle <rk>=<name>`). `NJ_LOCALE` passes through.
+`--fallback-font <path>`, `--retitle <rk>=<name>`). `NJ_LOCALE` passes through. `SHOT_STRICT=1` fails a run
+whose trigger was refused or gave up, `SHOT_EXPECT` one whose event log lacks a line given, and
+`SHOT_SIM=<binary>` runs a simulator already built, such as `make screenshots-sim`'s, which has no fps
+counter.
 
 Traps:
 

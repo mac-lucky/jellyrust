@@ -1,0 +1,136 @@
+# JellyRust's published screenshots (the README's and the Homebrew Channel listing's), rendered by the
+# macOS simulator from the openly licensed demo library and committed to the branch they were rendered
+# from. release.yml calls this before it tags, so a release carries pictures of its own screens; run it
+# by hand to refresh them in between. What is shot, and how a wrong screen is caught:
+# tools/jellyrust-shots.sh.
+name: Screenshots
+
+on:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        description: 'Branch to render and commit to'
+        type: string
+        required: true
+
+permissions: {}
+
+concurrency:
+  group: screenshots-${{ inputs.ref || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  render:
+    name: render
+    runs-on: macos-latest
+    permissions:
+      contents: read
+    # Simulator CI installs and builds its macOS simulator in ~6 min. The rest is the shots and the
+    # demo library, whose cold download can wait out Wikimedia's rate limit for up to ~25 min.
+    timeout-minutes: 75
+    env:
+      SHOT_TDIR: rust-modules/target-sim-shots
+      NJ_DEMO_CACHE: ${{ github.workspace }}/.demo-library
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ inputs.ref || github.ref_name }}
+          persist-credentials: false
+      - name: Install SDL, ffmpeg and Pillow
+        # Pillow cuts the demo films' title logos (tools/demo_library.py). --break-system-packages:
+        # Homebrew's Python is externally managed, and this runner is thrown away.
+        timeout-minutes: 15
+        run: |
+          brew install sdl2_ttf cmake pkg-config ffmpeg
+          python3 -m pip install --quiet --break-system-packages pillow==13.0.0
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            vendor/ffmpeg-prefix-host
+            vendor/ffmpeg-build
+          key: host-ffmpeg-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('ci/build-ffmpeg.sh') }}
+      - uses: Swatinem/rust-cache@49a0bdc70d2e1b713ca9e2869b211fcce03d3c1c # v2
+        with:
+          workspaces: rust-modules -> target-sim-shots
+          key: screenshots-macos
+      - name: Restore the demo library
+        id: library
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: .demo-library
+          key: demo-library-${{ hashFiles('tests/demo_library/*.json', 'tools/demo_library.py') }}
+          restore-keys: demo-library-
+      - name: Fetch and derive the demo library
+        # ~440 MB when nothing is cached. Every file is pinned by sha256 and a finished one is kept, so
+        # a retry goes on from the file Wikimedia answered 429 to.
+        id: demo
+        run: |
+          for wait in 0 60 120 240 300 300 300; do
+            sleep "$wait"
+            if make demo-library; then exit 0; fi
+            echo "demo library incomplete, trying again"
+          done
+          exit 1
+      - name: Save the demo library
+        if: always() && steps.library.outputs.cache-hit != 'true' && steps.demo.outcome != 'skipped'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: .demo-library
+          # A partial library is saved under a key of its own, for the next run to go on from.
+          key: ${{ steps.library.outputs.cache-primary-key }}${{ steps.demo.outcome != 'success' && format('-partial-{0}', github.run_id) || '' }}
+      - name: Render the screenshots
+        env:
+          # litefin-shot.sh keeps a failed shot's instance root here, for the step below.
+          TMPDIR: ${{ runner.temp }}
+        run: tools/jellyrust-shots.sh "$RUNNER_TEMP/screenshots"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: jellyrust-screenshots
+          path: ${{ runner.temp }}/screenshots/*.jpg
+          if-no-files-found: error
+          retention-days: 7
+      - name: Preserve the logs of a failed shot
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: jellyrust-screenshots-logs
+          # Named files only: the instance root also holds a FIFO, which an upload would block on.
+          path: |
+            ${{ runner.temp }}/nj-litefin-shot.*/nativejelly-events.log
+            ${{ runner.temp }}/nj-litefin-shot.*/mock.log
+            ${{ runner.temp }}/nj-litefin-shot.*/sim.out
+          if-no-files-found: ignore
+          retention-days: 7
+
+  commit:
+    name: commit
+    needs: render
+    # A run dispatched on a tag has no branch to commit to; its pictures are the artifact.
+    if: inputs.ref || github.ref_type == 'branch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    timeout-minutes: 10
+    env:
+      REF: ${{ inputs.ref || github.ref_name }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 # zizmor: ignore[artipacked] this job pushes, and uploads nothing
+        with:
+          ref: ${{ inputs.ref || github.ref_name }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: jellyrust-screenshots
+          path: docs/screenshots/jellyrust
+      - name: Commit them to the branch
+        run: |
+          set -euo pipefail
+          git add docs/screenshots/jellyrust
+          if git diff --cached --quiet; then
+            echo "the screenshots have not changed"
+            exit 0
+          fi
+          git config user.name  'github-actions[bot]'
+          git config user.email 'github-actions[bot]@users.noreply.github.com'
+          git commit -m "docs(screenshots): JellyRust as of $(git rev-parse --short HEAD)"
+          git push origin "HEAD:refs/heads/$REF"

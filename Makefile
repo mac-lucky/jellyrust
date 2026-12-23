@@ -1423,6 +1423,8 @@ check-python: check-localization
 	@# The demo library and the screenshot scene manifest (make screenshots). Offline: the cases
 	@# that serve the catalog skip, and say so, where the derived artwork cache is absent.
 	python3 tests/test_demo_library.py
+	@# What lets screenshots.yml publish unwatched: a wrong screen is a failed shot, not a picture.
+	python3 tests/test_litefin_shot.py
 	python3 tests/test_image_cache_stress.py
 	@# Host-only half of the opt-in live diagnostics: /proc/interrupt parsing and rate
 	@# normalization. It does not resolve a TV or take its lock.

@@ -27,7 +27,10 @@ filled by rank) give way where Litefin's look says otherwise.
   Actions runs upstream's `ci.yml` and `simulators.yml` on every push and PR, and `release.yml`
   on dispatch (it bumps the version, pushes the bump and tag to `main`, builds and publishes;
   it needs `docs/release-notes/vX.Y.Z.md` and
-  `docs/release-audits/vX.Y.Z.md` for the new version first). `nightly.yml`, `pages.yml` and
+  `docs/release-audits/vX.Y.Z.md` for the new version first). Before the tag it calls
+  `screenshots.yml`, ours, which renders `docs/screenshots/jellyrust/` and commits it to `main`
+  (`docs/litefin-shots.md`); upstream's `make screenshots` step in the release skill is for its own
+  figures and does not apply here. `nightly.yml`, `pages.yml` and
   `ci-metrics.yml` are disabled in the repo settings, not deleted, so upstream merges stay small.
   The simulator job does not replay upstream's recordings in `tests/fixtures/replay/`: they walk
   screens the Litefin look replaced. The files stay, as unit-test inputs.

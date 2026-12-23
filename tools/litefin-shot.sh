@@ -18,7 +18,11 @@
 # the mock (`--provider-ids` for MDBList shots, `--no-admin` for a plain user), SHOT_KEYS presses remote
 # FIFO tokens (`right ok back`, `red`, ...) 0.7 s apart once the screen is still, then waits for it to
 # be still again before the shot; SHOT_MAX_FPS (1) is the frame rate that still counts as still (a panel
-# that samples at 2 Hz, Stats for nerds or the debug overlay, needs 3). Needs `make demo-library`.
+# that samples at 2 Hz, Stats for nerds or the debug overlay, needs 3). For a run nobody watches,
+# SHOT_STRICT=1 fails on a trigger the app refused or gave up on, and SHOT_EXPECT names event-log
+# text, one per line, that the run must contain. A failed run keeps its instance root and writes no
+# PNG. SHOT_SIM names a simulator already built, run in place of `make sim-macos`'s. Needs
+# `make demo-library`.
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -30,7 +34,7 @@ out="$(cd "$(dirname "$out")" && pwd)/$(basename "$out")"  # make runs in $root
 rm -f "$out"
 
 # Build first, outside the capture's time bound: a cold lane compiles for minutes.
-make -s -C "$root" sim-macos
+[ -n "${SHOT_SIM:-}" ] || make -s -C "$root" sim-macos
 
 sim=$(mktemp -d "${TMPDIR:-/tmp}/nj-litefin-shot.XXXXXX")
 keep=${KEEP:-}
@@ -70,8 +74,13 @@ done
 # machine a page still waiting for the mock reads as at rest and is captured empty.
 log=$sim/nativejelly-events.log
 shot=$sim/frame.png
-make -s -C "$root" sim-macos-shot SIM_DIR="$sim" SIM_W=1920 SIM_H=1080 SIM_SHOT="$shot" SIM_FRAME= \
-  SIM_PMS=127.0.0.1 SIM_PORT="$port" > "$sim/sim.out" 2>&1 &
+if [ -n "${SHOT_SIM:-}" ]; then  # the Makefile's sim-macos-shot recipe, on that binary
+  NJ_RUNTIME_DIR="$sim" NJ_APP_DIR="$root/pkg" NJ_WIN=1920x1080 NJ_SHOT="$shot" NJ_SHOT_FRAME='' NJ_SHOT_EXIT=1 \
+    "$SHOT_SIM" 127.0.0.1 "$port" > "$sim/sim.out" 2>&1 &
+else
+  make -s -C "$root" sim-macos-shot SIM_DIR="$sim" SIM_W=1920 SIM_H=1080 SIM_SHOT="$shot" SIM_FRAME= \
+    SIM_PMS=127.0.0.1 SIM_PORT="$port" > "$sim/sim.out" 2>&1 &
+fi
 run=$!
 start=$SECONDS
 deadline=$((start + ${SHOT_TIMEOUT_S:-180}))
@@ -112,12 +121,27 @@ wait "$run" 2>/dev/null || true
 touch "$log"
 [ ! -s "$sim/frame-1.png" ] || mv "$sim/frame-1.png" "$out"
 grep -h 'BADTRIGGER\|refused\|gave up' "$log" >&2 || true
+failed=
+if [ -n "${SHOT_STRICT:-}" ] && grep -q 'BADTRIGGER\|gave up' "$log"; then  # screenshots.py's REFUSALS
+  echo "litefin-shot: a trigger was refused or gave up" >&2
+  failed=1
+fi
+while IFS= read -r want; do
+  [ -z "$want" ] || grep -qF -- "$want" "$log" || { echo "litefin-shot: not in the event log: $want" >&2; failed=1; }
+done <<< "${SHOT_EXPECT:-}"
 misses=$(sed -nE 's/^mock_jf: "(GET|POST|DELETE) ([^ ?]*)[^"]*" 404 .*/\1 \2/p' "$sim/mock.log" | sort -u)
 [ -z "$misses" ] || printf 'litefin-shot: mock 404s (an image an item lacks is a 404 on Jellyfin too):\n%s\n' "$misses" >&2
 if [ ! -s "$out" ]; then
   keep=1
   echo "litefin-shot: no capture written; simulator output:" >&2
   tail -15 "$sim/sim.out" >&2
+  exit 1
+fi
+if [ -n "$failed" ]; then
+  keep=1
+  rm -f "$out"
+  echo "litefin-shot: the capture is not the screen asked for; event log tail:" >&2
+  grep -v '^loop=' "$log" | tail -15 >&2
   exit 1
 fi
 echo "$out"
