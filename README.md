@@ -17,7 +17,7 @@ Litefin, and shares no sign-in or data with either.
 ## What it looks like
 
 <p align="center">
-  <img src="docs/screenshots/jellyrust/home.jpg" alt="Home: the left rail, a full-width hero for a featured film, then the My Media and Continue Watching rows" width="720">
+  <img src="docs/screenshots/jellyrust/home.jpg" alt="Home: the left rail, a full-width hero for a featured title, then the My Media and Continue Watching rows" width="720">
 </p>
 
 <p align="center">

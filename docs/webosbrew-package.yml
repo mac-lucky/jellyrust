@@ -28,16 +28,20 @@ pool: main
 # Max 80 characters (schema-enforced).
 shortDescription: A native Jellyfin client for LG webOS TVs with the look of Litefin
 
-# Rendered by tools/litefin-shot.sh from the openly licensed demo library, credited in
-# docs/screenshots/CREDITS.md. Pinned to the release tag, so the listing shows the release it
-# describes; move the tag with each release.
+# Rendered by .github/workflows/screenshots.yml from the openly licensed demo library, credited in
+# docs/screenshots/CREDITS.md. Pinned to the commit that added them, after v0.13.0's tag; from the
+# next release on, pin the release tag, whose tree holds that release's own.
 screenshots:
-  - url: https://raw.githubusercontent.com/mac-lucky/jellyrust/v0.13.0/docs/screenshots/jellyrust/home.jpg
+  - url: https://raw.githubusercontent.com/mac-lucky/jellyrust/cdcd9a142ddcba3407ad5bc173280372fdeb824e/docs/screenshots/jellyrust/home.jpg
     caption: Home
-  - url: https://raw.githubusercontent.com/mac-lucky/jellyrust/v0.13.0/docs/screenshots/jellyrust/detail.jpg
+  - url: https://raw.githubusercontent.com/mac-lucky/jellyrust/cdcd9a142ddcba3407ad5bc173280372fdeb824e/docs/screenshots/jellyrust/detail.jpg
     caption: A film's page
-  - url: https://raw.githubusercontent.com/mac-lucky/jellyrust/v0.13.0/docs/screenshots/jellyrust/player.jpg
+  - url: https://raw.githubusercontent.com/mac-lucky/jellyrust/cdcd9a142ddcba3407ad5bc173280372fdeb824e/docs/screenshots/jellyrust/player.jpg
     caption: Playback
+  - url: https://raw.githubusercontent.com/mac-lucky/jellyrust/cdcd9a142ddcba3407ad5bc173280372fdeb824e/docs/screenshots/jellyrust/library.jpg
+    caption: Library
+  - url: https://raw.githubusercontent.com/mac-lucky/jellyrust/cdcd9a142ddcba3407ad5bc173280372fdeb824e/docs/screenshots/jellyrust/settings.jpg
+    caption: Settings
 
 requirements:
   # A STARTUP bound, passed to `webosbrew-ipk-verify --fw-releases` by the release workflow, the
