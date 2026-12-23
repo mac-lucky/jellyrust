@@ -25,7 +25,12 @@ Litefin, and shares no sign-in or data with either.
   <img src="docs/screenshots/jellyrust/player.jpg" alt="Playback with the player controls shown: title, transport buttons, the end time and the progress bar with chapter marks" width="420">
 </p>
 
-<p align="center"><em>Home &nbsp;|&nbsp; A film's page &nbsp;|&nbsp; Playback</em></p>
+<p align="center">
+  <img src="docs/screenshots/jellyrust/library.jpg" alt="The Movies library: tabs for movies, collections and genres, shuffle, sort, filter and view mode, the alphabet and a grid of posters" width="420">
+  <img src="docs/screenshots/jellyrust/settings.jpg" alt="Settings: the list of categories on the left and the Layout page's options on the right" width="420">
+</p>
+
+<p align="center"><em>Home &nbsp;|&nbsp; A film's page &nbsp;|&nbsp; Playback &nbsp;|&nbsp; Library &nbsp;|&nbsp; Settings</em></p>
 
 The screenshots show openly licensed films from the Blender Foundation and others, credited in
 [CREDITS.md](docs/screenshots/CREDITS.md).

@@ -42,7 +42,7 @@ shot detail $'coldopen screen=detail\ndetail: sid=0 rk=105' detail=105
 shot player $'coldopen screen=player\nsimvideo: first picture decoded\nautopause: Pause accepted' \
   play=102 simvideo clocksink autopause=at=446020
 shot library $'coldopen screen=library\nlibhubs: section 0 landed' library=0
-shot settings 'coldopen screen=settings' settings=root
+shot settings 'overlay=category' settings=cat-layout  # the root's own right-hand side is empty
 
 mkdir -p "$out"
 mv "$stage"/*.jpg "$out/"
