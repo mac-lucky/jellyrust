@@ -529,7 +529,7 @@
     "description": "Settings, Audio & subtitles: row and picker title for the TV-local preference between dubbing and voice-over tracks (a voice-over is a single narrator read over the original, the Polish 'lektor'; an AI voice-over is a synthetic one)"
   },
   "settings.audio.voice.copy": {
-    "value": "Which voice track plays automatically. \"Dubbing, never voice-over\" skips every voice-over, so a film with no dub plays in its original language. A track picked in the player counts for that playback only. Saved on this TV.",
+    "value": "Which voice track plays automatically. \"Dubbing, never voice-over\" skips every voice-over, so a film with no dub plays in a fallback language or its default track. A track picked in the player counts for that playback only. Saved on this TV.",
     "description": "Settings, Audio & subtitles, Dubbing and voice-over picker: the explanation under its title"
   },
   "settings.audio.voice.dubbing_first": {

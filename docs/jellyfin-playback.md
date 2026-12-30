@@ -202,7 +202,8 @@ language, so when the item has no track in it and the server's audio pick is the
 ranking of that language makes (not a remembered track), Settings > Playback's fallback languages
 re-point that pick to the first fallback language with a track, ranked within it as Jellyfin ranks,
 ahead of the file's default whatever `PlayDefaultAudioTrack` says, as Litefin's chain never reads it
-(`route::plan::with_fallback_pick`). Prefer Direct Play Audio (on by default) then has a conversion
+(`route::plan::with_fallback_pick`); a track the Dubbing and voice-over preference excludes counts
+as absent there. Prefer Direct Play Audio (on by default) then has a conversion
 carry a same-language track the TV plays as it is in place of one the server would encode, of
 several the one Litefin's `pickBestTrack` scores best (channels, then codec), and untagged tracks
 counted as one language (`playable_sibling`); off, the ranked track plays whatever its codec. With nothing selected the client applies

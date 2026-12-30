@@ -1225,11 +1225,11 @@ pub(super) fn build_stream(rk: &str, part: &str, vcodec: &str, acodec: &str, env
         voice: env.voice,
     };
     // playback-features slice: Settings > Playback's fallback languages re-point the server's pick
-    // when the item has no track in the account's language.
+    // when the item has no track in the account's language that the voice preference allows.
     let fallback_tracks = with_fallback_pick(tracks, audio_prefs, &env.audio_fallbacks);
     // a track already chosen (a retry, a quality change, the viewer's pick) plays over this rank
     if let Some(t) = fallback_tracks.iter().flatten().find(|t| t.selected).filter(|_| env.audio_sid <= 0) {
-        crate::player::log(&format!("route: no audio track in the preferred language; the fallback languages rank track {}", t.id));
+        crate::player::log(&format!("route: no audio track to play in the preferred language; the fallback languages rank track {}", t.id));
     }
     let tracks = fallback_tracks.as_deref().unwrap_or(tracks);
     // A carried sidecar (a retry or quality change while it plays) is converted in again like a
@@ -1947,9 +1947,12 @@ pub(super) fn encode_audio_id(
 
 /// Jellyfin's own audio ranking (`MediaStreamSelector.GetDefaultAudioStreamIndex`) over `langs`:
 /// a track in an earlier language first, then the file's default, then an external one, then file
-/// order; under `PlayDefaultAudioTrack` the first default-flagged track in that order wins.
-fn jellyfin_ranked(tracks: &[crate::metadata::Stream], langs: &[&str], prefer_default: bool) -> Option<usize> {
-    let mut order: Vec<(usize, &crate::metadata::Stream)> = tracks.iter().enumerate().collect();
+/// order; under `PlayDefaultAudioTrack` the first default-flagged track in that order wins. Only
+/// tracks `ok` accepts are ranked; the server's own ranking accepts all.
+fn jellyfin_ranked(
+    tracks: &[crate::metadata::Stream], langs: &[&str], prefer_default: bool, ok: impl Fn(&crate::metadata::Stream) -> bool,
+) -> Option<usize> {
+    let mut order: Vec<(usize, &crate::metadata::Stream)> = tracks.iter().enumerate().filter(|(_, s)| ok(s)).collect();
     order.sort_by_key(|(i, s)| {
         (langs.iter().position(|l| lang_matches(l, &s.lang_code)).unwrap_or(usize::MAX), !s.default, !s.external, *i)
     });
@@ -1964,6 +1967,10 @@ fn jellyfin_ranked(tracks: &[crate::metadata::Stream], langs: &[&str], prefer_de
 /// reads that flag. A pick that Jellyfin's ranking of the account's language alone would not make
 /// is the film's remembered track, and stands.
 ///
+/// A track the voice preference excludes ([`Voice`]) counts as absent, in the account's language,
+/// as the server's pick and among the fallbacks: a film whose only Polish track is a skipped
+/// lektor goes to the fallback language, not to the file's default.
+///
 /// shortcut: a remembered track that is also the one the ranking makes cannot be told apart (the
 /// server does not say which it sent) and gives way to the fallback; read `AudioIndexSource` if a
 /// server ever sends it.
@@ -1971,15 +1978,19 @@ pub(super) fn with_fallback_pick(
     tracks: &[crate::metadata::Stream], prefs: AudioLangPrefs<'_>, fallbacks: &[String],
 ) -> Option<Vec<crate::metadata::Stream>> {
     let account = prefs.language.map(str::trim).filter(|l| !l.is_empty());
-    if fallbacks.is_empty() || account.is_some_and(|l| tracks.iter().any(|s| lang_matches(l, &s.lang_code))) {
+    let voice = Voice::of(prefs.voice, tracks);
+    let allowed = |s: &crate::metadata::Stream| voice.rank(s).is_some();
+    if fallbacks.is_empty() || account.is_some_and(|l| tracks.iter().any(|s| allowed(s) && lang_matches(l, &s.lang_code))) {
         return None;
     }
     let selected = tracks.iter().position(|s| s.selected);
-    if selected.is_some() && selected != jellyfin_ranked(tracks, account.as_slice(), prefs.prefer_default) {
+    if selected.is_some_and(|i| allowed(&tracks[i]))
+        && selected != jellyfin_ranked(tracks, account.as_slice(), prefs.prefer_default, |_| true)
+    {
         return None;
     }
     let langs: Vec<&str> = fallbacks.iter().map(String::as_str).collect();
-    let pick = jellyfin_ranked(tracks, &langs, false)
+    let pick = jellyfin_ranked(tracks, &langs, false, allowed)
         .filter(|&i| Some(i) != selected && langs.iter().any(|l| lang_matches(l, &tracks[i].lang_code)))?;
     let mut out = tracks.to_vec();
     for (i, s) in out.iter_mut().enumerate() {

@@ -135,7 +135,7 @@
   "settings.audio.remember_audio": "Recordar el audio elegido",
   "settings.audio.remember_subtitles": "Recordar los subtítulos elegidos",
   "settings.audio.voice": "Doblaje y voz en off",
-  "settings.audio.voice.copy": "Qué pista de voz suena automáticamente. «Doblaje, nunca voz en off» omite toda voz en off, así que una película sin doblaje suena en su idioma original. Una pista elegida en el reproductor vale solo para esa reproducción. Se guarda en este televisor.",
+  "settings.audio.voice.copy": "Qué pista de voz suena automáticamente. «Doblaje, nunca voz en off» omite toda voz en off, así que una película sin doblaje suena en un idioma alternativo o con su pista predeterminada. Una pista elegida en el reproductor vale solo para esa reproducción. Se guarda en este televisor.",
   "settings.audio.voice.dubbing_first": "Primero el doblaje",
   "settings.audio.voice.dubbing_no_lektor": "Doblaje, nunca voz en off",
   "settings.audio.voice.no_ai_lektor": "Sin voz en off de IA",

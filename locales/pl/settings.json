@@ -138,7 +138,7 @@
   "settings.audio.remember_audio": "Zapamiętuj wybór ścieżki dźwiękowej",
   "settings.audio.remember_subtitles": "Zapamiętuj wybór napisów",
   "settings.audio.voice": "Dubbing i lektor",
-  "settings.audio.voice.copy": "Która ścieżka głosowa włącza się automatycznie. „Dubbing, nigdy lektor” pomija każdego lektora, więc film bez dubbingu gra w oryginalnym języku. Ścieżka wybrana w odtwarzaczu działa tylko w tym odtwarzaniu. Zapisywane na tym telewizorze.",
+  "settings.audio.voice.copy": "Która ścieżka głosowa włącza się automatycznie. „Dubbing, nigdy lektor” pomija każdego lektora, więc film bez dubbingu gra w języku zapasowym albo z domyślną ścieżką. Ścieżka wybrana w odtwarzaczu działa tylko w tym odtwarzaniu. Zapisywane na tym telewizorze.",
   "settings.audio.voice.dubbing_first": "Najpierw dubbing",
   "settings.audio.voice.dubbing_no_lektor": "Dubbing, nigdy lektor",
   "settings.audio.voice.no_ai_lektor": "Bez lektora AI",

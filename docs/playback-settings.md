@@ -137,7 +137,8 @@ track and stands. A fallback outranks the file's default track even with Default
 as Litefin's chain (account language, then fallbacks 1 to 3) never reads that setting; the file's
 default still outranks the account's language under it, which is Jellyfin's own rule. A
 remembered track that is also the one the ranking makes cannot be told apart and gives way to the
-fallback.
+fallback. A track that Dubbing and voice-over (below) excludes counts as absent throughout: a film
+whose only Polish track is a skipped voice-over plays the fallback language.
 
 **Dubbing and voice-over**, on Playback beside the audio rows, is not a Jellyfin field: it is
 saved on this television (`Session::voice_preference`, captured into `ResolveEnv` at each play),

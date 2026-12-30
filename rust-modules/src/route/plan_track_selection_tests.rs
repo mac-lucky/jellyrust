@@ -675,3 +675,38 @@ fn audio_fallbacks_rank_after_the_account_language() {
     let moved = with_fallback_pick(&tracks, pol, &fallbacks(&["fre"])).unwrap();
     assert_eq!(picks(&moved, pol), (3, 3));
 }
+
+/// A lektor the voice preference skips does not hold the account's language against the fallbacks:
+/// a file with the AI lektor sidecar as its only Polish track, a Brazilian default and an English
+/// original plays the English, not the Brazilian. A dub, or a lektor the preference allows, still
+/// does; a remembered pick stands unless it is itself a skipped lektor.
+#[test]
+fn a_skipped_lektor_gives_way_to_the_fallback_languages() {
+    use VoicePreference::{Any, DubbingFirst, DubbingNoLektor, NoAiLektor};
+    let eng = ["eng".to_string()];
+    let prefs = |voice, prefer_default| AudioLangPrefs { language: Some("pol"), prefer_default, voice };
+    // `server` is the id the server picked
+    let film = |server: i64, extra: Option<crate::metadata::Stream>| {
+        let mut t = vec![sidecar(9), titled("Brazilian", trk(2, "eac3", "por", true)), trk(3, "eac3", "eng", false)];
+        t.extend(extra);
+        for s in &mut t { s.selected = s.id == server; }
+        t
+    };
+    let plays = |tracks: &[crate::metadata::Stream], prefs: AudioLangPrefs<'_>| {
+        let moved = with_fallback_pick(tracks, prefs, &eng);
+        picks(moved.as_deref().unwrap_or(tracks), prefs)
+    };
+    for voice in [DubbingNoLektor, NoAiLektor] {
+        assert_eq!(plays(&film(2, None), prefs(voice, true)), (3, 3), "{voice:?}: the file's default was picked");
+        assert_eq!(plays(&film(9, None), prefs(voice, false)), (3, 3), "{voice:?}: the lektor was picked");
+        assert_eq!(plays(&film(9, None), prefs(voice, true)), (3, 3), "{voice:?}: the lektor was remembered");
+        assert_eq!(plays(&film(2, None), prefs(voice, false)), (2, 2), "{voice:?}: the Brazilian was remembered");
+        let dub = titled("Dubbing", trk(4, "eac3", "pol", false));
+        assert_eq!(plays(&film(4, Some(dub)), prefs(voice, false)), (4, 4), "{voice:?}: a dub outranks the fallback");
+    }
+    for voice in [Any, DubbingFirst] {
+        assert!(with_fallback_pick(&film(9, None), prefs(voice, false), &eng).is_none(), "{voice:?} allows the lektor");
+    }
+    let voiced = [sidecar(9), titled("Brazilian", trk(2, "eac3", "por", true)), titled("Voice-over", trk(3, "eac3", "eng", false))];
+    assert!(with_fallback_pick(&voiced, prefs(DubbingNoLektor, true), &eng).is_none(), "a skipped fallback track is no fallback");
+}
